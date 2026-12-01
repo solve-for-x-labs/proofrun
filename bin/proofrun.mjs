@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
 const HELP = `ProofRun ${VERSION} — source-linked evidence for agentic software work\n\nUsage:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nJourney requires optional Playwright: npm install -D playwright && npx playwright install chromium\nIt captures real browser screens, console/network failures, step assertions, and Git freshness.\n\n  --version         Print version\n  --help            Print this help\n`;
-const MERGE_HELP = `\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
+const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -65,6 +65,39 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => 
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "record") {
+    const module = await import("./record.mjs");
+    const sep = argv.indexOf("--");
+    const flagArgs = sep >= 0 ? argv.slice(1, sep) : argv.slice(1);
+    const commandArgs = sep >= 0 ? argv.slice(sep + 1) : [];
+    const option = (name, fallback) => { const index = flagArgs.indexOf(name); return index >= 0 ? flagArgs[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const out = resolve(option("--out", join(repo, ".proofrun")));
+    const name = option("--name", undefined);
+    const { manifest, manifestPath } = await module.recordCommand(commandArgs, { repo, out, name });
+    process.stdout.write(`ProofRun record ${manifest.status}: ${manifestPath}\n`);
+    if (manifest.status !== "PASSED") process.exitCode = manifest.steps[0]?.exitCode || 1;
+    return;
+  }
+  if (argv[0] === "hook") {
+    if (argv[1] !== "claude") throw new Error("Unsupported hook target. Use `proofrun hook claude`.");
+    const module = await import("./hook.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    const raw = Buffer.concat(chunks).toString("utf8").trim();
+    const payload = raw ? JSON.parse(raw) : {};
+    const event = payload.hook_event_name ?? option("--event", "Stop");
+    const verdict = await module.evaluateClaudeHook(payload, {
+      event,
+      repo: argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined,
+      evidence: argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined,
+      requireCleanTree: argv.includes("--require-clean-tree")
+    });
+    const response = module.formatClaudeHookResponse(event, verdict);
+    if (response) process.stdout.write(JSON.stringify(response) + "\n");
+    return;
+  }
   if (argv[0] === "journey" || argv[0] === "verify") {
     const module = await import("./journey.mjs");
     if (argv[0] === "journey") {
@@ -75,7 +108,12 @@ async function main(argv) {
       return;
     }
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const result = await module.verifyEvidence(resolve(argv[1] ?? ""), resolve(option("--repo", process.cwd())));
+    const evidencePath = resolve(argv[1] ?? "");
+    const repo = resolve(option("--repo", process.cwd()));
+    const parsed = JSON.parse(await readFile(evidencePath, "utf8"));
+    const result = parsed.kind === "proofrun-command-record"
+      ? await (await import("./record.mjs")).verifyRecordedEvidence(evidencePath, repo)
+      : await module.verifyEvidence(evidencePath, repo);
     process.stdout.write(`ProofRun evidence ${result.status}\n`);
     if (result.status !== "FRESH") process.exitCode = 2;
     return;
