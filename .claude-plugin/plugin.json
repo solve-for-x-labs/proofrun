@@ -1,0 +1,9 @@
+{
+  "name": "proofrun",
+  "version": "0.6.0",
+  "description": "Deterministic Git-bound verification evidence gate for Claude Code.",
+  "license": "MIT",
+  "repository": "https://github.com/solve-for-x-labs/proofrun",
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/"
+}

@@ -6,8 +6,17 @@
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
+  "exports": {
+    ".": "./bin/proofrun.mjs",
+    "./playwright": "./bin/playwright-reporter.mjs",
+    "./mcp": "./bin/mcp.mjs",
+    "./pixel": "./bin/png-pixel.mjs"
+  },
   "files": [
+    ".claude-plugin",
     "bin",
+    "hooks",
+    "skills",
     "viewer",
     "schemas",
     "examples",

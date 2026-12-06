@@ -184,15 +184,46 @@ fingerprint를 보조 판정면으로 제공합니다. `FRESH`가 아닌 증거�
 앱은 Android/iOS 어댑터가 생성한 동일한 Evidence Bundle을 연결해야 하며 공개 패키지는 내부 앱
 캡처를 포함하지 않습니다.
 
+## MCP server, Playwright reporter, and pixel verification
+
+ProofRun exposes a zero-dependency stdio JSON-RPC 2.0 MCP server so any MCP-capable coding agent can record verification runs, check Git-bound freshness, evaluate completion gates, and inspect PNG screenshots at the pixel level:
+
+```bash
+proofrun mcp --repo .
+```
+
+Tools exposed by `proofrun mcp`:
+- `proofrun_record` — run an explicit command (`argv` array, no shell interpolation) and bind exit status + Git working-tree hash into `.proofrun/evidence.json`
+- `proofrun_status` — check whether `.proofrun/evidence.json` is `FRESH`, `STALE`, `FAILED`, or `MISSING`
+- `proofrun_gate` — evaluate the completion/push gate against live repository state
+- `proofrun_pixel_check` — decode a local PNG with pure Node.js and flag blank/single-color screens
+- `proofrun_pixel_diff` — compare two PNGs at the pixel level (dimensions, differing pixel ratio, max RGBA delta)
+
+Drop ProofRun directly into any existing Playwright Test suite:
+
+```js
+// playwright.config.js
+export default {
+  reporter: [["proofrun/playwright", { repo: ".", name: "e2e" }]]
+};
+```
+
+Each Playwright run persists Git-bound evidence (including SHA-256 media hashes and automatic blank-screen pixel checks on PNG attachments) into `.proofrun/evidence.json`, compatible with `proofrun status`, `proofrun verify`, `proofrun mcp`, and `proofrun hook`.
+
 ## Commands
 
 | Command | Output | Exit |
 |---|---|---|
+| `record` | execute any test command and bind Git fingerprint to `.proofrun/evidence.json` | 0 / cmd exit |
+| `status` | `FRESH`, `STALE`, `FAILED`, or `MISSING` status (`--json` supported) | 0 / 2 / 3 |
+| `mcp` | zero-dependency stdio JSON-RPC 2.0 MCP server | 0 / 1 |
+| `pixel-check` | pure-Node PNG blank-screen verification (`--json` supported) | 0 / 1 / 3 |
+| `pixel-diff` | pure-Node PNG pixel-level diff (`--json` supported) | 0 / 1 / 3 |
 | `baseline` | source-linked map of a repository | 0 / 1 |
 | `journey` | real browser run: screens, video, assertions, Git fingerprint | 0 / 1 |
 | `verify` | freshness of a recorded bundle | 0 / 1 / 2 |
 | `merge` | one admin viewer across web and mobile surfaces | 0 / 1 |
-| `diff` | before/after verdict per step with commit range | 0 / 1 / 3 |
+| `diff` | before/after verdict per step with commit range and PNG pixel diff | 0 / 1 / 3 |
 | `gate` | `ALLOW` / `BLOCK` policy decision (no merge performed) | 0 / 1 / 3 |
 
 Exit `1` means an execution/input error. `verify` returns `2` for stale evidence; `gate` returns
