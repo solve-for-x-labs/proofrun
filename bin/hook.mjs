@@ -55,7 +55,7 @@ export async function evaluateClaudeHook(payload, options = {}) {
     };
   }
 
-  const verify = evidence.kind === "proofrun-command-record"
+  const verify = (evidence.kind === "proofrun-command-record" || evidence.kind === "proofrun-playwright-record")
     ? await verifyRecordedEvidence(evidencePath, repo)
     : await verifyEvidence(evidencePath, repo);
 
