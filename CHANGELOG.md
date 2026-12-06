@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0
+
+- Added `proofrun record -- <cmd...>`: runs any verification command and binds its exit code,
+  output digests, and Git working-tree fingerprint (including untracked file contents) into
+  `.proofrun/evidence.json`.
+- Added `proofrun status [--json]`: inspects `.proofrun/evidence.json` against live Git state
+  and returns `FRESH`, `STALE`, `FAILED`, or `MISSING` with deterministic exit codes.
+- Added `proofrun hook claude`: evaluates Stop and PreToolUse hook payloads and blocks completion
+  or push/PR/publish commands when verification evidence is missing, failing, or stale.
+- Added `proofrun mcp`: zero-dependency stdio JSON-RPC 2.0 MCP server (newline and
+  `Content-Length` framing) exposing `proofrun_record`, `proofrun_status`, `proofrun_gate`,
+  `proofrun_pixel_check`, and `proofrun_pixel_diff`.
+- Added Playwright Test Reporter adapter (`proofrun/playwright`): one-line integration that writes
+  Git-bound evidence with SHA-256 media integrity and automatic PNG blank-screen checks.
+- Added pure-Node PNG pixel & blank-screen verification (`proofrun/pixel`, `proofrun pixel-check`,
+  `proofrun pixel-diff`), wired into `readiness` (overrides blank captures to `LIVE_BLANK`) and
+  `diff` (`pixelDiff` per step).
+
 ## 0.6.0
 
 - Added `proofrun diff`: aligns the same journey recorded at two commits by step id and reports a
