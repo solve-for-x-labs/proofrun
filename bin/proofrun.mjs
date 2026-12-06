@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
 const HELP = `ProofRun ${VERSION} — source-linked evidence for agentic software work\n\nUsage:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nJourney requires optional Playwright: npm install -D playwright && npx playwright install chromium\nIt captures real browser screens, console/network failures, step assertions, and Git freshness.\n\n  --version         Print version\n  --help            Print this help\n`;
-const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
+const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -98,6 +98,58 @@ async function main(argv) {
     if (response) process.stdout.write(JSON.stringify(response) + "\n");
     return;
   }
+  if (argv[0] === "mcp") {
+    const module = await import("./mcp.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    await module.startMcpServer({ repo });
+    return;
+  }
+  if (argv[0] === "status") {
+    const module = await import("./mcp.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const evidence = argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined;
+    const report = await module.inspectEvidenceStatus({ repo, evidence });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun status ${report.status}${report.name ? ` (${report.name})` : ""}: ${report.evidencePath}\n`);
+    }
+    if (report.status === "STALE") process.exitCode = 2;
+    else if (report.status !== "FRESH") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pixel-check") {
+    const module = await import("./png-pixel.mjs");
+    const target = argv[1];
+    if (!target || target.startsWith("--")) throw new Error("pixel-check requires <image.png>");
+    const report = await module.analyzePngFile(resolve(target));
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun pixel-check ${report.verdict}: ${report.width}x${report.height} dominant=${(report.dominantColorRatio * 100).toFixed(1)}% stdDev=${report.luminanceStdDev}\n`);
+    }
+    if (report.isBlank) process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pixel-diff") {
+    const module = await import("./png-pixel.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (positional.length < 2) throw new Error("pixel-diff requires <before.png> <after.png>");
+    const report = await module.diffPngFiles(resolve(positional[0]), resolve(positional[1]), {
+      maxDiffRatio: Number(option("--max-diff-ratio", 0.01)),
+      channelTolerance: Number(option("--channel-tolerance", 8))
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun pixel-diff ${report.verdict}: ${report.diffPixels}/${report.totalPixels} pixels (${(report.diffRatio * 100).toFixed(2)}%)\n`);
+    }
+    if (report.verdict === "VISUAL_DIFF_EXCEEDED" || report.verdict === "DIMENSION_MISMATCH") process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "journey" || argv[0] === "verify") {
     const module = await import("./journey.mjs");
     if (argv[0] === "journey") {
@@ -111,7 +163,7 @@ async function main(argv) {
     const evidencePath = resolve(argv[1] ?? "");
     const repo = resolve(option("--repo", process.cwd()));
     const parsed = JSON.parse(await readFile(evidencePath, "utf8"));
-    const result = parsed.kind === "proofrun-command-record"
+    const result = (parsed.kind === "proofrun-command-record" || parsed.kind === "proofrun-playwright-record")
       ? await (await import("./record.mjs")).verifyRecordedEvidence(evidencePath, repo)
       : await module.verifyEvidence(evidencePath, repo);
     process.stdout.write(`ProofRun evidence ${result.status}\n`);

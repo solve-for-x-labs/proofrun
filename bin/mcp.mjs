@@ -1,0 +1,409 @@
+import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { computeFingerprint, recordCommand, verifyRecordedEvidence } from "./record.mjs";
+import { verifyEvidence } from "./journey.mjs";
+import { evaluateClaudeHook } from "./hook.mjs";
+import { gateEvidence } from "./gate.mjs";
+import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
+
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch {
+    return "0.0.0-unpackaged";
+  }
+})();
+
+const RECORD_KINDS = new Set(["proofrun-command-record", "proofrun-playwright-record"]);
+
+export const MCP_TOOLS = Object.freeze([
+  {
+    name: "proofrun_record",
+    description:
+      "Execute a verification command (argv array, no shell interpolation) and bind its exit code, output digest, and live Git working-tree fingerprint into .proofrun/evidence.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["command"],
+      properties: {
+        command: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          description: "Command and arguments to execute, e.g. [\"npm\", \"test\"]"
+        },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        out: { type: "string", description: "Output directory (defaults to <repo>/.proofrun)" },
+        name: { type: "string", description: "Optional human-readable label for the recorded verification" },
+        timeoutMs: { type: "number", minimum: 100, description: "Optional command timeout in milliseconds" }
+      }
+    }
+  },
+  {
+    name: "proofrun_status",
+    description:
+      "Inspect .proofrun/evidence.json against the live Git HEAD, tracked diffs, and untracked file contents to report FRESH, STALE, FAILED, or MISSING status.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        evidence: { type: "string", description: "Path to evidence.json (defaults to <repo>/.proofrun/evidence.json)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_gate",
+    description:
+      "Evaluate the deterministic ProofRun verification gate before finishing a task, pushing, or opening a PR.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        evidence: { type: "string", description: "Path to evidence.json (defaults to <repo>/.proofrun/evidence.json)" },
+        requireCleanTree: { type: "boolean", description: "Block if uncommitted changes exist in the working tree" },
+        requireMedia: { type: "boolean", description: "For journey evidence bundles, require verified media on every step (default true)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_pixel_check",
+    description:
+      "Decode a local PNG screenshot with pure Node.js (no external dependencies) and verify it is not a blank or uniform single-color crash screen.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path"],
+      properties: {
+        path: { type: "string", description: "Path to a local PNG file" },
+        blankDominantThreshold: { type: "number", minimum: 0.5, maximum: 1, description: "Dominant color ratio threshold (default 0.985)" },
+        blankStdDevThreshold: { type: "number", minimum: 0, description: "Luminance standard deviation threshold (default 1.5)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_pixel_diff",
+    description:
+      "Compare two local PNG screenshots at the pixel level (dimensions, differing pixel ratio, max RGBA delta, and blank-screen checks).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["beforePath", "afterPath"],
+      properties: {
+        beforePath: { type: "string", description: "Path to baseline PNG file" },
+        afterPath: { type: "string", description: "Path to candidate PNG file" },
+        channelTolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel tolerance 0-255 (default 8)" },
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Allowed differing pixel ratio (default 0.01)" }
+      }
+    }
+  }
+]);
+
+export async function inspectEvidenceStatus(options = {}) {
+  const repo = resolve(options.repo ?? process.cwd());
+  const evidencePath = resolve(options.evidence ?? join(repo, ".proofrun", "evidence.json"));
+  const current = await computeFingerprint(repo);
+
+  let evidence;
+  try {
+    evidence = JSON.parse(await readFile(evidencePath, "utf8"));
+  } catch {
+    return {
+      status: "MISSING",
+      evidencePath,
+      repo,
+      reason: `No verification evidence found at ${evidencePath}`,
+      current
+    };
+  }
+
+  const verify = RECORD_KINDS.has(evidence.kind)
+    ? await verifyRecordedEvidence(evidencePath, repo)
+    : await verifyEvidence(evidencePath, repo);
+
+  const changedFiles = (current.workingTreeStatus || "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.slice(3).trim());
+
+  let status = "FRESH";
+  if (evidence.status !== "PASSED") status = "FAILED";
+  else if (verify.status !== "FRESH") status = "STALE";
+
+  return {
+    status,
+    evidenceStatus: evidence.status ?? "UNKNOWN",
+    freshness: verify.status,
+    kind: evidence.kind ?? "unknown",
+    name: evidence.name ?? null,
+    evidencePath,
+    repo,
+    expected: verify.expected,
+    current: verify.current ?? current,
+    changedFiles,
+    summary: evidence.summary ?? null
+  };
+}
+
+export async function callMcpTool(name, args = {}, defaults = {}) {
+  const defaultRepo = resolve(defaults.repo ?? process.cwd());
+
+  if (name === "proofrun_record") {
+    if (!Array.isArray(args.command) || args.command.length === 0 || !args.command.every((x) => typeof x === "string" && x.length > 0)) {
+      throw new Error("proofrun_record requires `command` as a non-empty array of strings");
+    }
+    const repo = resolve(args.repo ?? defaultRepo);
+    const out = resolve(args.out ?? join(repo, ".proofrun"));
+    const { manifest, manifestPath } = await recordCommand(args.command, {
+      repo,
+      out,
+      name: args.name,
+      timeoutMs: args.timeoutMs
+    });
+    const step = manifest.steps?.[0] ?? {};
+    return {
+      status: manifest.status,
+      exitCode: step.exitCode ?? 0,
+      durationMs: step.durationMs ?? 0,
+      mutatedDuringRun: manifest.mutatedDuringRun,
+      evidencePath: manifestPath,
+      fingerprint: manifest.fingerprint,
+      stdoutTail: step.stdoutTail ?? "",
+      stderrTail: step.stderrTail ?? ""
+    };
+  }
+
+  if (name === "proofrun_status") {
+    return inspectEvidenceStatus({
+      repo: args.repo ?? defaultRepo,
+      evidence: args.evidence
+    });
+  }
+
+  if (name === "proofrun_gate") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const evidencePath = resolve(args.evidence ?? join(repo, ".proofrun", "evidence.json"));
+    let parsed = null;
+    try {
+      parsed = JSON.parse(await readFile(evidencePath, "utf8"));
+    } catch {
+      parsed = null;
+    }
+
+    if (!parsed || RECORD_KINDS.has(parsed.kind)) {
+      const verdict = await evaluateClaudeHook(
+        { hook_event_name: "Stop", cwd: repo },
+        { event: "Stop", repo, evidence: evidencePath, strictStop: true, requireCleanTree: Boolean(args.requireCleanTree) }
+      );
+      return {
+        allow: verdict.allow,
+        decision: verdict.allow ? "ALLOW" : "BLOCK",
+        status: verdict.status,
+        reason: verdict.reason,
+        evidencePath
+      };
+    }
+
+    const report = await gateEvidence(evidencePath, repo, {
+      requireFresh: true,
+      requireMedia: args.requireMedia ?? true
+    });
+    return {
+      allow: report.decision === "ALLOW",
+      decision: report.decision,
+      status: report.decision,
+      reason: report.blocking.length ? `Blocked by: ${report.blocking.join(", ")}` : "All gate policies passed",
+      blocking: report.blocking,
+      warnings: report.warnings,
+      checks: report.checks,
+      evidencePath
+    };
+  }
+
+  if (name === "proofrun_pixel_check") {
+    if (typeof args.path !== "string" || !args.path.trim()) {
+      throw new Error("proofrun_pixel_check requires `path`");
+    }
+    return analyzePngFile(resolve(defaultRepo, args.path), {
+      blankDominantThreshold: args.blankDominantThreshold,
+      blankStdDevThreshold: args.blankStdDevThreshold
+    });
+  }
+
+  if (name === "proofrun_pixel_diff") {
+    if (typeof args.beforePath !== "string" || typeof args.afterPath !== "string") {
+      throw new Error("proofrun_pixel_diff requires `beforePath` and `afterPath`");
+    }
+    return diffPngFiles(resolve(defaultRepo, args.beforePath), resolve(defaultRepo, args.afterPath), {
+      channelTolerance: args.channelTolerance,
+      maxDiffRatio: args.maxDiffRatio
+    });
+  }
+
+  const err = new Error(`Unknown tool: ${name}`);
+  err.code = -32602;
+  throw err;
+}
+
+export async function handleJsonRpcMessage(message, defaults = {}) {
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
+    return {
+      jsonrpc: "2.0",
+      id: message?.id ?? null,
+      error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" }
+    };
+  }
+
+  const isNotification = !Object.prototype.hasOwnProperty.call(message, "id");
+  const { id, method, params = {} } = message;
+
+  if (method === "notifications/initialized" || method === "notifications/cancelled") {
+    return null;
+  }
+
+  if (method === "initialize") {
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : "2025-03-26",
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "proofrun", version: VERSION }
+      }
+    };
+  }
+
+  if (method === "ping") {
+    return { jsonrpc: "2.0", id, result: {} };
+  }
+
+  if (method === "tools/list") {
+    return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+  }
+
+  if (method === "tools/call") {
+    const toolName = params?.name;
+    const toolArgs = params?.arguments ?? {};
+    if (typeof toolName !== "string" || !MCP_TOOLS.some((t) => t.name === toolName)) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: `Unknown tool: ${String(toolName)}` }
+      };
+    }
+    try {
+      const result = await callMcpTool(toolName, toolArgs, defaults);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+          structuredContent: result,
+          isError: false
+        }
+      };
+    } catch (error) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify({ error: error.message }) }],
+          isError: true
+        }
+      };
+    }
+  }
+
+  if (isNotification) return null;
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` }
+  };
+}
+
+export function startMcpServer({
+  input = process.stdin,
+  output = process.stdout,
+  repo = process.cwd()
+} = {}) {
+  let buffer = Buffer.alloc(0);
+  let framing = "newline";
+  let pending = Promise.resolve();
+
+  function writeMessage(response) {
+    if (!response) return;
+    const body = JSON.stringify(response);
+    if (framing === "content-length") {
+      const byteLen = Buffer.byteLength(body, "utf8");
+      output.write(`Content-Length: ${byteLen}\r\n\r\n${body}`);
+    } else {
+      output.write(`${body}\n`);
+    }
+  }
+
+  function enqueuePayload(rawJson) {
+    pending = pending.then(async () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        writeMessage({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" }
+        });
+        return;
+      }
+      const response = await handleJsonRpcMessage(parsed, { repo });
+      writeMessage(response);
+    });
+  }
+
+  function drain() {
+    while (buffer.length > 0) {
+      const textStart = buffer.subarray(0, Math.min(32, buffer.length)).toString("utf8");
+      if (/^Content-Length:\s*\d+/i.test(textStart)) {
+        framing = "content-length";
+        const sepIdx = buffer.indexOf("\r\n\r\n");
+        if (sepIdx === -1) return;
+        const header = buffer.subarray(0, sepIdx).toString("utf8");
+        const match = /Content-Length:\s*(\d+)/i.exec(header);
+        if (!match) {
+          buffer = Buffer.alloc(0);
+          return;
+        }
+        const contentLength = Number(match[1]);
+        const bodyStart = sepIdx + 4;
+        if (buffer.length < bodyStart + contentLength) return;
+        const payload = buffer.subarray(bodyStart, bodyStart + contentLength).toString("utf8");
+        buffer = buffer.subarray(bodyStart + contentLength);
+        enqueuePayload(payload);
+        continue;
+      }
+
+      const nlIdx = buffer.indexOf(0x0a);
+      if (nlIdx === -1) return;
+      const line = buffer.subarray(0, nlIdx).toString("utf8").trim();
+      buffer = buffer.subarray(nlIdx + 1);
+      if (!line) continue;
+      enqueuePayload(line);
+    }
+  }
+
+  return new Promise((resolvePromise) => {
+    input.on("data", (chunk) => {
+      buffer = Buffer.concat([buffer, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
+      drain();
+    });
+    input.on("end", () => {
+      const remaining = buffer.toString("utf8").trim();
+      if (remaining && !/^Content-Length:/i.test(remaining)) {
+        enqueuePayload(remaining);
+      }
+      pending.finally(() => resolvePromise());
+    });
+  });
+}

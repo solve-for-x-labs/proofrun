@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { verifiedMedia } from "./gate.mjs";
+import { diffPngBuffers } from "./png-pixel.mjs";
 
 const exec = promisify(execFile);
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -103,6 +104,7 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
     for (const step of list) {
       const media = await verifiedMedia(step.screenshot, path, step.screenshotSha256);
       step.screenshotSha256 = media?.hash ?? null;
+      step._verifiedBytes = media?.bytes ?? null;
     }
   }
   const range = await commitRange(repo, beforeFp.gitHead, afterFp.gitHead);
@@ -113,12 +115,26 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
     const b = beforeSteps.find((s) => s.id === id) ?? null;
     const a = afterSteps.find((s) => s.id === id) ?? null;
     const verdict = runVerdict(b, a);
+    let pixelDiff = null;
+    if (
+      b?._verifiedBytes &&
+      a?._verifiedBytes &&
+      extname(String(b.screenshot ?? "")).toLowerCase() === ".png" &&
+      extname(String(a.screenshot ?? "")).toLowerCase() === ".png"
+    ) {
+      try {
+        pixelDiff = diffPngBuffers(b._verifiedBytes, a._verifiedBytes);
+      } catch {
+        pixelDiff = null;
+      }
+    }
     steps.push({
       id,
       title: a?.title ?? b?.title ?? id,
       action: a?.action ?? b?.action ?? "observed",
       verdict,
       visual: visualVerdict(b, a),
+      pixelDiff,
       before: b ? { status: b.status, error: b.error, durationMs: b.durationMs, screenshot: await copyMedia(b.screenshot, beforePath, outDir, `before-${index + 1}`, b.screenshotSha256) } : null,
       after: a ? { status: a.status, error: a.error, durationMs: a.durationMs, screenshot: await copyMedia(a.screenshot, afterPath, outDir, `after-${index + 1}`, a.screenshotSha256) } : null,
       pageTitle: a?.pageTitle ?? b?.pageTitle ?? null,
