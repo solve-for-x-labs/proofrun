@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — visual proof & shareable reports for anyone reviewing software\n\nQuickstart (zero config):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun check <https://url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nCheck & journey use optional Playwright: npm install -D playwright && npx playwright install chromium\nDemo and report work with zero third-party dependencies.\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>]\n  proofrun baseline <url> [--out <dir>] [--no-mobile]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile]\n  proofrun pr [compare.json] [--post] [--pr <number>] [--lang ko|en]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -65,6 +65,46 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => 
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "compare") {
+    const module = await import("./compare.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (positional.length === 0) {
+      throw new Error("compare requires `<before-url> <after-url>` or `<after-url>` with a saved baseline");
+    }
+    const beforeUrl = positional.length >= 2 ? positional[0] : null;
+    const afterUrl = positional.length >= 2 ? positional[1] : positional[0];
+    const repo = resolve(option("--repo", process.cwd()));
+    const outDir = argv.includes("--out") ? resolve(option("--out", "proofrun-compare")) : join(repo, ".proofrun", "compare");
+    const baselinePath = argv.includes("--baseline") ? resolve(option("--baseline", "")) : null;
+    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : null;
+    const lang = option("--lang", "ko");
+    const mobile = !argv.includes("--no-mobile");
+    const fullPage = argv.includes("--full-page");
+    const result = await module.runVisualCompare({ beforeUrl, afterUrl, baselinePath, repo, outDir, mobile, fullPage, maxDiffRatio, lang });
+    const summary = result.manifest.surfaces.map((s) => `${s.id}:${s.ok ? "PASS" : "FAIL"}(${s.diffPercent}%)`).join(" ");
+    process.stdout.write(`ProofRun compare ${result.verdict}: ${summary}\nReport: ${result.reportPath}\nPR: ${result.prPath}\n`);
+    if (result.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pr") {
+    const module = await import("./compare.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const repo = resolve(option("--repo", process.cwd()));
+    const lang = option("--lang", "ko");
+    const input = resolve(positional ?? join(repo, ".proofrun", "compare", "compare.json"));
+    const manifest = JSON.parse(await readFile(input, "utf8"));
+    const markdown = module.buildPrCommentMarkdown(manifest, { lang });
+    if (argv.includes("--post")) {
+      const prNum = argv.includes("--pr") ? option("--pr", null) : null;
+      const posted = await module.postPrComment({ repo, pr: prNum, markdown });
+      process.stdout.write(`ProofRun PR comment posted${posted.output ? `: ${posted.output}` : ""}\n`);
+    } else {
+      process.stdout.write(markdown);
+    }
+    return;
+  }
   if (argv[0] === "ui") {
     const module = await import("./ui.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
@@ -299,6 +339,17 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
+  if (/^https?:\/\//i.test(String(argv[1] ?? ""))) {
+    const module = await import("./compare.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "baseline");
+    const mobile = !argv.includes("--no-mobile");
+    const fullPage = argv.includes("--full-page");
+    const result = await module.captureVisualBaseline(argv[1], { repo, outDir, mobile, fullPage });
+    process.stdout.write(`ProofRun baseline saved: ${result.baselinePath} (${result.manifest.surfaces.length} surfaces via ${result.manifest.runtime.browser})\n`);
+    return;
+  }
   const source = resolve(argv[1] ?? "");
   const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
   const out = resolve(option("--out", "proofrun-output"));

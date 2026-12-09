@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);

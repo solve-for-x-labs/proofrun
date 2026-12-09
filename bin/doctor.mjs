@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
+import { findSystemBrowser } from "./cdp.mjs";
 
 const exec = promisify(execFile);
 
@@ -17,7 +18,8 @@ export async function runDoctor({
   repo = process.cwd(),
   lang = "ko",
   nodeVersion = process.versions.node,
-  playwrightProbe = null
+  playwrightProbe = null,
+  browserProbe = null
 } = {}) {
   const absRepo = resolve(repo);
   const isKo = lang !== "en";
@@ -26,6 +28,10 @@ export async function runDoctor({
 
   const gitVer = await checkCommand("git", ["--version"], absRepo);
   const gitRepo = gitVer.ok ? await checkCommand("git", ["rev-parse", "--is-inside-work-tree"], absRepo) : { ok: false };
+
+  const systemBrowser = typeof browserProbe === "function"
+    ? await browserProbe()
+    : await findSystemBrowser();
 
   let playwrightOk = false;
   if (typeof playwrightProbe === "function") {
@@ -65,6 +71,17 @@ export async function runDoctor({
             : (isKo ? `${gitVer.output} · 현재 폴더는 일반 폴더입니다 (단독 시각 보고서 생성 가능)` : `${gitVer.output} · not inside a Git repo (standalone visual reports work fine)`))
         : (isKo ? "Git이 설치되어 있지 않습니다 (단독 demo/report/check는 사용 가능, 최신성 검증은 제한)" : "Git not found (standalone demo/report/check still work; Git freshness disabled)"),
       remedy: gitVer.ok ? null : "Install Git if you want SHA-256 freshness binding."
+    },
+    {
+      id: "browser",
+      status: systemBrowser ? "PASS" : (playwrightOk ? "PASS" : "INFO"),
+      browserName: systemBrowser?.name ?? (playwrightOk ? "Playwright Chromium" : null),
+      detail: systemBrowser
+        ? (isKo ? `${systemBrowser.name} 감지됨 · 추가 설치 없이 바로 캡처 가능` : `${systemBrowser.name} detected — zero-install capture ready`)
+        : (playwrightOk
+            ? (isKo ? "Playwright Chromium 사용 가능" : "Playwright Chromium ready")
+            : (isKo ? "Chrome/Edge/Brave 미감지 · 설치하거나 Playwright를 추가하세요" : "No Chrome/Edge/Brave detected — install Chrome or Playwright")),
+      remedy: systemBrowser || playwrightOk ? null : "Install Google Chrome or run: npm install -D playwright && npx playwright install chromium"
     },
     {
       id: "playwright",

@@ -177,6 +177,30 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     const runsData = await (await fetch(`${base}/api/runs`)).json();
     assert.equal(runsData.runs.length, 2);
     assert.equal(runsData.decisions.length, 1);
+
+    // 7. Save visual baseline + run Before/After compare via Studio API + clean download
+    const baseSave = await (await fetch(`${base}/api/baseline`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ url: "https://example.local/", mobile: true })
+    })).json();
+    assert.equal(baseSave.ok, true);
+
+    const baseInfo = await (await fetch(`${base}/api/baseline`)).json();
+    assert.equal(baseInfo.exists, true);
+
+    const cmpRes = await (await fetch(`${base}/api/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local/after", mobile: true, lang: "ko" })
+    })).json();
+    assert.equal(cmpRes.verdict, "PASS");
+    assert.equal(cmpRes.report.surfaces.length, 2);
+    assert.match(cmpRes.report.surfaces[0].diffSrc, /^data:image\/png;base64,/);
+
+    const cmpDownload = await (await fetch(`${base}/runs/${cmpRes.runId}/download`)).text();
+    assert.ok(!cmpDownload.includes(studio.token), "downloaded compare HTML must NEVER leak local CSRF token");
+    assert.match(cmpDownload, /compare-frame/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

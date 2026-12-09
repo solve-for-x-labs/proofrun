@@ -293,8 +293,9 @@ export function analyzePngPixels(buffer, options = {}) {
   const luminanceStdDev = Math.sqrt(variance);
   const dominantColorRatio = maxBucketCount / totalPixels;
   const isBlank =
-    dominantColorRatio >= blankDominantThreshold ||
-    luminanceStdDev <= blankStdDevThreshold;
+    dominantColorRatio >= Math.max(blankDominantThreshold, 0.997) ||
+    luminanceStdDev <= blankStdDevThreshold ||
+    (dominantColorRatio >= blankDominantThreshold && luminanceStdDev <= 6.0);
 
   return {
     width,
@@ -383,5 +384,84 @@ export async function diffPngFiles(beforePath, afterPath, options = {}) {
     beforePath: resolve(beforePath),
     afterPath: resolve(afterPath),
     ...diffPngBuffers(beforeBuf, afterBuf, options)
+  };
+}
+
+export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
+  const {
+    channelTolerance = 10,
+    maxDiffRatio = 0.01
+  } = options;
+
+  const before = decodePng(beforeBuf);
+  const after = decodePng(afterBuf);
+  const width = Math.max(before.width, after.width);
+  const height = Math.max(before.height, after.height);
+  const sameDimensions = before.width === after.width && before.height === after.height;
+  const out = Buffer.alloc(width * height * 4);
+  const totalPixels = width * height;
+  let diffPixels = 0;
+  let maxChannelDelta = 0;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const dst = (y * width + x) * 4;
+      const inB = x < before.width && y < before.height;
+      const inA = x < after.width && y < after.height;
+
+      if (!inB || !inA) {
+        diffPixels += 1;
+        maxChannelDelta = 255;
+        // Soft amber highlight for added/removed canvas region
+        out[dst] = 245;
+        out[dst + 1] = 158;
+        out[dst + 2] = 11;
+        out[dst + 3] = 255;
+        continue;
+      }
+
+      const bi = (y * before.width + x) * 4;
+      const ai = (y * after.width + x) * 4;
+      const dr = Math.abs(before.rgba[bi] - after.rgba[ai]);
+      const dg = Math.abs(before.rgba[bi + 1] - after.rgba[ai + 1]);
+      const db = Math.abs(before.rgba[bi + 2] - after.rgba[ai + 2]);
+      const da = Math.abs(before.rgba[bi + 3] - after.rgba[ai + 3]);
+      const delta = Math.max(dr, dg, db, da);
+      if (delta > maxChannelDelta) maxChannelDelta = delta;
+
+      if (delta > channelTolerance) {
+        diffPixels += 1;
+        const strength = Math.min(1, 0.45 + (delta / 255) * 0.55);
+        out[dst] = Math.round(239 * strength + 255 * (1 - strength));
+        out[dst + 1] = Math.round(68 * strength + 228 * (1 - strength));
+        out[dst + 2] = Math.round(68 * strength + 230 * (1 - strength));
+        out[dst + 3] = 255;
+      } else {
+        const luma = Math.round(0.299 * after.rgba[ai] + 0.587 * after.rgba[ai + 1] + 0.114 * after.rgba[ai + 2]);
+        const soft = Math.round(luma * 0.28 + 255 * 0.72);
+        out[dst] = soft;
+        out[dst + 1] = soft;
+        out[dst + 2] = soft;
+        out[dst + 3] = 255;
+      }
+    }
+  }
+
+  const diffRatio = totalPixels > 0 ? diffPixels / totalPixels : 0;
+  let verdict = "VISUAL_DIFF_EXCEEDED";
+  if (diffPixels === 0 && sameDimensions) verdict = "IDENTICAL";
+  else if (diffRatio <= maxDiffRatio && sameDimensions) verdict = "WITHIN_THRESHOLD";
+
+  return {
+    pngBuffer: encodePngRgba(width, height, out),
+    width,
+    height,
+    sameDimensions,
+    totalPixels,
+    diffPixels,
+    diffRatio: Number(diffRatio.toFixed(6)),
+    diffPercent: Number((diffRatio * 100).toFixed(2)),
+    maxChannelDelta,
+    verdict
   };
 }

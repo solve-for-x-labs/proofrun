@@ -6,6 +6,7 @@ import { verifyEvidence } from "./journey.mjs";
 import { evaluateClaudeHook } from "./hook.mjs";
 import { gateEvidence } from "./gate.mjs";
 import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
+import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 
 const VERSION = (() => {
   try {
@@ -15,7 +16,7 @@ const VERSION = (() => {
   }
 })();
 
-const RECORD_KINDS = new Set(["proofrun-command-record", "proofrun-playwright-record"]);
+const RECORD_KINDS = new Set(["proofrun-command-record", "proofrun-playwright-record", "proofrun-url-check"]);
 
 export const MCP_TOOLS = Object.freeze([
   {
@@ -96,6 +97,38 @@ export const MCP_TOOLS = Object.freeze([
         afterPath: { type: "string", description: "Path to candidate PNG file" },
         channelTolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel tolerance 0-255 (default 8)" },
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Allowed differing pixel ratio (default 0.01)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_baseline",
+    description:
+      "Capture a Before visual baseline of a live URL using your installed Chrome (zero Playwright setup) before editing UI code.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["url"],
+      properties: {
+        url: { type: "string", description: "Target http:// or https:// URL" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_compare",
+    description:
+      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps, catch blank screens / mobile overflow / console & network errors, and bind visual proof into .proofrun/evidence.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["afterUrl"],
+      properties: {
+        beforeUrl: { type: "string", description: "Optional Before URL; omit to compare against the saved proofrun_baseline" },
+        afterUrl: { type: "string", description: "Target After URL to verify" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        mobile: { type: "boolean", description: "Also compare mobile viewport (default true)" },
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" }
       }
     }
   }
@@ -240,6 +273,51 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       channelTolerance: args.channelTolerance,
       maxDiffRatio: args.maxDiffRatio
     });
+  }
+
+  if (name === "proofrun_baseline") {
+    if (typeof args.url !== "string" || !args.url.trim()) {
+      throw new Error("proofrun_baseline requires `url`");
+    }
+    const repo = resolve(args.repo ?? defaultRepo);
+    const saved = await captureVisualBaseline(args.url, {
+      repo,
+      mobile: args.mobile !== false
+    });
+    return {
+      ok: true,
+      url: saved.manifest.url,
+      baselinePath: saved.baselinePath,
+      browser: saved.manifest.runtime.browser,
+      surfaces: saved.manifest.surfaces.map((s) => ({ id: s.id, status: s.status, overflowPx: s.overflowPx }))
+    };
+  }
+
+  if (name === "proofrun_compare") {
+    if (typeof args.afterUrl !== "string" || !args.afterUrl.trim()) {
+      throw new Error("proofrun_compare requires `afterUrl`");
+    }
+    const repo = resolve(args.repo ?? defaultRepo);
+    const result = await runVisualCompare({
+      beforeUrl: args.beforeUrl || null,
+      afterUrl: args.afterUrl,
+      repo,
+      mobile: args.mobile !== false,
+      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null
+    });
+    return {
+      verdict: result.verdict,
+      reportPath: result.reportPath,
+      prPath: result.prPath,
+      prMarkdown: result.prMarkdownEn,
+      surfaces: result.manifest.surfaces.map((s) => ({
+        id: s.id,
+        ok: s.ok,
+        diffPercent: s.diffPercent,
+        overflowPx: s.overflowPx,
+        issues: s.issues
+      }))
+    };
   }
 
   const err = new Error(`Unknown tool: ${name}`);

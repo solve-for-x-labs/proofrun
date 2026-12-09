@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
+import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
@@ -103,7 +104,27 @@ async function listRuns(runsDir) {
     const items = [];
     for (const entry of entries) {
       if (!entry.isDirectory() || !RUN_ID_RE.test(entry.name)) continue;
-      const evPath = join(runsDir, entry.name, "evidence.json");
+      const runDir = join(runsDir, entry.name);
+      const cmpPath = join(runDir, "compare.json");
+      const evPath = join(runDir, "evidence.json");
+      try {
+        const cmp = JSON.parse(await readFile(cmpPath, "utf8"));
+        const info = await stat(cmpPath);
+        items.push({
+          runId: entry.name,
+          name: cmp.afterUrl ?? entry.name,
+          kind: "proofrun-visual-compare",
+          status: cmp.status ?? "PASSED",
+          verdict: cmp.verdict ?? "PASS",
+          beforeUrl: cmp.beforeUrl ?? null,
+          afterUrl: cmp.afterUrl ?? null,
+          demoSample: false,
+          stepsCount: Array.isArray(cmp.surfaces) ? cmp.surfaces.length : 0,
+          capturedAt: cmp.capturedAt ?? info.mtime.toISOString(),
+          mtimeMs: info.mtimeMs
+        });
+        continue;
+      } catch {}
       try {
         const ev = JSON.parse(await readFile(evPath, "utf8"));
         const info = await stat(evPath);
@@ -118,15 +139,49 @@ async function listRuns(runsDir) {
           capturedAt: ev.fingerprint?.capturedAt ?? info.mtime.toISOString(),
           mtimeMs: info.mtimeMs
         });
-      } catch {
-        // ignore incomplete run directories
-      }
+      } catch {}
     }
     items.sort((a, b) => b.mtimeMs - a.mtimeMs);
     return items.slice(0, 30);
   } catch {
     return [];
   }
+}
+
+async function loadComparePayload(runDir, runId) {
+  const cmpPath = join(runDir, "compare.json");
+  const manifest = JSON.parse(await readFile(cmpPath, "utf8"));
+  const prKo = await readFile(join(runDir, "pr-comment.md"), "utf8").catch(() => "");
+  const surfaces = [];
+  for (const s of manifest.surfaces ?? []) {
+    const [bBuf, aBuf, dBuf] = await Promise.all([
+      readFile(join(runDir, s.before.screenshot)).catch(() => null),
+      readFile(join(runDir, s.after.screenshot)).catch(() => null),
+      readFile(join(runDir, s.diffScreenshot)).catch(() => null)
+    ]);
+    surfaces.push({
+      id: s.id,
+      labelKo: s.labelKo,
+      labelEn: s.labelEn,
+      ok: s.ok,
+      diffPercent: s.diffPercent,
+      afterBlank: s.afterBlank,
+      overflowPx: s.overflowPx,
+      issues: s.issues ?? [],
+      beforeSrc: bBuf ? `data:image/png;base64,${bBuf.toString("base64")}` : null,
+      afterSrc: aBuf ? `data:image/png;base64,${aBuf.toString("base64")}` : null,
+      diffSrc: dBuf ? `data:image/png;base64,${dBuf.toString("base64")}` : null
+    });
+  }
+  return {
+    runId,
+    verdict: manifest.verdict,
+    beforeUrl: manifest.beforeUrl,
+    afterUrl: manifest.afterUrl,
+    prMarkdownKo: prKo,
+    prMarkdownEn: prKo,
+    surfaces
+  };
 }
 
 function serializeRunDetail(runId, model) {
@@ -194,7 +249,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     :root {
       color-scheme: light;
       --bg: #ffffff;
-      --surface: #f7f8fa;
+      --stage: #f7f8fa;
       --track: #f2f4f6;
       --line: #e5e8eb;
       --line-strong: #d1d6db;
@@ -208,13 +263,13 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       --fail: #e53935;
       --fail-bg: #fff5f5;
       --shadow-bar: 0 2px 12px rgba(15, 23, 42, .05);
-      --shadow-frame: 0 10px 30px rgba(15, 23, 42, .07);
-      --shadow-pill: 0 1px 3px rgba(15, 23, 42, .08);
+      --shadow-frame: 0 12px 32px rgba(15, 23, 42, .08);
+      --shadow-pill: 0 1px 2px rgba(15, 23, 42, .08);
     }
     :root:has(> head > meta[name="color-scheme"][content="dark"]) {
       color-scheme: dark;
       --bg: #111315;
-      --surface: #181b1f;
+      --stage: #181b1f;
       --track: #22262c;
       --line: #2a2f37;
       --line-strong: #3a414b;
@@ -228,395 +283,298 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       --fail: #f87171;
       --fail-bg: #2a181a;
       --shadow-bar: 0 4px 16px rgba(0, 0, 0, .3);
-      --shadow-frame: 0 12px 32px rgba(0, 0, 0, .42);
-      --shadow-pill: 0 1px 3px rgba(0, 0, 0, .35);
+      --shadow-frame: 0 14px 36px rgba(0, 0, 0, .45);
+      --shadow-pill: 0 1px 2px rgba(0, 0, 0, .4);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; }
     body {
       margin: 0;
       background: var(--bg);
       color: var(--ink);
-      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", system-ui, sans-serif;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", system-ui, sans-serif;
       word-break: keep-all;
-      overflow-wrap: break-word;
       -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
     }
 
-    .nav-wrap { border-bottom: 1px solid var(--line); background: var(--bg); }
-    .nav {
-      max-width: 920px; margin: 0 auto; padding: 14px 24px;
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    .topbar {
+      height: 52px; flex-shrink: 0;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+      padding: 0 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
-    .doctor-pill {
+    .tb-left, .tb-center, .tb-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
+    .stat-pill {
       display: inline-flex; align-items: center; gap: 6px;
-      font-size: 12px; font-weight: 600; color: var(--ink-3);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: var(--track); color: var(--ink-2); white-space: nowrap;
     }
-    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0; background: var(--pass); }
+    .stat-pill.fail { background: var(--fail-bg); color: var(--fail); }
+    .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; flex-shrink: 0; }
     .dot.warn { background: var(--warn); }
     .dot.fail { background: var(--fail); }
-    .nav-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 9px; }
+    .seg-btn {
+      font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent;
+      color: var(--ink-2); border-radius: 7px; padding: 5px 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
 
     button, .link-btn {
-      font: inherit; font-size: 13px; font-weight: 600;
-      border: 0; background: transparent; color: var(--ink-2);
-      border-radius: 8px; padding: 7px 11px; cursor: pointer;
-      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent;
+      color: var(--ink-2); border-radius: 8px; padding: 6px 10px; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
       transition: background .12s ease, color .12s ease;
     }
     button:hover, .link-btn:hover { background: var(--track); color: var(--ink); }
     button:disabled { opacity: .55; cursor: wait; }
     button:focus-visible, .link-btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    button.btn-primary, .link-btn.btn-primary {
-      background: var(--accent); color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 14px;
+    button.btn-accent { background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 9px; font-size: 13.5px; }
+    button.btn-accent:hover { background: var(--accent-hover); color: #fff; }
+    button.btn-ink { background: var(--ink); color: var(--bg); padding: 6px 12px; }
+    button.btn-ink:hover { opacity: .88; background: var(--ink); color: var(--bg); }
+    button.btn-outline, .link-btn.btn-outline { border: 1px solid var(--line-strong); color: var(--ink); background: var(--bg); }
+    .icon-btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+
+    /* Empty full-height pure-white launch state */
+    .empty-view {
+      flex: 1 1 auto;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px;
     }
-    button.btn-primary:hover, .link-btn.btn-primary:hover { background: var(--accent-hover); color: #fff; }
-    button.btn-secondary, .link-btn.btn-secondary {
-      background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong);
-      padding: 10px 18px; border-radius: 10px; font-size: 14px;
+    .empty-box { width: 100%; max-width: 740px; }
+    .empty-box h1 {
+      margin: 0 0 20px; text-align: center;
+      font-size: clamp(24px, 3vw, 30px); font-weight: 700; letter-spacing: -.03em;
     }
-    button.btn-secondary:hover, .link-btn.btn-secondary:hover { background: var(--track); }
-    button.btn-secondary[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
-    button.btn-primary[aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(255,255,255,.45); }
-    .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
 
-    .shell { max-width: 920px; margin: 0 auto; padding: 36px 24px 80px; }
-
-    .hero { margin-bottom: 24px; }
-    .hero h1 { margin: 0 0 8px; font-size: clamp(24px, 3.2vw, 30px); font-weight: 700; letter-spacing: -.025em; line-height: 1.3; }
-    .hero p { margin: 0; font-size: 15px; color: var(--ink-2); }
-
-    .spotlight {
-      display: flex; align-items: center; gap: 8px;
-      padding: 6px 6px 6px 16px;
+    .compare-form {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 6px 6px 14px;
       border-radius: 14px; border: 1px solid var(--line-strong);
       background: var(--bg); box-shadow: var(--shadow-bar);
-      transition: border-color .15s ease, box-shadow .15s ease;
     }
-    .spotlight:focus-within {
+    .compare-form:focus-within {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
     }
-    .url-input {
-      flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: var(--ink);
-      font: inherit; font-size: 15px; padding: 8px 4px; outline: none;
+    .url-field {
+      flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--ink);
+      font: inherit; font-size: 14px; padding: 8px 4px; outline: none;
     }
-    .url-input:focus-visible { outline: none; }
-    .url-input::placeholder { color: var(--ink-3); }
+    .url-field:focus-visible { outline: none; }
+    .url-field::placeholder { color: var(--ink-3); }
+    .swap-sep { color: var(--line-strong); font-weight: 600; flex-shrink: 0; user-select: none; }
 
-    .cmd-sub {
+    .form-meta {
       margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
     }
-    .cmd-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-    .check-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-    .demo-link { color: var(--accent); padding: 4px 8px; font-size: 13px; font-weight: 600; }
-    .demo-link:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
-    .busy-line { font-size: 13px; color: var(--ink-3); }
+    .form-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .base-pill { color: var(--accent); font-weight: 600; padding: 4px 8px; }
+    .busy-msg { font-size: 12.5px; color: var(--ink-3); }
 
-    .err-strip {
-      margin-top: 14px; padding: 14px 16px; border-radius: 12px;
-      background: var(--fail-bg); color: var(--fail); font-size: 14px;
-    }
-    .err-strip strong { display: block; font-size: 14px; }
-    .err-strip p { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; }
-    .err-strip code {
-      display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px;
-      background: var(--bg); color: var(--ink-2); font: 12px/1.45 ui-monospace, monospace;
-      overflow-wrap: anywhere;
-    }
-
-    .runs-strip {
-      margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line);
-      display: flex; align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 4px;
-    }
-    .runs-label { font-size: 12px; font-weight: 600; color: var(--ink-3); flex-shrink: 0; margin-right: 4px; }
-    .run-pill {
-      flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px;
-      padding: 6px 12px; border-radius: 999px;
-      background: var(--surface); border: 1px solid var(--line);
-      font-size: 13px; font-weight: 600; color: var(--ink-2);
-    }
-    .run-pill:hover { background: var(--track); color: var(--ink); }
-    .run-pill.active {
-      background: var(--ink); color: var(--bg); border-color: var(--ink);
-    }
-    .run-pill small { font-size: 11px; font-weight: 500; opacity: .7; }
-
-    .canvas { margin-top: 28px; }
-    .verdict-top {
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 16px; flex-wrap: wrap;
-    }
-    .status-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
-    .status-line.pass { color: var(--pass); }
-    .status-line.warn { color: var(--warn); }
-    .status-line.fail { color: var(--fail); }
-    h2.headline { margin: 8px 0 6px; font-size: clamp(22px, 3vw, 28px); font-weight: 700; letter-spacing: -.025em; line-height: 1.3; }
-    .meta-sub { margin: 0; font-size: 14px; color: var(--ink-3); }
-    .canvas-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
-    .demo-note {
-      margin-top: 14px; padding: 11px 14px; border-radius: 10px;
-      background: var(--surface); border: 1px solid var(--line);
-      font-size: 13px; color: var(--ink-2);
-    }
-
-    .stage-wrap { margin-top: 24px; }
-    .stage-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-    .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 10px; }
-    .seg-btn {
-      padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      color: var(--ink-2); background: transparent;
-      display: inline-flex; align-items: center; gap: 6px;
-    }
-    .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
-    .stage-hint { font-size: 13px; color: var(--ink-3); }
-
-    .stage {
-      background: var(--surface); border: 1px solid var(--line);
-      border-radius: 18px; padding: 24px;
-    }
-    .shot-trigger {
-      display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0;
-      border-radius: 12px; overflow: hidden;
-      background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
-      cursor: zoom-in;
-    }
-    .shot-trigger:hover { background: #ffffff; }
-    .shot-trigger img { max-width: 100%; max-height: 540px; width: auto; height: auto; display: block; margin: 0 auto; background: #ffffff; }
-    .no-shot { padding: 56px 20px; text-align: center; color: var(--ink-3); font-size: 14px; }
-    .stage-foot {
-      margin-top: 14px; display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
-    }
-    .stage-foot-url { color: var(--ink-3); overflow-wrap: anywhere; }
-    .inline-memo {
-      margin-top: 12px; width: 100%; font: inherit; font-size: 13px;
-      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
-      background: var(--bg); color: var(--ink);
-    }
-    .step-error-strip {
+    .err-bar {
       margin-top: 12px; padding: 10px 14px; border-radius: 10px;
-      background: var(--fail-bg); color: var(--fail); font-size: 13px; font-weight: 500;
+      background: var(--fail-bg); color: var(--fail); font-size: 13px;
     }
 
-    .explain-wrap { margin-top: 28px; }
-    .explain-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .explain-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
-    .explain-list { border-top: 1px solid var(--line); }
-    .explain-row { padding: 16px 0 16px 14px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--warn); }
-    .explain-row.high { border-left-color: var(--fail); }
-    .explain-row h4 { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
-    .explain-row p { margin: 3px 0; font-size: 14px; color: var(--ink-2); }
-    .explain-row .act { color: var(--ink); font-weight: 600; margin-top: 6px; }
-    .raw-det { margin-top: 8px; }
-    .raw-det summary { cursor: pointer; font-size: 12px; color: var(--ink-3); font-weight: 600; }
-    .raw-det code {
-      display: block; margin-top: 6px; padding: 9px 12px; border-radius: 8px;
-      background: var(--surface); border: 1px solid var(--line);
-      font: 12px/1.5 ui-monospace, SFMono-Regular, monospace; color: var(--ink-2); overflow-wrap: anywhere;
+    /* Compact docked command strip once comparing */
+    .dock-bar {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+      padding: 8px 20px;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .dock-bar .compare-form {
+      width: 100%; max-width: 820px; padding: 4px 4px 4px 12px; border-radius: 10px; box-shadow: none;
+    }
+    .dock-bar .url-field { font-size: 13px; padding: 5px 4px; }
+    .dock-bar button.btn-accent { padding: 6px 14px; font-size: 12.5px; border-radius: 7px; }
+
+    /* 90% Viewport Pure Visual Workspace */
+    .workspace {
+      flex: 1 1 auto;
+      background: var(--stage);
+      padding: 18px 20px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px;
+      min-height: 0;
+      overflow: auto;
+    }
+    .compare-frame {
+      position: relative;
+      display: inline-block;
+      max-width: min(100%, 1280px);
+      max-height: calc(100vh - 160px);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-frame);
+      user-select: none;
+      touch-action: none;
+      --split: 50%;
+    }
+    .compare-frame img {
+      display: block; max-width: 100%; max-height: calc(100vh - 160px);
+      width: auto; height: auto; pointer-events: none;
+    }
+    .layer-before {
+      position: absolute; inset: 0;
+      clip-path: inset(0 calc(100% - var(--split)) 0 0);
+    }
+    .layer-before img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+    .divider {
+      position: absolute; top: 0; bottom: 0; left: var(--split);
+      width: 2px; background: var(--accent); transform: translateX(-1px);
+      pointer-events: none;
+    }
+    .handle {
+      position: absolute; top: 50%; left: var(--split);
+      transform: translate(-50%, -50%);
+      width: 36px; height: 36px; border-radius: 999px;
+      background: #ffffff; color: #191f28;
+      border: 1px solid rgba(15, 23, 42, .14);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
+      display: flex; align-items: center; justify-content: center;
+      cursor: ew-resize;
+    }
+    .corner-tag {
+      position: absolute; bottom: 12px;
+      padding: 3px 9px; border-radius: 6px;
+      background: rgba(25, 31, 40, .74); color: #ffffff;
+      font-size: 11.5px; font-weight: 600;
+      pointer-events: none; transition: opacity .15s ease;
+    }
+    .corner-tag.left { left: 12px; }
+    .corner-tag.right { right: 12px; }
+    .compare-frame.dragging .corner-tag { opacity: 0; }
+    .range-a11y {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      margin: 0; opacity: 0; cursor: ew-resize;
     }
 
-    .signoff {
-      margin-top: 32px; background: var(--surface); border: 1px solid var(--line);
-      border-radius: 18px; padding: 22px 24px;
+    .side-grid {
+      width: 100%; max-width: 1360px;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+      align-items: start;
     }
-    .signoff-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .signoff-bar h3 { margin: 0 0 2px; font-size: 17px; font-weight: 700; }
-    .signoff-bar p { margin: 0; font-size: 13px; color: var(--ink-2); }
-    .signoff-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-    .signoff-drawer { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
-    .drawer-grid { display: grid; grid-template-columns: 200px 1fr; gap: 10px; }
-    .field {
-      width: 100%; font: inherit; font-size: 14px; padding: 10px 12px;
-      border-radius: 10px; border: 1px solid var(--line-strong);
-      background: var(--bg); color: var(--ink);
+    .side-col { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+    .side-label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+    .shot-btn {
+      padding: 0; border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--line); background: #ffffff;
+      box-shadow: var(--shadow-frame); cursor: zoom-in;
+      max-width: 100%;
     }
-    .drawer-actions { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .drawer-preview { margin-top: 10px; }
-    .drawer-preview summary { cursor: pointer; font-size: 12px; color: var(--ink-3); }
-    .drawer-preview pre {
-      margin: 8px 0 0; padding: 12px; border-radius: 10px; background: var(--bg);
-      border: 1px solid var(--line); font: 12px/1.5 ui-monospace, SFMono-Regular, monospace;
-      color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
-    }
+    .shot-btn:hover { background: #ffffff; }
+    .shot-btn img { display: block; max-width: 100%; max-height: calc(100vh - 190px); width: auto; height: auto; }
 
-    details.tech-foot { margin-top: 24px; font-size: 13px; color: var(--ink-3); }
-    details.tech-foot > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
-    .kv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
-    .kv { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-    .kv code { display: block; margin-top: 3px; font: 12px ui-monospace, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
-    .log-ul { margin: 8px 0 0; padding-left: 18px; max-height: 200px; overflow: auto; }
-
-    .decisions-wrap { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--line); }
-    .decisions-wrap h3 { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--ink-2); }
-    .dec-list { list-style: none; margin: 0; padding: 0; }
-    .dec-item {
-      padding: 12px 0; border-bottom: 1px solid var(--line);
-      display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
-      font-size: 14px;
+    .issues-bar {
+      width: 100%; max-width: 1040px;
+      background: var(--bg); border: 1px solid var(--line);
+      border-radius: 12px; padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 8px;
     }
-    .dec-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .dec-tag { font-size: 12px; font-weight: 700; }
-    .dec-tag.pass { color: var(--pass); }
-    .dec-tag.warn { color: var(--warn); }
-    .dec-meta { font-size: 13px; color: var(--ink-3); }
-
-    .empty-state {
-      margin-top: 32px; padding: 48px 24px; text-align: center;
-      border-radius: 18px; background: var(--surface); border: 1px solid var(--line);
+    .issue-item {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      font-size: 13px; border-left: 3px solid var(--fail); padding-left: 10px;
     }
-    .empty-state p { margin: 0 0 16px; color: var(--ink-2); font-size: 15px; }
+    .issue-item strong { color: var(--fail); font-weight: 700; }
+    .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); overflow-wrap: anywhere; }
 
     dialog.lightbox {
-      max-width: min(94vw, 1240px); max-height: 92vh;
-      border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+      max-width: min(95vw, 1360px); max-height: 92vh;
+      border: 1px solid var(--line); border-radius: 14px; padding: 14px;
       background: var(--bg); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.22);
     }
     dialog.lightbox:modal { overscroll-behavior: contain; }
     dialog.lightbox::backdrop { background: rgba(15, 23, 42, .56); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
-    .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
-    .lb-head h1 { font-size: 16px; margin: 0; font-weight: 700; }
-    .lb-img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+    .lb-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .lb-head h1 { margin: 0; font-size: 14px; font-weight: 700; }
+    .lb-img { max-width: 100%; max-height: 80vh; display: block; margin: 0 auto; border-radius: 8px; background: #fff; border: 1px solid var(--line); }
 
     .toast {
-      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-      background: var(--ink); color: var(--bg); padding: 10px 18px;
-      border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.18);
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      background: var(--ink); color: var(--bg); padding: 8px 16px;
+      border-radius: 999px; font-size: 12.5px; font-weight: 600;
     }
-    @media (max-width: 680px) {
-      .nav { padding: 12px 16px; }
-      .shell { padding: 24px 16px 64px; }
-      .spotlight { flex-direction: column; align-items: stretch; padding: 10px; }
-      .stage { padding: 14px; }
-      .drawer-grid { grid-template-columns: 1fr; }
+    @media (max-width: 820px) {
+      .topbar { height: auto; padding: 10px 12px; flex-wrap: wrap; }
+      .compare-form { flex-direction: column; align-items: stretch; padding: 10px; }
+      .swap-sep { display: none; }
+      .side-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-<div class="nav-wrap">
-  <header class="nav">
-    <div class="brand-group">
-      <span class="brand">ProofRun</span>
-      <span class="doctor-pill" id="doctorPill">
-        <span class="dot" id="doctorDot" aria-hidden="true"></span>
-        <span id="doctorText">확인 중</span>
-      </span>
+<header class="topbar">
+  <div class="tb-left">
+    <span class="brand">ProofRun</span>
+    <span class="stat-pill" id="statPill" hidden><span class="dot" id="statDot"></span><span id="statText"></span></span>
+    <span class="stat-pill" id="noBrowserPill" hidden><span class="dot warn"></span><span data-i18n="noBrowser">브라우저 없음</span></span>
+  </div>
+  <div class="tb-center" id="compareControls" hidden>
+    <div class="segmented" role="tablist" id="modeTabs">
+      <button type="button" class="seg-btn" role="tab" aria-selected="true" data-mode="slider" data-i18n="mSlider">슬라이더</button>
+      <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="side" data-i18n="mSide">나란히</button>
+      <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
     </div>
-    <div class="nav-actions">
-      <button type="button" id="langBtn">EN</button>
-      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환" title="다크 모드 전환">
-        <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      </button>
-    </div>
-  </header>
-</div>
+    <div class="segmented" role="tablist" id="surfaceTabs"></div>
+  </div>
+  <div class="tb-right">
+    <button type="button" id="copyPrBtn" class="btn-ink" hidden data-i18n="copyPr">PR 복사</button>
+    <a id="downloadLink" class="link-btn btn-outline" download hidden data-i18n="downloadHtml">HTML 저장</a>
+    <button type="button" id="langBtn">EN</button>
+    <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
+      <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</header>
 
-<main class="shell">
-  <section class="hero" id="heroIntro">
-    <h1 data-i18n="title">화면을 보고 바로 승인하세요</h1>
-  </section>
-
-  <section aria-label="URL verification">
-    <form id="checkForm" class="spotlight">
-      <input id="urlInput" class="url-input" type="url" placeholder="https://example.com" required>
-      <button type="submit" id="checkBtn" class="btn-primary" data-i18n="checkBtn">검증하기</button>
+<section id="emptyView" class="empty-view">
+  <div class="empty-box">
+    <h1 data-i18n="title">Before / After 화면 비교</h1>
+    <form id="emptyForm" class="compare-form">
+      <input id="beforeInput" class="url-field" type="url" placeholder="Before URL">
+      <span class="swap-sep" aria-hidden="true">→</span>
+      <input id="afterInput" class="url-field" type="url" placeholder="After URL" required>
+      <button type="submit" id="compareBtn" class="btn-accent" data-i18n="compareBtn">비교</button>
     </form>
-    <div class="cmd-sub">
-      <div class="cmd-left">
-        <label class="check-label"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
-        <button type="button" id="demoBtn" class="demo-link" data-i18n="demoBtn">샘플 보기</button>
+    <div class="form-meta">
+      <div class="form-left">
+        <label class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
+        <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
       </div>
-      <span id="statusLine" class="busy-line"></span>
+      <span id="statusMsg" class="busy-msg"></span>
     </div>
-    <div id="errorBox" class="err-strip" hidden></div>
-  </section>
+    <div id="errorBox" class="err-bar" hidden></div>
+  </div>
+</section>
 
-  <nav id="runsStrip" class="runs-strip" aria-label="Recent runs" hidden></nav>
+<section id="dockBar" class="dock-bar" hidden>
+  <form id="dockForm" class="compare-form">
+    <input id="dockBefore" class="url-field" type="url" placeholder="Before URL">
+    <span class="swap-sep" aria-hidden="true">→</span>
+    <input id="dockAfter" class="url-field" type="url" placeholder="After URL" required>
+    <button type="submit" id="dockCompareBtn" class="btn-accent" data-i18n="compareBtn">비교</button>
+  </form>
+  <button type="button" id="dockBaselineBtn" data-i18n="saveBaselineShort">기준 저장</button>
+</section>
 
-  <section id="emptyState" class="empty-state">
-    <p data-i18n="emptyHint">주소를 입력하거나 샘플을 열어보세요</p>
-    <button type="button" id="emptyDemoBtn" class="btn-secondary" data-i18n="demoBtn">샘플 보기</button>
-  </section>
-
-  <article id="reportCanvas" class="canvas" hidden>
-    <div class="verdict-top">
-      <div>
-        <div class="status-line pass" id="verdictStatusLine">
-          <span class="dot" id="verdictDot" aria-hidden="true"></span>
-          <span id="verdictStatusText"></span>
-        </div>
-        <h2 class="headline" id="verdictHeadline"></h2>
-        <p class="meta-sub" id="verdictMeta"></p>
-      </div>
-      <div class="canvas-actions">
-        <button type="button" id="copySummaryBtn" data-i18n="copyBtn">복사</button>
-        <a id="openTabLink" class="link-btn" target="_blank" rel="noreferrer" data-i18n="openTab">새 탭</a>
-        <a id="downloadLink" class="link-btn btn-secondary" download data-i18n="downloadHtml">HTML 저장</a>
-      </div>
-    </div>
-
-    <section class="stage-wrap" aria-label="Captured screen">
-      <div class="stage-top">
-        <div class="segmented" role="tablist" id="stepTabs"></div>
-      </div>
-      <div class="stage">
-        <div id="stageMedia"></div>
-        <div class="stage-foot">
-          <span id="stagePixelMeta"></span>
-          <span class="stage-foot-url" id="stageUrl"></span>
-        </div>
-        <div id="stageError" class="step-error-strip" hidden></div>
-        <input type="text" id="stepMemoInput" class="inline-memo" autocomplete="off">
-      </div>
-    </section>
-
-    <section class="explain-wrap" id="explainSection" hidden>
-      <div class="explain-head">
-        <h3 data-i18n="explainTitle">문제 요약</h3>
-        <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">원문 펼치기</button>
-      </div>
-      <div class="explain-list" id="explainGrid"></div>
-    </section>
-
-    <section class="signoff" id="signoffCard" aria-labelledby="signoffTitle">
-      <div class="signoff-bar">
-        <h3 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인할까요?</h3>
-        <div class="signoff-btns">
-          <button type="button" class="btn-secondary" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">수정 요청</button>
-          <button type="button" class="btn-primary" id="approveBtn" aria-pressed="false" data-i18n="approveBtn">승인하기</button>
-        </div>
-      </div>
-      <div id="signoffDrawer" class="signoff-drawer" hidden>
-        <div class="drawer-grid">
-          <input type="text" id="reviewerInput" class="field" autocomplete="name">
-          <input type="text" id="decisionNote" class="field" autocomplete="off">
-        </div>
-        <div class="drawer-actions">
-          <button type="button" id="saveDecisionBtn" class="btn-primary" data-i18n="saveDecisionBtn">저장하고 복사</button>
-          <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">파일 저장</button>
-          <span id="saveStateText" style="font-size:13px;color:var(--pass)"></span>
-        </div>
-        <details class="drawer-preview">
-          <summary data-i18n="previewSummary">문구 미리보기</summary>
-          <pre id="decisionPreview"></pre>
-        </details>
-      </div>
-    </section>
-
-    <details class="tech-foot">
-      <summary data-i18n="techSummary">기술 정보</summary>
-      <div class="kv-list" id="techKvList"></div>
-      <ul class="log-ul" id="techLogs" hidden></ul>
-    </details>
-  </article>
-
-  <section id="decisionsSection" class="decisions-wrap" hidden>
-    <h3 data-i18n="decTitle">저장된 기록</h3>
-    <ul id="decisionsList" class="dec-list"></ul>
-  </section>
+<main id="workspace" class="workspace" hidden>
+  <div id="stageMount" style="width:100%;display:flex;justify-content:center"></div>
+  <section id="issuesBar" class="issues-bar" hidden></section>
 </main>
 
 <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
@@ -625,7 +583,6 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     <form method="dialog"><button type="submit" autofocus data-i18n="closeBtn">닫기</button></form>
   </div>
   <img id="lbImg" class="lb-img" alt="">
-  <p id="lbMeta" class="meta-sub" style="margin-top:10px"></p>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
@@ -634,96 +591,65 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 const BOOT = ${boot};
 const COPY = {
   ko: {
-    title: "화면을 보고 바로 승인하세요",
-    urlPh: "https://example.com",
-    checkBtn: "검증하기",
-    demoBtn: "샘플 보기",
+    title: "Before / After 화면 비교",
+    compareBtn: "비교",
     mobileOpt: "모바일 포함",
-    emptyHint: "주소를 입력하거나 샘플을 열어보세요",
-    recentLabel: "최근",
-    copyBtn: "복사",
-    openTab: "새 탭",
+    saveBaseline: "현재 화면 기준 저장",
+    saveBaselineShort: "기준 저장",
+    noBrowser: "Chrome 미감지",
+    mSlider: "슬라이더",
+    mSide: "나란히",
+    mDiff: "차이 강조",
+    copyPr: "PR 복사",
     downloadHtml: "HTML 저장",
-    noShot: "이미지 없음",
-    explainTitle: "문제 요약",
-    techToggleOpen: "원문 펼치기",
-    techToggleClose: "원문 접기",
-    explainAction: "권장 조치",
-    explainRaw: "원문 보기",
-    signoffTitle: "이 화면을 승인할까요?",
-    approveBtn: "승인하기",
-    changesBtn: "수정 요청",
-    saveDecisionBtn: "저장하고 복사",
-    downloadDecisionBtn: "파일 저장",
-    previewSummary: "문구 미리보기",
-    reviewerPh: "이름",
-    notePh: "한 줄 메모",
-    stepMemoPh: "메모 남기기",
-    techSummary: "기술 정보",
-    decTitle: "저장된 기록",
     closeBtn: "닫기",
-    runningCheck: "캡처 중...",
-    runningDemo: "불러오는 중...",
-    doctorReady: "준비됨",
-    doctorNoPw: "Playwright 미설치",
-    copied: "복사됨",
-    savedCopied: "저장됨",
-    approvedLabel: "승인",
-    changesLabel: "수정 요청",
-    sampleStatus: "샘플",
-    statusLabels: { PASS: "확인 완료", WARN: "확인 필요", FAIL: "수정 필요" }
+    capturing: "캡처 중...",
+    savingBase: "기준 저장 중...",
+    baseSaved: "기준 화면 저장됨",
+    baseReadyPh: "저장된 기준 사용",
+    copied: "PR 마크다운 복사됨",
+    unchanged: "변경 없음",
+    changed: "변경",
+    blank: "빈 화면",
+    overflow: "가로 넘침",
+    errors: "오류",
+    before: "Before",
+    after: "After"
   },
   en: {
-    title: "Review screens and approve",
-    urlPh: "https://example.com",
-    checkBtn: "Verify",
-    demoBtn: "Sample",
+    title: "Before / After Visual Diff",
+    compareBtn: "Compare",
     mobileOpt: "Include mobile",
-    emptyHint: "Enter a URL or open a sample",
-    recentLabel: "Recent",
-    copyBtn: "Copy",
-    openTab: "New tab",
+    saveBaseline: "Save baseline",
+    saveBaselineShort: "Baseline",
+    noBrowser: "Chrome not found",
+    mSlider: "Slider",
+    mSide: "Side by side",
+    mDiff: "Diff",
+    copyPr: "Copy PR",
     downloadHtml: "Save HTML",
-    noShot: "No image",
-    explainTitle: "Issues",
-    techToggleOpen: "Show raw",
-    techToggleClose: "Hide raw",
-    explainAction: "Next",
-    explainRaw: "Raw log",
-    signoffTitle: "Approve this screen?",
-    approveBtn: "Approve",
-    changesBtn: "Request changes",
-    saveDecisionBtn: "Save and copy",
-    downloadDecisionBtn: "Save file",
-    previewSummary: "Preview",
-    reviewerPh: "Name",
-    notePh: "Note",
-    stepMemoPh: "Add a note",
-    techSummary: "Technical info",
-    decTitle: "Saved decisions",
     closeBtn: "Close",
-    runningCheck: "Capturing...",
-    runningDemo: "Loading...",
-    doctorReady: "Ready",
-    doctorNoPw: "Playwright needed",
-    copied: "Copied",
-    savedCopied: "Saved",
-    approvedLabel: "Approved",
-    changesLabel: "Changes requested",
-    sampleStatus: "Sample",
-    statusLabels: { PASS: "Verified", WARN: "Review", FAIL: "Action needed" }
+    capturing: "Capturing...",
+    savingBase: "Saving baseline...",
+    baseSaved: "Baseline saved",
+    baseReadyPh: "Using saved baseline",
+    copied: "PR markdown copied",
+    unchanged: "No visual change",
+    changed: "changed",
+    blank: "Blank screen",
+    overflow: "Overflow",
+    errors: "errors",
+    before: "Before",
+    after: "After"
   }
 };
 
 let lang = BOOT.initialLang || "ko";
-let activeRunId = null;
-let activeReport = null;
-let activeStep = 0;
-let techExpanded = false;
-let decisionState = null;
-let cachedRuns = [];
-let cachedDecisions = [];
-const stepMemos = new Map();
+let mode = "slider";
+let activeIdx = 0;
+let splitPct = 50;
+let activeCompare = null;
+let baselineInfo = null;
 
 const themeMeta = document.querySelector('meta[name="color-scheme"]');
 function syncThemeIcon() {
@@ -740,394 +666,222 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 });
 
 function showToast(msg) {
-  const toast = document.getElementById("toast");
-  toast.textContent = msg;
-  toast.hidden = false;
-  setTimeout(() => { toast.hidden = true; }, 2200);
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 1800);
 }
 
-async function loadDoctor() {
+function showError(msg) {
+  const box = document.getElementById("errorBox");
+  if (!msg) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+  box.textContent = msg;
+  box.hidden = false;
+  if (activeCompare) showToast(msg);
+}
+
+function setBusy(busy, msg) {
+  document.getElementById("compareBtn").disabled = busy;
+  document.getElementById("dockCompareBtn").disabled = busy;
+  document.getElementById("baselineBtn").disabled = busy;
+  document.getElementById("dockBaselineBtn").disabled = busy;
+  document.getElementById("statusMsg").textContent = msg || "";
+}
+
+async function checkBrowserReady() {
   try {
     const res = await fetch("/api/doctor?lang=" + lang);
     const data = await res.json();
-    const pw = (data.checks || []).find((c) => c.id === "playwright");
-    const ready = Boolean(pw && pw.status === "PASS");
-    document.getElementById("doctorDot").className = "dot" + (ready ? "" : " warn");
-    document.getElementById("doctorText").textContent = ready ? COPY[lang].doctorReady : COPY[lang].doctorNoPw;
+    const br = (data.checks || []).find((c) => c.id === "browser");
+    document.getElementById("noBrowserPill").hidden = Boolean(br && br.status === "PASS");
   } catch {}
 }
 
-function renderRunsStrip() {
-  const strip = document.getElementById("runsStrip");
-  strip.innerHTML = "";
-  if (!cachedRuns.length) {
-    strip.hidden = true;
-    return;
-  }
-  strip.hidden = false;
-  const label = document.createElement("span");
-  label.className = "runs-label";
-  label.textContent = COPY[lang].recentLabel;
-  strip.appendChild(label);
-  for (const r of cachedRuns) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "run-pill" + (r.runId === activeRunId ? " active" : "");
-    btn.dataset.runId = r.runId;
-    const dot = document.createElement("span");
-    dot.className = "dot" + (r.status !== "PASSED" ? " fail" : (r.demoSample ? " warn" : ""));
-    const name = document.createElement("span");
-    name.textContent = r.name;
-    const sm = document.createElement("small");
-    sm.textContent = (r.capturedAt || "").slice(11, 16);
-    btn.append(dot, name, sm);
-    btn.addEventListener("click", () => selectRun(r.runId));
-    strip.appendChild(btn);
-  }
+async function refreshBaseline() {
+  try {
+    const res = await fetch("/api/baseline");
+    baselineInfo = await res.json();
+    const ph = baselineInfo && baselineInfo.exists ? COPY[lang].baseReadyPh : "Before URL";
+    document.getElementById("beforeInput").placeholder = ph;
+    document.getElementById("dockBefore").placeholder = ph;
+  } catch {}
 }
 
-function renderDecisionsList() {
-  const sec = document.getElementById("decisionsSection");
-  const ul = document.getElementById("decisionsList");
-  ul.innerHTML = "";
-  if (!cachedDecisions.length) {
-    sec.hidden = true;
-    return;
-  }
-  sec.hidden = false;
-  const t = COPY[lang];
-  for (const d of cachedDecisions.slice(0, 12)) {
-    const li = document.createElement("li");
-    li.className = "dec-item";
-    const main = document.createElement("div");
-    main.className = "dec-main";
-    const approved = d.decision === "APPROVED";
-    const dot = document.createElement("span");
-    dot.className = "dot" + (approved ? "" : " warn");
-    const tag = document.createElement("span");
-    tag.className = "dec-tag " + (approved ? "pass" : "warn");
-    tag.textContent = approved ? t.approvedLabel : t.changesLabel;
-    const title = document.createElement("strong");
-    title.textContent = d.reportName || d.runId || "ProofRun";
-    main.append(dot, tag, title);
-    const meta = document.createElement("span");
-    meta.className = "dec-meta";
-    meta.textContent = [d.reviewer || "", d.note || "", (d.decidedAt || "").slice(0, 16).replace("T", " ")].filter(Boolean).join(" · ");
-    li.append(main, meta);
-    ul.appendChild(li);
-  }
-}
-
-async function loadRuns({ autoSelectFirst = false } = {}) {
-  const res = await fetch("/api/runs");
-  const data = await res.json();
-  cachedRuns = data.runs || [];
-  cachedDecisions = data.decisions || [];
-  renderRunsStrip();
-  renderDecisionsList();
-  if (autoSelectFirst && !activeRunId && cachedRuns.length > 0) {
-    await selectRun(cachedRuns[0].runId);
-  }
-}
-
-async function selectRun(runId) {
-  activeRunId = runId;
-  activeStep = 0;
-  decisionState = null;
-  stepMemos.clear();
-  document.getElementById("signoffDrawer").hidden = true;
-  document.getElementById("approveBtn").setAttribute("aria-pressed", "false");
-  document.getElementById("changesBtn").setAttribute("aria-pressed", "false");
-  document.getElementById("saveStateText").textContent = "";
-  renderRunsStrip();
-  const res = await fetch("/api/runs/" + encodeURIComponent(runId) + "?lang=" + lang);
-  if (!res.ok) return;
-  activeReport = await res.json();
-  document.getElementById("emptyState").hidden = true;
-  document.getElementById("reportCanvas").hidden = false;
-  document.getElementById("openTabLink").href = "/runs/" + encodeURIComponent(runId) + "/view?lang=" + lang;
-  document.getElementById("downloadLink").href = "/runs/" + encodeURIComponent(runId) + "/download";
-  document.getElementById("downloadLink").download = runId + "-report.html";
-  renderActiveReport();
-}
-
-function renderTabs() {
-  const wrap = document.getElementById("stepTabs");
+function renderSurfaceTabs() {
+  const wrap = document.getElementById("surfaceTabs");
   wrap.innerHTML = "";
-  if (!activeReport) return;
-  activeReport.steps.forEach((step, idx) => {
+  if (!activeCompare || activeCompare.surfaces.length <= 1) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  activeCompare.surfaces.forEach((s, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "seg-btn";
     btn.setAttribute("role", "tab");
-    btn.setAttribute("aria-selected", String(idx === activeStep));
+    btn.setAttribute("aria-selected", String(idx === activeIdx));
     const dot = document.createElement("span");
-    const ok = step.status === "PASSED" && !step.pixelCheck?.isBlank && !step.mediaMissing;
-    dot.className = "dot" + (ok ? "" : " fail");
-    btn.append(dot, document.createTextNode(step.label));
-    btn.addEventListener("click", () => { activeStep = idx; renderTabs(); renderStage(); });
+    dot.className = "dot" + (s.ok ? "" : " fail");
+    btn.append(dot, document.createTextNode(lang === "ko" ? s.labelKo : s.labelEn));
+    btn.addEventListener("click", () => { activeIdx = idx; renderCompareView(); });
     wrap.appendChild(btn);
   });
 }
 
-function renderStage() {
-  if (!activeReport) return;
-  const step = activeReport.steps[activeStep];
-  const media = document.getElementById("stageMedia");
-  media.innerHTML = "";
-  if (!step) {
-    const d = document.createElement("div");
-    d.className = "no-shot";
-    d.textContent = COPY[lang].noShot;
-    media.appendChild(d);
-    return;
+function renderStatusPill(surface) {
+  const pill = document.getElementById("statPill");
+  const dot = document.getElementById("statDot");
+  const text = document.getElementById("statText");
+  const t = COPY[lang];
+  pill.hidden = false;
+  pill.className = "stat-pill" + (surface.ok ? "" : " fail");
+  dot.className = "dot" + (surface.ok ? "" : " fail");
+  if (!surface.ok) {
+    if (surface.afterBlank) text.textContent = t.blank;
+    else if (surface.overflowPx > 2) text.textContent = t.overflow + " +" + surface.overflowPx + "px";
+    else text.textContent = t.errors + " " + Math.max(1, (surface.issues || []).length);
+  } else if (surface.diffPercent === 0) {
+    text.textContent = t.unchanged;
+  } else {
+    text.textContent = surface.diffPercent + "% " + t.changed;
   }
-  if (step.imageSrc) {
+}
+
+function renderStage(surface) {
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+  const t = COPY[lang];
+
+  if (mode === "slider" && surface.beforeSrc && surface.afterSrc) {
+    const frame = document.createElement("div");
+    frame.className = "compare-frame";
+    frame.style.setProperty("--split", splitPct + "%");
+
+    const afterImg = document.createElement("img");
+    afterImg.src = surface.afterSrc;
+    afterImg.alt = t.after;
+
+    const beforeWrap = document.createElement("div");
+    beforeWrap.className = "layer-before";
+    const beforeImg = document.createElement("img");
+    beforeImg.src = surface.beforeSrc;
+    beforeImg.alt = t.before;
+    beforeWrap.appendChild(beforeImg);
+
+    const divider = document.createElement("div");
+    divider.className = "divider";
+    const handle = document.createElement("div");
+    handle.className = "handle";
+    handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
+
+    const tagL = document.createElement("span");
+    tagL.className = "corner-tag left";
+    tagL.textContent = t.before;
+    const tagR = document.createElement("span");
+    tagR.className = "corner-tag right";
+    tagR.textContent = t.after;
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "0.5";
+    slider.value = String(splitPct);
+    slider.className = "range-a11y";
+    slider.setAttribute("aria-label", "Before After slider");
+    slider.addEventListener("input", () => {
+      splitPct = Number(slider.value);
+      frame.style.setProperty("--split", splitPct + "%");
+    });
+    slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
+    slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
+    slider.addEventListener("pointercancel", () => frame.classList.remove("dragging"));
+
+    frame.append(afterImg, beforeWrap, divider, handle, tagL, tagR, slider);
+    mount.appendChild(frame);
+  } else if (mode === "side") {
+    const grid = document.createElement("div");
+    grid.className = "side-grid";
+    for (const [label, src] of [[t.before, surface.beforeSrc], [t.after, surface.afterSrc]]) {
+      const col = document.createElement("div");
+      col.className = "side-col";
+      const sp = document.createElement("span");
+      sp.className = "side-label";
+      sp.textContent = label;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-btn";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = label;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(label, src));
+      col.append(sp, btn);
+      grid.appendChild(col);
+    }
+    mount.appendChild(grid);
+  } else {
+    const src = surface.diffSrc || surface.afterSrc;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "shot-trigger";
+    btn.className = "shot-btn";
     const img = document.createElement("img");
-    img.src = step.imageSrc;
-    img.alt = step.label;
+    img.src = src;
+    img.alt = t.mDiff;
     btn.appendChild(img);
-    btn.addEventListener("click", () => openLightbox(step));
-    media.appendChild(btn);
-  } else {
-    const d = document.createElement("div");
-    d.className = "no-shot";
-    d.textContent = COPY[lang].noShot;
-    media.appendChild(d);
+    btn.addEventListener("click", () => openLightbox(t.mDiff, src));
+    mount.appendChild(btn);
   }
-  const pixelLabel = step.pixelCheck?.isBlank
-    ? (lang === "ko" ? "빈 화면 감지" : "Blank screen")
-    : (step.mediaMissing ? (lang === "ko" ? "이미지 누락" : "Missing image") : "");
-  document.getElementById("stagePixelMeta").textContent = pixelLabel;
-  document.getElementById("stageUrl").textContent = step.url || "";
-
-  const errEl = document.getElementById("stageError");
-  if (step.error) {
-    errEl.textContent = step.error;
-    errEl.hidden = false;
-  } else {
-    errEl.hidden = true;
-  }
-  const memoInput = document.getElementById("stepMemoInput");
-  memoInput.placeholder = COPY[lang].stepMemoPh;
-  memoInput.value = stepMemos.get(step.id) || "";
 }
 
-function renderExplanations() {
-  const sec = document.getElementById("explainSection");
-  const items = activeReport?.explanations || [];
-  if (!items.length) {
-    sec.hidden = true;
+function renderIssues(surface) {
+  const bar = document.getElementById("issuesBar");
+  const issues = surface.issues || [];
+  if (!issues.length) {
+    bar.hidden = true;
+    bar.innerHTML = "";
     return;
   }
-  sec.hidden = false;
-  const grid = document.getElementById("explainGrid");
-  const t = COPY[lang];
-  grid.innerHTML = "";
-  for (const item of items) {
-    const row = document.createElement("article");
-    row.className = "explain-row" + (item.severity === "high" ? " high" : "");
-    const h4 = document.createElement("h4");
-    h4.textContent = lang === "ko" ? item.titleKo : item.titleEn;
-    const p1 = document.createElement("p");
-    p1.textContent = (lang === "ko" ? item.meaningKo : item.meaningEn) + " " + (lang === "ko" ? item.impactKo : item.impactEn);
-    const p2 = document.createElement("p");
-    p2.className = "act";
-    p2.textContent = t.explainAction + ": " + (lang === "ko" ? item.actionKo : item.actionEn);
-    const det = document.createElement("details");
-    det.className = "raw-det";
-    if (techExpanded) det.open = true;
-    const sum = document.createElement("summary");
-    sum.textContent = t.explainRaw;
+  bar.hidden = false;
+  bar.innerHTML = "";
+  for (const item of issues) {
+    const row = document.createElement("div");
+    row.className = "issue-item";
+    const strong = document.createElement("strong");
+    strong.textContent = lang === "ko" ? item.titleKo : item.titleEn;
     const code = document.createElement("code");
-    code.textContent = item.raw + (item.url && !String(item.raw).includes(item.url) ? " · " + item.url : "");
-    det.append(sum, code);
-    row.append(h4, p1, p2, det);
-    grid.appendChild(row);
+    code.textContent = item.raw || "";
+    row.append(strong, code);
+    bar.appendChild(row);
   }
 }
 
-function renderTechFoot() {
-  const kvWrap = document.getElementById("techKvList");
-  kvWrap.innerHTML = "";
-  if (!activeReport) return;
-  const rows = [
-    [lang === "ko" ? "최신성" : "Freshness", activeReport.freshness.status + " — " + (lang === "ko" ? activeReport.freshness.detailKo : activeReport.freshness.detailEn)],
-    ["Git HEAD", activeReport.fingerprint?.gitHead || "UNBOUND"],
-    ["Working-Tree SHA-256", activeReport.fingerprint?.uncommittedDiffSha256 || "UNBOUND"],
-    ["Artifact SHA-256", activeReport.artifactSha256 || "N/A"]
-  ];
-  for (const [k, v] of rows) {
-    const div = document.createElement("div");
-    div.className = "kv";
-    const sp = document.createElement("span");
-    sp.textContent = k;
-    const cd = document.createElement("code");
-    cd.textContent = v;
-    div.append(sp, cd);
-    kvWrap.appendChild(div);
-  }
-  const ul = document.getElementById("techLogs");
-  ul.innerHTML = "";
-  const entries = [
-    ...(activeReport.console || []).map((c) => "[" + (c.type || "log") + "] " + (c.text || "")),
-    ...(activeReport.networkFailures || []).map((n) => "[" + (n.error || "NET") + "] " + (n.url || ""))
-  ];
-  if (!entries.length) {
-    ul.hidden = true;
-  } else {
-    ul.hidden = false;
-    for (const line of entries) {
-      const li = document.createElement("li");
-      li.textContent = line;
-      ul.appendChild(li);
-    }
-  }
-}
+function renderCompareView() {
+  if (!activeCompare) return;
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("compareControls").hidden = false;
+  document.getElementById("copyPrBtn").hidden = false;
+  const dl = document.getElementById("downloadLink");
+  dl.hidden = false;
+  dl.href = "/runs/" + encodeURIComponent(activeCompare.runId) + "/download";
+  dl.download = activeCompare.runId + "-diff.html";
 
-function renderActiveReport() {
-  if (!activeReport) return;
-  const t = COPY[lang];
-  const lvl = (activeReport.verdict.level || "PASS").toLowerCase();
-  const statusEl = document.getElementById("verdictStatusLine");
-  statusEl.className = "status-line " + lvl;
-  document.getElementById("verdictDot").className = "dot" + (lvl === "pass" ? "" : " " + lvl);
-  document.getElementById("verdictStatusText").textContent = activeReport.verdict.isDemo
-    ? t.sampleStatus
-    : (t.statusLabels[activeReport.verdict.level] || activeReport.verdict.level);
-  document.getElementById("verdictHeadline").textContent = lang === "ko" ? activeReport.verdict.headlineKo : activeReport.verdict.headlineEn;
-  const errCount = activeReport.verdict.counts.networkFailures + activeReport.verdict.counts.consoleErrors + activeReport.verdict.counts.blankScreens;
-  const dt = String(activeReport.capturedAt || "").slice(0, 16).replace("T", " ");
-  const metaParts = [activeReport.name, dt];
-  if (activeReport.freshness.status === "STALE") metaParts.push(lang === "ko" ? "코드 변경됨" : "Code changed");
-  if (errCount > 0) metaParts.push(lang === "ko" ? "오류 " + errCount + "건" : errCount + " issues");
-  document.getElementById("verdictMeta").textContent = metaParts.join(" · ");
-  renderTabs();
-  renderStage();
-  renderExplanations();
-  renderTechFoot();
-  updateDecisionPreview();
-}
-
-function collectDecisionRecord() {
-  if (!activeReport) return null;
-  const reviewer = (document.getElementById("reviewerInput").value || "").trim();
-  const note = (document.getElementById("decisionNote").value || "").trim();
-  const stepNotes = [];
-  for (const step of activeReport.steps) {
-    const memo = stepMemos.get(step.id);
-    if (memo) stepNotes.push({ stepId: step.id, label: step.label, note: memo });
-  }
-  return {
-    schemaVersion: "0.1",
-    kind: "proofrun-human-decision",
-    runId: activeReport.runId,
-    decision: decisionState || "APPROVED",
-    reportName: activeReport.name,
-    reportVerdict: activeReport.verdict.level,
-    reviewer: reviewer || null,
-    note: note || null,
-    stepNotes,
-    artifactSha256: activeReport.artifactSha256,
-    gitHead: activeReport.fingerprint?.gitHead ?? null,
-    decidedAt: new Date().toISOString()
-  };
-}
-
-function buildDecisionMessage(rec) {
-  const isKo = lang === "ko";
-  const label = rec.decision === "APPROVED"
-    ? (isKo ? "승인" : "APPROVED")
-    : (isKo ? "수정 요청" : "REQUEST CHANGES");
-  const lines = [
-    "[ProofRun] " + rec.reportName,
-    (isKo ? "결정" : "Decision") + ": " + label,
-    (isKo ? "판정" : "Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " · " + rec.gitHead.slice(0, 8) : "")
-  ];
-  if (rec.reviewer) lines.push((isKo ? "검토자" : "Reviewer") + ": " + rec.reviewer);
-  if (rec.note) lines.push((isKo ? "메모" : "Note") + ": " + rec.note);
-  if (rec.stepNotes.length) {
-    for (const s of rec.stepNotes) lines.push("- " + s.label + ": " + s.note);
-  }
-  return lines.join("\\n");
-}
-
-function updateDecisionPreview() {
-  if (!decisionState || !activeReport) return;
-  document.getElementById("decisionPreview").textContent = buildDecisionMessage(collectDecisionRecord());
-}
-
-function chooseDecision(state) {
-  decisionState = state;
-  document.getElementById("approveBtn").setAttribute("aria-pressed", String(state === "APPROVED"));
-  document.getElementById("changesBtn").setAttribute("aria-pressed", String(state === "REQUEST_CHANGES"));
-  document.getElementById("signoffDrawer").hidden = false;
-  updateDecisionPreview();
-}
-
-async function persistDecision(rec) {
-  const res = await fetch("/api/decision", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
-    body: JSON.stringify(rec)
+  document.querySelectorAll("[data-mode]").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.mode === mode));
   });
-  if (res.ok) {
-    document.getElementById("saveStateText").textContent = COPY[lang].savedCopied;
-    await loadRuns();
-    return true;
-  }
-  return false;
-}
-
-function showError(payload) {
-  const box = document.getElementById("errorBox");
-  box.innerHTML = "";
-  const ex = payload.explanation;
-  const title = document.createElement("strong");
-  title.textContent = ex ? (lang === "ko" ? ex.titleKo : ex.titleEn) : (payload.error || "Error");
-  box.appendChild(title);
-  if (ex) {
-    const act = document.createElement("p");
-    act.textContent = lang === "ko" ? ex.actionKo : ex.actionEn;
-    box.appendChild(act);
-  }
-  if (payload.error) {
-    const code = document.createElement("code");
-    code.textContent = payload.error;
-    box.appendChild(code);
-  }
-  box.hidden = false;
-}
-
-function setBusy(busy, msg) {
-  document.getElementById("checkBtn").disabled = busy;
-  document.getElementById("demoBtn").disabled = busy;
-  document.getElementById("emptyDemoBtn").disabled = busy;
-  document.getElementById("statusLine").textContent = msg || "";
-}
-
-async function triggerDemo() {
-  document.getElementById("errorBox").hidden = true;
-  setBusy(true, COPY[lang].runningDemo);
-  try {
-    const res = await fetch("/api/demo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
-      body: JSON.stringify({ lang })
-    });
-    const data = await res.json();
-    if (!res.ok) showError(data);
-    else {
-      await loadRuns();
-      await selectRun(data.runId);
-    }
-  } catch (err) {
-    showError({ error: String(err) });
-  } finally {
-    setBusy(false, "");
+  renderSurfaceTabs();
+  const surface = activeCompare.surfaces[activeIdx] || activeCompare.surfaces[0];
+  if (surface) {
+    renderStatusPill(surface);
+    renderStage(surface);
+    renderIssues(surface);
   }
 }
 
@@ -1138,27 +892,75 @@ function applyLang() {
     const k = el.getAttribute("data-i18n");
     if (t[k]) el.textContent = t[k];
   });
-  document.getElementById("urlInput").placeholder = t.urlPh;
-  document.getElementById("reviewerInput").placeholder = t.reviewerPh;
-  document.getElementById("decisionNote").placeholder = t.notePh;
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
-  document.getElementById("techToggleBtn").textContent = techExpanded ? t.techToggleClose : t.techToggleOpen;
-  loadDoctor();
-  renderRunsStrip();
-  renderDecisionsList();
-  if (activeReport) {
-    document.getElementById("openTabLink").href = "/runs/" + encodeURIComponent(activeRunId) + "/view?lang=" + lang;
-    renderActiveReport();
+  refreshBaseline();
+  if (activeCompare) renderCompareView();
+}
+
+async function runCompareAction(beforeUrl, afterUrl) {
+  showError("");
+  setBusy(true, COPY[lang].capturing);
+  try {
+    const res = await fetch("/api/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        beforeUrl: beforeUrl || null,
+        afterUrl,
+        mobile: document.getElementById("mobileOpt").checked,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Compare failed");
+      return;
+    }
+    activeCompare = data.report;
+    activeIdx = 0;
+    document.getElementById("dockBefore").value = beforeUrl || "";
+    document.getElementById("dockAfter").value = afterUrl || "";
+    renderCompareView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
+}
+
+async function saveBaselineAction(url) {
+  if (!url) {
+    showError("URL을 입력하세요");
+    return;
+  }
+  showError("");
+  setBusy(true, COPY[lang].savingBase);
+  try {
+    const res = await fetch("/api/baseline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({ url, mobile: document.getElementById("mobileOpt").checked })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Baseline failed");
+      return;
+    }
+    await refreshBaseline();
+    showToast(COPY[lang].baseSaved);
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
   }
 }
 
 const dialog = document.getElementById("lightbox");
-function openLightbox(step) {
-  document.getElementById("lbTitle").textContent = step.label;
+function openLightbox(title, src) {
+  document.getElementById("lbTitle").textContent = title;
   const img = document.getElementById("lbImg");
-  img.src = step.imageSrc;
-  img.alt = step.label;
-  document.getElementById("lbMeta").textContent = [step.imageWidth ? step.imageWidth + " × " + step.imageHeight : "", step.url || ""].filter(Boolean).join(" · ");
+  img.src = src;
+  img.alt = title;
   dialog.showModal();
 }
 if (!("closedBy" in HTMLDialogElement.prototype)) {
@@ -1171,80 +973,52 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
-document.getElementById("checkForm").addEventListener("submit", async (e) => {
+document.getElementById("emptyForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  document.getElementById("errorBox").hidden = true;
-  setBusy(true, COPY[lang].runningCheck);
-  try {
-    const res = await fetch("/api/check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
-      body: JSON.stringify({
-        url: document.getElementById("urlInput").value.trim(),
-        mobile: document.getElementById("mobileOpt").checked,
-        lang
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) showError(data);
-    else {
-      await loadRuns();
-      await selectRun(data.runId);
-    }
-  } catch (err) {
-    showError({ error: String(err) });
-  } finally {
-    setBusy(false, "");
-  }
+  runCompareAction(document.getElementById("beforeInput").value.trim(), document.getElementById("afterInput").value.trim());
 });
-
-document.getElementById("demoBtn").addEventListener("click", triggerDemo);
-document.getElementById("emptyDemoBtn").addEventListener("click", triggerDemo);
+document.getElementById("dockForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runCompareAction(document.getElementById("dockBefore").value.trim(), document.getElementById("dockAfter").value.trim());
+});
+document.getElementById("baselineBtn").addEventListener("click", () => {
+  const url = document.getElementById("beforeInput").value.trim() || document.getElementById("afterInput").value.trim();
+  saveBaselineAction(url);
+});
+document.getElementById("dockBaselineBtn").addEventListener("click", () => {
+  const url = document.getElementById("dockAfter").value.trim() || document.getElementById("dockBefore").value.trim();
+  saveBaselineAction(url);
+});
+document.querySelectorAll("[data-mode]").forEach((b) => {
+  b.addEventListener("click", () => { mode = b.dataset.mode; renderCompareView(); });
+});
 document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLang(); });
-document.getElementById("copySummaryBtn").addEventListener("click", async () => {
-  if (!activeReport) return;
-  const md = lang === "ko" ? activeReport.summaryKo : activeReport.summaryEn;
+document.getElementById("copyPrBtn").addEventListener("click", async () => {
+  if (!activeCompare) return;
+  const md = lang === "ko" ? activeCompare.prMarkdownKo : activeCompare.prMarkdownEn;
   try { await navigator.clipboard.writeText(md); } catch {}
   showToast(COPY[lang].copied);
 });
-document.getElementById("stepMemoInput").addEventListener("input", (e) => {
-  if (!activeReport) return;
-  const step = activeReport.steps[activeStep];
-  if (!step) return;
-  const val = e.target.value.trim();
-  if (val) stepMemos.set(step.id, val);
-  else stepMemos.delete(step.id);
-  updateDecisionPreview();
-});
-document.getElementById("techToggleBtn").addEventListener("click", () => {
-  techExpanded = !techExpanded;
-  document.querySelectorAll("details.raw-det").forEach((d) => { d.open = techExpanded; });
-  document.getElementById("techToggleBtn").textContent = techExpanded ? COPY[lang].techToggleClose : COPY[lang].techToggleOpen;
-});
-document.getElementById("approveBtn").addEventListener("click", () => chooseDecision("APPROVED"));
-document.getElementById("changesBtn").addEventListener("click", () => chooseDecision("REQUEST_CHANGES"));
-document.getElementById("reviewerInput").addEventListener("input", updateDecisionPreview);
-document.getElementById("decisionNote").addEventListener("input", updateDecisionPreview);
-document.getElementById("saveDecisionBtn").addEventListener("click", async () => {
-  const rec = collectDecisionRecord();
-  if (!rec) return;
-  try { await navigator.clipboard.writeText(buildDecisionMessage(rec)); } catch {}
-  await persistDecision(rec);
-  showToast(COPY[lang].savedCopied);
-});
-document.getElementById("downloadDecisionBtn").addEventListener("click", async () => {
-  const rec = collectDecisionRecord();
-  if (!rec) return;
-  await persistDecision(rec);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2) + "\\n"], { type: "application/json" }));
-  a.download = "proofrun-decision.json";
-  a.click();
-});
+
+async function loadLatestCompareIfAny() {
+  try {
+    const res = await fetch("/api/runs");
+    const data = await res.json();
+    const latestCmp = (data.runs || []).find((r) => r.kind === "proofrun-visual-compare");
+    if (!latestCmp) return;
+    const det = await fetch("/api/compares/" + encodeURIComponent(latestCmp.runId));
+    if (!det.ok) return;
+    activeCompare = await det.json();
+    document.getElementById("dockBefore").value = activeCompare.beforeUrl || "";
+    document.getElementById("dockAfter").value = activeCompare.afterUrl || "";
+    renderCompareView();
+  } catch {}
+}
 
 syncThemeIcon();
 applyLang();
-loadRuns({ autoSelectFirst: true });
+checkBrowserReady();
+loadLatestCompareIfAny();
 </script>
 </body>
 </html>
@@ -1256,10 +1030,12 @@ export async function createUiServer({
   port = 4318,
   lang = "ko",
   launcher = null,
-  playwrightProbe = null
+  playwrightProbe = null,
+  browserProbe = null
 } = {}) {
   const absRepo = resolve(repo);
   const runsDir = join(absRepo, ".proofrun", "ui-runs");
+  const baselineDir = join(absRepo, ".proofrun", "baseline");
   const decisionsPath = join(absRepo, ".proofrun", "decisions.json");
   await mkdir(runsDir, { recursive: true });
 
@@ -1296,13 +1072,92 @@ export async function createUiServer({
 
       if (req.method === "GET" && pathname === "/api/doctor") {
         const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
-        const report = await runDoctor({ repo: absRepo, lang: reqLang, playwrightProbe });
+        const report = await runDoctor({ repo: absRepo, lang: reqLang, playwrightProbe, browserProbe });
         return sendJson(res, 200, report);
+      }
+
+      if (req.method === "GET" && pathname === "/api/baseline") {
+        try {
+          const base = JSON.parse(await readFile(join(baselineDir, "baseline.json"), "utf8"));
+          return sendJson(res, 200, { exists: true, url: base.url, capturedAt: base.capturedAt });
+        } catch {
+          return sendJson(res, 200, { exists: false, url: null, capturedAt: null });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/baseline") {
+        const body = await readJsonBody(req);
+        try {
+          const saved = await captureVisualBaseline(body.url, {
+            repo: absRepo,
+            outDir: baselineDir,
+            mobile: body.mobile !== false,
+            launcher
+          });
+          return sendJson(res, 200, { ok: true, url: saved.manifest.url, capturedAt: saved.manifest.capturedAt });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/compare") {
+        const body = await readJsonBody(req);
+        const runLang = body.lang === "en" ? "en" : "ko";
+        const runId = makeRunId("diff");
+        const outDir = join(runsDir, runId);
+        try {
+          const result = await runVisualCompare({
+            beforeUrl: body.beforeUrl || null,
+            afterUrl: body.afterUrl,
+            baselinePath: join(baselineDir, "baseline.json"),
+            repo: absRepo,
+            outDir,
+            mobile: body.mobile !== false,
+            lang: runLang,
+            launcher,
+            writeRepoEvidence: false
+          });
+          const report = {
+            runId,
+            verdict: result.verdict,
+            beforeUrl: result.manifest.beforeUrl,
+            afterUrl: result.manifest.afterUrl,
+            prMarkdownKo: result.prMarkdownKo,
+            prMarkdownEn: result.prMarkdownEn,
+            surfaces: result.surfaces.map((s) => ({
+              id: s.id,
+              labelKo: s.labelKo,
+              labelEn: s.labelEn,
+              ok: s.ok,
+              diffPercent: s.diffPercent,
+              afterBlank: s.afterBlank,
+              overflowPx: s.overflowPx,
+              issues: s.issues,
+              beforeSrc: s._inline.beforeSrc,
+              afterSrc: s._inline.afterSrc,
+              diffSrc: s._inline.diffSrc
+            }))
+          };
+          return sendJson(res, 200, { runId, verdict: result.verdict, report });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
       }
 
       if (req.method === "GET" && pathname === "/api/runs") {
         const [runs, decisions] = await Promise.all([listRuns(runsDir), loadDecisions(decisionsPath)]);
         return sendJson(res, 200, { runs, decisions });
+      }
+
+      const apiCmpMatch = /^\/api\/compares\/([A-Za-z0-9_-]{4,64})$/.exec(pathname);
+      if (req.method === "GET" && apiCmpMatch) {
+        const [, runId] = apiCmpMatch;
+        try {
+          const payload = await loadComparePayload(join(runsDir, runId), runId);
+          return sendJson(res, 200, payload);
+        } catch {
+          return sendJson(res, 404, { error: "Comparison not found" });
+        }
       }
 
       const apiRunMatch = /^\/api\/runs\/([A-Za-z0-9_-]{4,64})$/.exec(pathname);
@@ -1416,7 +1271,6 @@ export async function createUiServer({
             embedImages: true,
             writeFiles: false
           });
-          // Live studio view injects the local CSRF hook without writing any token to disk!
           const liveHtml = renderShareableHtml(built.model, {
             defaultLang: reqLang,
             uiHook: { endpoint: "/api/decision", token, runId }

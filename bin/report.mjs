@@ -391,6 +391,7 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
       --shadow-pill: 0 1px 3px rgba(0, 0, 0, .35);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       background: var(--bg);
