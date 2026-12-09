@@ -21,44 +21,94 @@ function paintRect(rgba, width, height, x0, y0, w, h, [r, g, b, a = 255]) {
   }
 }
 
+function paintBorder(rgba, width, height, x0, y0, w, h, color) {
+  paintRect(rgba, width, height, x0, y0, w, 1, color);
+  paintRect(rgba, width, height, x0, y0 + h - 1, w, 1, color);
+  paintRect(rgba, width, height, x0, y0, 1, h, color);
+  paintRect(rgba, width, height, x0 + w - 1, y0, 1, h, color);
+}
+
 function makeSampleDesktopPng() {
-  const w = 320;
-  const h = 200;
+  const w = 640;
+  const h = 400;
   const rgba = Buffer.alloc(w * h * 4);
-  // Soft light canvas
-  paintRect(rgba, w, h, 0, 0, w, h, [244, 247, 252]);
-  // Top nav bar
-  paintRect(rgba, w, h, 0, 0, w, 34, [16, 32, 56]);
-  paintRect(rgba, w, h, 14, 11, 56, 12, [108, 182, 255]);
-  paintRect(rgba, w, h, 248, 9, 58, 16, [24, 152, 108]);
-  // Hero banner card
-  paintRect(rgba, w, h, 16, 48, 288, 66, [255, 255, 255]);
-  paintRect(rgba, w, h, 28, 60, 140, 14, [16, 32, 56]);
-  paintRect(rgba, w, h, 28, 82, 190, 8, [120, 140, 166]);
-  paintRect(rgba, w, h, 236, 68, 56, 26, [15, 98, 254]);
-  // 3 metric cards
-  paintRect(rgba, w, h, 16, 126, 88, 56, [230, 247, 239]);
-  paintRect(rgba, w, h, 116, 126, 88, 56, [235, 242, 255]);
-  paintRect(rgba, w, h, 216, 126, 88, 56, [255, 246, 224]);
-  paintRect(rgba, w, h, 26, 140, 44, 12, [13, 104, 71]);
-  paintRect(rgba, w, h, 126, 140, 44, 12, [15, 98, 254]);
-  paintRect(rgba, w, h, 226, 140, 44, 12, [143, 91, 0]);
+  // Crisp white web app surface
+  paintRect(rgba, w, h, 0, 0, w, h, [255, 255, 255]);
+  // Minimal browser/app header with 1px hairline
+  paintRect(rgba, w, h, 0, 0, w, 52, [255, 255, 255]);
+  paintRect(rgba, w, h, 0, 52, w, 1, [232, 236, 241]);
+  // Brand mark + nav items + CTA button
+  paintRect(rgba, w, h, 36, 20, 76, 12, [25, 31, 40]);
+  paintRect(rgba, w, h, 148, 22, 42, 8, [139, 149, 161]);
+  paintRect(rgba, w, h, 206, 22, 42, 8, [139, 149, 161]);
+  paintRect(rgba, w, h, 264, 22, 42, 8, [139, 149, 161]);
+  paintRect(rgba, w, h, 520, 13, 84, 26, [49, 130, 246]);
+  paintRect(rgba, w, h, 540, 22, 44, 7, [255, 255, 255]);
+  // Hero block (clean white with soft product card on right)
+  paintRect(rgba, w, h, 36, 86, 220, 22, [25, 31, 40]);
+  paintRect(rgba, w, h, 36, 118, 180, 18, [25, 31, 40]);
+  paintRect(rgba, w, h, 36, 150, 250, 10, [107, 118, 132]);
+  paintRect(rgba, w, h, 36, 168, 210, 10, [107, 118, 132]);
+  paintRect(rgba, w, h, 36, 198, 112, 34, [49, 130, 246]);
+  paintRect(rgba, w, h, 56, 211, 72, 8, [255, 255, 255]);
+  paintRect(rgba, w, h, 158, 198, 96, 34, [242, 244, 246]);
+  paintRect(rgba, w, h, 178, 211, 56, 8, [78, 89, 104]);
+  // Right visual preview card
+  paintRect(rgba, w, h, 336, 82, 268, 156, [247, 248, 250]);
+  paintBorder(rgba, w, h, 336, 82, 268, 156, [229, 232, 235]);
+  paintRect(rgba, w, h, 356, 104, 84, 10, [0, 168, 107]);
+  paintRect(rgba, w, h, 356, 126, 196, 14, [25, 31, 40]);
+  // Simple bar chart inside preview card
+  paintRect(rgba, w, h, 356, 196, 36, 24, [219, 234, 254]);
+  paintRect(rgba, w, h, 404, 178, 36, 42, [147, 197, 253]);
+  paintRect(rgba, w, h, 452, 160, 36, 60, [49, 130, 246]);
+  paintRect(rgba, w, h, 500, 170, 36, 50, [96, 165, 250]);
+  paintRect(rgba, w, h, 548, 152, 36, 68, [27, 100, 218]);
+  // Bottom 3 clean feature cards
+  for (let i = 0; i < 3; i += 1) {
+    const cx = 36 + i * 194;
+    paintRect(rgba, w, h, cx, 266, 180, 100, [247, 248, 250]);
+    paintBorder(rgba, w, h, cx, 266, 180, 100, [229, 232, 235]);
+    paintRect(rgba, w, h, cx + 18, 286, 28, 28, i === 0 ? [232, 243, 255] : i === 1 ? [230, 247, 239] : [242, 244, 246]);
+    paintRect(rgba, w, h, cx + 18, 326, 98, 10, [25, 31, 40]);
+    paintRect(rgba, w, h, cx + 18, 344, 136, 8, [139, 149, 161]);
+  }
   return encodePngRgba(w, h, rgba);
 }
 
 function makeSampleMobilePng() {
-  const w = 180;
-  const h = 280;
+  const w = 320;
+  const h = 520;
   const rgba = Buffer.alloc(w * h * 4);
-  paintRect(rgba, w, h, 0, 0, w, h, [246, 248, 251]);
-  paintRect(rgba, w, h, 0, 0, w, 36, [16, 32, 56]);
-  paintRect(rgba, w, h, 14, 12, 60, 12, [108, 182, 255]);
-  paintRect(rgba, w, h, 14, 50, 152, 84, [255, 255, 255]);
-  paintRect(rgba, w, h, 24, 62, 102, 14, [16, 32, 56]);
-  paintRect(rgba, w, h, 24, 86, 132, 8, [130, 148, 172]);
-  paintRect(rgba, w, h, 24, 104, 90, 20, [24, 152, 108]);
-  paintRect(rgba, w, h, 14, 148, 152, 52, [230, 247, 239]);
-  paintRect(rgba, w, h, 14, 212, 152, 52, [235, 242, 255]);
+  paintRect(rgba, w, h, 0, 0, w, h, [255, 255, 255]);
+  // Mobile top bar
+  paintRect(rgba, w, h, 0, 0, w, 52, [255, 255, 255]);
+  paintRect(rgba, w, h, 0, 52, w, 1, [232, 236, 241]);
+  paintRect(rgba, w, h, 24, 20, 74, 12, [25, 31, 40]);
+  paintRect(rgba, w, h, 272, 18, 24, 3, [78, 89, 104]);
+  paintRect(rgba, w, h, 272, 25, 24, 3, [78, 89, 104]);
+  paintRect(rgba, w, h, 272, 32, 24, 3, [78, 89, 104]);
+  // Mobile hero copy
+  paintRect(rgba, w, h, 24, 78, 210, 20, [25, 31, 40]);
+  paintRect(rgba, w, h, 24, 106, 165, 20, [25, 31, 40]);
+  paintRect(rgba, w, h, 24, 140, 260, 10, [107, 118, 132]);
+  paintRect(rgba, w, h, 24, 158, 220, 10, [107, 118, 132]);
+  // Full-width primary button
+  paintRect(rgba, w, h, 24, 188, 272, 42, [49, 130, 246]);
+  paintRect(rgba, w, h, 118, 205, 84, 8, [255, 255, 255]);
+  // Stacked mobile cards
+  paintRect(rgba, w, h, 24, 252, 272, 112, [247, 248, 250]);
+  paintBorder(rgba, w, h, 24, 252, 272, 112, [229, 232, 235]);
+  paintRect(rgba, w, h, 42, 272, 76, 10, [0, 168, 107]);
+  paintRect(rgba, w, h, 42, 294, 188, 14, [25, 31, 40]);
+  paintRect(rgba, w, h, 42, 320, 220, 10, [139, 149, 161]);
+  paintRect(rgba, w, h, 42, 338, 160, 10, [139, 149, 161]);
+
+  paintRect(rgba, w, h, 24, 380, 272, 112, [247, 248, 250]);
+  paintBorder(rgba, w, h, 24, 380, 272, 112, [229, 232, 235]);
+  paintRect(rgba, w, h, 42, 400, 88, 10, [49, 130, 246]);
+  paintRect(rgba, w, h, 42, 422, 174, 14, [25, 31, 40]);
+  paintRect(rgba, w, h, 42, 448, 210, 10, [139, 149, 161]);
   return encodePngRgba(w, h, rgba);
 }
 
@@ -79,7 +129,7 @@ export async function runDemo({ outDir = "proofrun-demo", lang = "ko" } = {}) {
     schemaVersion: "0.2",
     kind: "proofrun-demo-sample",
     demoSample: true,
-    name: lang === "en" ? "ProofRun Interactive Demo (Sample UI)" : "ProofRun 체험 샘플 보고서 (비개발자 공유용)",
+    name: lang === "en" ? "Checkout Landing · Sample" : "결제 랜딩 화면 · 샘플",
     status: "PASSED",
     fingerprint: {
       repo: null,
@@ -95,7 +145,7 @@ export async function runDemo({ outDir = "proofrun-demo", lang = "ko" } = {}) {
     steps: [
       {
         id: "desktop-landing",
-        label: lang === "en" ? "Desktop Home Screen (1280×800 sample)" : "데스크톱 첫 화면 (샘플 캡처)",
+        label: lang === "en" ? "Desktop" : "데스크톱",
         action: "demo-capture",
         status: "PASSED",
         url: "https://example.local/",
@@ -109,7 +159,7 @@ export async function runDemo({ outDir = "proofrun-demo", lang = "ko" } = {}) {
       },
       {
         id: "mobile-checkout",
-        label: lang === "en" ? "Mobile View (390×844 sample)" : "모바일 화면 (샘플 캡처)",
+        label: lang === "en" ? "Mobile" : "모바일",
         action: "demo-capture",
         status: "PASSED",
         url: "https://example.local/mobile",

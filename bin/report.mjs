@@ -85,7 +85,7 @@ async function inspectStepMedia(step, baseDir, { embedImages = true } = {}) {
 async function checkFreshness(evidence, repoDir) {
   const fp = evidence?.fingerprint;
   if (!fp?.gitHead || !fp?.uncommittedDiffSha256) {
-    return { status: "UNBOUND", detailKo: "Git 저장소와 연결되지 않은 단일 실행 증거", detailEn: "Standalone capture (not bound to a Git repository)" };
+    return { status: "UNBOUND", detailKo: "단독 캡처", detailEn: "Standalone capture" };
   }
   const targetRepo = repoDir ? resolve(repoDir) : fp.repo;
   if (!targetRepo) {
@@ -95,14 +95,14 @@ async function checkFreshness(evidence, repoDir) {
     const ignorePrefix = typeof fp.ignorePrefix === "string" && fp.ignorePrefix ? fp.ignorePrefix : ".proofrun/";
     const current = await computeFingerprint(targetRepo, { ignorePrefix });
     if (!current.gitHead) {
-      return { status: "UNBOUND", detailKo: "현재 위치가 Git 저장소가 아님", detailEn: "Target directory is not a Git repository" };
+      return { status: "UNBOUND", detailKo: "단독 캡처", detailEn: "Standalone capture" };
     }
     const fresh = current.gitHead === fp.gitHead && current.uncommittedDiffSha256 === fp.uncommittedDiffSha256;
     return fresh
-      ? { status: "FRESH", detailKo: "현재 코드와 100% 일치 (최신 검증)", detailEn: "Matches current code (fresh verification)" }
-      : { status: "STALE", detailKo: "검증 이후 코드가 변경됨 — 재검증 필요", detailEn: "Code changed since capture — re-verify required" };
+      ? { status: "FRESH", detailKo: "최신 코드 일치", detailEn: "Matches latest code" }
+      : { status: "STALE", detailKo: "캡처 이후 코드 변경됨", detailEn: "Code changed since capture" };
   } catch {
-    return { status: "UNBOUND", detailKo: "Git 상태 확인 생략", detailEn: "Git freshness check skipped" };
+    return { status: "UNBOUND", detailKo: "단독 캡처", detailEn: "Standalone capture" };
   }
 }
 
@@ -171,13 +171,46 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
   }
 
   if (reasonsKo.length === 0) {
-    reasonsKo.push("모든 화면과 검증 항목이 정상 통과했습니다. 바로 공유·승인할 수 있습니다.");
-    reasonsEn.push("All screens and checks passed. Ready to share or approve.");
+    reasonsKo.push("모든 화면과 검증 항목이 정상 통과했습니다.");
+    reasonsEn.push("All captured screens and checks passed cleanly.");
+  }
+
+  let headlineKo;
+  let headlineEn;
+  if (level === "FAIL") {
+    if (blankScreens.length > 0) {
+      headlineKo = "빈 화면이 감지되어 수정이 필요합니다.";
+      headlineEn = "A blank screen was detected and needs attention.";
+    } else if (missingMedia.length > 0) {
+      headlineKo = "일부 화면 이미지가 누락되어 확인할 수 없습니다.";
+      headlineEn = "Some referenced screenshots are missing.";
+    } else {
+      headlineKo = `${failedSteps.length || 1}개 화면에서 오류가 발견되었습니다.`;
+      headlineEn = `Issues were found on ${failedSteps.length || 1} screen(s).`;
+    }
+  } else if (isDemo) {
+    headlineKo = `${steps.length}개 샘플 화면 미리보기입니다.`;
+    headlineEn = `Interactive preview of ${steps.length} sample screens.`;
+  } else if (freshness.status === "STALE") {
+    headlineKo = "캡처 이후 코드가 변경되어 재확인이 필요합니다.";
+    headlineEn = "Code changed after capture — please re-verify.";
+  } else if (level === "WARN") {
+    headlineKo = "화면은 열렸지만 확인이 필요한 항목이 있습니다.";
+    headlineEn = "Screens loaded, with minor items to review.";
+  } else {
+    headlineKo = steps.length > 0
+      ? `${steps.length}개 화면이 모두 정상적으로 열렸습니다.`
+      : "모든 검증 항목이 정상 통과했습니다.";
+    headlineEn = steps.length > 0
+      ? `All ${steps.length} captured screens loaded cleanly.`
+      : "All verification checks passed cleanly.";
   }
 
   return {
     level,
     isDemo,
+    headlineKo,
+    headlineEn,
     counts: {
       totalSteps: steps.length,
       passedSteps: steps.length - failedSteps.length,
@@ -236,12 +269,12 @@ export function buildMarkdownSummary(model, { lang = "ko" } = {}) {
       "| --- | --- | --- | --- | --- | --- |"
     );
     model.steps.forEach((step, idx) => {
-      const icon = step.status === "PASSED" && !step.media.pixelCheck?.isBlank ? "✅" : "❌";
+      const icon = step.status === "PASSED" && !step.media.pixelCheck?.isBlank ? "PASS" : "FAIL";
       const pixel = step.media.pixelCheck
-        ? (step.media.pixelCheck.isBlank ? `⚠️ BLANK (${(step.media.pixelCheck.dominantColorRatio * 100).toFixed(0)}%)` : `OK (${step.media.imageWidth}×${step.media.imageHeight})`)
-        : (step.media.mediaMissing ? "⚠️ MISSING" : "-");
+        ? (step.media.pixelCheck.isBlank ? `BLANK (${(step.media.pixelCheck.dominantColorRatio * 100).toFixed(0)}%)` : `OK (${step.media.imageWidth}×${step.media.imageHeight})`)
+        : (step.media.mediaMissing ? "MISSING" : "-");
       const note = step.error || step.title || step.url || (isKo ? "정상" : "OK");
-      lines.push(`| ${idx + 1} | ${step.label} | ${icon} \`${step.status}\` | ${pixel} | ${step.durationMs ?? 0}ms | ${String(note).replace(/\|/g, "\\|")} |`);
+      lines.push(`| ${idx + 1} | ${step.label} | \`${icon}\` | ${pixel} | ${step.durationMs ?? 0}ms | ${String(note).replace(/\|/g, "\\|")} |`);
     });
   }
 
@@ -296,43 +329,6 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
     videoPath: model.videoPath
   });
 
-  const verdictClass = model.verdict.level.toLowerCase();
-  const cardsHtml = model.steps.map((step, idx) => {
-    const imgSrc = step.media.imageDataUrl ?? step.media.screenshotPath;
-    const isBlank = Boolean(step.media.pixelCheck?.isBlank);
-    const stepOk = step.status === "PASSED" && !isBlank && !step.media.mediaMissing;
-    const pillClass = stepOk ? "ok" : "bad";
-    const pixelMeta = step.media.pixelCheck
-      ? `${step.media.imageWidth}×${step.media.imageHeight} · ${isBlank ? "BLANK" : "REAL UI"}`
-      : (step.media.mediaMissing ? "MISSING FILE" : "NO SCREENSHOT");
-
-    return `<article class="card">
-      <div class="card-head">
-        <div>
-          <span class="step-num">#${idx + 1}</span>
-          <h3>${escapeHtml(step.label)}</h3>
-        </div>
-        <span class="pill ${pillClass}">${stepOk ? "PASS" : "CHECK"}</span>
-      </div>
-      ${imgSrc
-        ? `<button type="button" class="shot-btn" data-zoom-index="${idx}" aria-label="${escapeHtml(step.label)} 확대 보기">
-            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(step.label)}" loading="lazy">
-            <span class="zoom-hint" data-i18n="zoomHint">클릭해서 크게 보기</span>
-          </button>`
-        : `<div class="no-shot" data-i18n="noShot">캡처된 이미지가 없는 명령 실행 단계입니다.</div>`}
-      <div class="card-meta">
-        <span>${escapeHtml(pixelMeta)}</span>
-        <span>${Number(step.durationMs ?? 0)}ms</span>
-      </div>
-      ${step.url ? `<p class="card-url">${escapeHtml(step.url)}</p>` : ""}
-      ${step.error ? `<p class="card-err">${escapeHtml(step.error)}</p>` : ""}
-      <label class="step-memo-wrap">
-        <span class="sr-only">${escapeHtml(step.label)} memo</span>
-        <input type="text" class="step-memo" data-step-memo="${idx}" placeholder="이 화면에 한 줄 메모 남기기 (선택)..." autocomplete="off">
-      </label>
-    </article>`;
-  }).join("\n");
-
   const consoleItems = (model.console ?? []).slice(0, 30).map((c) =>
     `<li><code>[${escapeHtml(c.type ?? "log")}]</code> ${escapeHtml(c.text ?? "")}</li>`
   ).join("");
@@ -345,232 +341,335 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var s = localStorage.getItem("proofrun-theme");
+      if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
+    } catch (e) {}
+  </script>
   <title>ProofRun · ${escapeHtml(model.name)}</title>
   <style>
     :root {
-      color-scheme: light dark;
-      --bg-light: #f6f8fb; --bg-dark: #09111f;
-      --panel-light: #ffffff; --panel-dark: #101d32;
-      --sub-light: #f0f4fa; --sub-dark: #0c1729;
-      --line-light: #d7e0ec; --line-dark: #223854;
-      --text-light: #102038; --text-dark: #ebf3ff;
-      --muted-light: #51657f; --muted-dark: #93a9c5;
-      --accent-light: #0f62fe; --accent-dark: #6cb6ff;
-      --pass-bg-light: #e6f7ef; --pass-bg-dark: #0f362b;
-      --pass-fg-light: #0d6847; --pass-fg-dark: #7de5b6;
-      --warn-bg-light: #fff6e0; --warn-bg-dark: #382a10;
-      --warn-fg-light: #8f5b00; --warn-fg-dark: #ffd479;
-      --fail-bg-light: #fdecec; --fail-bg-dark: #3e191b;
-      --fail-fg-light: #b42318; --fail-fg-dark: #ff9c94;
-
-      --bg: var(--bg-light); --panel: var(--panel-light); --sub: var(--sub-light);
-      --line: var(--line-light); --text: var(--text-light); --muted: var(--muted-light);
-      --accent: var(--accent-light);
-      --pass-bg: var(--pass-bg-light); --pass-fg: var(--pass-fg-light);
-      --warn-bg: var(--warn-bg-light); --warn-fg: var(--warn-fg-light);
-      --fail-bg: var(--fail-bg-light); --fail-fg: var(--fail-fg-light);
+      color-scheme: light;
+      --bg: #ffffff;
+      --surface: #f7f8fa;
+      --track: #f2f4f6;
+      --line: #e5e8eb;
+      --line-strong: #d1d6db;
+      --ink: #191f28;
+      --ink-2: #4e5968;
+      --ink-3: #8b95a1;
+      --accent: #3182f6;
+      --accent-hover: #1b64da;
+      --pass: #00a86b;
+      --warn: #d97706;
+      --fail: #e53935;
+      --fail-bg: #fff5f5;
+      --warn-bg: #fffbeb;
+      --shadow-frame: 0 10px 30px rgba(15, 23, 42, .07);
+      --shadow-pill: 0 1px 3px rgba(15, 23, 42, .08);
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: var(--bg-dark); --panel: var(--panel-dark); --sub: var(--sub-dark);
-        --line: var(--line-dark); --text: var(--text-dark); --muted: var(--muted-dark);
-        --accent: var(--accent-dark);
-        --pass-bg: var(--pass-bg-dark); --pass-fg: var(--pass-fg-dark);
-        --warn-bg: var(--warn-bg-dark); --warn-fg: var(--warn-fg-dark);
-        --fail-bg: var(--fail-bg-dark); --fail-fg: var(--fail-fg-dark);
-      }
-    }
-    @supports (color: light-dark(white, black)) {
-      :root {
-        --bg: light-dark(var(--bg-light), var(--bg-dark));
-        --panel: light-dark(var(--panel-light), var(--panel-dark));
-        --sub: light-dark(var(--sub-light), var(--sub-dark));
-        --line: light-dark(var(--line-light), var(--line-dark));
-        --text: light-dark(var(--text-light), var(--text-dark));
-        --muted: light-dark(var(--muted-light), var(--muted-dark));
-        --accent: light-dark(var(--accent-light), var(--accent-dark));
-        --pass-bg: light-dark(var(--pass-bg-light), var(--pass-bg-dark));
-        --pass-fg: light-dark(var(--pass-fg-light), var(--pass-fg-dark));
-        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
-        --warn-fg: light-dark(var(--warn-fg-light), var(--warn-fg-dark));
-        --fail-bg: light-dark(var(--fail-bg-light), var(--fail-bg-dark));
-        --fail-fg: light-dark(var(--fail-fg-light), var(--fail-fg-dark));
-      }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --bg: #111315;
+      --surface: #181b1f;
+      --track: #22262c;
+      --line: #2a2f37;
+      --line-strong: #3a414b;
+      --ink: #f2f4f7;
+      --ink-2: #b4bcc8;
+      --ink-3: #7d8694;
+      --accent: #4c94ff;
+      --accent-hover: #3182f6;
+      --pass: #22c58b;
+      --warn: #f5b041;
+      --fail: #f87171;
+      --fail-bg: #2a181a;
+      --warn-bg: #262013;
+      --shadow-frame: 0 12px 32px rgba(0, 0, 0, .42);
+      --shadow-pill: 0 1px 3px rgba(0, 0, 0, .35);
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-    .shell { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    .brand { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-    button { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
-    button:hover { border-color: var(--accent); }
-    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
-    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-    .hero { border-radius: 20px; padding: 24px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 10px 30px rgba(0,0,0,.06); }
-    .hero.pass { border-top: 6px solid var(--pass-fg); }
-    .hero.warn { border-top: 6px solid var(--warn-fg); }
-    .hero.fail { border-top: 6px solid var(--fail-fg); }
-    .verdict-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-    .verdict-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; font-weight: 800; font-size: 14px; }
-    .verdict-badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
-    .verdict-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
-    .verdict-badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
-    h1 { margin: 10px 0 6px; font-size: clamp(22px, 3vw, 32px); line-height: 1.2; }
-    .muted { color: var(--muted); margin: 0; }
-    .reasons { margin: 16px 0 0; padding-left: 20px; }
-    .reasons li { margin: 4px 0; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 18px; }
-    .stat { background: var(--sub); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
-    .stat strong { display: block; font-size: 24px; line-height: 1.1; }
-    .stat span { font-size: 12px; color: var(--muted); }
-    .demo-banner { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; font-size: 14px; }
-    .section-head { display: flex; justify-content: space-between; align-items: baseline; margin: 28px 0 12px; gap: 12px; flex-wrap: wrap; }
-    .section-head h2 { margin: 0; font-size: 20px; }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .card-head h3 { margin: 2px 0 0; font-size: 16px; }
-    .step-num { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-    .pill { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
-    .pill.ok { background: var(--pass-bg); color: var(--pass-fg); }
-    .pill.bad { background: var(--fail-bg); color: var(--fail-fg); }
-    .shot-btn { position: relative; padding: 0; border-radius: 12px; overflow: hidden; background: var(--sub); border: 1px solid var(--line); width: 100%; display: block; }
-    .shot-btn img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; display: block; background: #fff; }
-    .zoom-hint { position: absolute; right: 10px; bottom: 10px; background: rgba(9, 17, 31, .82); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
-    .no-shot { padding: 28px 16px; text-align: center; border-radius: 12px; background: var(--sub); color: var(--muted); font-size: 13px; }
-    .card-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-    .card-url { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-    .card-err { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--fail-bg); color: var(--fail-fg); font-size: 13px; }
-    .step-memo-wrap { display: block; margin-top: auto; }
-    .step-memo, .field-input, .field-textarea { width: 100%; font: inherit; font-size: 13px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--sub); color: var(--text); }
-    .field-textarea { min-height: 74px; resize: vertical; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .explain-grid { display: grid; gap: 12px; margin-top: 12px; }
-    .explain-card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--warn-fg); border-radius: 14px; padding: 14px 16px; }
-    .explain-card.high { border-left-color: var(--fail-fg); }
-    .explain-card.ok { border-left-color: var(--pass-fg); }
-    .explain-card h3 { margin: 0 0 6px; font-size: 16px; }
-    .explain-meta { font-size: 13px; margin: 4px 0; }
-    .explain-raw { margin-top: 8px; }
-    .explain-raw summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
-    .explain-raw code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--sub); font: 12px ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
-    .signoff { margin-top: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.05); }
-    .signoff h2 { margin: 0 0 6px; font-size: 20px; }
-    .choice-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
-    .choice-btn { flex: 1 1 200px; padding: 12px 16px; font-size: 15px; border-width: 2px; }
-    .choice-btn[aria-pressed="true"].approve { background: var(--pass-bg); color: var(--pass-fg); border-color: var(--pass-fg); }
-    .choice-btn[aria-pressed="true"].changes { background: var(--fail-bg); color: var(--fail-fg); border-color: var(--fail-fg); }
-    .signoff-grid { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 12px; margin-top: 10px; }
-    .signoff-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
-    .signoff-preview { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--sub); border: 1px solid var(--line); font: 13px/1.5 ui-monospace, SFMono-Regular, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-    @media (max-width: 720px) { .signoff-grid { grid-template-columns: 1fr; } }
-    .video-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 16px; }
-    .video-box video { width: 100%; max-height: 480px; border-radius: 12px; background: #000; display: block; }
-    details.tech { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
-    details.tech summary { cursor: pointer; font-weight: 700; }
-    .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-    .kv { background: var(--sub); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
-    .kv code { display: block; margin-top: 4px; font: 12px ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
-    .log-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; max-height: 220px; overflow: auto; }
-    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13px; }
-    dialog.lightbox { max-width: min(94vw, 1280px); max-height: 92vh; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--panel); color: var(--text); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", system-ui, sans-serif;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      -webkit-font-smoothing: antialiased;
+    }
+    .nav-wrap { border-bottom: 1px solid var(--line); background: var(--bg); }
+    .nav {
+      max-width: 920px; margin: 0 auto; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); white-space: nowrap; }
+    .crumb-sep { color: var(--line-strong); }
+    .crumb-name { font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    button {
+      font: inherit; font-size: 13px; font-weight: 600;
+      border: 0; background: transparent; color: var(--ink-2);
+      border-radius: 8px; padding: 7px 11px; cursor: pointer;
+      transition: background .12s ease, color .12s ease;
+    }
+    button:hover { background: var(--track); color: var(--ink); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.btn-primary { background: var(--accent); color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 14px; }
+    button.btn-primary:hover { background: var(--accent-hover); color: #fff; }
+    button.btn-secondary { background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong); padding: 10px 18px; border-radius: 10px; font-size: 14px; }
+    button.btn-secondary:hover { background: var(--track); }
+    button.btn-secondary[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+    button.btn-primary[aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(255,255,255,.45); }
+    .icon-btn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+
+    .shell { max-width: 920px; margin: 0 auto; padding: 36px 24px 80px; }
+    .status-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .status-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .status-line.pass { color: var(--pass); }
+    .status-line.pass .status-dot { background: var(--pass); }
+    .status-line.warn { color: var(--warn); }
+    .status-line.warn .status-dot { background: var(--warn); }
+    .status-line.fail { color: var(--fail); }
+    .status-line.fail .status-dot { background: var(--fail); }
+
+    h1.headline { margin: 10px 0 8px; font-size: clamp(24px, 3.2vw, 30px); font-weight: 700; letter-spacing: -.025em; line-height: 1.3; }
+    .meta-sub { margin: 0; font-size: 14px; color: var(--ink-3); }
+    .demo-note {
+      margin-top: 16px; padding: 11px 14px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--line);
+      font-size: 13px; color: var(--ink-2);
+    }
+
+    .stage-wrap { margin-top: 28px; }
+    .stage-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .segmented {
+      display: inline-flex; gap: 2px; padding: 3px;
+      background: var(--track); border-radius: 10px;
+    }
+    .seg-btn {
+      padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      color: var(--ink-2); background: transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
+    .seg-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); }
+    .seg-dot.bad { background: var(--fail); }
+    .stage-hint { font-size: 13px; color: var(--ink-3); }
+
+    .stage {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 24px;
+    }
+    .shot-trigger {
+      display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0;
+      border-radius: 12px; overflow: hidden;
+      background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
+      cursor: zoom-in;
+    }
+    .shot-trigger:hover { background: #ffffff; }
+    .shot-trigger img { max-width: 100%; max-height: 540px; width: auto; height: auto; display: block; margin: 0 auto; background: #ffffff; }
+    .no-shot { padding: 56px 20px; text-align: center; color: var(--ink-3); font-size: 14px; }
+    .stage-foot {
+      margin-top: 14px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
+    }
+    .stage-foot-url { color: var(--ink-3); overflow-wrap: anywhere; }
+    .inline-memo {
+      margin-top: 12px; width: 100%; font: inherit; font-size: 13px;
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--ink);
+    }
+    .step-error-strip {
+      margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+      background: var(--fail-bg); color: var(--fail); font-size: 13px; font-weight: 500;
+    }
+
+    .video-wrap { margin-top: 20px; }
+    .video-wrap video { width: 100%; max-height: 440px; border-radius: 14px; background: #000; display: block; border: 1px solid var(--line); }
+
+    .explain-wrap { margin-top: 28px; }
+    .explain-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .explain-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .explain-list { border-top: 1px solid var(--line); }
+    .explain-row { padding: 16px 0 16px 14px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--warn); }
+    .explain-row.high { border-left-color: var(--fail); }
+    .explain-row h3 { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: var(--ink); }
+    .explain-row p { margin: 3px 0; font-size: 14px; color: var(--ink-2); }
+    .explain-row .act { color: var(--ink); font-weight: 600; margin-top: 6px; }
+    .raw-det { margin-top: 8px; }
+    .raw-det summary { cursor: pointer; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+    .raw-det code {
+      display: block; margin-top: 6px; padding: 9px 12px; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--line);
+      font: 12px/1.5 ui-monospace, SFMono-Regular, monospace; color: var(--ink-2); overflow-wrap: anywhere;
+    }
+
+    .signoff {
+      margin-top: 32px; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 22px 24px;
+    }
+    .signoff-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .signoff-bar h2 { margin: 0 0 2px; font-size: 17px; font-weight: 700; }
+    .signoff-bar p { margin: 0; font-size: 13px; color: var(--ink-2); }
+    .signoff-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .signoff-drawer { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .drawer-grid { display: grid; grid-template-columns: 200px 1fr; gap: 10px; }
+    .field {
+      width: 100%; font: inherit; font-size: 14px; padding: 10px 12px;
+      border-radius: 10px; border: 1px solid var(--line-strong);
+      background: var(--bg); color: var(--ink);
+    }
+    .drawer-actions { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .drawer-preview { margin-top: 10px; }
+    .drawer-preview summary { cursor: pointer; font-size: 12px; color: var(--ink-3); }
+    .drawer-preview pre {
+      margin: 8px 0 0; padding: 12px; border-radius: 10px; background: var(--bg);
+      border: 1px solid var(--line); font: 12px/1.5 ui-monospace, SFMono-Regular, monospace;
+      color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+
+    details.tech-foot { margin-top: 28px; font-size: 13px; color: var(--ink-3); }
+    details.tech-foot > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+    .kv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .kv { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .kv code { display: block; margin-top: 3px; font: 12px ui-monospace, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
+    .log-ul { margin: 8px 0 0; padding-left: 18px; max-height: 200px; overflow: auto; }
+    footer { margin-top: 44px; font-size: 12px; color: var(--ink-3); }
+
+    dialog.lightbox {
+      max-width: min(94vw, 1240px); max-height: 92vh;
+      border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+      background: var(--bg); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.22);
+    }
     dialog.lightbox:modal { overscroll-behavior: contain; }
-    dialog.lightbox::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+    dialog.lightbox::backdrop { background: rgba(15, 23, 42, .56); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
     .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
-    .lb-head h1 { font-size: 18px; margin: 0; }
-    .lb-img { max-width: 100%; max-height: 76vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
-    footer { margin-top: 32px; font-size: 12px; color: var(--muted); text-align: center; }
-    @media print { .controls, .zoom-hint, .toast { display: none !important; } body { background: #fff; color: #000; } }
+    .lb-head h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    .lb-img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: var(--ink); color: var(--bg); padding: 10px 18px;
+      border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.18);
+    }
+    @media (max-width: 680px) {
+      .nav { padding: 12px 16px; }
+      .shell { padding: 24px 16px 64px; }
+      .stage { padding: 14px; }
+      .drawer-grid { grid-template-columns: 1fr; }
+    }
+    @media print { .nav-actions, .signoff, .inline-memo, .toast { display: none !important; } }
   </style>
 </head>
 <body>
-<main class="shell">
-  <div class="topbar">
-    <div class="brand">ProofRun · Visual Proof Report</div>
-    <div class="controls">
-      <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">기술 원문 전체 펼치기</button>
-      <button type="button" id="langBtn">EN / 한국어</button>
-      <button type="button" id="copyBtn" class="primary" data-i18n="copyBtn">Slack · PR 요약 복사</button>
-      <button type="button" onclick="window.print()" data-i18n="printBtn">PDF 저장 / 인쇄</button>
+<div class="nav-wrap">
+  <header class="nav">
+    <div class="brand-group">
+      <span class="brand">ProofRun</span>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-name">${escapeHtml(model.name)}</span>
     </div>
-  </div>
+    <div class="nav-actions">
+      <button type="button" id="copyBtn" data-i18n="copyBtn">요약 복사</button>
+      <button type="button" onclick="window.print()" data-i18n="printBtn">인쇄</button>
+      <button type="button" id="langBtn">EN</button>
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환" title="다크 모드 전환">
+        <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+</div>
 
-  <section class="hero ${verdictClass}">
-    <div class="verdict-row">
-      <div>
-        <span class="verdict-badge ${verdictClass}" id="verdictBadge"></span>
-        <h1>${escapeHtml(model.name)}</h1>
-        <p class="muted" id="subMeta"></p>
-      </div>
+<main class="shell">
+  <section aria-label="Verification verdict">
+    <div class="status-line ${model.verdict.level.toLowerCase()}" id="statusLine">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="statusText"></span>
     </div>
-    ${model.verdict.isDemo ? `<div class="demo-banner" id="demoBanner"></div>` : ""}
-    <ul class="reasons" id="reasonsList"></ul>
-    <div class="stats">
-      <div class="stat"><strong>${model.verdict.counts.passedSteps} / ${model.verdict.counts.totalSteps}</strong><span data-i18n="statSteps">통과한 단계</span></div>
-      <div class="stat"><strong>${model.verdict.counts.screenshots}</strong><span data-i18n="statScreens">실제 화면 캡처</span></div>
-      <div class="stat"><strong>${model.verdict.counts.blankScreens}</strong><span data-i18n="statBlank">빈 화면(흰 화면)</span></div>
-      <div class="stat"><strong>${model.verdict.counts.networkFailures}</strong><span data-i18n="statNet">네트워크 실패</span></div>
-      <div class="stat"><strong>${model.verdict.counts.consoleErrors}</strong><span data-i18n="statConsole">콘솔 오류</span></div>
-    </div>
+    <h1 class="headline" id="headline"></h1>
+    <p class="meta-sub" id="metaSub"></p>
+    ${model.verdict.isDemo ? `<div class="demo-note" id="demoBanner"></div>` : ""}
   </section>
 
-  <div class="section-head">
-    <h2 data-i18n="explainTitle">쉬운 말 해설 (개발자 용어 → 자연어 변환)</h2>
-    <span class="muted" data-i18n="explainSub">비개발자도 3초 만에 원인을 이해하고, 궁금하면 기술 원문까지 펼쳐볼 수 있습니다.</span>
-  </div>
-  <section class="explain-grid" id="explainGrid"></section>
+  <section class="stage-wrap" aria-label="Captured screen">
+    <div class="stage-top">
+      <div class="segmented" role="tablist" id="stepTabs"></div>
+      <span class="stage-hint" data-i18n="zoomHint">화면을 누르면 크게 볼 수 있습니다</span>
+    </div>
+    <div class="stage">
+      <div id="stageMedia"></div>
+      <div class="stage-foot">
+        <span id="stagePixelMeta"></span>
+        <span class="stage-foot-url" id="stageUrl"></span>
+      </div>
+      <div id="stageError" class="step-error-strip" hidden></div>
+      <input type="text" id="stepMemoInput" class="inline-memo" autocomplete="off">
+    </div>
+    ${model.videoPath ? `<div class="video-wrap"><video controls preload="metadata" src="${escapeHtml(model.videoPath)}"></video></div>` : ""}
+  </section>
 
-  <div class="section-head">
-    <h2 data-i18n="galleryTitle">실제 화면 증거</h2>
-    <span class="muted" data-i18n="gallerySub">말로만 "잘 됩니다"가 아니라 실제 캡처와 픽셀 검사 결과로 확인합니다.</span>
-  </div>
-  <section class="gallery">${cardsHtml}</section>
-
-  ${model.videoPath ? `<section class="video-box"><h2 style="margin:0 0 10px;font-size:18px" data-i18n="videoTitle">실행 녹화 영상</h2><video controls preload="metadata" src="${escapeHtml(model.videoPath)}"></video></section>` : ""}
+  <section class="explain-wrap" id="explainSection" hidden>
+    <div class="explain-head">
+      <h2 data-i18n="explainTitle">쉬운 말 해설</h2>
+      <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">기술 원문 전체 펼치기</button>
+    </div>
+    <div class="explain-list" id="explainGrid"></div>
+  </section>
 
   <section class="signoff" id="signoffCard" aria-labelledby="signoffTitle">
-    <h2 id="signoffTitle" data-i18n="signoffTitle">1클릭 검토 결정 (Sign-off)</h2>
-    <p class="muted" data-i18n="signoffSub">화면을 확인한 뒤 승인 또는 수정 요청을 고르세요. 카톡·Slack 회신 문구를 바로 복사하거나 decision.json 감사 기록을 저장할 수 있습니다.</p>
-    <div class="choice-row">
-      <button type="button" class="choice-btn approve" id="approveBtn" aria-pressed="true" data-i18n="approveBtn">✅ 승인합니다 (Approve)</button>
-      <button type="button" class="choice-btn changes" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">🔁 수정이 필요합니다 (Request Changes)</button>
+    <div class="signoff-bar">
+      <div>
+        <h2 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인하시겠어요?</h2>
+        <p data-i18n="signoffSub">결정만 선택하면 메신저 회신 문구가 바로 준비됩니다.</p>
+      </div>
+      <div class="signoff-btns">
+        <button type="button" class="btn-secondary" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">수정 요청</button>
+        <button type="button" class="btn-primary" id="approveBtn" aria-pressed="false" data-i18n="approveBtn">승인하기</button>
+      </div>
     </div>
-    <div class="signoff-grid">
-      <input type="text" id="reviewerInput" class="field-input" placeholder="검토자 이름 (선택)" autocomplete="name">
-      <textarea id="decisionNote" class="field-textarea" placeholder="전체 의견이나 전달할 메모를 적어주세요 (선택)..."></textarea>
+    <div id="signoffDrawer" class="signoff-drawer" hidden>
+      <div class="drawer-grid">
+        <input type="text" id="reviewerInput" class="field" autocomplete="name">
+        <input type="text" id="decisionNote" class="field" autocomplete="off">
+      </div>
+      <div class="drawer-actions">
+        <button type="button" id="copyDecisionBtn" class="btn-primary" data-i18n="copyDecisionBtn">회신 문구 복사</button>
+        <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">기록 파일 저장 (JSON)</button>
+        <span id="saveStateText" style="font-size:13px;color:var(--pass)"></span>
+      </div>
+      <details class="drawer-preview">
+        <summary data-i18n="previewSummary">복사될 문구 미리보기</summary>
+        <pre id="decisionPreview"></pre>
+      </details>
     </div>
-    <div class="signoff-actions">
-      <button type="button" id="copyDecisionBtn" class="primary" data-i18n="copyDecisionBtn">카톡 · Slack 회신 문구 복사</button>
-      <button type="button" id="downloadDecisionBtn" data-i18n="downloadDecisionBtn">decision.json 저장</button>
-      <span id="saveStateText" class="muted" style="font-size:13px"></span>
-    </div>
-    <pre id="decisionPreview" class="signoff-preview"></pre>
   </section>
 
-  <details class="tech">
-    <summary data-i18n="techSummary">개발자용 기술 상세 보기 (Git 지문 · 콘솔 · 네트워크 로그)</summary>
-    <div class="kv-grid">
-      <div class="kv"><span data-i18n="freshLabel">최신성 상태</span><code id="freshCode"></code></div>
+  <details class="tech-foot">
+    <summary data-i18n="techSummary">개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)</summary>
+    <div class="kv-list">
+      <div class="kv"><span data-i18n="freshLabel">최신성</span><code id="freshCode"></code></div>
       <div class="kv"><span>Git HEAD</span><code>${escapeHtml(model.fingerprint?.gitHead ?? "UNBOUND")}</code></div>
       <div class="kv"><span>Working-Tree SHA-256</span><code>${escapeHtml(model.fingerprint?.uncommittedDiffSha256 ?? "UNBOUND")}</code></div>
       <div class="kv"><span>Artifact SHA-256</span><code>${escapeHtml(model.artifactSha256 ?? "N/A")}</code></div>
     </div>
-    ${consoleItems ? `<h3 style="margin:16px 0 4px;font-size:14px">Console (${model.console.length})</h3><ul class="log-list">${consoleItems}</ul>` : ""}
-    ${networkItems ? `<h3 style="margin:16px 0 4px;font-size:14px">Network Failures (${model.networkFailures.length})</h3><ul class="log-list">${networkItems}</ul>` : ""}
+    ${consoleItems ? `<ul class="log-ul">${consoleItems}</ul>` : ""}
+    ${networkItems ? `<ul class="log-ul">${networkItems}</ul>` : ""}
   </details>
 
-  <footer>ProofRun · Self-contained visual proof (single-file HTML)</footer>
+  <footer>ProofRun · Self-contained visual proof</footer>
 </main>
 
 <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
   <div class="lb-head">
-    <h1 id="lbTitle">Screenshot</h1>
+    <h1 id="lbTitle">Screen</h1>
     <form method="dialog"><button type="submit" autofocus data-i18n="closeBtn">닫기</button></form>
   </div>
   <img id="lbImg" class="lb-img" alt="">
-  <p id="lbMeta" class="muted" style="margin-top:10px"></p>
+  <p id="lbMeta" class="meta-sub" style="margin-top:10px"></p>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
@@ -579,136 +678,207 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
 const REPORT = ${clientPayload};
 const COPY = {
   ko: {
+    copyBtn: "요약 복사",
+    printBtn: "인쇄",
+    zoomHint: "화면을 누르면 크게 볼 수 있습니다",
+    noShot: "이미지가 없는 명령 실행 단계입니다.",
+    explainTitle: "쉬운 말 해설",
     techToggleOpen: "기술 원문 전체 펼치기",
-    techToggleClose: "쉬운 말만 간결하게 보기",
-    copyBtn: "Slack · PR 요약 복사",
-    printBtn: "PDF 저장 / 인쇄",
-    statSteps: "통과한 단계",
-    statScreens: "실제 화면 캡처",
-    statBlank: "빈 화면(흰 화면)",
-    statNet: "네트워크 실패",
-    statConsole: "콘솔 오류",
-    explainTitle: "쉬운 말 해설 (개발자 용어 → 자연어 변환)",
-    explainSub: "비개발자도 3초 만에 원인을 이해하고, 궁금하면 기술 원문까지 펼쳐볼 수 있습니다.",
-    explainOkTitle: "기술 오류나 경고가 감지되지 않았습니다.",
-    explainOkBody: "모든 캡처 화면의 픽셀 검증, 네트워크 응답, 브라우저 콘솔이 정상 상태입니다.",
-    explainMeaning: "무슨 뜻인가요",
-    explainImpact: "사용자에게 미치는 영향",
+    techToggleClose: "기술 원문 접기",
+    explainMeaning: "원인",
+    explainImpact: "영향",
     explainAction: "권장 조치",
-    explainRaw: "실제 기술 원문 보기",
-    galleryTitle: "실제 화면 증거",
-    gallerySub: "말로만 '잘 됩니다'가 아니라 실제 캡처와 픽셀 검사 결과로 확인합니다.",
-    zoomHint: "클릭해서 크게 보기",
-    noShot: "캡처된 이미지가 없는 명령 실행 단계입니다.",
-    videoTitle: "실행 녹화 영상",
-    signoffTitle: "1클릭 검토 결정 (Sign-off)",
-    signoffSub: "화면을 확인한 뒤 승인 또는 수정 요청을 고르세요. 카톡·Slack 회신 문구를 바로 복사하거나 decision.json 감사 기록을 저장할 수 있습니다.",
-    approveBtn: "✅ 승인합니다 (Approve)",
-    changesBtn: "🔁 수정이 필요합니다 (Request Changes)",
-    copyDecisionBtn: "카톡 · Slack 회신 문구 복사",
-    downloadDecisionBtn: "decision.json 저장",
-    reviewerPh: "검토자 이름 (선택)",
-    notePh: "전체 의견이나 전달할 메모를 적어주세요 (선택)...",
-    stepMemoPh: "이 화면에 한 줄 메모 남기기 (선택)...",
-    decisionCopied: "검토 회신 문구를 클립보드에 복사했습니다.",
-    decisionSavedLocal: "로컬 .proofrun/decisions.json에도 자동 저장되었습니다.",
-    techSummary: "개발자용 기술 상세 보기 (Git 지문 · 콘솔 · 네트워크 로그)",
-    freshLabel: "최신성 상태",
+    explainRaw: "기술 원문 보기",
+    signoffTitle: "이 화면을 승인하시겠어요?",
+    signoffSub: "결정만 선택하면 메신저 회신 문구가 바로 준비됩니다.",
+    approveBtn: "승인하기",
+    changesBtn: "수정 요청",
+    copyDecisionBtn: "회신 문구 복사",
+    downloadDecisionBtn: "기록 파일 저장 (JSON)",
+    previewSummary: "복사될 문구 미리보기",
+    reviewerPh: "이름 (선택)",
+    notePh: "전달할 한 줄 메모 (선택)",
+    stepMemoPh: "이 화면에 메모 남기기 (선택)",
+    techSummary: "개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)",
+    freshLabel: "최신성",
     closeBtn: "닫기",
-    copied: "요약 마크다운을 클립보드에 복사했습니다.",
-    demoBanner: "체험용 샘플 보고서(DEMO_SAMPLE) — ProofRun은 샘플 이미지를 실제 운영 검증 증거로 위장하지 않습니다.",
-    badges: { PASS: "🟢 통과 · 바로 공유 가능", WARN: "🟡 주의 · 확인 후 공유", FAIL: "🔴 차단 · 수정 필요" }
+    copied: "요약 문구를 복사했습니다.",
+    decisionCopied: "회신 문구를 복사했습니다.",
+    decisionSavedLocal: "로컬 기록에 자동 저장되었습니다.",
+    demoBanner: "체험용 샘플입니다. 실제 사이트 검증은 proofrun ui 또는 proofrun check <URL>로 실행하세요.",
+    statusLabels: { PASS: "확인 완료", WARN: "확인 필요", FAIL: "수정 필요" }
   },
   en: {
-    techToggleOpen: "Expand All Technical Details",
-    techToggleClose: "Plain-Language View Only",
-    copyBtn: "Copy Slack / PR Summary",
-    printBtn: "Save PDF / Print",
-    statSteps: "Steps Passed",
-    statScreens: "Captured Screens",
-    statBlank: "Blank Screens",
-    statNet: "Network Failures",
-    statConsole: "Console Errors",
-    explainTitle: "Plain-Language Explanations (Tech Jargon → Human English)",
-    explainSub: "Understand what happened in 3 seconds, and expand raw technical diagnostics anytime.",
-    explainOkTitle: "No technical errors or warnings detected.",
-    explainOkBody: "Pixel verification, HTTP responses, and browser console checks all passed cleanly.",
-    explainMeaning: "What it means",
-    explainImpact: "User impact",
-    explainAction: "Recommended action",
-    explainRaw: "Inspect raw technical diagnostic",
-    galleryTitle: "Visual Screen Evidence",
-    gallerySub: "Real screenshots and pure-Node pixel checks — never just 'trust me, it works'.",
-    zoomHint: "Click to zoom",
-    noShot: "Command verification step (no screenshot attached).",
-    videoTitle: "Recorded Session Video",
-    signoffTitle: "One-Click Human Sign-Off",
-    signoffSub: "Choose Approve or Request Changes, add optional notes per screen, then copy a ready-to-send reply or download decision.json.",
-    approveBtn: "✅ Approve",
-    changesBtn: "🔁 Request Changes",
-    copyDecisionBtn: "Copy Slack / Chat Reply",
-    downloadDecisionBtn: "Download decision.json",
-    reviewerPh: "Reviewer name (optional)",
-    notePh: "Overall comment or feedback (optional)...",
-    stepMemoPh: "Add a 1-line note on this screen (optional)...",
-    decisionCopied: "Copied sign-off reply to clipboard.",
-    decisionSavedLocal: "Also saved locally to .proofrun/decisions.json.",
-    techSummary: "Technical Provenance (Git fingerprint, console & network logs)",
+    copyBtn: "Copy summary",
+    printBtn: "Print",
+    zoomHint: "Click the screen to zoom",
+    noShot: "Command verification step (no screenshot).",
+    explainTitle: "Plain-language explanation",
+    techToggleOpen: "Expand raw details",
+    techToggleClose: "Hide raw details",
+    explainMeaning: "Meaning",
+    explainImpact: "Impact",
+    explainAction: "Next step",
+    explainRaw: "Inspect raw diagnostic",
+    signoffTitle: "Ready to approve this screen?",
+    signoffSub: "Pick a decision to generate a clean reply for chat or PRs.",
+    approveBtn: "Approve",
+    changesBtn: "Request changes",
+    copyDecisionBtn: "Copy reply",
+    downloadDecisionBtn: "Save JSON record",
+    previewSummary: "Preview reply message",
+    reviewerPh: "Your name (optional)",
+    notePh: "One-line note (optional)",
+    stepMemoPh: "Add a note for this screen (optional)",
+    techSummary: "Technical provenance (Git fingerprint, console & network)",
     freshLabel: "Freshness",
     closeBtn: "Close",
-    copied: "Copied Markdown summary to clipboard.",
-    demoBanner: "DEMO_SAMPLE — Interactive showcase only; ProofRun never presents sample output as live production proof.",
-    badges: { PASS: "🟢 PASS · Ready to Share", WARN: "🟡 WARN · Needs Review", FAIL: "🔴 FAIL · Action Required" }
+    copied: "Summary copied to clipboard.",
+    decisionCopied: "Sign-off reply copied to clipboard.",
+    decisionSavedLocal: "Saved locally to .proofrun/decisions.json.",
+    demoBanner: "Interactive sample (DEMO_SAMPLE). Run proofrun ui or proofrun check <URL> for live site proof.",
+    statusLabels: { PASS: "Verified", WARN: "Needs review", FAIL: "Action required" }
   }
 };
 
 let lang = REPORT.initialLang || "ko";
+let activeStep = 0;
 let techExpanded = false;
-let decisionState = REPORT.verdict.level === "FAIL" ? "REQUEST_CHANGES" : "APPROVED";
+let decisionState = null;
+const stepMemos = new Map();
+
+const themeMeta = document.querySelector('meta[name="color-scheme"]');
+function syncThemeIcon() {
+  const isDark = themeMeta.content === "dark";
+  document.getElementById("themeIcon").innerHTML = isDark
+    ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
+    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+}
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const next = themeMeta.content === "dark" ? "light" : "dark";
+  themeMeta.content = next;
+  try { localStorage.setItem("proofrun-theme", next); } catch {}
+  syncThemeIcon();
+});
+
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  toast.textContent = msg;
+  toast.hidden = false;
+  setTimeout(() => { toast.hidden = true; }, 2200);
+}
+
+function renderTabs() {
+  const wrap = document.getElementById("stepTabs");
+  wrap.innerHTML = "";
+  REPORT.steps.forEach((step, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "seg-btn";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(idx === activeStep));
+    const dot = document.createElement("span");
+    const ok = step.status === "PASSED" && !step.pixelCheck?.isBlank && !step.mediaMissing;
+    dot.className = "seg-dot" + (ok ? "" : " bad");
+    btn.append(dot, document.createTextNode(step.label));
+    btn.addEventListener("click", () => { activeStep = idx; renderTabs(); renderStage(); });
+    wrap.appendChild(btn);
+  });
+}
+
+function renderStage() {
+  const step = REPORT.steps[activeStep];
+  const media = document.getElementById("stageMedia");
+  media.innerHTML = "";
+  if (!step) {
+    const d = document.createElement("div");
+    d.className = "no-shot";
+    d.textContent = COPY[lang].noShot;
+    media.appendChild(d);
+    return;
+  }
+  if (step.imageSrc) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shot-trigger";
+    const img = document.createElement("img");
+    img.src = step.imageSrc;
+    img.alt = step.label;
+    btn.appendChild(img);
+    btn.addEventListener("click", () => openLightbox(step));
+    media.appendChild(btn);
+  } else {
+    const d = document.createElement("div");
+    d.className = "no-shot";
+    d.textContent = COPY[lang].noShot;
+    media.appendChild(d);
+  }
+
+  const pixelLabel = step.pixelCheck
+    ? (step.pixelCheck.isBlank
+        ? (lang === "ko" ? "빈 화면 감지" : "Blank screen detected")
+        : (lang === "ko" ? "정상 화면 확인" : "Real UI verified"))
+    : (step.mediaMissing ? (lang === "ko" ? "이미지 누락" : "Missing image") : "");
+  document.getElementById("stagePixelMeta").textContent = [
+    pixelLabel,
+    step.imageWidth ? step.imageWidth + " × " + step.imageHeight : "",
+    (step.durationMs ?? 0) + "ms"
+  ].filter(Boolean).join(" · ");
+  document.getElementById("stageUrl").textContent = step.url || "";
+
+  const errEl = document.getElementById("stageError");
+  if (step.error) {
+    errEl.textContent = step.error;
+    errEl.hidden = false;
+  } else {
+    errEl.hidden = true;
+  }
+
+  const memoInput = document.getElementById("stepMemoInput");
+  memoInput.placeholder = COPY[lang].stepMemoPh + " (" + step.label + ")";
+  memoInput.value = stepMemos.get(step.id) || "";
+}
+
+document.getElementById("stepMemoInput").addEventListener("input", (e) => {
+  const step = REPORT.steps[activeStep];
+  if (!step) return;
+  const val = e.target.value.trim();
+  if (val) stepMemos.set(step.id, val);
+  else stepMemos.delete(step.id);
+  updateDecisionPreview();
+});
 
 function renderExplanations() {
+  const items = REPORT.explanations || [];
+  const sec = document.getElementById("explainSection");
+  if (!items.length) {
+    sec.hidden = true;
+    return;
+  }
+  sec.hidden = false;
   const grid = document.getElementById("explainGrid");
   const t = COPY[lang];
   grid.innerHTML = "";
-  const items = REPORT.explanations || [];
-  if (!items.length) {
-    const card = document.createElement("article");
-    card.className = "explain-card ok";
-    const h3 = document.createElement("h3");
-    h3.textContent = "✅ " + t.explainOkTitle;
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = t.explainOkBody;
-    card.append(h3, p);
-    grid.appendChild(card);
-    return;
-  }
   for (const item of items) {
-    const card = document.createElement("article");
-    card.className = "explain-card " + (item.severity === "high" ? "high" : "");
+    const row = document.createElement("article");
+    row.className = "explain-row" + (item.severity === "high" ? " high" : "");
     const h3 = document.createElement("h3");
     h3.textContent = lang === "ko" ? item.titleKo : item.titleEn;
-    const m1 = document.createElement("p");
-    m1.className = "explain-meta";
-    m1.textContent = t.explainMeaning + ": " + (lang === "ko" ? item.meaningKo : item.meaningEn);
-    const m2 = document.createElement("p");
-    m2.className = "explain-meta";
-    m2.textContent = t.explainImpact + ": " + (lang === "ko" ? item.impactKo : item.impactEn);
-    const m3 = document.createElement("p");
-    m3.className = "explain-meta";
-    const strong = document.createElement("strong");
-    strong.textContent = t.explainAction + ": ";
-    m3.append(strong, document.createTextNode(lang === "ko" ? item.actionKo : item.actionEn));
+    const p1 = document.createElement("p");
+    p1.textContent = (lang === "ko" ? item.meaningKo : item.meaningEn) + " " + (lang === "ko" ? item.impactKo : item.impactEn);
+    const p2 = document.createElement("p");
+    p2.className = "act";
+    p2.textContent = t.explainAction + ": " + (lang === "ko" ? item.actionKo : item.actionEn);
     const det = document.createElement("details");
-    det.className = "explain-raw";
+    det.className = "raw-det";
     if (techExpanded) det.open = true;
     const sum = document.createElement("summary");
-    sum.textContent = t.explainRaw + " (" + item.source + ")";
+    sum.textContent = t.explainRaw;
     const code = document.createElement("code");
     code.textContent = item.raw + (item.url && !String(item.raw).includes(item.url) ? " · " + item.url : "");
     det.append(sum, code);
-    card.append(h3, m1, m2, m3, det);
-    grid.appendChild(card);
+    row.append(h3, p1, p2, det);
+    grid.appendChild(row);
   }
 }
 
@@ -716,16 +886,14 @@ function collectDecisionRecord() {
   const reviewer = (document.getElementById("reviewerInput").value || "").trim();
   const note = (document.getElementById("decisionNote").value || "").trim();
   const stepNotes = [];
-  document.querySelectorAll("[data-step-memo]").forEach((input) => {
-    const text = (input.value || "").trim();
-    if (!text) return;
-    const step = REPORT.steps[Number(input.getAttribute("data-step-memo"))];
-    if (step) stepNotes.push({ stepId: step.id, label: step.label, note: text });
-  });
+  for (const step of REPORT.steps) {
+    const memo = stepMemos.get(step.id);
+    if (memo) stepNotes.push({ stepId: step.id, label: step.label, note: memo });
+  }
   return {
     schemaVersion: "0.1",
     kind: "proofrun-human-decision",
-    decision: decisionState,
+    decision: decisionState || "APPROVED",
     reportName: REPORT.name,
     reportVerdict: REPORT.verdict.level,
     reviewer: reviewer || null,
@@ -739,16 +907,16 @@ function collectDecisionRecord() {
 
 function buildDecisionMessage(rec) {
   const isKo = lang === "ko";
-  const badge = rec.decision === "APPROVED"
-    ? (isKo ? "✅ 승인 (APPROVED)" : "✅ APPROVED")
-    : (isKo ? "🔁 수정 요청 (REQUEST CHANGES)" : "🔁 REQUEST CHANGES");
+  const label = rec.decision === "APPROVED"
+    ? (isKo ? "승인 (APPROVED)" : "APPROVED")
+    : (isKo ? "수정 요청 (REQUEST CHANGES)" : "REQUEST CHANGES");
   const lines = [
     "[ProofRun " + (isKo ? "검토 회신" : "Sign-Off") + "] " + rec.reportName,
-    (isKo ? "결정" : "Decision") + ": " + badge,
+    (isKo ? "결정" : "Decision") + ": " + label,
     (isKo ? "검증 판정" : "Proof Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " (Git " + rec.gitHead.slice(0, 8) + ")" : "")
   ];
   if (rec.reviewer) lines.push((isKo ? "검토자" : "Reviewer") + ": " + rec.reviewer);
-  if (rec.note) lines.push((isKo ? "의견" : "Note") + ": " + rec.note);
+  if (rec.note) lines.push((isKo ? "메모" : "Note") + ": " + rec.note);
   if (rec.stepNotes.length) {
     lines.push(isKo ? "화면별 메모:" : "Screen notes:");
     for (const s of rec.stepNotes) lines.push("- " + s.label + ": " + s.note);
@@ -757,10 +925,16 @@ function buildDecisionMessage(rec) {
 }
 
 function updateDecisionPreview() {
-  const rec = collectDecisionRecord();
-  document.getElementById("decisionPreview").textContent = buildDecisionMessage(rec);
-  document.getElementById("approveBtn").setAttribute("aria-pressed", String(decisionState === "APPROVED"));
-  document.getElementById("changesBtn").setAttribute("aria-pressed", String(decisionState === "REQUEST_CHANGES"));
+  if (!decisionState) return;
+  document.getElementById("decisionPreview").textContent = buildDecisionMessage(collectDecisionRecord());
+}
+
+function chooseDecision(state) {
+  decisionState = state;
+  document.getElementById("approveBtn").setAttribute("aria-pressed", String(state === "APPROVED"));
+  document.getElementById("changesBtn").setAttribute("aria-pressed", String(state === "REQUEST_CHANGES"));
+  document.getElementById("signoffDrawer").hidden = false;
+  updateDecisionPreview();
 }
 
 async function persistDecisionIfLocalUi(rec) {
@@ -779,127 +953,45 @@ async function persistDecisionIfLocalUi(rec) {
   return false;
 }
 
-function showToast(msg) {
-  const toast = document.getElementById("toast");
-  toast.textContent = msg;
-  toast.hidden = false;
-  setTimeout(() => { toast.hidden = true; }, 2400);
-}
-
 function applyLang() {
   document.documentElement.lang = lang;
   const t = COPY[lang];
   document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const key = el.getAttribute("data-i18n");
-    if (t[key]) el.textContent = t[key];
+    const k = el.getAttribute("data-i18n");
+    if (t[k]) el.textContent = t[k];
   });
-  document.getElementById("techToggleBtn").textContent = techExpanded ? t.techToggleClose : t.techToggleOpen;
-  document.getElementById("reviewerInput").placeholder = t.reviewerPh;
-  document.getElementById("decisionNote").placeholder = t.notePh;
-  document.querySelectorAll("[data-step-memo]").forEach((el) => { el.placeholder = t.stepMemoPh; });
-  document.getElementById("verdictBadge").textContent = t.badges[REPORT.verdict.level] || REPORT.verdict.level;
-  document.getElementById("subMeta").textContent =
-    (lang === "ko" ? "검증 시각: " : "Captured: ") + REPORT.capturedAt + " · " +
-    (lang === "ko" ? REPORT.freshness.detailKo : REPORT.freshness.detailEn);
+  document.getElementById("statusText").textContent = t.statusLabels[REPORT.verdict.level] || REPORT.verdict.level;
+  document.getElementById("headline").textContent = lang === "ko" ? REPORT.verdict.headlineKo : REPORT.verdict.headlineEn;
+  const errCount = REPORT.verdict.counts.networkFailures + REPORT.verdict.counts.consoleErrors + REPORT.verdict.counts.blankScreens;
+  const dt = String(REPORT.capturedAt || "").slice(0, 16).replace("T", " ");
+  document.getElementById("metaSub").textContent = [
+    dt,
+    lang === "ko" ? REPORT.freshness.detailKo : REPORT.freshness.detailEn,
+    lang === "ko" ? "오류 " + errCount + "건" : errCount + " issue(s)"
+  ].filter(Boolean).join(" · ");
   const freshCode = document.getElementById("freshCode");
   if (freshCode) freshCode.textContent = REPORT.freshness.status + " — " + (lang === "ko" ? REPORT.freshness.detailKo : REPORT.freshness.detailEn);
   const demoBanner = document.getElementById("demoBanner");
   if (demoBanner) demoBanner.textContent = t.demoBanner;
-  const reasons = lang === "ko" ? REPORT.verdict.reasonsKo : REPORT.verdict.reasonsEn;
-  const ul = document.getElementById("reasonsList");
-  ul.innerHTML = "";
-  for (const r of reasons) {
-    const li = document.createElement("li");
-    li.textContent = r;
-    ul.appendChild(li);
-  }
-  document.getElementById("langBtn").textContent = lang === "ko" ? "Switch to English" : "한국어로 보기";
+  document.getElementById("reviewerInput").placeholder = t.reviewerPh;
+  document.getElementById("decisionNote").placeholder = t.notePh;
+  document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
+  document.getElementById("techToggleBtn").textContent = techExpanded ? t.techToggleClose : t.techToggleOpen;
+  renderTabs();
+  renderStage();
   renderExplanations();
   updateDecisionPreview();
 }
 
-document.getElementById("techToggleBtn").addEventListener("click", () => {
-  techExpanded = !techExpanded;
-  document.querySelectorAll("details.tech, details.explain-raw").forEach((d) => { d.open = techExpanded; });
-  document.getElementById("techToggleBtn").textContent = techExpanded ? COPY[lang].techToggleClose : COPY[lang].techToggleOpen;
-});
-
-document.getElementById("langBtn").addEventListener("click", () => {
-  lang = lang === "ko" ? "en" : "ko";
-  applyLang();
-});
-
-document.getElementById("approveBtn").addEventListener("click", () => { decisionState = "APPROVED"; updateDecisionPreview(); });
-document.getElementById("changesBtn").addEventListener("click", () => { decisionState = "REQUEST_CHANGES"; updateDecisionPreview(); });
-document.getElementById("reviewerInput").addEventListener("input", updateDecisionPreview);
-document.getElementById("decisionNote").addEventListener("input", updateDecisionPreview);
-document.querySelectorAll("[data-step-memo]").forEach((el) => el.addEventListener("input", updateDecisionPreview));
-
-document.getElementById("copyDecisionBtn").addEventListener("click", async () => {
-  const rec = collectDecisionRecord();
-  const msg = buildDecisionMessage(rec);
-  try {
-    await navigator.clipboard.writeText(msg);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = msg;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
-  await persistDecisionIfLocalUi(rec);
-  showToast(COPY[lang].decisionCopied);
-});
-
-document.getElementById("downloadDecisionBtn").addEventListener("click", async () => {
-  const rec = collectDecisionRecord();
-  await persistDecisionIfLocalUi(rec);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2) + "\n"], { type: "application/json" }));
-  a.download = "proofrun-decision.json";
-  a.click();
-});
-
-document.getElementById("copyBtn").addEventListener("click", async () => {
-  const md = lang === "ko" ? REPORT.summaryKo : REPORT.summaryEn;
-  try {
-    await navigator.clipboard.writeText(md);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = md;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
-  const toast = document.getElementById("toast");
-  toast.textContent = COPY[lang].copied;
-  toast.hidden = false;
-  setTimeout(() => { toast.hidden = true; }, 2200);
-});
-
 const dialog = document.getElementById("lightbox");
-const lbTitle = document.getElementById("lbTitle");
-const lbImg = document.getElementById("lbImg");
-const lbMeta = document.getElementById("lbMeta");
-
-document.querySelectorAll("[data-zoom-index]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const step = REPORT.steps[Number(btn.getAttribute("data-zoom-index"))];
-    if (!step || !step.imageSrc) return;
-    lbTitle.textContent = "#" + step.index + " " + step.label;
-    lbImg.src = step.imageSrc;
-    lbImg.alt = step.label;
-    lbMeta.textContent = [
-      step.status,
-      step.imageWidth ? step.imageWidth + "x" + step.imageHeight : "",
-      step.pixelCheck ? (step.pixelCheck.isBlank ? "BLANK SCREEN DETECTED" : "Pixel check OK") : "",
-      step.url || ""
-    ].filter(Boolean).join(" · ");
-    dialog.showModal();
-  });
-});
+function openLightbox(step) {
+  document.getElementById("lbTitle").textContent = step.label;
+  const img = document.getElementById("lbImg");
+  img.src = step.imageSrc;
+  img.alt = step.label;
+  document.getElementById("lbMeta").textContent = [step.imageWidth ? step.imageWidth + " × " + step.imageHeight : "", step.url || ""].filter(Boolean).join(" · ");
+  dialog.showModal();
+}
 
 if (!("closedBy" in HTMLDialogElement.prototype)) {
   let pressedOutside = false;
@@ -911,6 +1003,37 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
+document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLang(); });
+document.getElementById("techToggleBtn").addEventListener("click", () => {
+  techExpanded = !techExpanded;
+  document.querySelectorAll("details.raw-det").forEach((d) => { d.open = techExpanded; });
+  document.getElementById("techToggleBtn").textContent = techExpanded ? COPY[lang].techToggleClose : COPY[lang].techToggleOpen;
+});
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const md = lang === "ko" ? REPORT.summaryKo : REPORT.summaryEn;
+  try { await navigator.clipboard.writeText(md); } catch {}
+  showToast(COPY[lang].copied);
+});
+document.getElementById("approveBtn").addEventListener("click", () => chooseDecision("APPROVED"));
+document.getElementById("changesBtn").addEventListener("click", () => chooseDecision("REQUEST_CHANGES"));
+document.getElementById("reviewerInput").addEventListener("input", updateDecisionPreview);
+document.getElementById("decisionNote").addEventListener("input", updateDecisionPreview);
+document.getElementById("copyDecisionBtn").addEventListener("click", async () => {
+  const rec = collectDecisionRecord();
+  try { await navigator.clipboard.writeText(buildDecisionMessage(rec)); } catch {}
+  await persistDecisionIfLocalUi(rec);
+  showToast(COPY[lang].decisionCopied);
+});
+document.getElementById("downloadDecisionBtn").addEventListener("click", async () => {
+  const rec = collectDecisionRecord();
+  await persistDecisionIfLocalUi(rec);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2) + "\\n"], { type: "application/json" }));
+  a.download = "proofrun-decision.json";
+  a.click();
+});
+
+syncThemeIcon();
 applyLang();
 </script>
 </body>

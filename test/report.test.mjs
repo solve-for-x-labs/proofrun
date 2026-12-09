@@ -67,7 +67,9 @@ test("generateShareableReport builds self-contained bilingual HTML and Markdown 
     const md = await readFile(result.summaryPath, "utf8");
 
     assert.match(html, /data:image\/png;base64,/);
-    assert.match(html, /color-scheme" content="light dark"/);
+    assert.match(html, /<meta name="color-scheme" content="light">/);
+    assert.match(html, /meta\[name="color-scheme"\]\[content="dark"\]/);
+    assert.match(html, /id="themeBtn"/);
     assert.match(html, /<dialog id="lightbox" class="lightbox" closedby="any"/);
     assert.match(html, /id="signoffCard"/);
     assert.match(html, /id="explainGrid"/);

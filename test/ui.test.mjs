@@ -101,12 +101,15 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
   try {
     const base = `http://127.0.0.1:${studio.port}`;
 
-    // 1. Studio HTML loads cleanly
+    // 1. Studio HTML loads cleanly in Clean White single-canvas mode (no iframe clutter)
     const home = await fetch(`${base}/`);
     assert.equal(home.status, 200);
     const homeHtml = await home.text();
     assert.match(homeHtml, /ProofRun Studio/);
-    assert.match(homeHtml, /color-scheme" content="light dark"/);
+    assert.match(homeHtml, /<meta name="color-scheme" content="light">/);
+    assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
+    assert.match(homeHtml, /id="themeBtn"/);
+    assert.ok(!homeHtml.includes("<iframe"), "proofrun ui should render directly on a single canvas without iframe nesting");
 
     // 2. Doctor endpoint works
     const doc = await (await fetch(`${base}/api/doctor?lang=ko`)).json();
@@ -120,13 +123,18 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     });
     assert.equal(badUrl.status, 400);
 
-    // 4. Run 1-second demo and verify live view vs clean downloadable HTML (no CSRF token leak!)
+    // 4. Run 1-second demo and verify JSON detail API + live view vs clean downloadable HTML (no CSRF token leak!)
     const demoRes = await (await fetch(`${base}/api/demo`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
       body: JSON.stringify({ lang: "ko" })
     })).json();
     assert.ok(demoRes.runId);
+
+    const runDetail = await (await fetch(`${base}/api/runs/${demoRes.runId}?lang=ko`)).json();
+    assert.equal(runDetail.runId, demoRes.runId);
+    assert.equal(runDetail.steps.length, 2);
+    assert.match(runDetail.steps[0].imageSrc, /^data:image\/png;base64,/);
 
     const liveView = await (await fetch(`${base}/runs/${demoRes.runId}/view?lang=ko`)).text();
     assert.ok(liveView.includes(studio.token), "live studio view should wire local decision hook");
