@@ -1,5 +1,6 @@
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { explainEvidenceModel } from "./explain.mjs";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 
@@ -214,6 +215,16 @@ export function buildMarkdownSummary(model, { lang = "ko" } = {}) {
   lines.push(`### ${isKo ? "한눈에 보는 요약" : "Key Findings"}`, "");
   for (const r of reasons) lines.push(`- ${r}`);
 
+  if (Array.isArray(model.explanations) && model.explanations.length > 0) {
+    lines.push("", `### ${isKo ? "쉬운 말 해설 (비개발자 · 기술 원문 병기)" : "Plain-Language Explanations"}`, "");
+    for (const ex of model.explanations) {
+      lines.push(`- **${isKo ? ex.titleKo : ex.titleEn}**`);
+      lines.push(`  - ${isKo ? "영향" : "Impact"}: ${isKo ? ex.impactKo : ex.impactEn}`);
+      lines.push(`  - ${isKo ? "권장 조치" : "Next step"}: ${isKo ? ex.actionKo : ex.actionEn}`);
+      lines.push(`  - ${isKo ? "기술 원문" : "Raw"}: \`${String(ex.raw).replace(/`/g, "'")}\``);
+    }
+  }
+
   if (model.steps.length > 0) {
     lines.push(
       "",
@@ -241,7 +252,7 @@ export function buildMarkdownSummary(model, { lang = "ko" } = {}) {
   return lines.join("\n");
 }
 
-export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
+export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null } = {}) {
   const initialLang = defaultLang === "en" ? "en" : "ko";
   const summaryKo = buildMarkdownSummary(model, { lang: "ko" });
   const summaryEn = buildMarkdownSummary(model, { lang: "en" });
@@ -253,6 +264,12 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
     name: model.name,
     capturedAt: model.capturedAt,
     freshness: model.freshness,
+    fingerprint: model.fingerprint
+      ? { gitHead: model.fingerprint.gitHead ?? null, uncommittedDiffSha256: model.fingerprint.uncommittedDiffSha256 ?? null }
+      : null,
+    artifactSha256: model.artifactSha256 ?? null,
+    explanations: model.explanations ?? [],
+    uiHook: uiHook ? { endpoint: uiHook.endpoint, token: uiHook.token, runId: uiHook.runId ?? null } : null,
     steps: model.steps.map((s, idx) => ({
       index: idx + 1,
       id: s.id,
@@ -309,6 +326,10 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
       </div>
       ${step.url ? `<p class="card-url">${escapeHtml(step.url)}</p>` : ""}
       ${step.error ? `<p class="card-err">${escapeHtml(step.error)}</p>` : ""}
+      <label class="step-memo-wrap">
+        <span class="sr-only">${escapeHtml(step.label)} memo</span>
+        <input type="text" class="step-memo" data-step-memo="${idx}" placeholder="이 화면에 한 줄 메모 남기기 (선택)..." autocomplete="off">
+      </label>
     </article>`;
   }).join("\n");
 
@@ -422,6 +443,29 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
     .card-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
     .card-url { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
     .card-err { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--fail-bg); color: var(--fail-fg); font-size: 13px; }
+    .step-memo-wrap { display: block; margin-top: auto; }
+    .step-memo, .field-input, .field-textarea { width: 100%; font: inherit; font-size: 13px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--sub); color: var(--text); }
+    .field-textarea { min-height: 74px; resize: vertical; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .explain-grid { display: grid; gap: 12px; margin-top: 12px; }
+    .explain-card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--warn-fg); border-radius: 14px; padding: 14px 16px; }
+    .explain-card.high { border-left-color: var(--fail-fg); }
+    .explain-card.ok { border-left-color: var(--pass-fg); }
+    .explain-card h3 { margin: 0 0 6px; font-size: 16px; }
+    .explain-meta { font-size: 13px; margin: 4px 0; }
+    .explain-raw { margin-top: 8px; }
+    .explain-raw summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .explain-raw code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--sub); font: 12px ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
+    .signoff { margin-top: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.05); }
+    .signoff h2 { margin: 0 0 6px; font-size: 20px; }
+    .choice-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+    .choice-btn { flex: 1 1 200px; padding: 12px 16px; font-size: 15px; border-width: 2px; }
+    .choice-btn[aria-pressed="true"].approve { background: var(--pass-bg); color: var(--pass-fg); border-color: var(--pass-fg); }
+    .choice-btn[aria-pressed="true"].changes { background: var(--fail-bg); color: var(--fail-fg); border-color: var(--fail-fg); }
+    .signoff-grid { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 12px; margin-top: 10px; }
+    .signoff-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+    .signoff-preview { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--sub); border: 1px solid var(--line); font: 13px/1.5 ui-monospace, SFMono-Regular, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 720px) { .signoff-grid { grid-template-columns: 1fr; } }
     .video-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 16px; }
     .video-box video { width: 100%; max-height: 480px; border-radius: 12px; background: #000; display: block; }
     details.tech { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
@@ -446,6 +490,7 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
   <div class="topbar">
     <div class="brand">ProofRun · Visual Proof Report</div>
     <div class="controls">
+      <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">기술 원문 전체 펼치기</button>
       <button type="button" id="langBtn">EN / 한국어</button>
       <button type="button" id="copyBtn" class="primary" data-i18n="copyBtn">Slack · PR 요약 복사</button>
       <button type="button" onclick="window.print()" data-i18n="printBtn">PDF 저장 / 인쇄</button>
@@ -472,12 +517,37 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
   </section>
 
   <div class="section-head">
+    <h2 data-i18n="explainTitle">쉬운 말 해설 (개발자 용어 → 자연어 변환)</h2>
+    <span class="muted" data-i18n="explainSub">비개발자도 3초 만에 원인을 이해하고, 궁금하면 기술 원문까지 펼쳐볼 수 있습니다.</span>
+  </div>
+  <section class="explain-grid" id="explainGrid"></section>
+
+  <div class="section-head">
     <h2 data-i18n="galleryTitle">실제 화면 증거</h2>
     <span class="muted" data-i18n="gallerySub">말로만 "잘 됩니다"가 아니라 실제 캡처와 픽셀 검사 결과로 확인합니다.</span>
   </div>
   <section class="gallery">${cardsHtml}</section>
 
   ${model.videoPath ? `<section class="video-box"><h2 style="margin:0 0 10px;font-size:18px" data-i18n="videoTitle">실행 녹화 영상</h2><video controls preload="metadata" src="${escapeHtml(model.videoPath)}"></video></section>` : ""}
+
+  <section class="signoff" id="signoffCard" aria-labelledby="signoffTitle">
+    <h2 id="signoffTitle" data-i18n="signoffTitle">1클릭 검토 결정 (Sign-off)</h2>
+    <p class="muted" data-i18n="signoffSub">화면을 확인한 뒤 승인 또는 수정 요청을 고르세요. 카톡·Slack 회신 문구를 바로 복사하거나 decision.json 감사 기록을 저장할 수 있습니다.</p>
+    <div class="choice-row">
+      <button type="button" class="choice-btn approve" id="approveBtn" aria-pressed="true" data-i18n="approveBtn">✅ 승인합니다 (Approve)</button>
+      <button type="button" class="choice-btn changes" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">🔁 수정이 필요합니다 (Request Changes)</button>
+    </div>
+    <div class="signoff-grid">
+      <input type="text" id="reviewerInput" class="field-input" placeholder="검토자 이름 (선택)" autocomplete="name">
+      <textarea id="decisionNote" class="field-textarea" placeholder="전체 의견이나 전달할 메모를 적어주세요 (선택)..."></textarea>
+    </div>
+    <div class="signoff-actions">
+      <button type="button" id="copyDecisionBtn" class="primary" data-i18n="copyDecisionBtn">카톡 · Slack 회신 문구 복사</button>
+      <button type="button" id="downloadDecisionBtn" data-i18n="downloadDecisionBtn">decision.json 저장</button>
+      <span id="saveStateText" class="muted" style="font-size:13px"></span>
+    </div>
+    <pre id="decisionPreview" class="signoff-preview"></pre>
+  </section>
 
   <details class="tech">
     <summary data-i18n="techSummary">개발자용 기술 상세 보기 (Git 지문 · 콘솔 · 네트워크 로그)</summary>
@@ -509,6 +579,8 @@ export function renderShareableHtml(model, { defaultLang = "ko" } = {}) {
 const REPORT = ${clientPayload};
 const COPY = {
   ko: {
+    techToggleOpen: "기술 원문 전체 펼치기",
+    techToggleClose: "쉬운 말만 간결하게 보기",
     copyBtn: "Slack · PR 요약 복사",
     printBtn: "PDF 저장 / 인쇄",
     statSteps: "통과한 단계",
@@ -516,11 +588,30 @@ const COPY = {
     statBlank: "빈 화면(흰 화면)",
     statNet: "네트워크 실패",
     statConsole: "콘솔 오류",
+    explainTitle: "쉬운 말 해설 (개발자 용어 → 자연어 변환)",
+    explainSub: "비개발자도 3초 만에 원인을 이해하고, 궁금하면 기술 원문까지 펼쳐볼 수 있습니다.",
+    explainOkTitle: "기술 오류나 경고가 감지되지 않았습니다.",
+    explainOkBody: "모든 캡처 화면의 픽셀 검증, 네트워크 응답, 브라우저 콘솔이 정상 상태입니다.",
+    explainMeaning: "무슨 뜻인가요",
+    explainImpact: "사용자에게 미치는 영향",
+    explainAction: "권장 조치",
+    explainRaw: "실제 기술 원문 보기",
     galleryTitle: "실제 화면 증거",
     gallerySub: "말로만 '잘 됩니다'가 아니라 실제 캡처와 픽셀 검사 결과로 확인합니다.",
     zoomHint: "클릭해서 크게 보기",
     noShot: "캡처된 이미지가 없는 명령 실행 단계입니다.",
     videoTitle: "실행 녹화 영상",
+    signoffTitle: "1클릭 검토 결정 (Sign-off)",
+    signoffSub: "화면을 확인한 뒤 승인 또는 수정 요청을 고르세요. 카톡·Slack 회신 문구를 바로 복사하거나 decision.json 감사 기록을 저장할 수 있습니다.",
+    approveBtn: "✅ 승인합니다 (Approve)",
+    changesBtn: "🔁 수정이 필요합니다 (Request Changes)",
+    copyDecisionBtn: "카톡 · Slack 회신 문구 복사",
+    downloadDecisionBtn: "decision.json 저장",
+    reviewerPh: "검토자 이름 (선택)",
+    notePh: "전체 의견이나 전달할 메모를 적어주세요 (선택)...",
+    stepMemoPh: "이 화면에 한 줄 메모 남기기 (선택)...",
+    decisionCopied: "검토 회신 문구를 클립보드에 복사했습니다.",
+    decisionSavedLocal: "로컬 .proofrun/decisions.json에도 자동 저장되었습니다.",
     techSummary: "개발자용 기술 상세 보기 (Git 지문 · 콘솔 · 네트워크 로그)",
     freshLabel: "최신성 상태",
     closeBtn: "닫기",
@@ -529,6 +620,8 @@ const COPY = {
     badges: { PASS: "🟢 통과 · 바로 공유 가능", WARN: "🟡 주의 · 확인 후 공유", FAIL: "🔴 차단 · 수정 필요" }
   },
   en: {
+    techToggleOpen: "Expand All Technical Details",
+    techToggleClose: "Plain-Language View Only",
     copyBtn: "Copy Slack / PR Summary",
     printBtn: "Save PDF / Print",
     statSteps: "Steps Passed",
@@ -536,11 +629,30 @@ const COPY = {
     statBlank: "Blank Screens",
     statNet: "Network Failures",
     statConsole: "Console Errors",
+    explainTitle: "Plain-Language Explanations (Tech Jargon → Human English)",
+    explainSub: "Understand what happened in 3 seconds, and expand raw technical diagnostics anytime.",
+    explainOkTitle: "No technical errors or warnings detected.",
+    explainOkBody: "Pixel verification, HTTP responses, and browser console checks all passed cleanly.",
+    explainMeaning: "What it means",
+    explainImpact: "User impact",
+    explainAction: "Recommended action",
+    explainRaw: "Inspect raw technical diagnostic",
     galleryTitle: "Visual Screen Evidence",
     gallerySub: "Real screenshots and pure-Node pixel checks — never just 'trust me, it works'.",
     zoomHint: "Click to zoom",
     noShot: "Command verification step (no screenshot attached).",
     videoTitle: "Recorded Session Video",
+    signoffTitle: "One-Click Human Sign-Off",
+    signoffSub: "Choose Approve or Request Changes, add optional notes per screen, then copy a ready-to-send reply or download decision.json.",
+    approveBtn: "✅ Approve",
+    changesBtn: "🔁 Request Changes",
+    copyDecisionBtn: "Copy Slack / Chat Reply",
+    downloadDecisionBtn: "Download decision.json",
+    reviewerPh: "Reviewer name (optional)",
+    notePh: "Overall comment or feedback (optional)...",
+    stepMemoPh: "Add a 1-line note on this screen (optional)...",
+    decisionCopied: "Copied sign-off reply to clipboard.",
+    decisionSavedLocal: "Also saved locally to .proofrun/decisions.json.",
     techSummary: "Technical Provenance (Git fingerprint, console & network logs)",
     freshLabel: "Freshness",
     closeBtn: "Close",
@@ -551,6 +663,129 @@ const COPY = {
 };
 
 let lang = REPORT.initialLang || "ko";
+let techExpanded = false;
+let decisionState = REPORT.verdict.level === "FAIL" ? "REQUEST_CHANGES" : "APPROVED";
+
+function renderExplanations() {
+  const grid = document.getElementById("explainGrid");
+  const t = COPY[lang];
+  grid.innerHTML = "";
+  const items = REPORT.explanations || [];
+  if (!items.length) {
+    const card = document.createElement("article");
+    card.className = "explain-card ok";
+    const h3 = document.createElement("h3");
+    h3.textContent = "✅ " + t.explainOkTitle;
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = t.explainOkBody;
+    card.append(h3, p);
+    grid.appendChild(card);
+    return;
+  }
+  for (const item of items) {
+    const card = document.createElement("article");
+    card.className = "explain-card " + (item.severity === "high" ? "high" : "");
+    const h3 = document.createElement("h3");
+    h3.textContent = lang === "ko" ? item.titleKo : item.titleEn;
+    const m1 = document.createElement("p");
+    m1.className = "explain-meta";
+    m1.textContent = t.explainMeaning + ": " + (lang === "ko" ? item.meaningKo : item.meaningEn);
+    const m2 = document.createElement("p");
+    m2.className = "explain-meta";
+    m2.textContent = t.explainImpact + ": " + (lang === "ko" ? item.impactKo : item.impactEn);
+    const m3 = document.createElement("p");
+    m3.className = "explain-meta";
+    const strong = document.createElement("strong");
+    strong.textContent = t.explainAction + ": ";
+    m3.append(strong, document.createTextNode(lang === "ko" ? item.actionKo : item.actionEn));
+    const det = document.createElement("details");
+    det.className = "explain-raw";
+    if (techExpanded) det.open = true;
+    const sum = document.createElement("summary");
+    sum.textContent = t.explainRaw + " (" + item.source + ")";
+    const code = document.createElement("code");
+    code.textContent = item.raw + (item.url && !String(item.raw).includes(item.url) ? " · " + item.url : "");
+    det.append(sum, code);
+    card.append(h3, m1, m2, m3, det);
+    grid.appendChild(card);
+  }
+}
+
+function collectDecisionRecord() {
+  const reviewer = (document.getElementById("reviewerInput").value || "").trim();
+  const note = (document.getElementById("decisionNote").value || "").trim();
+  const stepNotes = [];
+  document.querySelectorAll("[data-step-memo]").forEach((input) => {
+    const text = (input.value || "").trim();
+    if (!text) return;
+    const step = REPORT.steps[Number(input.getAttribute("data-step-memo"))];
+    if (step) stepNotes.push({ stepId: step.id, label: step.label, note: text });
+  });
+  return {
+    schemaVersion: "0.1",
+    kind: "proofrun-human-decision",
+    decision: decisionState,
+    reportName: REPORT.name,
+    reportVerdict: REPORT.verdict.level,
+    reviewer: reviewer || null,
+    note: note || null,
+    stepNotes,
+    artifactSha256: REPORT.artifactSha256,
+    gitHead: REPORT.fingerprint?.gitHead ?? null,
+    decidedAt: new Date().toISOString()
+  };
+}
+
+function buildDecisionMessage(rec) {
+  const isKo = lang === "ko";
+  const badge = rec.decision === "APPROVED"
+    ? (isKo ? "✅ 승인 (APPROVED)" : "✅ APPROVED")
+    : (isKo ? "🔁 수정 요청 (REQUEST CHANGES)" : "🔁 REQUEST CHANGES");
+  const lines = [
+    "[ProofRun " + (isKo ? "검토 회신" : "Sign-Off") + "] " + rec.reportName,
+    (isKo ? "결정" : "Decision") + ": " + badge,
+    (isKo ? "검증 판정" : "Proof Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " (Git " + rec.gitHead.slice(0, 8) + ")" : "")
+  ];
+  if (rec.reviewer) lines.push((isKo ? "검토자" : "Reviewer") + ": " + rec.reviewer);
+  if (rec.note) lines.push((isKo ? "의견" : "Note") + ": " + rec.note);
+  if (rec.stepNotes.length) {
+    lines.push(isKo ? "화면별 메모:" : "Screen notes:");
+    for (const s of rec.stepNotes) lines.push("- " + s.label + ": " + s.note);
+  }
+  return lines.join("\\n");
+}
+
+function updateDecisionPreview() {
+  const rec = collectDecisionRecord();
+  document.getElementById("decisionPreview").textContent = buildDecisionMessage(rec);
+  document.getElementById("approveBtn").setAttribute("aria-pressed", String(decisionState === "APPROVED"));
+  document.getElementById("changesBtn").setAttribute("aria-pressed", String(decisionState === "REQUEST_CHANGES"));
+}
+
+async function persistDecisionIfLocalUi(rec) {
+  if (!REPORT.uiHook || !REPORT.uiHook.endpoint || !REPORT.uiHook.token) return false;
+  try {
+    const res = await fetch(REPORT.uiHook.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": REPORT.uiHook.token },
+      body: JSON.stringify({ ...rec, runId: REPORT.uiHook.runId })
+    });
+    if (res.ok) {
+      document.getElementById("saveStateText").textContent = COPY[lang].decisionSavedLocal;
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  toast.textContent = msg;
+  toast.hidden = false;
+  setTimeout(() => { toast.hidden = true; }, 2400);
+}
+
 function applyLang() {
   document.documentElement.lang = lang;
   const t = COPY[lang];
@@ -558,6 +793,10 @@ function applyLang() {
     const key = el.getAttribute("data-i18n");
     if (t[key]) el.textContent = t[key];
   });
+  document.getElementById("techToggleBtn").textContent = techExpanded ? t.techToggleClose : t.techToggleOpen;
+  document.getElementById("reviewerInput").placeholder = t.reviewerPh;
+  document.getElementById("decisionNote").placeholder = t.notePh;
+  document.querySelectorAll("[data-step-memo]").forEach((el) => { el.placeholder = t.stepMemoPh; });
   document.getElementById("verdictBadge").textContent = t.badges[REPORT.verdict.level] || REPORT.verdict.level;
   document.getElementById("subMeta").textContent =
     (lang === "ko" ? "검증 시각: " : "Captured: ") + REPORT.capturedAt + " · " +
@@ -575,11 +814,51 @@ function applyLang() {
     ul.appendChild(li);
   }
   document.getElementById("langBtn").textContent = lang === "ko" ? "Switch to English" : "한국어로 보기";
+  renderExplanations();
+  updateDecisionPreview();
 }
+
+document.getElementById("techToggleBtn").addEventListener("click", () => {
+  techExpanded = !techExpanded;
+  document.querySelectorAll("details.tech, details.explain-raw").forEach((d) => { d.open = techExpanded; });
+  document.getElementById("techToggleBtn").textContent = techExpanded ? COPY[lang].techToggleClose : COPY[lang].techToggleOpen;
+});
 
 document.getElementById("langBtn").addEventListener("click", () => {
   lang = lang === "ko" ? "en" : "ko";
   applyLang();
+});
+
+document.getElementById("approveBtn").addEventListener("click", () => { decisionState = "APPROVED"; updateDecisionPreview(); });
+document.getElementById("changesBtn").addEventListener("click", () => { decisionState = "REQUEST_CHANGES"; updateDecisionPreview(); });
+document.getElementById("reviewerInput").addEventListener("input", updateDecisionPreview);
+document.getElementById("decisionNote").addEventListener("input", updateDecisionPreview);
+document.querySelectorAll("[data-step-memo]").forEach((el) => el.addEventListener("input", updateDecisionPreview));
+
+document.getElementById("copyDecisionBtn").addEventListener("click", async () => {
+  const rec = collectDecisionRecord();
+  const msg = buildDecisionMessage(rec);
+  try {
+    await navigator.clipboard.writeText(msg);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = msg;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  await persistDecisionIfLocalUi(rec);
+  showToast(COPY[lang].decisionCopied);
+});
+
+document.getElementById("downloadDecisionBtn").addEventListener("click", async () => {
+  const rec = collectDecisionRecord();
+  await persistDecisionIfLocalUi(rec);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2) + "\n"], { type: "application/json" }));
+  a.download = "proofrun-decision.json";
+  a.click();
 });
 
 document.getElementById("copyBtn").addEventListener("click", async () => {
@@ -639,7 +918,7 @@ applyLang();
 `;
 }
 
-export async function generateShareableReport(inputPath, { outDir, repo, lang = "ko", embedImages = true } = {}) {
+export async function generateShareableReport(inputPath, { outDir, repo, lang = "ko", embedImages = true, uiHook = null, writeFiles = true } = {}) {
   const absInput = resolve(inputPath);
   const baseDir = dirname(absInput);
   const targetOut = resolve(outDir ?? baseDir);
@@ -665,6 +944,9 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
 
   const freshness = await checkFreshness(evidence, repo);
   const verdict = computeOverallVerdict({ evidence, steps, freshness });
+  const consoleEvents = Array.isArray(evidence.console) ? evidence.console : [];
+  const networkFailures = Array.isArray(evidence.networkFailures) ? evidence.networkFailures : [];
+  const explanations = explainEvidenceModel({ steps, consoleEvents, networkFailures, freshness });
 
   let videoPath = null;
   const rawVideo = evidence?.runtime?.video ?? evidence?.visualEvidence?.video ?? null;
@@ -683,19 +965,22 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
     artifactSha256: evidence.artifactSha256 ?? null,
     freshness,
     verdict,
+    explanations,
     steps,
-    console: Array.isArray(evidence.console) ? evidence.console : [],
-    networkFailures: Array.isArray(evidence.networkFailures) ? evidence.networkFailures : [],
+    console: consoleEvents,
+    networkFailures,
     videoPath
   };
 
-  await mkdir(targetOut, { recursive: true });
   const htmlPath = join(targetOut, "report.html");
   const summaryPath = join(targetOut, "summary.md");
-  const htmlContent = renderShareableHtml(model, { defaultLang: lang });
+  const htmlContent = writeFiles ? renderShareableHtml(model, { defaultLang: lang, uiHook }) : null;
   const summaryContent = buildMarkdownSummary(model, { lang });
-  await writeFile(htmlPath, htmlContent, "utf8");
-  await writeFile(summaryPath, summaryContent, "utf8");
+  if (writeFiles) {
+    await mkdir(targetOut, { recursive: true });
+    await writeFile(htmlPath, htmlContent, "utf8");
+    await writeFile(summaryPath, summaryContent, "utf8");
+  }
 
   return {
     verdict: verdict.level,
@@ -703,6 +988,7 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
     summaryPath,
     freshness,
     counts: verdict.counts,
+    explanations,
     summary: summaryContent,
     model
   };
