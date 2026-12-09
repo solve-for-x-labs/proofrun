@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0
+
+- Added `proofrun report [evidence.json] [--out <dir>] [--lang ko|en]`: turns any ProofRun evidence
+  bundle into a self-contained single-file `report.html` (base64-inlined PNG screenshots, traffic-light
+  PASS/WARN/FAIL verdict card, live Korean/English toggle, accessible `<dialog>` lightbox zoom,
+  one-click Slack/PR summary copy, and expandable Git provenance) plus `summary.md`.
+- Added `proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]`: zero-config single-command
+  website/app visual verification capturing Desktop + Mobile screens, video, HTTP status, broken images,
+  console/network errors, pure-Node blank-screen pixel checks, Git freshness binding, and shareable reports.
+- Added `proofrun demo [--out <dir>] [--lang ko|en]`: zero-dependency 1-second interactive report preview
+  explicitly labeled `DEMO_SAMPLE`.
+- Upgraded `viewer/index.html` into a universal, zero-server drag-and-drop Evidence Viewer (removing
+  hardcoded internal URLs) with local folder loading, Korean/English toggle, and built-in sample preview.
+- Added bilingual flagship documentation (`README.md` + `README.ko.md`) and `docs/assets/hero.svg`.
+
 ## 0.7.0
 
 - Added `proofrun record -- <cmd...>`: runs any verification command and binds its exit code,

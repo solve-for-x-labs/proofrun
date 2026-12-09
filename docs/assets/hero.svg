@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 380" role="img" aria-label="ProofRun visual workflow: 1 command to real screens, pixel check, and shareable visual proof report">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1526"/>
+      <stop offset="100%" stop-color="#132541"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect width="1120" height="380" rx="24" fill="url(#bg)"/>
+  <text x="48" y="56" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="800" letter-spacing="2.4" fill="#6cb6ff">PROOFRUN · ZERO-CONFIG VISUAL PROOF</text>
+  <text x="48" y="96" font-family="system-ui,-apple-system,sans-serif" font-size="30" font-weight="800" fill="#f1f6ff">Don't trust "it works" — share real pixel-verified proof in 1 command.</text>
+
+  <!-- Step 1 -->
+  <rect x="48" y="132" width="300" height="204" rx="16" fill="#0f1f36" stroke="#284366" stroke-width="1.5"/>
+  <rect x="68" y="152" width="84" height="24" rx="12" fill="#183559"/>
+  <text x="82" y="169" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#7dd3fc">STEP 1</text>
+  <text x="68" y="204" font-family="system-ui,sans-serif" font-size="19" font-weight="700" fill="#f1f6ff">Run 1 Command</text>
+  <rect x="68" y="222" width="260" height="58" rx="10" fill="#091221" stroke="#233b59"/>
+  <text x="82" y="247" font-family="ui-monospace,SFMono-Regular,monospace" font-size="13" fill="#7de5b6">$ proofrun demo</text>
+  <text x="82" y="268" font-family="ui-monospace,SFMono-Regular,monospace" font-size="13" fill="#93c5fd">$ proofrun check &lt;url&gt;</text>
+  <text x="68" y="308" font-family="system-ui,sans-serif" font-size="13" fill="#94acc8">No JSON spec required. Also works</text>
+  <text x="68" y="325" font-family="system-ui,sans-serif" font-size="13" fill="#94acc8">with Playwright, MCP, and CI gates.</text>
+
+  <!-- Arrow 1 -->
+  <path d="M358 234 L396 234" stroke="url(#accent)" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="394,226 408,234 394,242" fill="#34d399"/>
+
+  <!-- Step 2 -->
+  <rect x="412" y="132" width="300" height="204" rx="16" fill="#0f1f36" stroke="#284366" stroke-width="1.5"/>
+  <rect x="432" y="152" width="84" height="24" rx="12" fill="#183559"/>
+  <text x="446" y="169" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#7dd3fc">STEP 2</text>
+  <text x="432" y="204" font-family="system-ui,sans-serif" font-size="19" font-weight="700" fill="#f1f6ff">Verify Real Pixels + Git</text>
+  <text x="432" y="236" font-family="system-ui,sans-serif" font-size="14" fill="#d8e6f8">• Desktop + Mobile captures + video</text>
+  <text x="432" y="262" font-family="system-ui,sans-serif" font-size="14" fill="#d8e6f8">• Pure-Node blank-screen detector</text>
+  <text x="432" y="288" font-family="system-ui,sans-serif" font-size="14" fill="#d8e6f8">• Console, network, broken-image checks</text>
+  <text x="432" y="314" font-family="system-ui,sans-serif" font-size="14" fill="#d8e6f8">• SHA-256 Git freshness fingerprint</text>
+
+  <!-- Arrow 2 -->
+  <path d="M722 234 L760 234" stroke="url(#accent)" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="758,226 772,234 758,242" fill="#34d399"/>
+
+  <!-- Step 3 -->
+  <rect x="776" y="132" width="296" height="204" rx="16" fill="#0f1f36" stroke="#2e7d63" stroke-width="1.8"/>
+  <rect x="796" y="152" width="154" height="26" rx="13" fill="#0f3c2f"/>
+  <text x="810" y="170" font-family="system-ui,sans-serif" font-size="12" font-weight="800" fill="#7de5b6">● PASS · READY TO SHARE</text>
+  <text x="796" y="206" font-family="system-ui,sans-serif" font-size="19" font-weight="700" fill="#f1f6ff">1-File Visual Report</text>
+  <rect x="796" y="222" width="122" height="66" rx="8" fill="#ffffff"/>
+  <rect x="796" y="222" width="122" height="14" rx="4" fill="#102038"/>
+  <rect x="804" y="244" width="60" height="8" rx="3" fill="#0f62fe"/>
+  <rect x="804" y="258" width="96" height="6" rx="3" fill="#cbd5e1"/>
+  <rect x="804" y="270" width="78" height="6" rx="3" fill="#86efac"/>
+  <rect x="930" y="222" width="122" height="66" rx="8" fill="#132944" stroke="#2f5480"/>
+  <text x="942" y="246" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#7de5b6">report.html</text>
+  <text x="942" y="264" font-family="system-ui,sans-serif" font-size="11" fill="#b4cae6">KO / EN toggle</text>
+  <text x="942" y="280" font-family="system-ui,sans-serif" font-size="11" fill="#b4cae6">+ Slack/PR copy</text>
+  <text x="796" y="314" font-family="system-ui,sans-serif" font-size="13" fill="#94acc8">Anyone can open &amp; decide in 30s.</text>
+</svg>
