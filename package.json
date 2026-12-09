@@ -1,13 +1,16 @@
 {
   "name": "proofrun",
-  "version": "0.7.0",
-  "description": "Code-grounded human decisions for agentic software work",
+  "version": "0.8.0",
+  "description": "Zero-config visual proof and shareable HTML reports for software & AI agent verification",
   "license": "MIT",
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
   "exports": {
     ".": "./bin/proofrun.mjs",
+    "./report": "./bin/report.mjs",
+    "./check": "./bin/check.mjs",
+    "./demo": "./bin/demo.mjs",
     "./playwright": "./bin/playwright-reporter.mjs",
     "./mcp": "./bin/mcp.mjs",
     "./pixel": "./bin/png-pixel.mjs"
@@ -21,6 +24,7 @@
     "schemas",
     "examples",
     "README.md",
+    "README.ko.md",
     "CHANGELOG.md",
     "docs",
     "LICENSE"
@@ -37,9 +41,13 @@
     "url": "https://github.com/solve-for-x-labs/proofrun/issues"
   },
   "keywords": [
+    "visual-testing",
+    "playwright",
+    "mcp",
+    "screenshot-diff",
+    "qa-automation",
     "agent",
     "agentic",
-    "code-analysis",
     "provenance",
     "human-in-the-loop",
     "developer-tools"
@@ -50,6 +58,7 @@
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "test": "node --test packages/analyzers/test/*.test.mjs packages/forecast/test/*.test.mjs test/*.test.mjs",
+    "demo": "node bin/proofrun.mjs demo",
     "build:baseline": "node scripts/build-baseline.mjs",
     "journey:fixture": "node examples/journey-app/server.mjs",
     "view": "python3 -m http.server 8766 --directory ."

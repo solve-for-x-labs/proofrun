@@ -3,31 +3,428 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ProofRun · 실제 화면 검증 뷰어</title>
+  <meta name="color-scheme" content="light dark">
+  <title>ProofRun · Universal Visual Proof Viewer</title>
   <style>
-    :root{color-scheme:dark;--bg:#07101d;--panel:#102039;--line:#294765;--text:#eef6ff;--muted:#9bb0c9;--blue:#77c3ff;--green:#72e0ad;--amber:#ffd083}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 8% 0,#19416a,#07101d 42%);color:var(--text);font:15px/1.5 system-ui,sans-serif}.shell{max-width:1500px;margin:auto;padding:26px 22px 56px}.top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--blue)}h1{font-size:34px;line-height:1.1;margin:8px 0}.muted{color:var(--muted)}.badge{border:1px solid #2e8068;background:#12392f;color:#9af3c7;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:800}.panel{background:linear-gradient(145deg,#122843,#0c192b);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:16px;box-shadow:0 18px 50px #0005}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tab{border:1px solid #31577d;border-radius:9px;padding:9px 13px;background:#142a45;color:var(--text);cursor:pointer}.tab[aria-selected=true]{background:#24618e;border-color:var(--blue)}.view[hidden]{display:none}.surface{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr);gap:16px;margin-top:16px}.screen{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}.screen figcaption{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 14px;background:#0b1728;color:var(--text)}.screen iframe{width:100%;height:640px;border:0;display:block;background:#fff}.screen a,.resource{color:var(--blue)}.resources{display:grid;grid-template-columns:1fr 1fr;gap:10px}.resource{display:block;text-decoration:none;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#091525}.resource img{width:100%;height:120px;object-fit:cover;display:block;background:#142a45}.resource span{display:block;color:var(--text);padding:9px;font-size:13px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#091525;border:1px solid var(--line);border-radius:12px;padding:13px}.stat strong{font-size:25px;display:block}.stat small{color:var(--muted)}.map{height:430px;background:#091525;border:1px solid var(--line);border-radius:12px;overflow:hidden}.map svg{width:100%;height:100%}.edge{stroke:#426684;stroke-width:1.3}.node{cursor:pointer}.node circle{fill:#1d3d62;stroke:var(--blue);stroke-width:2}.node[data-kind=test] circle{fill:#20503e;stroke:var(--green)}.node text{fill:#eaf5ff;font-size:11px}.timeline{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}.step{border-top:3px solid var(--blue);padding:12px 9px;background:#091525;border-radius:8px}.step:nth-child(2){border-color:#a48aff}.step:nth-child(3){border-color:var(--amber)}.step:nth-child(4){border-color:#ff9875}.step:nth-child(5){border-color:var(--green)}.step span{display:block;color:var(--muted);font-size:12px;margin-top:5px}.callout{border-left:3px solid var(--amber);padding:12px 14px;background:#302513;color:#ffe1a3;border-radius:8px}.mono{font:12px ui-monospace,monospace;color:#b9dcff;overflow-wrap:anywhere}@media(max-width:900px){.top,.surface{display:block}.badge{display:inline-block;margin-top:15px}.stats{grid-template-columns:repeat(2,1fr)}.timeline{grid-template-columns:1fr 1fr}.screen{margin-bottom:16px}.screen iframe{height:520px}}
-    :where(a,button):focus-visible{outline:3px solid #ffcf4d;outline-offset:3px}
-    #apps .resource img{height:560px;object-fit:contain;background:#050a12}
-    @media(max-width:900px){#apps .resource img{height:480px}}
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f8fb; --bg-dark: #09111f;
+      --panel-light: #ffffff; --panel-dark: #101d32;
+      --sub-light: #eef3fa; --sub-dark: #0c1729;
+      --line-light: #d5dfec; --line-dark: #253d5c;
+      --text-light: #102038; --text-dark: #ebf3ff;
+      --muted-light: #526782; --muted-dark: #93a9c5;
+      --accent-light: #0f62fe; --accent-dark: #6cb6ff;
+      --pass-bg-light: #e6f7ef; --pass-bg-dark: #0f362b;
+      --pass-fg-light: #0d6847; --pass-fg-dark: #7de5b6;
+      --warn-bg-light: #fff6e0; --warn-bg-dark: #382a10;
+      --warn-fg-light: #8f5b00; --warn-fg-dark: #ffd479;
+      --fail-bg-light: #fdecec; --fail-bg-dark: #3e191b;
+      --fail-fg-light: #b42318; --fail-fg-dark: #ff9c94;
+
+      --bg: var(--bg-light); --panel: var(--panel-light); --sub: var(--sub-light);
+      --line: var(--line-light); --text: var(--text-light); --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --pass-bg: var(--pass-bg-light); --pass-fg: var(--pass-fg-light);
+      --warn-bg: var(--warn-bg-light); --warn-fg: var(--warn-fg-light);
+      --fail-bg: var(--fail-bg-light); --fail-fg: var(--fail-fg-light);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --panel: var(--panel-dark); --sub: var(--sub-dark);
+        --line: var(--line-dark); --text: var(--text-dark); --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --pass-bg: var(--pass-bg-dark); --pass-fg: var(--pass-fg-dark);
+        --warn-bg: var(--warn-bg-dark); --warn-fg: var(--warn-fg-dark);
+        --fail-bg: var(--fail-bg-dark); --fail-fg: var(--fail-fg-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --panel: light-dark(var(--panel-light), var(--panel-dark));
+        --sub: light-dark(var(--sub-light), var(--sub-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --pass-bg: light-dark(var(--pass-bg-light), var(--pass-bg-dark));
+        --pass-fg: light-dark(var(--pass-fg-light), var(--pass-fg-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-fg: light-dark(var(--warn-fg-light), var(--warn-fg-dark));
+        --fail-bg: light-dark(var(--fail-bg-light), var(--fail-bg-dark));
+        --fail-fg: light-dark(var(--fail-fg-light), var(--fail-fg-dark));
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .brand { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+    h1 { margin: 8px 0 6px; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; }
+    .muted { color: var(--muted); margin: 0; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, .file-label {
+      font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel);
+      color: var(--text); border-radius: 10px; padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button.primary, .file-label.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button:focus-visible, .file-label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .dropzone {
+      margin-top: 20px; border: 2px dashed var(--line); border-radius: 20px; padding: 30px 20px;
+      text-align: center; background: var(--panel); transition: border-color .15s ease, background .15s ease;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: var(--sub); }
+    .drop-actions { margin-top: 14px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .panel { margin-top: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
+    .verdict-badge { display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 999px; font-weight: 800; font-size: 13px; }
+    .verdict-badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .verdict-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .verdict-badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-top: 16px; }
+    .stat { background: var(--sub); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    .stat strong { display: block; font-size: 24px; line-height: 1.1; }
+    .stat span { font-size: 12px; color: var(--muted); }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .card-head h3 { margin: 0; font-size: 16px; }
+    .pill { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+    .pill.ok { background: var(--pass-bg); color: var(--pass-fg); }
+    .pill.bad { background: var(--fail-bg); color: var(--fail-fg); }
+    .shot-btn { padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--sub); width: 100%; display: block; }
+    .shot-btn img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; display: block; background: #fff; }
+    .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+    .err { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--fail-bg); color: var(--fail-fg); font-size: 13px; }
+    .banner { margin-top: 12px; padding: 11px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; font-size: 13px; }
+    dialog.lightbox { max-width: min(94vw, 1280px); max-height: 92vh; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--panel); color: var(--text); }
+    dialog.lightbox:modal { overscroll-behavior: contain; }
+    dialog.lightbox::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+    .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .lb-head h1 { font-size: 18px; margin: 0; }
+    .lb-img { max-width: 100%; max-height: 76vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
 <body>
-<main class="shell" id="content" tabindex="-1">
-  <header class="top"><div><div class="eyebrow">ProofRun · Real Surface Viewer</div><h1>실제 화면을 보고 판단합니다.</h1><p class="muted">텍스트 요약이 아니라 현재 배포된 웹 화면과 실제 공개 리소스를 먼저 보여줍니다. 구조 분석과 검증 상태는 보조 레이어입니다.</p></div><div class="badge">● LIVE SURFACE · READ ONLY</div></header>
-  <section class="panel"><nav class="tabs" aria-label="검증 화면"><button class="tab" aria-selected="true" data-tab="live">실제 웹 화면</button><button class="tab" aria-selected="false" data-tab="apps">실제 앱 화면</button><button class="tab" aria-selected="false" data-tab="resources">실제 리소스</button><button class="tab" aria-selected="false" data-tab="evidence">코드 증거</button></nav></section>
-  <section class="view" id="live"><div class="surface"><figure class="screen"><figcaption><a href="https://www.solve-for-x.net/" target="_blank" rel="noreferrer">www.solve-for-x.net ↗</a><span class="mono">GET · live public surface</span></figcaption><iframe title="Solve for X 실제 공개 웹 화면" src="https://www.solve-for-x.net/" loading="eager" referrerpolicy="no-referrer"></iframe></figure><aside class="panel" style="margin-top:0"><h2>실제 운영 표면</h2><p class="muted">이 영역은 캡처 이미지를 재현한 것이 아니라 현재 공개 URL을 직접 로드합니다.</p><div class="callout">공개 정적 표면과 운영 표면은 분리됩니다.</div><p><a href="https://ops.solve-for-x.net/" target="_blank" rel="noreferrer">ops.solve-for-x.net ↗</a><br><span class="muted">운영 표면은 별도 런타임과 인증 경계를 가집니다.</span></p><p><a href="https://www.solve-for-x.net/cases/" target="_blank" rel="noreferrer">전체 제품 사례 ↗</a></p></aside></div></section>
-  <section class="view" id="apps" hidden><section class="panel"><h2>앱 실행 증거 입력면</h2><p class="muted">공개 패키지에는 내부 앱 캡처를 포함하지 않습니다. Android/iOS 어댑터가 생성한 실제 PNG/WebM Evidence Bundle을 이 화면에 연결하면, 코드·디바이스·로그·영상이 같은 방식으로 재생됩니다.</p><div class="callout"><b>NO_RUNTIME_EVIDENCE</b> · 현재 공개 fixture에는 앱 디바이스 실행 증거가 없습니다. 합성 이미지나 오래된 캡처를 실제 실행처럼 표시하지 않습니다.</div><p class="mono">proofrun journey --adapter android|ios --spec app-journey.json --out evidence/</p></section></section>
-  <section class="view" id="resources" hidden><section class="panel"><h2>현재 공개된 실제 리소스</h2><p class="muted">공개 웹이 사용하는 실제 SVG/WebP 리소스를 직접 로드합니다.</p><div class="resources"><a class="resource" href="https://www.solve-for-x.net/cases/integration-reliability-kit/flow.svg" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/integration-reliability-kit/flow.svg" alt="Integration Reliability Kit 실제 흐름도"><span>Integration Reliability Kit · flow.svg</span></a><a class="resource" href="https://www.solve-for-x.net/cases/erp-ledger-kit/flow.svg" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/erp-ledger-kit/flow.svg" alt="ERP Ledger Kit 실제 흐름도"><span>ERP Ledger Kit · flow.svg</span></a><a class="resource" href="https://www.solve-for-x.net/cases/moon-whisper/01-onboarding.webp" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/moon-whisper/01-onboarding.webp" alt="Moon Whisper 실제 온보딩 화면"><span>Moon Whisper · onboarding.webp</span></a><a class="resource" href="https://www.solve-for-x.net/cases/memento-mori/01-app-icon.webp" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/memento-mori/01-app-icon.webp" alt="Memento Mori 실제 앱 아이콘"><span>Memento Mori · app-icon.webp</span></a><a class="resource" href="https://www.solve-for-x.net/cases/imjong-care/01-app-icon.webp" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/imjong-care/01-app-icon.webp" alt="Imjong Care 실제 앱 아이콘"><span>Imjong Care · app-icon.webp</span></a><a class="resource" href="https://www.solve-for-x.net/cases/ai-brief-kit/flow.svg" target="_blank" rel="noreferrer"><img src="https://www.solve-for-x.net/cases/ai-brief-kit/flow.svg" alt="AI Brief Kit 실제 흐름도"><span>AI Brief Kit · flow.svg</span></a></div></section></section>
-  <section class="view" id="evidence" hidden><section class="panel"><h2>코드와 실제 표면의 연결</h2><div class="stats"><div class="stat"><strong id="nodes">—</strong><small>source nodes</small></div><div class="stat"><strong id="edges">—</strong><small>detected edges</small></div><div class="stat"><strong>LIVE</strong><small>public surface</small></div><div class="stat"><strong>READ ONLY</strong><small>no external mutation</small></div></div><div class="map" style="margin-top:15px"><svg id="graph" viewBox="0 0 1000 430" role="img" aria-label="실제 코드 구조 그래프"></svg></div><div class="timeline" style="margin-top:15px"><div class="step"><b>01 · 실제 URL</b><span>공개 화면 로드</span></div><div class="step"><b>02 · 실제 리소스</b><span>SVG/WebP 확인</span></div><div class="step"><b>03 · 소스 연결</b><span>Git source graph</span></div><div class="step"><b>04 · 미검증</b><span>앱 디바이스 실행</span></div><div class="step"><b>05 · 판단</b><span>사람이 결정</span></div></div></section></section>
+<main class="shell">
+  <header class="top">
+    <div>
+      <div class="brand">ProofRun · Universal Evidence Viewer</div>
+      <h1 data-i18n="title">실제 화면을 눈으로 보고 바로 판단합니다.</h1>
+      <p class="muted" data-i18n="subtitle">서버 없이 브라우저에서 바로 열립니다. evidence.json 또는 결과 폴더를 끌어다 놓아 시각 증거를 확인하세요.</p>
+    </div>
+    <div class="controls">
+      <button type="button" id="langBtn">Switch to English</button>
+      <button type="button" id="sampleBtn" class="primary" data-i18n="sampleBtn">체험 샘플 보기</button>
+    </div>
+  </header>
+
+  <section class="dropzone" id="dropzone" aria-label="Evidence file dropzone">
+    <strong data-i18n="dropTitle">여기에 evidence.json (또는 screens 폴더 전체)을 끌어다 놓으세요</strong>
+    <p class="muted" style="margin-top:6px" data-i18n="dropSub">파일은 외부 서버로 전송되지 않고 내 브라우저 안에서만 안전하게 열립니다.</p>
+    <div class="drop-actions">
+      <label class="file-label">
+        <span data-i18n="pickFiles">파일 선택 (evidence.json + PNG)</span>
+        <input id="fileInput" type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp,.webm" class="sr-only">
+      </label>
+      <label class="file-label">
+        <span data-i18n="pickFolder">폴더 통째로 열기</span>
+        <input id="folderInput" type="file" webkitdirectory multiple class="sr-only">
+      </label>
+    </div>
+  </section>
+
+  <section id="result" hidden>
+    <div class="panel" id="summaryPanel"></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
 </main>
+
+<dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
+  <div class="lb-head">
+    <h1 id="lbTitle">Screenshot</h1>
+    <form method="dialog"><button type="submit" autofocus data-i18n="closeBtn">닫기</button></form>
+  </div>
+  <img id="lbImg" class="lb-img" alt="">
+  <p id="lbMeta" class="muted" style="margin-top:10px"></p>
+</dialog>
+
 <script>
-const tabs=[...document.querySelectorAll('[data-tab]')];
-const names=['live','apps','resources','evidence'];
-function activate(name){if(!names.includes(name))name='live';tabs.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));for(const id of names)document.getElementById(id).hidden=id!==name;if(name==='evidence')draw()}
-tabs.forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.tab;activate(b.dataset.tab)}));
-addEventListener('hashchange',()=>activate(location.hash.slice(1)));
-activate(location.hash.slice(1));
-function draw(){fetch('../artifacts/baseline/graph.json').then(r=>r.json()).then(data=>{document.getElementById('nodes').textContent=data.nodes.length;document.getElementById('edges').textContent=data.edges.length;const svg=document.getElementById('graph'),ns='http://www.w3.org/2000/svg',nodes=data.nodes.slice(0,80),pos=new Map();svg.innerHTML='';nodes.forEach((n,i)=>pos.set(n.id,{x:75+(i%8)*122,y:55+Math.floor(i/8)*42}));data.edges.forEach(e=>{const a=pos.get(e.from),b=pos.get(e.to);if(!a||!b)return;const l=document.createElementNS(ns,'line');l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);l.setAttribute('class','edge');svg.appendChild(l)});nodes.forEach(n=>{const p=pos.get(n.id),g=document.createElementNS(ns,'g');g.setAttribute('class','node');g.dataset.kind=n.kind;g.innerHTML='<circle cx="'+p.x+'" cy="'+p.y+'" r="15"></circle><text x="'+(p.x-45)+'" y="'+(p.y+30)+'">'+n.label.slice(0,13).replace(/[&<>]/g,'')+'</text>';svg.appendChild(g)})}).catch(()=>{document.getElementById('nodes').textContent='N/A';document.getElementById('edges').textContent='N/A'})}
+const TEXT = {
+  ko: {
+    title: "실제 화면을 눈으로 보고 바로 판단합니다.",
+    subtitle: "서버 없이 브라우저에서 바로 열립니다. evidence.json 또는 결과 폴더를 끌어다 놓아 시각 증거를 확인하세요.",
+    sampleBtn: "체험 샘플 보기",
+    dropTitle: "여기에 evidence.json (또는 screens 폴더 전체)을 끌어다 놓으세요",
+    dropSub: "파일은 외부 서버로 전송되지 않고 내 브라우저 안에서만 안전하게 열립니다.",
+    pickFiles: "파일 선택 (evidence.json + PNG)",
+    pickFolder: "폴더 통째로 열기",
+    closeBtn: "닫기",
+    steps: "통과 단계",
+    screens: "캡처 화면",
+    netErr: "네트워크 오류",
+    conErr: "콘솔 오류",
+    pass: "🟢 통과 · 바로 공유 가능",
+    warn: "🟡 주의 · 샘플 또는 확인 필요",
+    fail: "🔴 차단 · 수정 필요",
+    demoNote: "체험 샘플(DEMO_SAMPLE) — 실제 프로젝트 결과를 보려면 `proofrun check https://your-site`로 생성한 폴더를 열어 주세요.",
+    noJson: "선택한 파일에서 evidence.json을 찾지 못했습니다."
+  },
+  en: {
+    title: "Inspect real screens, not text claims.",
+    subtitle: "Runs 100% locally in your browser with zero uploads. Drop an evidence.json file or output folder to inspect.",
+    sampleBtn: "Load Interactive Sample",
+    dropTitle: "Drop evidence.json (or an entire ProofRun output folder) here",
+    dropSub: "Nothing leaves your machine — all files are rendered locally in your browser.",
+    pickFiles: "Choose Files (evidence.json + PNGs)",
+    pickFolder: "Open Output Folder",
+    closeBtn: "Close",
+    steps: "Steps Passed",
+    screens: "Captured Screens",
+    netErr: "Network Errors",
+    conErr: "Console Errors",
+    pass: "🟢 PASS · Ready to Share",
+    warn: "🟡 WARN · Sample or Review Needed",
+    fail: "🔴 FAIL · Action Required",
+    demoNote: "DEMO_SAMPLE — Preview only. Run `proofrun check https://your-site` and drop the output folder for live proof.",
+    noJson: "No evidence.json found in the selected files."
+  }
+};
+
+let lang = "ko";
+let currentBundle = null;
+let currentAssets = new Map();
+
+function makeSampleSvgDataUrl(title, accent, badge) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+    <rect width="640" height="400" fill="#f5f8fc"/>
+    <rect width="640" height="56" fill="#102038"/>
+    <rect x="24" y="20" width="120" height="16" rx="4" fill="#6cb6ff"/>
+    <rect x="520" y="16" width="96" height="24" rx="12" fill="${accent}"/>
+    <rect x="24" y="78" width="592" height="130" rx="14" fill="#ffffff" stroke="#d5dfec"/>
+    <text x="48" y="128" font-family="system-ui,sans-serif" font-size="24" font-weight="700" fill="#102038">${title}</text>
+    <text x="48" y="162" font-family="system-ui,sans-serif" font-size="15" fill="#526782">DEMO_SAMPLE · ${badge}</text>
+    <rect x="24" y="230" width="184" height="130" rx="14" fill="#e6f7ef"/>
+    <rect x="228" y="230" width="184" height="130" rx="14" fill="#eaf1ff"/>
+    <rect x="432" y="230" width="184" height="130" rx="14" fill="#fff6e0"/>
+  </svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+const SAMPLE_BUNDLE = {
+  demoSample: true,
+  name: "Sample Launch Check · example.local",
+  status: "PASSED",
+  fingerprint: { gitHead: "demo-sample", capturedAt: "Interactive preview" },
+  console: [],
+  networkFailures: [],
+  steps: [
+    {
+      id: "01-desktop",
+      label: "Desktop Home (1280×800)",
+      status: "PASSED",
+      url: "https://example.local/",
+      durationMs: 142,
+      screenshot: "sample:desktop"
+    },
+    {
+      id: "02-mobile",
+      label: "Mobile Layout (390×844)",
+      status: "PASSED",
+      url: "https://example.local/mobile",
+      durationMs: 98,
+      screenshot: "sample:mobile"
+    }
+  ]
+};
+
+const SAMPLE_ASSETS = new Map([
+  ["sample:desktop", makeSampleSvgDataUrl("Desktop Landing · Verified", "#18986c", "Non-blank UI · 0 errors")],
+  ["sample:mobile", makeSampleSvgDataUrl("Mobile Checkout · Verified", "#0f62fe", "Responsive · 0 broken images")]
+]);
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  const t = TEXT[lang];
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (t[key]) el.textContent = t[key];
+  });
+  document.getElementById("langBtn").textContent = lang === "ko" ? "Switch to English" : "한국어로 보기";
+  if (currentBundle) renderBundle(currentBundle, currentAssets);
+}
+
+function findAssetUrl(shotPath, assets) {
+  if (!shotPath) return null;
+  if (assets.has(shotPath)) return assets.get(shotPath);
+  const norm = shotPath.replace(/^.\//, "");
+  if (assets.has(norm)) return assets.get(norm);
+  const base = norm.split("/").pop();
+  for (const [key, url] of assets.entries()) {
+    if (key.endsWith("/" + norm) || key.endsWith("/" + base) || key === base) return url;
+  }
+  return null;
+}
+
+function renderBundle(bundle, assets) {
+  currentBundle = bundle;
+  currentAssets = assets;
+  const t = TEXT[lang];
+  const steps = Array.isArray(bundle.steps) ? bundle.steps : [];
+  const passed = steps.filter((s) => s.status === "PASSED").length;
+  const netCount = (bundle.networkFailures || []).length;
+  const conCount = (bundle.console || []).filter((c) => c.type === "error" || c.type === "pageerror").length;
+  const failed = bundle.status !== "PASSED" || passed < steps.length;
+  const level = failed ? "fail" : (bundle.demoSample || netCount > 0 || conCount > 0 ? "warn" : "pass");
+
+  const summary = document.getElementById("summaryPanel");
+  summary.innerHTML = "";
+
+  const badge = document.createElement("span");
+  badge.className = "verdict-badge " + level;
+  badge.textContent = t[level];
+  summary.appendChild(badge);
+
+  const heading = document.createElement("h2");
+  heading.style.margin = "10px 0 4px";
+  heading.textContent = bundle.name || "ProofRun Evidence";
+  summary.appendChild(heading);
+
+  const sub = document.createElement("p");
+  sub.className = "muted";
+  sub.textContent = (bundle.fingerprint?.capturedAt || "") + (bundle.fingerprint?.gitHead ? " · Git " + String(bundle.fingerprint.gitHead).slice(0, 12) : "");
+  summary.appendChild(sub);
+
+  if (bundle.demoSample) {
+    const note = document.createElement("div");
+    note.className = "banner";
+    note.textContent = t.demoNote;
+    summary.appendChild(note);
+  }
+
+  const stats = document.createElement("div");
+  stats.className = "stats";
+  for (const [val, label] of [
+    [`${passed} / ${steps.length}`, t.steps],
+    [String(steps.filter((s) => s.screenshot).length), t.screens],
+    [String(netCount), t.netErr],
+    [String(conCount), t.conErr]
+  ]) {
+    const box = document.createElement("div");
+    box.className = "stat";
+    const strong = document.createElement("strong");
+    strong.textContent = val;
+    const span = document.createElement("span");
+    span.textContent = label;
+    box.append(strong, span);
+    stats.appendChild(box);
+  }
+  summary.appendChild(stats);
+
+  const gallery = document.getElementById("gallery");
+  gallery.innerHTML = "";
+  steps.forEach((step, idx) => {
+    const card = document.createElement("article");
+    card.className = "card";
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = `#${idx + 1} ${step.label || step.title || step.id || "Step"}`;
+    const pill = document.createElement("span");
+    const ok = step.status === "PASSED" && !step.pixelCheck?.isBlank;
+    pill.className = "pill " + (ok ? "ok" : "bad");
+    pill.textContent = ok ? "PASS" : "CHECK";
+    head.append(h3, pill);
+    card.appendChild(head);
+
+    const url = findAssetUrl(step.screenshot, assets);
+    if (url) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-btn";
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = h3.textContent;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(h3.textContent, url, `${step.status} · ${step.url || ""}`));
+      card.appendChild(btn);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const left = document.createElement("span");
+    left.textContent = step.url || step.action || "";
+    const right = document.createElement("span");
+    right.textContent = `${step.durationMs ?? 0}ms`;
+    meta.append(left, right);
+    card.appendChild(meta);
+
+    if (step.error) {
+      const err = document.createElement("p");
+      err.className = "err";
+      err.textContent = step.error;
+      card.appendChild(err);
+    }
+    gallery.appendChild(card);
+  });
+
+  document.getElementById("result").hidden = false;
+}
+
+async function handleFiles(fileList) {
+  const files = [...fileList];
+  const jsonFile = files.find((f) => f.name === "evidence.json") || files.find((f) => f.name.endsWith(".json"));
+  if (!jsonFile) {
+    alert(TEXT[lang].noJson);
+    return;
+  }
+  const bundle = JSON.parse(await jsonFile.text());
+  const assets = new Map();
+  for (const f of files) {
+    if (f === jsonFile) continue;
+    const key = (f.webkitRelativePath || f.name).replaceAll("\\", "/");
+    assets.set(key, URL.createObjectURL(f));
+    assets.set(f.name, assets.get(key));
+  }
+  renderBundle(bundle, assets);
+}
+
+const dialog = document.getElementById("lightbox");
+function openLightbox(title, src, meta) {
+  document.getElementById("lbTitle").textContent = title;
+  const img = document.getElementById("lbImg");
+  img.src = src;
+  img.alt = title;
+  document.getElementById("lbMeta").textContent = meta;
+  dialog.showModal();
+}
+
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  let pressedOutside = false;
+  const outside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+  dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+}
+
+const dropzone = document.getElementById("dropzone");
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+});
+document.getElementById("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
+document.getElementById("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
+document.getElementById("sampleBtn").addEventListener("click", () => renderBundle(SAMPLE_BUNDLE, SAMPLE_ASSETS));
+document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLanguage(); });
+
+applyLanguage();
 </script>
-</body></html>
+</body>
+</html>

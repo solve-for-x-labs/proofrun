@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { encodePngRgba } from "../bin/png-pixel.mjs";
+import { runUrlCheck, validateCheckUrl } from "../bin/check.mjs";
+import { verifyRecordedEvidence } from "../bin/record.mjs";
+
+const exec = promisify(execFile);
+
+function makePatternPng(w, h, [r1, g1, b1], [r2, g2, b2]) {
+  const rgba = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const idx = (y * w + x) * 4;
+      const dark = y < Math.floor(h / 3) || ((x + y) % 12 < 4);
+      rgba[idx] = dark ? r1 : r2;
+      rgba[idx + 1] = dark ? g1 : g2;
+      rgba[idx + 2] = dark ? b1 : b2;
+      rgba[idx + 3] = 255;
+    }
+  }
+  return encodePngRgba(w, h, rgba);
+}
+
+function makeFakeLauncher({ status = 200, blankOnMobile = false, brokenImages = 0 } = {}) {
+  return async () => ({
+    launch: async () => ({
+      newContext: async ({ viewport }) => ({
+        newPage: async () => {
+          const handlers = {};
+          let currentUrl = "";
+          return {
+            on(event, fn) { handlers[event] = fn; },
+            async goto(url) {
+              currentUrl = url;
+              if (status >= 400 && handlers.response) {
+                handlers.response({ status: () => status, url: () => url });
+              }
+              return { status: () => status };
+            },
+            async waitForTimeout() {},
+            async title() { return "Mock App"; },
+            url() { return currentUrl; },
+            async evaluate() { return brokenImages; },
+            async content() { return "<html><body><h1>Mock App</h1></body></html>"; },
+            async screenshot({ path }) {
+              const isMobile = viewport.width < 500;
+              const png = isMobile && blankOnMobile
+                ? encodePngRgba(64, 64, Buffer.alloc(64 * 64 * 4, 255))
+                : makePatternPng(80, 50, [16, 32, 56], [240, 246, 255]);
+              await writeFile(path, png);
+            },
+            video() { return null; }
+          };
+        },
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+}
+
+test("validateCheckUrl allows http/https and rejects unsafe protocols", () => {
+  assert.equal(validateCheckUrl("https://example.com/app"), "https://example.com/app");
+  assert.equal(validateCheckUrl("http://localhost:3000"), "http://localhost:3000/");
+  assert.throws(() => validateCheckUrl("file:///etc/passwd"), /Unsupported URL protocol/);
+  assert.throws(() => validateCheckUrl("javascript:alert(1)"), /Unsupported URL protocol/);
+  assert.throws(() => validateCheckUrl("not a url"), /Invalid URL/);
+});
+
+test("runUrlCheck captures desktop + mobile screens, builds report, and binds Git freshness", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-check-repo-"));
+  const outDir = join(repoDir, ".proofrun-check-out");
+  try {
+    await exec("git", ["-C", repoDir, "init"]);
+    await exec("git", ["-C", repoDir, "config", "user.name", "Test User"]);
+    await exec("git", ["-C", repoDir, "config", "user.email", "test@example.com"]);
+    await writeFile(join(repoDir, "index.html"), "<h1>Hello</h1>\n");
+    await exec("git", ["-C", repoDir, "add", "index.html"]);
+    await exec("git", ["-C", repoDir, "commit", "-m", "init"]);
+
+    const res = await runUrlCheck("https://example.local/", {
+      outDir,
+      repo: repoDir,
+      mobile: true,
+      lang: "ko",
+      waitMs: 0,
+      launcher: makeFakeLauncher()
+    });
+
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.manifest.kind, "proofrun-url-check");
+    assert.equal(res.manifest.steps.length, 2);
+    const html = await readFile(res.reportPath, "utf8");
+    assert.match(html, /Desktop \(1280×800\)/);
+    assert.match(html, /Mobile \(390×844\)/);
+    assert.match(html, /data:image\/png;base64,/);
+
+    // Move evidence outside untracked scan interference by committing nothing — wait: outDir is inside repoDir!
+    // Check freshness inside a separate output directory outside repoDir:
+    const externalOut = await mkdtemp(join(tmpdir(), "proofrun-check-out-"));
+    try {
+      const freshRun = await runUrlCheck("https://example.local/", {
+        outDir: externalOut,
+        repo: repoDir,
+        mobile: false,
+        waitMs: 0,
+        launcher: makeFakeLauncher()
+      });
+      const v1 = await verifyRecordedEvidence(freshRun.evidencePath, repoDir);
+      assert.equal(v1.status, "FRESH");
+
+      await writeFile(join(repoDir, "index.html"), "<h1>Changed</h1>\n");
+      const v2 = await verifyRecordedEvidence(freshRun.evidencePath, repoDir);
+      assert.equal(v2.status, "STALE_REVERIFY_REQUIRED");
+    } finally {
+      await rm(externalOut, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("runUrlCheck catches blank mobile screen and HTTP 500 errors as FAIL", async () => {
+  const outBlank = await mkdtemp(join(tmpdir(), "proofrun-check-blank-"));
+  const outHttp = await mkdtemp(join(tmpdir(), "proofrun-check-http-"));
+  try {
+    const blankRes = await runUrlCheck("https://example.local/", {
+      outDir: outBlank,
+      repo: resolve("."),
+      mobile: true,
+      lang: "en",
+      waitMs: 0,
+      launcher: makeFakeLauncher({ blankOnMobile: true })
+    });
+    assert.equal(blankRes.verdict, "FAIL");
+    assert.equal(blankRes.manifest.steps[1].status, "FAILED");
+    assert.equal(blankRes.manifest.steps[1].capture, "blank-capture");
+
+    const httpRes = await runUrlCheck("https://example.local/broken", {
+      outDir: outHttp,
+      repo: resolve("."),
+      mobile: false,
+      lang: "en",
+      waitMs: 0,
+      launcher: makeFakeLauncher({ status: 500, brokenImages: 2 })
+    });
+    assert.equal(httpRes.verdict, "FAIL");
+    assert.equal(httpRes.counts.brokenImages, 2);
+    assert.match(httpRes.manifest.steps[0].error, /HTTP 500/);
+  } finally {
+    await rm(outBlank, { recursive: true, force: true });
+    await rm(outHttp, { recursive: true, force: true });
+  }
+});
