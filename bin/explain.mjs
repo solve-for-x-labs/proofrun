@@ -1,0 +1,386 @@
+/**
+ * Offline deterministic translator from raw developer/computing diagnostics
+ * into plain Korean & English explanations while preserving 100% of raw detail.
+ * Zero external dependencies, zero network/LLM calls.
+ */
+
+const RULES = [
+  {
+    id: "http-500",
+    severity: "high",
+    match: /\bHTTP\s*500\b|internal server error/i,
+    titleKo: "서버 내부에서 오류가 발생했습니다 (HTTP 500)",
+    titleEn: "Server internal error occurred (HTTP 500)",
+    meaningKo: "웹사이트를 처리하는 서버 프로그램이 예상치 못한 문제로 멈췄습니다.",
+    meaningEn: "The backend server crashed or hit an unhandled error while responding.",
+    impactKo: "사용자에게 빈 화면이나 에러 화면이 표시되어 기능을 이용할 수 없습니다.",
+    impactEn: "Visitors see a broken page or error screen and cannot complete this action.",
+    actionKo: "백엔드 서버 에러 로그를 확인해 원인을 수정해 달라고 요청하세요.",
+    actionEn: "Ask the engineer to inspect the backend server error log for this URL."
+  },
+  {
+    id: "http-502-503-504",
+    severity: "high",
+    match: /\bHTTP\s*(502|503|504)\b|bad gateway|service unavailable|gateway timeout/i,
+    titleKo: "서버가 일시적으로 응답하지 않거나 과부하 상태입니다 (502/503/504)",
+    titleEn: "Server is unavailable or timed out upstream (502/503/504)",
+    meaningKo: "앞단 게이트웨이가 실제 앱 서버와 연결하지 못했거나 응답 시간이 초과되었습니다.",
+    meaningEn: "The gateway could not reach the upstream application or waited too long.",
+    impactKo: "사이트 전체 또는 일부 API가 열리지 않습니다.",
+    impactEn: "The site or a critical API request fails to load for users.",
+    actionKo: "배포 상태, 서버 재시작 여부, 서버 부하를 확인해 달라고 요청하세요.",
+    actionEn: "Check deployment health, container status, or upstream timeouts."
+  },
+  {
+    id: "http-404",
+    severity: "medium",
+    match: /\bHTTP\s*404\b|not found/i,
+    titleKo: "요청한 페이지나 파일을 찾을 수 없습니다 (HTTP 404)",
+    titleEn: "Requested page or asset was not found (HTTP 404)",
+    meaningKo: "주소(URL)가 잘못되었거나 이미지·스크립트·API 파일이 서버에 올라가지 않았습니다.",
+    meaningEn: "The route, image, script, or API endpoint does not exist at this URL.",
+    impactKo: "링크가 끊어지거나 화면 일부(이미지·아이콘·데이터)가 비어 보입니다.",
+    impactEn: "Links lead to a missing page or parts of the UI fail to appear.",
+    actionKo: "해당 경로가 배포 파일에 포함되어 있는지, 링크 오타가 없는지 확인하세요.",
+    actionEn: "Verify the route path, link spelling, and deployed static assets."
+  },
+  {
+    id: "http-401-403",
+    severity: "medium",
+    match: /\bHTTP\s*(401|403)\b|unauthorized|forbidden/i,
+    titleKo: "로그인 또는 접근 권한이 없어 차단되었습니다 (HTTP 401/403)",
+    titleEn: "Access blocked due to missing login or permission (HTTP 401/403)",
+    meaningKo: "인증 토큰이 없거나 만료되었고, 혹은 이 계정에 허용되지 않은 요청입니다.",
+    meaningEn: "Authentication is missing/expired, or the account lacks permission.",
+    impactKo: "사용자가 데이터를 보거나 버튼을 눌러도 권한 오류로 막힙니다.",
+    impactEn: "Users cannot view protected data or complete this action.",
+    actionKo: "공개 페이지라면 권한 설정을 풀고, 로그인 필요 화면이라면 테스트 계정을 연결하세요.",
+    actionEn: "Review auth rules if public, or provide valid session credentials for testing."
+  },
+  {
+    id: "http-429",
+    severity: "medium",
+    match: /\bHTTP\s*429\b|too many requests|rate limit/i,
+    titleKo: "짧은 시간에 요청이 너무 많아 잠시 제한되었습니다 (HTTP 429)",
+    titleEn: "Too many requests — temporarily rate-limited (HTTP 429)",
+    meaningKo: "서버 보호를 위해 일정 횟수 이상의 연속 요청을 막아두었습니다.",
+    meaningEn: "The server throttled requests to prevent overload.",
+    impactKo: "화면 데이터가 간헐적으로 안 불러와질 수 있습니다.",
+    impactEn: "Data may fail to load during traffic spikes or rapid retries.",
+    actionKo: "불필요한 중복 API 호출이 발생하고 있는지 확인하거나 잠시 후 재검증하세요.",
+    actionEn: "Check for duplicate frontend polling loops or retry after the cooldown."
+  },
+  {
+    id: "http-400",
+    severity: "medium",
+    match: /\bHTTP\s*(400|422)\b|bad request|unprocessable/i,
+    titleKo: "화면이 보낸 요청 형식을 서버가 거절했습니다 (HTTP 400/422)",
+    titleEn: "Server rejected invalid request data (HTTP 400/422)",
+    meaningKo: "입력값 누락이나 형식 불일치 때문에 서버가 요청을 처리하지 못했습니다.",
+    meaningEn: "Required fields or payload format did not match what the API expects.",
+    impactKo: "폼 제출·저장·조회 버튼이 동작하지 않습니다.",
+    impactEn: "Form submissions, saves, or lookups fail.",
+    actionKo: "프론트엔드 요청 필드와 백엔드 API 규격이 일치하는지 확인해 주세요.",
+    actionEn: "Compare frontend request payload fields against backend validation rules."
+  },
+  {
+    id: "conn-refused",
+    severity: "high",
+    match: /ERR_CONNECTION_REFUSED|ECONNREFUSED/i,
+    titleKo: "서버가 아직 켜져 있지 않거나 포트가 닫혀 있습니다",
+    titleEn: "Target server is not running or refused the connection",
+    meaningKo: "입력한 주소(예: localhost:3000)에서 응답하는 서버 프로그램이 실행 중이 아닙니다.",
+    meaningEn: "No server is listening on the target host and port.",
+    impactKo: "페이지에 아예 접속할 수 없습니다.",
+    impactEn: "The site cannot be opened at all.",
+    actionKo: "로컬 개발 서버(`npm run dev` 등)가 켜져 있는지, 포트 번호가 맞는지 확인하세요.",
+    actionEn: "Start the local dev server and double-check the port number."
+  },
+  {
+    id: "dns-unresolved",
+    severity: "high",
+    match: /ERR_NAME_NOT_RESOLVED|ENOTFOUND/i,
+    titleKo: "도메인 주소를 찾을 수 없습니다 (DNS 오류)",
+    titleEn: "Domain name could not be found (DNS error)",
+    meaningKo: "웹 주소에 오타가 있거나, 도메인 연결(DNS)이 아직 완료되지 않았습니다.",
+    meaningEn: "The hostname has a typo or its DNS record is not resolving.",
+    impactKo: "사용자가 주소창에 입력해도 사이트가 열리지 않습니다.",
+    impactEn: "Visitors cannot reach the site via this domain.",
+    actionKo: "URL 철자와 도메인 DNS 설정, 인터넷 연결 상태를 확인하세요.",
+    actionEn: "Verify URL spelling, DNS configuration, and network connectivity."
+  },
+  {
+    id: "ssl-cert",
+    severity: "high",
+    match: /ERR_CERT_|SSL|TLS|certificate/i,
+    titleKo: "보안 인증서(HTTPS)에 문제가 있습니다",
+    titleEn: "HTTPS security certificate problem",
+    meaningKo: "사이트의 HTTPS 인증서가 만료되었거나 신뢰할 수 없는 상태입니다.",
+    meaningEn: "The site's TLS/SSL certificate is expired, mismatched, or untrusted.",
+    impactKo: "브라우저가 '안전하지 않은 사이트' 경고를 띄워 사용자가 이탈합니다.",
+    impactEn: "Browsers show a full-screen security warning blocking visitors.",
+    actionKo: "SSL 인증서 갱신 상태와 도메인 일치 여부를 확인해 주세요.",
+    actionEn: "Renew the TLS certificate and confirm it covers this domain."
+  },
+  {
+    id: "cors",
+    severity: "high",
+    match: /CORS|Access-Control-Allow-Origin|Cross-Origin/i,
+    titleKo: "브라우저 보안 정책(CORS) 때문에 데이터 통신이 막혔습니다",
+    titleEn: "Browser security policy blocked API data (CORS)",
+    meaningKo: "웹 화면 주소와 API 서버 주소가 다른데, 서버가 이 화면의 접근을 허용 목록에 넣지 않았습니다.",
+    meaningEn: "The API server did not allow requests coming from this web origin.",
+    impactKo: "화면은 열리지만 목록·로그인·저장 등 실제 데이터가 불러와지지 않습니다.",
+    impactEn: "The shell loads, but live data, login, or actions silently fail.",
+    actionKo: "백엔드 서버의 CORS 허용 도메인(`Access-Control-Allow-Origin`)에 현재 사이트 주소를 추가해 주세요.",
+    actionEn: "Add this frontend origin to the backend CORS allowlist."
+  },
+  {
+    id: "mixed-content",
+    severity: "medium",
+    match: /Mixed Content|blocked:mixed-content/i,
+    titleKo: "보안 페이지(HTTPS) 안에서 비보안(HTTP) 리소스가 차단되었습니다",
+    titleEn: "Insecure HTTP resource blocked inside HTTPS page (Mixed Content)",
+    meaningKo: "HTTPS 사이트가 암호화되지 않은 `http://` 이미지나 API를 불러오려다 브라우저에 막혔습니다.",
+    meaningEn: "The browser blocked an unencrypted `http://` asset or API call on an HTTPS page.",
+    impactKo: "일부 이미지가 안 보이거나 기능이 멈출 수 있습니다.",
+    impactEn: "Assets fail to appear or scripts/API calls are blocked.",
+    actionKo: "내부 리소스 주소를 모두 `https://`로 통일해 달라고 요청하세요.",
+    actionEn: "Upgrade embedded asset and API URLs from `http://` to `https://`."
+  },
+  {
+    id: "timeout",
+    severity: "high",
+    match: /Timeout\s+\d+ms\s+exceeded|ERR_TIMED_OUT|ETIMEDOUT|render-timeout/i,
+    titleKo: "페이지 응답이 너무 느려 제한 시간을 초과했습니다",
+    titleEn: "Page or request timed out waiting to respond",
+    meaningKo: "제한 시간 안에 화면이 다 열리지 않았거나 API 응답이 끝까지 오지 않았습니다.",
+    meaningEn: "Loading or waiting for an element exceeded the configured timeout.",
+    impactKo: "사용자가 로딩 화면만 보다가 이탈하게 됩니다.",
+    impactEn: "Visitors are stuck on a spinner and leave the page.",
+    actionKo: "느린 API 쿼리, 무한 로딩 루프, 또는 큰 리소스 파일이 있는지 점검하세요.",
+    actionEn: "Inspect slow API queries, blocking scripts, or missing UI selectors."
+  },
+  {
+    id: "js-typeerror",
+    severity: "high",
+    match: /TypeError:|Cannot read properties of (undefined|null)|is not a function/i,
+    titleKo: "화면 코드가 비어 있는 데이터를 읽으려다 멈췄습니다 (JS TypeError)",
+    titleEn: "Frontend script crashed reading empty data (TypeError)",
+    meaningKo: "화면이 기대한 데이터(목록·사용자 정보 등)가 아직 없거나 비어 있는데 바로 접근해 오류가 났습니다.",
+    meaningEn: "JavaScript tried to read a property or call a function on `null`/`undefined`.",
+    impactKo: "버튼이 반응하지 않거나 화면 전체가 하얗게 멈출 수 있습니다.",
+    impactEn: "Buttons stop working or the entire screen crashes blank.",
+    actionKo: "개발자에게 원문 스택과 함께 null/빈 데이터 방어 처리를 요청하세요.",
+    actionEn: "Share the raw TypeError line so the developer adds null/empty guards."
+  },
+  {
+    id: "js-reference-syntax",
+    severity: "high",
+    match: /ReferenceError:|SyntaxError:|ChunkLoadError|Failed to fetch dynamically imported module/i,
+    titleKo: "화면 스크립트 파일이 손상되었거나 로딩에 실패했습니다",
+    titleEn: "Frontend script failed to load or execute",
+    meaningKo: "정의되지 않은 변수 참조, 배포 캐시 불일치(ChunkLoadError), 또는 JS 문법 오류가 발생했습니다.",
+    meaningEn: "A missing variable, syntax error, or stale JS bundle chunk broke execution.",
+    impactKo: "페이지 핵심 동작이 실행되지 않습니다.",
+    impactEn: "Interactive features fail to start.",
+    actionKo: "최근 배포 빌드와 정적 JS 파일 캐시를 다시 확인해 주세요.",
+    actionEn: "Rebuild and verify deployed JS bundles and CDN cache invalidation."
+  },
+  {
+    id: "hydration",
+    severity: "medium",
+    match: /Hydration failed|did not match|hydration mismatch/i,
+    titleKo: "서버 화면과 브라우저 화면이 서로 다르게 그려졌습니다 (Hydration 오류)",
+    titleEn: "Server HTML did not match browser render (Hydration mismatch)",
+    meaningKo: "서버가 처음 보낸 HTML과 브라우저가 자바스크립트로 다시 그린 내용이 어긋났습니다.",
+    meaningEn: "Initial server-rendered markup differed from client-side rendering.",
+    impactKo: "화면이 깜빡이거나 클릭 이벤트가 엉뚱하게 동작할 수 있습니다.",
+    impactEn: "Visual flicker, broken layout, or unresponsive controls.",
+    actionKo: "날짜·랜덤값·브라우저 전용 분기가 초기 렌더링에 섞였는지 확인해 달라고 요청하세요.",
+    actionEn: "Check for time-dependent, random, or client-only logic during SSR."
+  },
+  {
+    id: "blank-screen",
+    severity: "high",
+    match: /blank or single-color|blank-capture|LIVE_BLANK/i,
+    titleKo: "화면이 완전히 빈(흰) 화면이나 단색으로 멈췄습니다",
+    titleEn: "Screen rendered completely blank or single-color",
+    meaningKo: "서버 응답은 왔지만 실제 픽셀을 검사해 보니 사용자에게 보이는 UI 내용이 전혀 그려지지 않았습니다.",
+    meaningEn: "Pixel analysis found almost 100% uniform color with no visible UI content.",
+    impactKo: "방문자에게 하얀 빈 화면만 보여 서비스 장애처럼 느껴집니다.",
+    impactEn: "Users see an empty white/black screen instead of your app.",
+    actionKo: "콘솔 에러, 로딩 스피너 정지, 또는 CSS 숨김 조건을 먼저 확인하세요.",
+    actionEn: "Inspect console errors, stuck loading states, or failed root mounts."
+  },
+  {
+    id: "broken-images",
+    severity: "medium",
+    match: /broken image|깨진 이미지/i,
+    titleKo: "화면에 깨진 이미지가 포함되어 있습니다",
+    titleEn: "One or more images failed to load on screen",
+    meaningKo: "이미지 파일 경로가 잘못되었거나 외부 이미지 서버가 응답하지 않았습니다.",
+    meaningEn: "An `<img>` element finished loading with zero width (`naturalWidth === 0`).",
+    impactKo: "깨진 아이콘이 노출되어 브랜드 신뢰도가 떨어집니다.",
+    impactEn: "Broken image placeholders degrade visual quality.",
+    actionKo: "해당 이미지 파일 경로와 배포 포함 여부를 확인해 주세요.",
+    actionEn: "Check the missing image URLs and ensure assets are published."
+  },
+  {
+    id: "git-stale",
+    severity: "medium",
+    match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
+    titleKo: "이 캡처를 찍은 뒤에 코드가 수정되어 최신 증거가 아닙니다",
+    titleEn: "Code changed after this capture — evidence is stale",
+    meaningKo: "캡처 당시의 코드 지문(Git SHA)과 현재 폴더의 코드가 서로 다릅니다.",
+    meaningEn: "The repository's Git commit or working-tree hash no longer matches the capture.",
+    impactKo: "지금 보는 스크린샷은 수정 전 화면일 수 있어 최종 승인 근거로 쓰면 위험합니다.",
+    impactEn: "The screenshots may reflect older code rather than what is about to ship.",
+    actionKo: "최신 코드 상태에서 화면 검증을 한 번 더 실행해 새 보고서를 받아주세요.",
+    actionEn: "Re-run ProofRun verification on the latest code before approving."
+  },
+  {
+    id: "missing-media",
+    severity: "high",
+    match: /referenced screenshot file|스크린샷 파일|NO_RUNTIME_MEDIA/i,
+    titleKo: "보고서가 가리키는 실제 스크린샷 파일이 빠져 있습니다",
+    titleEn: "Referenced screenshot file is missing or unreadable",
+    meaningKo: "증거 기록(evidence.json)에는 화면이 있다고 적혀 있지만 실제 PNG 파일을 찾지 못했습니다.",
+    meaningEn: "The manifest points to an image path that does not exist inside the bundle.",
+    impactKo: "눈으로 확인할 실제 화면 증거가 누락되어 승인할 수 없습니다.",
+    impactEn: "Reviewers cannot visually verify this step.",
+    actionKo: "스크린샷 폴더와 함께 다시 패키징하거나 `proofrun report`로 단일 HTML을 생성해 주세요.",
+    actionEn: "Re-capture or bundle with `proofrun report` to inline PNG files."
+  },
+  {
+    id: "playwright-missing",
+    severity: "low",
+    match: /requires Playwright|playwright install/i,
+    titleKo: "자동 화면 캡처용 브라우저(Playwright)가 아직 설치되지 않았습니다",
+    titleEn: "Optional Chromium capture engine (Playwright) is not installed yet",
+    meaningKo: "ProofRun 코어는 설치 없이 동작하지만, 실제 웹사이트를 열어 찍으려면 Playwright가 한 번 필요합니다.",
+    meaningEn: "Playwright + Chromium is an optional dependency needed only for live browser captures.",
+    impactKo: "실제 URL 캡처(`check`/`journey`)를 실행하려면 1회 설치가 필요합니다.",
+    impactEn: "Live URL capture cannot launch Chromium until Playwright is installed.",
+    actionKo: "`npm install -D playwright && npx playwright install chromium` 한 줄을 실행해 주세요.",
+    actionEn: "Run `npm install -D playwright && npx playwright install chromium` once."
+  }
+];
+
+export function translateDiagnostic(rawText, { source = "runtime", url = null } = {}) {
+  const raw = String(rawText ?? "").trim();
+  for (const rule of RULES) {
+    if (rule.match.test(raw)) {
+      return {
+        id: rule.id,
+        severity: rule.severity,
+        source,
+        url,
+        titleKo: rule.titleKo,
+        titleEn: rule.titleEn,
+        meaningKo: rule.meaningKo,
+        meaningEn: rule.meaningEn,
+        impactKo: rule.impactKo,
+        impactEn: rule.impactEn,
+        actionKo: rule.actionKo,
+        actionEn: rule.actionEn,
+        raw
+      };
+    }
+  }
+  return {
+    id: "generic-technical",
+    severity: "medium",
+    source,
+    url,
+    titleKo: "기술적인 오류가 감지되었습니다 (원문 확인 권장)",
+    titleEn: "Technical diagnostic detected (inspect raw detail)",
+    meaningKo: "실행 중 자동 분류되지 않은 기술 메시지가 기록되었습니다.",
+    meaningEn: "An unrecognized technical error or warning was captured during verification.",
+    impactKo: "화면 동작에 영향을 줄 수 있으므로 담당자 확인이 필요합니다.",
+    impactEn: "This may affect runtime behavior and should be reviewed by an engineer.",
+    actionKo: "아래 '기술 원문'을 복사해 개발자에게 전달하면 바로 원인을 찾을 수 있습니다.",
+    actionEn: "Share the raw technical line below with the engineer for diagnosis.",
+    raw
+  };
+}
+
+export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFailures = [], freshness = null } = {}) {
+  const findings = [];
+  const seen = new Set();
+  const pushUnique = (item) => {
+    const key = `${item.id}:${item.source}:${item.url ?? ""}:${item.raw.slice(0, 80)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    findings.push(item);
+  };
+
+  if (freshness?.status === "STALE") {
+    pushUnique(translateDiagnostic("STALE_REVERIFY_REQUIRED", { source: "git" }));
+  }
+
+  for (const step of steps) {
+    if (step.media?.pixelCheck?.isBlank) {
+      pushUnique(
+        translateDiagnostic(
+          `Blank or single-color screen (${step.label}): dominantColorRatio=${(step.media.pixelCheck.dominantColorRatio * 100).toFixed(1)}% luminanceStdDev=${step.media.pixelCheck.luminanceStdDev}`,
+          { source: "pixel", url: step.url }
+        )
+      );
+    } else if (step.media?.mediaMissing) {
+      pushUnique(
+        translateDiagnostic(`Missing referenced screenshot file: ${step.media.screenshotPath ?? step.label}`, {
+          source: "media",
+          url: step.url
+        })
+      );
+    }
+    if (step.brokenImages > 0) {
+      pushUnique(
+        translateDiagnostic(`${step.brokenImages} broken image(s) on ${step.label}`, {
+          source: "dom",
+          url: step.url
+        })
+      );
+    }
+    if (step.error && !step.media?.pixelCheck?.isBlank) {
+      pushUnique(translateDiagnostic(step.error, { source: "step", url: step.url }));
+    }
+  }
+
+  for (const net of networkFailures) {
+    const raw = `${net.error ?? "requestfailed"} — ${net.url ?? ""}`.trim();
+    pushUnique(translateDiagnostic(raw, { source: "network", url: net.url ?? null }));
+  }
+
+  for (const c of consoleEvents) {
+    const kind = String(c?.type ?? "").toLowerCase();
+    if (kind === "error" || kind === "pageerror") {
+      pushUnique(translateDiagnostic(c.text ?? "Console error", { source: "console" }));
+    }
+  }
+
+  return findings;
+}
+
+export function formatExplanationsText(findings, { lang = "ko" } = {}) {
+  const isKo = lang !== "en";
+  if (!findings.length) {
+    return isKo
+      ? "감지된 오류나 경고가 없습니다. 모든 화면과 검사 항목이 정상입니다.\n"
+      : "No technical issues detected. All captured screens and checks passed.\n";
+  }
+  const lines = [
+    isKo ? `ProofRun 쉬운 말 해설 (${findings.length}건)` : `ProofRun Plain-Language Explanations (${findings.length})`,
+    ""
+  ];
+  findings.forEach((f, idx) => {
+    lines.push(`${idx + 1}. [${f.severity.toUpperCase()}] ${isKo ? f.titleKo : f.titleEn}`);
+    lines.push(`   ${isKo ? "뜻" : "Meaning"}: ${isKo ? f.meaningKo : f.meaningEn}`);
+    lines.push(`   ${isKo ? "영향" : "Impact"}: ${isKo ? f.impactKo : f.impactEn}`);
+    lines.push(`   ${isKo ? "권장 조치" : "Next step"}: ${isKo ? f.actionKo : f.actionEn}`);
+    lines.push(`   ${isKo ? "기술 원문" : "Raw"}: ${f.raw}`);
+    lines.push("");
+  });
+  return lines.join("\n");
+}

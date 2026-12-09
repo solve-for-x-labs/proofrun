@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+- Added `proofrun ui` (`bin/ui.mjs`, `proofrun/ui`): zero-dependency local one-click web studio
+  bound strictly to `127.0.0.1` with Fail-Closed `Host`, `Origin`, and per-session CSRF token
+  validation. Lets non-developers verify URLs, run 1-second demos, inspect past runs, download
+  token-free shareable `report.html` files, and auto-save decisions to `.proofrun/decisions.json`.
+- Added offline Plain-Language Translator (`bin/explain.mjs`, `proofrun explain`, `proofrun/explain`):
+  deterministically translates HTTP 4xx/5xx, CORS, DNS, SSL, timeouts, JS `TypeError`/hydration,
+  blank-screen pixels, broken images, and Git `STALE` diagnostics into plain Korean & English
+  (meaning, user impact, recommended action) while keeping 100% of raw technical details expandable.
+- Added One-Click Human Sign-Off Card inside `report.html`: reviewers select Approve or Request
+  Changes, attach optional per-screen notes, copy ready-to-send Slack/chat/PR replies, or download
+  a `proofrun-decision.json` audit record.
+
 ## 0.8.0
 
 - Added `proofrun report [evidence.json] [--out <dir>] [--lang ko|en]`: turns any ProofRun evidence

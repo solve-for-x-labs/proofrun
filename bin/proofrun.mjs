@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — visual proof & shareable reports for anyone reviewing software\n\nQuickstart (zero config):\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun check <https://url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nCheck & journey use optional Playwright: npm install -D playwright && npx playwright install chromium\nDemo and report work with zero third-party dependencies.\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — visual proof & shareable reports for anyone reviewing software\n\nQuickstart (zero config):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun check <https://url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nCheck & journey use optional Playwright: npm install -D playwright && npx playwright install chromium\nDemo and report work with zero third-party dependencies.\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -65,6 +65,34 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => 
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "ui") {
+    const module = await import("./ui.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const port = Number(option("--port", 4318));
+    const lang = option("--lang", "ko");
+    const studio = await module.createUiServer({ repo, port, lang });
+    process.stdout.write(`ProofRun Studio running at ${studio.url} (127.0.0.1 only)\nPress Ctrl+C to stop.\n`);
+    if (!argv.includes("--no-open")) module.openInBrowser(studio.url);
+    return;
+  }
+  if (argv[0] === "explain") {
+    const { generateShareableReport } = await import("./report.mjs");
+    const { formatExplanationsText } = await import("./explain.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const input = resolve(positional ?? join(process.cwd(), ".proofrun", "evidence.json"));
+    const lang = option("--lang", "ko");
+    const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
+    const built = await generateShareableReport(input, { repo, lang, embedImages: false, writeFiles: false });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify({ verdict: built.verdict, explanations: built.explanations }, null, 2) + "\n");
+    } else {
+      process.stdout.write(formatExplanationsText(built.explanations, { lang }));
+    }
+    if (built.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "doctor") {
     const module = await import("./doctor.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };

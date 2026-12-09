@@ -21,10 +21,10 @@
 **ProofRun**은 복잡한 설정 파일 없이 **단 한 번의 실행**으로 누구나 브라우저에서 바로 열어볼 수 있는 **단일 HTML 보고서(`report.html`)**를 만들어 줍니다:
 
 - **🟢 통과 / 🟡 주의 / 🔴 차단** 신호등 카드로 30초 안에 승인 여부 판단
-- **데스크톱 + 모바일 실제 캡처**가 파일 안에 통째로 내장되어 Slack·카카오톡·이메일로 `report.html` 파일 1개만 보내도 이미지가 깨지지 않음
-- **빈 화면(흰 화면) 자동 감지** + **깨진 이미지 / 네트워크 오류 / 콘솔 오류** 자동 체크
-- **한국어 / 영어 즉시 전환** + **Slack·GitHub PR용 요약 문구 1클릭 복사** + **PDF 인쇄**
-- **드래그 앤 드롭 뷰어**([`viewer/index.html`](viewer/index.html)): 서버 업로드 없이 내 PC 브라우저에 `evidence.json` 폴더만 끌어다 놓으면 바로 확인
+- **쉬운 말 ↔ 기술 원문 2단 번역**: `HTTP 500`, `CORS`, `TypeError`, `STALE`, 빈 화면 수치 같은 개발자 용어를 **무슨 뜻인지 · 사용자 영향 · 요청할 조치**로 자동 번역하고, 궁금할 때 원문을 바로 펼쳐 확인
+- **보고서 안 1클릭 승인/수정 요청 (Sign-off)**: 고객·팀장이 `report.html`에서 화면별 메모를 적고 버튼 하나로 카톡/Slack 회신 문구를 복사하거나 `decision.json` 감사 기록 저장
+- **로컬 원클릭 웹 스튜디오 (`proofrun ui`)**: 터미널 명령어 없이 브라우저에서 URL 입력 → 검증 → 승인 히스토리 관리까지 한 번에 실행
+- **데스크톱 + 모바일 실제 캡처**가 파일 안에 통째로 내장되어 메신저·이메일로 파일 1개만 보내도 이미지가 깨지지 않음
 
 ---
 
@@ -32,9 +32,13 @@
 
 > 필요 환경: **Node.js 22 이상**
 
-### 1) 설치 없이 1초 체험 (브라우저 설치 불필요)
+### 1) 로컬 원클릭 웹 스튜디오 열기 (또는 1초 체험)
 
 ```bash
+# 브라우저 스튜디오 열기 (http://127.0.0.1:4318 — 터미널 명령 불필요)
+node bin/proofrun.mjs ui
+
+# 또는 브라우저 설치 없이 1초 체험 보고서 바로 만들기
 node bin/proofrun.mjs demo
 open proofrun-demo/report.html
 ```
@@ -66,7 +70,9 @@ node bin/proofrun.mjs report .proofrun/evidence.json --lang ko
 
 | 명령어 | 하는 일 |
 | --- | --- |
+| `proofrun ui` | 터미널 없이 브라우저에서 URL 검증·체험·승인 기록 관리까지 끝내는 로컬 웹 스튜디오 |
 | `proofrun demo` | 0-의존성 체험 샘플 보고서 생성 (`DEMO_SAMPLE` 명시) |
+| `proofrun explain [file]` | 개발자 오류(HTTP·CORS·JS·픽셀·Git)를 쉬운 한국어/영어 + 기술 원문 2단으로 해설 |
 | `proofrun doctor` | Node · Git · Playwright 준비 상태를 쉬운 말로 1초 점검 |
 | `proofrun check <url>` | URL 하나로 데스크톱+모바일 캡처, 빈 화면/오류 검증, `report.html` 생성 |
 | `proofrun report [file]` | 어떤 `evidence.json`이든 비개발자 공유용 단일 `report.html` + `summary.md`로 변환 |

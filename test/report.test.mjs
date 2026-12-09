@@ -69,6 +69,9 @@ test("generateShareableReport builds self-contained bilingual HTML and Markdown 
     assert.match(html, /data:image\/png;base64,/);
     assert.match(html, /color-scheme" content="light dark"/);
     assert.match(html, /<dialog id="lightbox" class="lightbox" closedby="any"/);
+    assert.match(html, /id="signoffCard"/);
+    assert.match(html, /id="explainGrid"/);
+    assert.match(html, /id="techToggleBtn"/);
     assert.ok(!html.includes("</script><img src=x onerror=alert(1)>"));
     assert.match(md, /🟢 PASS/);
     assert.match(md, /Landing Page/);
