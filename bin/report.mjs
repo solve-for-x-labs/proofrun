@@ -179,31 +179,31 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
   let headlineEn;
   if (level === "FAIL") {
     if (blankScreens.length > 0) {
-      headlineKo = "빈 화면이 감지되어 수정이 필요합니다.";
-      headlineEn = "A blank screen was detected and needs attention.";
+      headlineKo = "빈 화면이 감지됐어요";
+      headlineEn = "Blank screen detected";
     } else if (missingMedia.length > 0) {
-      headlineKo = "일부 화면 이미지가 누락되어 확인할 수 없습니다.";
-      headlineEn = "Some referenced screenshots are missing.";
+      headlineKo = "일부 화면 이미지가 없어요";
+      headlineEn = "Missing screenshot";
     } else {
-      headlineKo = `${failedSteps.length || 1}개 화면에서 오류가 발견되었습니다.`;
-      headlineEn = `Issues were found on ${failedSteps.length || 1} screen(s).`;
+      headlineKo = `화면 ${failedSteps.length || 1}개에 오류가 있어요`;
+      headlineEn = `Issues on ${failedSteps.length || 1} screen`;
     }
   } else if (isDemo) {
-    headlineKo = `${steps.length}개 샘플 화면 미리보기입니다.`;
-    headlineEn = `Interactive preview of ${steps.length} sample screens.`;
+    headlineKo = `샘플 화면 ${steps.length}개`;
+    headlineEn = `${steps.length} sample screens`;
   } else if (freshness.status === "STALE") {
-    headlineKo = "캡처 이후 코드가 변경되어 재확인이 필요합니다.";
-    headlineEn = "Code changed after capture — please re-verify.";
+    headlineKo = "캡처 이후 코드가 변경됐어요";
+    headlineEn = "Code changed since capture";
   } else if (level === "WARN") {
-    headlineKo = "화면은 열렸지만 확인이 필요한 항목이 있습니다.";
-    headlineEn = "Screens loaded, with minor items to review.";
+    headlineKo = "확인이 필요한 항목이 있어요";
+    headlineEn = "Items to review";
   } else {
     headlineKo = steps.length > 0
-      ? `${steps.length}개 화면이 모두 정상적으로 열렸습니다.`
-      : "모든 검증 항목이 정상 통과했습니다.";
+      ? `화면 ${steps.length}개 정상 확인`
+      : "검증 완료";
     headlineEn = steps.length > 0
-      ? `All ${steps.length} captured screens loaded cleanly.`
-      : "All verification checks passed cleanly.";
+      ? `${steps.length} screens verified`
+      : "All checks passed";
   }
 
   return {
@@ -574,17 +574,17 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
       <span class="crumb-name">${escapeHtml(model.name)}</span>
     </div>
     <div class="nav-actions">
-      <button type="button" id="copyBtn" data-i18n="copyBtn">요약 복사</button>
+      <button type="button" id="copyBtn" data-i18n="copyBtn">복사</button>
       <button type="button" onclick="window.print()" data-i18n="printBtn">인쇄</button>
       <button type="button" id="langBtn">EN</button>
-      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환" title="다크 모드 전환">
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환" title="다크 모드">
         <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
     </div>
   </header>
 </div>
 
-<main class="shell">
+<main class="shell"${model.verdict.isDemo ? ' data-sample="DEMO_SAMPLE"' : ""}>
   <section aria-label="Verification verdict">
     <div class="status-line ${model.verdict.level.toLowerCase()}" id="statusLine">
       <span class="status-dot" aria-hidden="true"></span>
@@ -592,13 +592,11 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
     </div>
     <h1 class="headline" id="headline"></h1>
     <p class="meta-sub" id="metaSub"></p>
-    ${model.verdict.isDemo ? `<div class="demo-note" id="demoBanner"></div>` : ""}
   </section>
 
   <section class="stage-wrap" aria-label="Captured screen">
     <div class="stage-top">
       <div class="segmented" role="tablist" id="stepTabs"></div>
-      <span class="stage-hint" data-i18n="zoomHint">화면을 누르면 크게 볼 수 있습니다</span>
     </div>
     <div class="stage">
       <div id="stageMedia"></div>
@@ -614,18 +612,15 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
 
   <section class="explain-wrap" id="explainSection" hidden>
     <div class="explain-head">
-      <h2 data-i18n="explainTitle">쉬운 말 해설</h2>
-      <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">기술 원문 전체 펼치기</button>
+      <h2 data-i18n="explainTitle">문제 요약</h2>
+      <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">원문 펼치기</button>
     </div>
     <div class="explain-list" id="explainGrid"></div>
   </section>
 
   <section class="signoff" id="signoffCard" aria-labelledby="signoffTitle">
     <div class="signoff-bar">
-      <div>
-        <h2 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인하시겠어요?</h2>
-        <p data-i18n="signoffSub">결정만 선택하면 메신저 회신 문구가 바로 준비됩니다.</p>
-      </div>
+      <h2 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인할까요?</h2>
       <div class="signoff-btns">
         <button type="button" class="btn-secondary" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">수정 요청</button>
         <button type="button" class="btn-primary" id="approveBtn" aria-pressed="false" data-i18n="approveBtn">승인하기</button>
@@ -637,19 +632,19 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
         <input type="text" id="decisionNote" class="field" autocomplete="off">
       </div>
       <div class="drawer-actions">
-        <button type="button" id="copyDecisionBtn" class="btn-primary" data-i18n="copyDecisionBtn">회신 문구 복사</button>
-        <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">기록 파일 저장 (JSON)</button>
+        <button type="button" id="copyDecisionBtn" class="btn-primary" data-i18n="copyDecisionBtn">문구 복사</button>
+        <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">파일 저장</button>
         <span id="saveStateText" style="font-size:13px;color:var(--pass)"></span>
       </div>
       <details class="drawer-preview">
-        <summary data-i18n="previewSummary">복사될 문구 미리보기</summary>
+        <summary data-i18n="previewSummary">문구 미리보기</summary>
         <pre id="decisionPreview"></pre>
       </details>
     </div>
   </section>
 
   <details class="tech-foot">
-    <summary data-i18n="techSummary">개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)</summary>
+    <summary data-i18n="techSummary">기술 정보</summary>
     <div class="kv-list">
       <div class="kv"><span data-i18n="freshLabel">최신성</span><code id="freshCode"></code></div>
       <div class="kv"><span>Git HEAD</span><code>${escapeHtml(model.fingerprint?.gitHead ?? "UNBOUND")}</code></div>
@@ -660,7 +655,7 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
     ${networkItems ? `<ul class="log-ul">${networkItems}</ul>` : ""}
   </details>
 
-  <footer>ProofRun · Self-contained visual proof</footer>
+  <footer>ProofRun</footer>
 </main>
 
 <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
@@ -678,66 +673,58 @@ export function renderShareableHtml(model, { defaultLang = "ko", uiHook = null }
 const REPORT = ${clientPayload};
 const COPY = {
   ko: {
-    copyBtn: "요약 복사",
+    copyBtn: "복사",
     printBtn: "인쇄",
-    zoomHint: "화면을 누르면 크게 볼 수 있습니다",
-    noShot: "이미지가 없는 명령 실행 단계입니다.",
-    explainTitle: "쉬운 말 해설",
-    techToggleOpen: "기술 원문 전체 펼치기",
-    techToggleClose: "기술 원문 접기",
-    explainMeaning: "원인",
-    explainImpact: "영향",
+    noShot: "이미지 없음",
+    explainTitle: "문제 요약",
+    techToggleOpen: "원문 펼치기",
+    techToggleClose: "원문 접기",
     explainAction: "권장 조치",
-    explainRaw: "기술 원문 보기",
-    signoffTitle: "이 화면을 승인하시겠어요?",
-    signoffSub: "결정만 선택하면 메신저 회신 문구가 바로 준비됩니다.",
+    explainRaw: "원문 보기",
+    signoffTitle: "이 화면을 승인할까요?",
     approveBtn: "승인하기",
     changesBtn: "수정 요청",
-    copyDecisionBtn: "회신 문구 복사",
-    downloadDecisionBtn: "기록 파일 저장 (JSON)",
-    previewSummary: "복사될 문구 미리보기",
-    reviewerPh: "이름 (선택)",
-    notePh: "전달할 한 줄 메모 (선택)",
-    stepMemoPh: "이 화면에 메모 남기기 (선택)",
-    techSummary: "개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)",
+    copyDecisionBtn: "문구 복사",
+    downloadDecisionBtn: "파일 저장",
+    previewSummary: "문구 미리보기",
+    reviewerPh: "이름",
+    notePh: "한 줄 메모",
+    stepMemoPh: "메모 남기기",
+    techSummary: "기술 정보",
     freshLabel: "최신성",
     closeBtn: "닫기",
-    copied: "요약 문구를 복사했습니다.",
-    decisionCopied: "회신 문구를 복사했습니다.",
-    decisionSavedLocal: "로컬 기록에 자동 저장되었습니다.",
-    demoBanner: "체험용 샘플입니다. 실제 사이트 검증은 proofrun ui 또는 proofrun check <URL>로 실행하세요.",
+    copied: "복사됨",
+    decisionCopied: "복사됨",
+    decisionSavedLocal: "저장됨",
+    sampleStatus: "샘플",
     statusLabels: { PASS: "확인 완료", WARN: "확인 필요", FAIL: "수정 필요" }
   },
   en: {
-    copyBtn: "Copy summary",
+    copyBtn: "Copy",
     printBtn: "Print",
-    zoomHint: "Click the screen to zoom",
-    noShot: "Command verification step (no screenshot).",
-    explainTitle: "Plain-language explanation",
-    techToggleOpen: "Expand raw details",
-    techToggleClose: "Hide raw details",
-    explainMeaning: "Meaning",
-    explainImpact: "Impact",
-    explainAction: "Next step",
-    explainRaw: "Inspect raw diagnostic",
-    signoffTitle: "Ready to approve this screen?",
-    signoffSub: "Pick a decision to generate a clean reply for chat or PRs.",
+    noShot: "No image",
+    explainTitle: "Issues",
+    techToggleOpen: "Show raw",
+    techToggleClose: "Hide raw",
+    explainAction: "Next",
+    explainRaw: "Raw log",
+    signoffTitle: "Approve this screen?",
     approveBtn: "Approve",
     changesBtn: "Request changes",
     copyDecisionBtn: "Copy reply",
-    downloadDecisionBtn: "Save JSON record",
-    previewSummary: "Preview reply message",
-    reviewerPh: "Your name (optional)",
-    notePh: "One-line note (optional)",
-    stepMemoPh: "Add a note for this screen (optional)",
-    techSummary: "Technical provenance (Git fingerprint, console & network)",
+    downloadDecisionBtn: "Save file",
+    previewSummary: "Preview",
+    reviewerPh: "Name",
+    notePh: "Note",
+    stepMemoPh: "Add a note",
+    techSummary: "Technical info",
     freshLabel: "Freshness",
     closeBtn: "Close",
-    copied: "Summary copied to clipboard.",
-    decisionCopied: "Sign-off reply copied to clipboard.",
-    decisionSavedLocal: "Saved locally to .proofrun/decisions.json.",
-    demoBanner: "Interactive sample (DEMO_SAMPLE). Run proofrun ui or proofrun check <URL> for live site proof.",
-    statusLabels: { PASS: "Verified", WARN: "Needs review", FAIL: "Action required" }
+    copied: "Copied",
+    decisionCopied: "Copied",
+    decisionSavedLocal: "Saved",
+    sampleStatus: "Sample",
+    statusLabels: { PASS: "Verified", WARN: "Review", FAIL: "Action needed" }
   }
 };
 
@@ -814,16 +801,10 @@ function renderStage() {
     media.appendChild(d);
   }
 
-  const pixelLabel = step.pixelCheck
-    ? (step.pixelCheck.isBlank
-        ? (lang === "ko" ? "빈 화면 감지" : "Blank screen detected")
-        : (lang === "ko" ? "정상 화면 확인" : "Real UI verified"))
+  const pixelLabel = step.pixelCheck?.isBlank
+    ? (lang === "ko" ? "빈 화면 감지" : "Blank screen")
     : (step.mediaMissing ? (lang === "ko" ? "이미지 누락" : "Missing image") : "");
-  document.getElementById("stagePixelMeta").textContent = [
-    pixelLabel,
-    step.imageWidth ? step.imageWidth + " × " + step.imageHeight : "",
-    (step.durationMs ?? 0) + "ms"
-  ].filter(Boolean).join(" · ");
+  document.getElementById("stagePixelMeta").textContent = pixelLabel;
   document.getElementById("stageUrl").textContent = step.url || "";
 
   const errEl = document.getElementById("stageError");
@@ -835,7 +816,7 @@ function renderStage() {
   }
 
   const memoInput = document.getElementById("stepMemoInput");
-  memoInput.placeholder = COPY[lang].stepMemoPh + " (" + step.label + ")";
+  memoInput.placeholder = COPY[lang].stepMemoPh;
   memoInput.value = stepMemos.get(step.id) || "";
 }
 
@@ -908,17 +889,16 @@ function collectDecisionRecord() {
 function buildDecisionMessage(rec) {
   const isKo = lang === "ko";
   const label = rec.decision === "APPROVED"
-    ? (isKo ? "승인 (APPROVED)" : "APPROVED")
-    : (isKo ? "수정 요청 (REQUEST CHANGES)" : "REQUEST CHANGES");
+    ? (isKo ? "승인" : "APPROVED")
+    : (isKo ? "수정 요청" : "REQUEST CHANGES");
   const lines = [
-    "[ProofRun " + (isKo ? "검토 회신" : "Sign-Off") + "] " + rec.reportName,
+    "[ProofRun] " + rec.reportName,
     (isKo ? "결정" : "Decision") + ": " + label,
-    (isKo ? "검증 판정" : "Proof Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " (Git " + rec.gitHead.slice(0, 8) + ")" : "")
+    (isKo ? "판정" : "Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " · " + rec.gitHead.slice(0, 8) : "")
   ];
   if (rec.reviewer) lines.push((isKo ? "검토자" : "Reviewer") + ": " + rec.reviewer);
   if (rec.note) lines.push((isKo ? "메모" : "Note") + ": " + rec.note);
   if (rec.stepNotes.length) {
-    lines.push(isKo ? "화면별 메모:" : "Screen notes:");
     for (const s of rec.stepNotes) lines.push("- " + s.label + ": " + s.note);
   }
   return lines.join("\\n");
@@ -960,19 +940,18 @@ function applyLang() {
     const k = el.getAttribute("data-i18n");
     if (t[k]) el.textContent = t[k];
   });
-  document.getElementById("statusText").textContent = t.statusLabels[REPORT.verdict.level] || REPORT.verdict.level;
+  document.getElementById("statusText").textContent = REPORT.verdict.isDemo
+    ? t.sampleStatus
+    : (t.statusLabels[REPORT.verdict.level] || REPORT.verdict.level);
   document.getElementById("headline").textContent = lang === "ko" ? REPORT.verdict.headlineKo : REPORT.verdict.headlineEn;
   const errCount = REPORT.verdict.counts.networkFailures + REPORT.verdict.counts.consoleErrors + REPORT.verdict.counts.blankScreens;
   const dt = String(REPORT.capturedAt || "").slice(0, 16).replace("T", " ");
-  document.getElementById("metaSub").textContent = [
-    dt,
-    lang === "ko" ? REPORT.freshness.detailKo : REPORT.freshness.detailEn,
-    lang === "ko" ? "오류 " + errCount + "건" : errCount + " issue(s)"
-  ].filter(Boolean).join(" · ");
+  const metaParts = [dt];
+  if (REPORT.freshness.status === "STALE") metaParts.push(lang === "ko" ? "코드 변경됨" : "Code changed");
+  if (errCount > 0) metaParts.push(lang === "ko" ? "오류 " + errCount + "건" : errCount + " issues");
+  document.getElementById("metaSub").textContent = metaParts.join(" · ");
   const freshCode = document.getElementById("freshCode");
   if (freshCode) freshCode.textContent = REPORT.freshness.status + " — " + (lang === "ko" ? REPORT.freshness.detailKo : REPORT.freshness.detailEn);
-  const demoBanner = document.getElementById("demoBanner");
-  if (demoBanner) demoBanner.textContent = t.demoBanner;
   document.getElementById("reviewerInput").placeholder = t.reviewerPh;
   document.getElementById("decisionNote").placeholder = t.notePh;
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";

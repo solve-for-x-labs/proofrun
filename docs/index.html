@@ -224,47 +224,40 @@
 
 <main class="shell">
   <section class="hero">
-    <div class="kicker">
-      <span class="dot" aria-hidden="true"></span>
-      <span data-i18n="pill">제로 설정 · Node 22 코어 의존성 0개 · MIT</span>
-    </div>
-    <h1 data-i18n="heroTitle">"잘 됩니다" 대신, 실제 화면을 바로 공유하세요.</h1>
-    <p class="hero-sub" data-i18n="heroSub">비개발자는 깔끔한 화면과 쉬운 말 요약으로 바로 승인하고, 개발자는 Git 최신성 지문·Playwright·MCP·CI 게이트를 그대로 연결합니다.</p>
+    <h1 data-i18n="heroTitle">"잘 됩니다" 대신, 실제 화면을 공유하세요</h1>
+    <p class="hero-sub" data-i18n="heroSub">스크린샷과 쉬운 요약으로 바로 승인받는 시각 검증 도구</p>
 
     <div class="cmd-grid">
       <div class="cmd-item">
         <div class="cmd-head">
-          <strong data-i18n="c1Title">1클릭 로컬 스튜디오</strong>
+          <strong data-i18n="c1Title">로컬 스튜디오</strong>
           <button type="button" class="copy-mini" data-copy="node bin/proofrun.mjs ui" data-i18n="copy">복사</button>
         </div>
         <code>node bin/proofrun.mjs ui</code>
-        <span data-i18n="c1Sub">브라우저에서 URL 입력만으로 검증 및 승인 기록</span>
+        <span data-i18n="c1Sub">브라우저에서 바로 검증</span>
       </div>
       <div class="cmd-item">
         <div class="cmd-head">
-          <strong data-i18n="c2Title">1초 체험 (설치 불필요)</strong>
+          <strong data-i18n="c2Title">1초 체험</strong>
           <button type="button" class="copy-mini" data-copy="node bin/proofrun.mjs demo" data-i18n="copy">복사</button>
         </div>
         <code>node bin/proofrun.mjs demo</code>
-        <span data-i18n="c2Sub">샘플 PNG가 내장된 단일 report.html 즉시 생성</span>
+        <span data-i18n="c2Sub">설치 없이 샘플 보기</span>
       </div>
       <div class="cmd-item">
         <div class="cmd-head">
-          <strong data-i18n="c3Title">URL 1줄 자동 검증</strong>
+          <strong data-i18n="c3Title">URL 검증</strong>
           <button type="button" class="copy-mini" data-copy="node bin/proofrun.mjs check https://example.com" data-i18n="copy">복사</button>
         </div>
         <code>node bin/proofrun.mjs check &lt;URL&gt;</code>
-        <span data-i18n="c3Sub">데스크톱·모바일 캡처 및 빈 화면 자동 차단</span>
+        <span data-i18n="c3Sub">데스크톱·모바일 자동 캡처</span>
       </div>
     </div>
   </section>
 
   <section class="section">
     <div class="sec-head">
-      <div>
-        <h2 data-i18n="showTitle">실제 보고서 미리보기</h2>
-        <p data-i18n="showSub">세 가지 상황에서 ProofRun이 화면과 판정을 어떻게 정리하는지 확인해 보세요.</p>
-      </div>
+      <h2 data-i18n="showTitle">보고서 미리보기</h2>
       <div class="segmented" role="tablist" aria-label="Showcase scenarios">
         <button type="button" class="seg-btn" role="tab" aria-selected="true" data-scenario="pass">
           <span class="dot" aria-hidden="true"></span>
@@ -285,8 +278,8 @@
 
   <section class="section">
     <div class="dropzone" id="dropzone">
-      <strong data-i18n="dropTitle">내 PC의 ProofRun 결과 폴더를 바로 열어볼 수 있습니다</strong>
-      <p data-i18n="dropSub">evidence.json 또는 결과 폴더를 끌어다 놓으세요. 파일은 외부 서버로 전송되지 않습니다.</p>
+      <strong data-i18n="dropTitle">결과 폴더를 끌어다 놓으세요</strong>
+      <p data-i18n="dropSub">브라우저 안에서만 열립니다</p>
       <div class="drop-actions">
         <label class="file-label outline">
           <span data-i18n="pickFiles">파일 선택</span>
@@ -320,50 +313,46 @@
 <script>
 const I18N = {
   ko: {
-    pill: "제로 설정 · Node 22 코어 의존성 0개 · MIT",
-    heroTitle: "\"잘 됩니다\" 대신, 실제 화면을 바로 공유하세요.",
-    heroSub: "비개발자는 깔끔한 화면과 쉬운 말 요약으로 바로 승인하고, 개발자는 Git 최신성 지문·Playwright·MCP·CI 게이트를 그대로 연결합니다.",
-    c1Title: "1클릭 로컬 스튜디오",
-    c1Sub: "브라우저에서 URL 입력만으로 검증 및 승인 기록",
-    c2Title: "1초 체험 (설치 불필요)",
-    c2Sub: "샘플 PNG가 내장된 단일 report.html 즉시 생성",
-    c3Title: "URL 1줄 자동 검증",
-    c3Sub: "데스크톱·모바일 캡처 및 빈 화면 자동 차단",
+    heroTitle: "\"잘 됩니다\" 대신, 실제 화면을 공유하세요",
+    heroSub: "스크린샷과 쉬운 요약으로 바로 승인받는 시각 검증 도구",
+    c1Title: "로컬 스튜디오",
+    c1Sub: "브라우저에서 바로 검증",
+    c2Title: "1초 체험",
+    c2Sub: "설치 없이 샘플 보기",
+    c3Title: "URL 검증",
+    c3Sub: "데스크톱·모바일 자동 캡처",
     copy: "복사",
-    showTitle: "실제 보고서 미리보기",
-    showSub: "세 가지 상황에서 ProofRun이 화면과 판정을 어떻게 정리하는지 확인해 보세요.",
+    showTitle: "보고서 미리보기",
     tPass: "정상 통과",
     tBlank: "빈 화면 감지",
     tStale: "코드 변경 후",
-    dropTitle: "내 PC의 ProofRun 결과 폴더를 바로 열어볼 수 있습니다",
-    dropSub: "evidence.json 또는 결과 폴더를 끌어다 놓으세요. 파일은 외부 서버로 전송되지 않습니다.",
+    dropTitle: "결과 폴더를 끌어다 놓으세요",
+    dropSub: "브라우저 안에서만 열립니다",
     pickFiles: "파일 선택",
     pickFolder: "폴더 열기",
     closeBtn: "닫기",
-    copied: "명령어를 복사했습니다."
+    copied: "복사됨"
   },
   en: {
-    pill: "Zero Config · Zero-Dep Node 22 Core · MIT",
-    heroTitle: "Share real screens, not \"it works\" claims.",
-    heroSub: "Reviewers sign off in seconds from crisp screenshots and plain language; engineers connect Git freshness, Playwright, MCP, and CI gates.",
-    c1Title: "1-Click Local Studio",
-    c1Sub: "Verify URLs and record sign-offs right in the browser",
-    c2Title: "1-Second Preview",
-    c2Sub: "Generates a self-contained report.html with no browser needed",
-    c3Title: "1-Command URL Check",
-    c3Sub: "Captures desktop & mobile and blocks blank screens automatically",
+    heroTitle: "Share real screens, not text claims",
+    heroSub: "Visual proof reports built for instant human sign-off",
+    c1Title: "Local studio",
+    c1Sub: "Verify right in your browser",
+    c2Title: "Quick demo",
+    c2Sub: "Preview with zero setup",
+    c3Title: "URL check",
+    c3Sub: "Capture desktop and mobile",
     copy: "Copy",
-    showTitle: "Interactive report preview",
-    showSub: "Switch scenarios to see how ProofRun presents passing runs, blank screens, and stale code.",
+    showTitle: "Report preview",
     tPass: "Verified",
     tBlank: "Blank screen",
     tStale: "Code changed",
-    dropTitle: "Open a local ProofRun output folder right here",
-    dropSub: "Drop evidence.json or an output folder — files stay strictly inside your browser.",
+    dropTitle: "Drop an output folder here",
+    dropSub: "Opens strictly inside your browser",
     pickFiles: "Choose files",
     pickFolder: "Open folder",
     closeBtn: "Close",
-    copied: "Command copied to clipboard."
+    copied: "Copied"
   }
 };
 
@@ -409,38 +398,32 @@ const SCENARIOS = {
     level: "pass",
     statusKo: "확인 완료",
     statusEn: "Verified",
-    headKo: "2개 화면이 모두 정상적으로 열렸습니다.",
-    headEn: "All 2 captured screens loaded cleanly.",
-    descKo: "데스크톱과 모바일 화면이 정상 렌더링되었고, 빈 화면·오류가 0건이며 현재 코드와 지문이 일치합니다.",
-    descEn: "Both desktop and mobile rendered real UI with 0 errors and a fresh Git fingerprint.",
+    headKo: "화면 2개 정상 확인",
+    headEn: "2 screens verified",
     cards: [
-      { title: "데스크톱 (1280×800)", ok: true, meta: "정상 화면 확인 · 142ms", img: makeCleanMockSvg("Order Summary", "Pixel check passed · 0 console or network errors", "pass") },
-      { title: "모바일 (390×844)", ok: true, meta: "정상 화면 확인 · 98ms", img: makeCleanMockSvg("Mobile Checkout", "Responsive layout verified · 0 broken images", "pass") }
+      { title: "데스크톱", ok: true, meta: "정상", img: makeCleanMockSvg("Order Summary", "Verified screen", "pass") },
+      { title: "모바일", ok: true, meta: "정상", img: makeCleanMockSvg("Mobile Checkout", "Verified screen", "pass") }
     ]
   },
   blank: {
     level: "fail",
     statusKo: "수정 필요",
-    statusEn: "Action required",
-    headKo: "모바일에서 빈 화면이 감지되어 자동 차단했습니다.",
-    headEn: "A blank screen on mobile was caught automatically.",
-    descKo: "서버 응답은 HTTP 200이었지만 실제 화면이 흰색으로 비어 있었습니다. 순수 Node 픽셀 검사가 배포 전 차단합니다.",
-    descEn: "The server returned HTTP 200, yet mobile rendered a blank white viewport. Pure-Node pixel analysis blocks it.",
+    statusEn: "Action needed",
+    headKo: "모바일에서 빈 화면이 감지됐어요",
+    headEn: "Blank screen caught on mobile",
     cards: [
-      { title: "데스크톱 (1280×800)", ok: true, meta: "정상 화면 확인 · 150ms", img: makeCleanMockSvg("Desktop Home", "Rendered normally on desktop", "pass") },
-      { title: "모바일 (390×844)", ok: false, meta: "빈 화면 100.0% · 자동 차단", img: makeCleanMockSvg("", "", "blank") }
+      { title: "데스크톱", ok: true, meta: "정상", img: makeCleanMockSvg("Desktop Home", "Rendered normally", "pass") },
+      { title: "모바일", ok: false, meta: "빈 화면 감지", img: makeCleanMockSvg("", "", "blank") }
     ]
   },
   stale: {
     level: "warn",
     statusKo: "확인 필요",
-    statusEn: "Needs review",
-    headKo: "캡처 이후 코드가 변경되어 재확인이 필요합니다.",
-    headEn: "Code changed after capture — please re-verify.",
-    descKo: "이전 커밋에서 찍은 화면이지만 이후 소스 파일이 수정되었습니다. 옛날 스크린샷이 최신 증거로 통과하지 못합니다.",
-    descEn: "Repository files changed after this screenshot was captured, so ProofRun flags the evidence as stale.",
+    statusEn: "Review",
+    headKo: "캡처 이후 코드가 변경됐어요",
+    headEn: "Code changed since capture",
     cards: [
-      { title: "데스크톱 (1280×800)", ok: true, meta: "STALE · 재실행 권장", img: makeCleanMockSvg("Previous Commit Snapshot", "Working tree hash changed after capture", "stale") }
+      { title: "데스크톱", ok: true, meta: "재확인 필요", img: makeCleanMockSvg("Previous Snapshot", "Code changed after capture", "stale") }
     ]
   }
 };
@@ -480,11 +463,7 @@ function renderShowcase() {
   h3.className = "stage-headline";
   h3.textContent = lang === "ko" ? data.headKo : data.headEn;
 
-  const p = document.createElement("p");
-  p.className = "stage-desc";
-  p.textContent = lang === "ko" ? data.descKo : data.descEn;
-
-  box.append(row, h3, p);
+  box.append(row, h3);
 
   const grid = document.createElement("div");
   grid.className = "screens";
@@ -582,18 +561,16 @@ async function loadLocalFiles(fileList) {
   const failed = bundle.status !== "PASSED" || steps.some((s) => s.status !== "PASSED" || s.pixelCheck?.isBlank);
   customData = {
     level: failed ? "fail" : (bundle.demoSample ? "warn" : "pass"),
-    statusKo: failed ? "수정 필요" : "로컬 증거 로드됨",
-    statusEn: failed ? "Action required" : "Local proof loaded",
-    headKo: bundle.name || "로컬 증거 보고서",
-    headEn: bundle.name || "Local Proof Report",
-    descKo: "로컬 폴더에서 " + steps.length + "개 화면을 불러왔습니다.",
-    descEn: "Loaded " + steps.length + " screen(s) from your local folder.",
+    statusKo: failed ? "수정 필요" : "불러옴",
+    statusEn: failed ? "Action needed" : "Loaded",
+    headKo: bundle.name || "로컬 증거",
+    headEn: bundle.name || "Local Proof",
     cards: steps.map((s, idx) => {
       const shot = s.screenshot ? s.screenshot.split("/").pop() : null;
       return {
         title: s.label || s.title || s.id || ("Step " + (idx + 1)),
         ok: s.status === "PASSED" && !s.pixelCheck?.isBlank,
-        meta: s.status + " · " + (s.durationMs ?? 0) + "ms",
+        meta: s.status === "PASSED" ? "정상" : s.status,
         img: (s.screenshot && assets.get(s.screenshot)) || (shot && assets.get(shot)) || null
       };
     })
