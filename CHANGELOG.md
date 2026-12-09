@@ -13,6 +13,8 @@
   explicitly labeled `DEMO_SAMPLE`.
 - Upgraded `viewer/index.html` into a universal, zero-server drag-and-drop Evidence Viewer (removing
   hardcoded internal URLs) with local folder loading, Korean/English toggle, and built-in sample preview.
+- Added `proofrun doctor [--lang ko|en] [--json]`: plain-language environment readiness check for Node 22+, Git, and optional Playwright.
+- Added self-contained GitHub Pages landing & interactive showcase (`docs/index.html`) featuring PASS / Blank-Screen FAIL / STALE verdict demos plus zero-upload drag-and-drop evidence loading.
 - Added bilingual flagship documentation (`README.md` + `README.ko.md`) and `docs/assets/hero.svg`.
 
 ## 0.7.0

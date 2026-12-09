@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ProofRun — 1줄 명령으로 공유하는 실제 화면 검증 보고서</title>
+  <meta name="description" content="Zero-config visual proof & shareable HTML reports for software, QA, and AI agent verification.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f8fb; --bg-dark: #08111f;
+      --panel-light: #ffffff; --panel-dark: #101e34;
+      --sub-light: #edf2f9; --sub-dark: #0c1729;
+      --line-light: #d6e0ec; --line-dark: #253d5c;
+      --text-light: #0f1f36; --text-dark: #edf4ff;
+      --muted-light: #4f647f; --muted-dark: #93aac7;
+      --accent-light: #0f62fe; --accent-dark: #6cb6ff;
+      --pass-bg-light: #e6f7ef; --pass-bg-dark: #0f362b;
+      --pass-fg-light: #0d6847; --pass-fg-dark: #7de5b6;
+      --warn-bg-light: #fff6e0; --warn-bg-dark: #382a10;
+      --warn-fg-light: #8f5b00; --warn-fg-dark: #ffd479;
+      --fail-bg-light: #fdecec; --fail-bg-dark: #3e191b;
+      --fail-fg-light: #b42318; --fail-fg-dark: #ff9c94;
+
+      --bg: var(--bg-light); --panel: var(--panel-light); --sub: var(--sub-light);
+      --line: var(--line-light); --text: var(--text-light); --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --pass-bg: var(--pass-bg-light); --pass-fg: var(--pass-fg-light);
+      --warn-bg: var(--warn-bg-light); --warn-fg: var(--warn-fg-light);
+      --fail-bg: var(--fail-bg-light); --fail-fg: var(--fail-fg-light);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --panel: var(--panel-dark); --sub: var(--sub-dark);
+        --line: var(--line-dark); --text: var(--text-dark); --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --pass-bg: var(--pass-bg-dark); --pass-fg: var(--pass-fg-dark);
+        --warn-bg: var(--warn-bg-dark); --warn-fg: var(--warn-fg-dark);
+        --fail-bg: var(--fail-bg-dark); --fail-fg: var(--fail-fg-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --panel: light-dark(var(--panel-light), var(--panel-dark));
+        --sub: light-dark(var(--sub-light), var(--sub-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --pass-bg: light-dark(var(--pass-bg-light), var(--pass-bg-dark));
+        --pass-fg: light-dark(var(--pass-fg-light), var(--pass-fg-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-fg: light-dark(var(--warn-fg-light), var(--warn-fg-dark));
+        --fail-bg: light-dark(var(--fail-bg-light), var(--fail-bg-dark));
+        --fail-fg: light-dark(var(--fail-fg-light), var(--fail-fg-dark));
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 24px 20px 72px; }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+    .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, .btn, .file-label {
+      font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+      border-radius: 10px; padding: 8px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    }
+    button.primary, .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button:focus-visible, .btn:focus-visible, .file-label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .hero { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 30px; box-shadow: 0 12px 36px rgba(0,0,0,.06); }
+    .hero h1 { margin: 10px 0 10px; font-size: clamp(26px, 4vw, 40px); line-height: 1.16; }
+    .muted { color: var(--muted); margin: 0; }
+    .cmd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 20px; }
+    .cmd-card { background: var(--sub); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .cmd-card code { font: 13px ui-monospace, SFMono-Regular, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; display: block; }
+    .cmd-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .section { margin-top: 28px; }
+    .section h2 { margin: 0 0 6px; font-size: 22px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+    .tab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+    .showcase { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
+    .verdict { display: inline-flex; padding: 7px 14px; border-radius: 999px; font-weight: 800; font-size: 13px; }
+    .verdict.pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .verdict.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .verdict.fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-top: 16px; }
+    .card { background: var(--sub); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card-head h3 { margin: 0; font-size: 15px; }
+    .pill { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+    .pill.ok { background: var(--pass-bg); color: var(--pass-fg); }
+    .pill.bad { background: var(--fail-bg); color: var(--fail-fg); }
+    .shot-btn { padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #fff; width: 100%; display: block; }
+    .shot-btn img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; display: block; }
+    .dropzone { margin-top: 16px; border: 2px dashed var(--line); border-radius: 20px; padding: 28px 20px; text-align: center; background: var(--panel); }
+    .dropzone.dragover { border-color: var(--accent); background: var(--sub); }
+    .drop-actions { margin-top: 14px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13px; }
+    dialog.lightbox { max-width: min(94vw, 1200px); max-height: 92vh; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--panel); color: var(--text); }
+    dialog.lightbox:modal { overscroll-behavior: contain; }
+    dialog.lightbox::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+    .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .lb-head h1 { font-size: 18px; margin: 0; }
+    .lb-img { max-width: 100%; max-height: 76vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
+    footer { margin-top: 40px; text-align: center; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header class="nav">
+    <div class="brand">ProofRun · Open-Source Visual Proof</div>
+    <div class="nav-actions">
+      <button type="button" id="langBtn">Switch to English</button>
+      <a class="btn primary" href="https://github.com/solve-for-x-labs/proofrun" target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <span class="verdict pass" data-i18n="pill">제로 설정 · Node 22 코어 의존성 0개 · MIT</span>
+    <h1 data-i18n="heroTitle">"잘 됩니다"라는 말 대신, 실제 화면과 픽셀 검증 보고서를 1줄로 공유하세요.</h1>
+    <p class="muted" data-i18n="heroSub">비개발자(PM·대표·고객)는 30초 만에 신호등과 캡처 화면으로 판단하고, 개발자는 Git 최신성 지문·Playwright·MCP·CI 게이트를 그대로 연결합니다.</p>
+    <div class="cmd-grid">
+      <div class="cmd-card">
+        <div class="cmd-top"><span data-i18n="c1Title">1초 체험 (브라우저 설치 불필요)</span><button type="button" data-copy="node bin/proofrun.mjs demo">Copy</button></div>
+        <code>node bin/proofrun.mjs demo</code>
+        <span class="muted" data-i18n="c1Sub">샘플 PNG가 내장된 단일 report.html 즉시 생성</span>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-top"><span data-i18n="c2Title">URL 1줄 자동 시각 검증</span><button type="button" data-copy="node bin/proofrun.mjs check https://example.com">Copy</button></div>
+        <code>node bin/proofrun.mjs check https://example.com</code>
+        <span class="muted" data-i18n="c2Sub">데스크톱+모바일 캡처 · 빈 화면/오류 자동 차단</span>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-top"><span data-i18n="c3Title">내 PC 환경 1초 점검</span><button type="button" data-copy="node bin/proofrun.mjs doctor">Copy</button></div>
+        <code>node bin/proofrun.mjs doctor</code>
+        <span class="muted" data-i18n="c3Sub">Node · Git · Playwright 준비 상태를 쉬운 말로 안내</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 data-i18n="showTitle">설치 없이 바로 보는 ProofRun 판정 시나리오 (3가지)</h2>
+    <p class="muted" data-i18n="showSub">아래 탭을 눌러 통과·빈 화면 차단·코드 변경 후 무효화(STALE)가 실제 보고서에 어떻게 표시되는지 확인하세요.</p>
+    <div class="tabs" role="tablist" aria-label="Interactive showcase scenarios">
+      <button type="button" class="tab" role="tab" aria-selected="true" data-scenario="pass" data-i18n="tPass">🟢 정상 통과 (PASS)</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-scenario="blank" data-i18n="tBlank">🔴 흰 화면 자동 차단 (FAIL)</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-scenario="stale" data-i18n="tStale">🟡 옛날 캡처 경고 (STALE)</button>
+    </div>
+    <div class="showcase" id="showcaseBox"></div>
+  </section>
+
+  <section class="section">
+    <h2 data-i18n="dropHead">내 PC에서 만든 증거 파일 바로 열어보기 (서버 업로드 없음)</h2>
+    <div class="dropzone" id="dropzone">
+      <strong data-i18n="dropTitle">여기에 evidence.json 또는 결과 폴더를 끌어다 놓으세요</strong>
+      <p class="muted" style="margin-top:6px" data-i18n="dropSub">모든 파일은 브라우저 안에서만 처리되며 외부 서버로 전송되지 않습니다.</p>
+      <div class="drop-actions">
+        <label class="file-label"><span data-i18n="pickFiles">파일 선택</span><input id="fileInput" type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp" class="sr-only"></label>
+        <label class="file-label"><span data-i18n="pickFolder">폴더 통째로 열기</span><input id="folderInput" type="file" webkitdirectory multiple class="sr-only"></label>
+      </div>
+    </div>
+  </section>
+
+  <footer>ProofRun · MIT License · <a href="https://github.com/solve-for-x-labs/proofrun">solve-for-x-labs/proofrun</a></footer>
+</main>
+
+<dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
+  <div class="lb-head">
+    <h1 id="lbTitle">Preview</h1>
+    <form method="dialog"><button type="submit" autofocus data-i18n="closeBtn">닫기</button></form>
+  </div>
+  <img id="lbImg" class="lb-img" alt="">
+  <p id="lbMeta" class="muted" style="margin-top:10px"></p>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script>
+const I18N = {
+  ko: {
+    pill: "제로 설정 · Node 22 코어 의존성 0개 · MIT",
+    heroTitle: "\"잘 됩니다\"라는 말 대신, 실제 화면과 픽셀 검증 보고서를 1줄로 공유하세요.",
+    heroSub: "비개발자(PM·대표·고객)는 30초 만에 신호등과 캡처 화면으로 판단하고, 개발자는 Git 최신성 지문·Playwright·MCP·CI 게이트를 그대로 연결합니다.",
+    c1Title: "1초 체험 (브라우저 설치 불필요)",
+    c1Sub: "샘플 PNG가 내장된 단일 report.html 즉시 생성",
+    c2Title: "URL 1줄 자동 시각 검증",
+    c2Sub: "데스크톱+모바일 캡처 · 빈 화면/오류 자동 차단",
+    c3Title: "내 PC 환경 1초 점검",
+    c3Sub: "Node · Git · Playwright 준비 상태를 쉬운 말로 안내",
+    showTitle: "설치 없이 바로 보는 ProofRun 판정 시나리오 (3가지)",
+    showSub: "아래 탭을 눌러 통과·빈 화면 차단·코드 변경 후 무효화(STALE)가 실제 보고서에 어떻게 표시되는지 확인하세요.",
+    tPass: "🟢 정상 통과 (PASS)",
+    tBlank: "🔴 흰 화면 자동 차단 (FAIL)",
+    tStale: "🟡 옛날 캡처 경고 (STALE)",
+    dropHead: "내 PC에서 만든 증거 파일 바로 열어보기 (서버 업로드 없음)",
+    dropTitle: "여기에 evidence.json 또는 결과 폴더를 끌어다 놓으세요",
+    dropSub: "모든 파일은 브라우저 안에서만 처리되며 외부 서버로 전송되지 않습니다.",
+    pickFiles: "파일 선택 (evidence.json + PNG)",
+    pickFolder: "폴더 통째로 열기",
+    closeBtn: "닫기",
+    copied: "명령어를 복사했습니다."
+  },
+  en: {
+    pill: "Zero Config · Zero-Dep Node 22 Core · MIT",
+    heroTitle: "Don't trust \"it works\" — share real screenshots & pixel-verified proof in 1 command.",
+    heroSub: "Non-developers decide in 30 seconds with traffic-light verdicts and embedded screens; engineers plug into Git freshness, Playwright, MCP, and CI gates.",
+    c1Title: "1-Second Preview (No Browser Needed)",
+    c1Sub: "Builds a self-contained report.html with inlined sample PNGs",
+    c2Title: "1-Command URL Visual Proof",
+    c2Sub: "Desktop + Mobile captures · blank-screen & error blocking",
+    c3Title: "Environment Doctor",
+    c3Sub: "Checks Node, Git, and optional Playwright in plain language",
+    showTitle: "Interactive ProofRun Verdict Showcase (3 Scenarios)",
+    showSub: "Switch tabs to see how PASS, blank-screen FAIL, and post-edit STALE evidence appear in a real report.",
+    tPass: "🟢 Ready to Share (PASS)",
+    tBlank: "🔴 Blank Screen Caught (FAIL)",
+    tStale: "🟡 Stale Capture Warning (STALE)",
+    dropHead: "Open Your Own ProofRun Folder Locally (Zero Uploads)",
+    dropTitle: "Drop evidence.json or an entire ProofRun output folder here",
+    dropSub: "Files stay strictly inside your browser — nothing is uploaded.",
+    pickFiles: "Choose Files (evidence.json + PNGs)",
+    pickFolder: "Open Output Folder",
+    closeBtn: "Close",
+    copied: "Copied command to clipboard."
+  }
+};
+
+function makeSvg(title, sub, blank) {
+  const body = blank
+    ? `<rect width="640" height="400" fill="#ffffff"/><text x="320" y="205" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" fill="#cbd5e1">100.0% blank white capture</text>`
+    : `<rect width="640" height="400" fill="#f5f8fc"/><rect width="640" height="54" fill="#102038"/><rect x="24" y="19" width="120" height="16" rx="4" fill="#6cb6ff"/><rect x="520" y="15" width="96" height="24" rx="12" fill="#18986c"/><rect x="24" y="76" width="592" height="132" rx="14" fill="#ffffff" stroke="#d5dfec"/><text x="46" y="124" font-family="system-ui,sans-serif" font-size="22" font-weight="700" fill="#102038">${title}</text><text x="46" y="156" font-family="system-ui,sans-serif" font-size="14" fill="#526782">${sub}</text><rect x="24" y="228" width="184" height="132" rx="14" fill="#e6f7ef"/><rect x="228" y="228" width="184" height="132" rx="14" fill="#eaf1ff"/><rect x="432" y="228" width="184" height="132" rx="14" fill="#fff6e0"/>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">${body}</svg>`);
+}
+
+const SCENARIOS = {
+  pass: {
+    level: "pass",
+    badgeKo: "🟢 통과 · 바로 공유·승인 가능",
+    badgeEn: "🟢 PASS · Ready to Share & Approve",
+    descKo: "데스크톱과 모바일 화면이 모두 정상 렌더링되었고, 빈 화면·네트워크 오류·콘솔 오류가 0건이며 현재 코드와 지문이 일치합니다.",
+    descEn: "Both Desktop and Mobile screens rendered real UI with 0 blank screens, 0 network/console errors, and a FRESH Git fingerprint.",
+    cards: [
+      { title: "Desktop (1280×800)", ok: true, meta: "REAL UI · 142ms · 0 errors", img: makeSvg("Desktop Checkout · OK", "Pixel check passed · Git FRESH", false) },
+      { title: "Mobile (390×844)", ok: true, meta: "REAL UI · 98ms · 0 broken images", img: makeSvg("Mobile Checkout · OK", "Responsive layout verified · 0 errors", false) }
+    ]
+  },
+  blank: {
+    level: "fail",
+    badgeKo: "🔴 차단 · 빈 화면(흰 화면) 자동 감지됨",
+    badgeEn: "🔴 FAIL · Blank White Screen Caught Automatically",
+    descKo: "HTTP 200으로 응답했지만 모바일 화면이 100% 흰 화면으로 렌더링되었습니다. 순수 Node PNG 픽셀 검사가 이를 자동 차단합니다.",
+    descEn: "The page returned HTTP 200, but mobile rendered a 100% blank white screen. Pure-Node pixel verification blocks it automatically.",
+    cards: [
+      { title: "Desktop (1280×800)", ok: true, meta: "REAL UI · 150ms", img: makeSvg("Desktop · Rendered", "Pixel check OK", false) },
+      { title: "Mobile (390×844)", ok: false, meta: "BLANK 100.0% · BLOCKED", img: makeSvg("", "", true) }
+    ]
+  },
+  stale: {
+    level: "warn",
+    badgeKo: "🟡 주의 · 검증 이후 코드가 변경됨 (STALE)",
+    badgeEn: "🟡 WARN · Code Edited After Proof (STALE)",
+    descKo: "이전 커밋에서 통과한 스크린샷이지만 이후 파일이 수정되었습니다. ProofRun은 옛날 캡처를 최신 증거로 통과시키지 않습니다.",
+    descEn: "Screenshots passed earlier, but a repository file changed afterward. ProofRun refuses to accept stale evidence as fresh.",
+    cards: [
+      { title: "Desktop (1280×800)", ok: true, meta: "STALE_REVERIFY_REQUIRED", img: makeSvg("Captured on previous commit", "Re-run required after edit", false) }
+    ]
+  }
+};
+
+let lang = "ko";
+let activeScenario = "pass";
+let customData = null;
+
+function renderShowcase() {
+  const box = document.getElementById("showcaseBox");
+  box.innerHTML = "";
+  const data = customData || SCENARIOS[activeScenario];
+  const badge = document.createElement("span");
+  badge.className = "verdict " + data.level;
+  badge.textContent = lang === "ko" ? data.badgeKo : data.badgeEn;
+  box.appendChild(badge);
+
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.style.marginTop = "10px";
+  p.textContent = lang === "ko" ? data.descKo : data.descEn;
+  box.appendChild(p);
+
+  const grid = document.createElement("div");
+  grid.className = "gallery";
+  for (const c of data.cards) {
+    const card = document.createElement("article");
+    card.className = "card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = c.title;
+    const pill = document.createElement("span");
+    pill.className = "pill " + (c.ok ? "ok" : "bad");
+    pill.textContent = c.ok ? "PASS" : "BLOCK";
+    head.append(h3, pill);
+    card.appendChild(head);
+
+    if (c.img) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-btn";
+      const img = document.createElement("img");
+      img.src = c.img;
+      img.alt = c.title;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(c.title, c.img, c.meta));
+      card.appendChild(btn);
+    }
+
+    const meta = document.createElement("span");
+    meta.className = "muted";
+    meta.style.fontSize = "12px";
+    meta.textContent = c.meta;
+    card.appendChild(meta);
+    grid.appendChild(card);
+  }
+  box.appendChild(grid);
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  const t = I18N[lang];
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const k = el.getAttribute("data-i18n");
+    if (t[k]) el.textContent = t[k];
+  });
+  document.getElementById("langBtn").textContent = lang === "ko" ? "Switch to English" : "한국어로 보기";
+  renderShowcase();
+}
+
+const dialog = document.getElementById("lightbox");
+function openLightbox(title, src, meta) {
+  document.getElementById("lbTitle").textContent = title;
+  const img = document.getElementById("lbImg");
+  img.src = src;
+  img.alt = title;
+  document.getElementById("lbMeta").textContent = meta;
+  dialog.showModal();
+}
+
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  let pressedOutside = false;
+  const outside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+  dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+}
+
+document.querySelectorAll("[data-scenario]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    customData = null;
+    activeScenario = btn.getAttribute("data-scenario");
+    document.querySelectorAll("[data-scenario]").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+    renderShowcase();
+  });
+});
+
+document.querySelectorAll("[data-copy]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const cmd = btn.getAttribute("data-copy");
+    try { await navigator.clipboard.writeText(cmd); } catch {}
+    const toast = document.getElementById("toast");
+    toast.textContent = I18N[lang].copied;
+    toast.hidden = false;
+    setTimeout(() => { toast.hidden = true; }, 1800);
+  });
+});
+
+async function loadLocalFiles(fileList) {
+  const files = [...fileList];
+  const jsonFile = files.find((f) => f.name === "evidence.json") || files.find((f) => f.name.endsWith(".json"));
+  if (!jsonFile) return;
+  const bundle = JSON.parse(await jsonFile.text());
+  const assets = new Map();
+  for (const f of files) {
+    if (f === jsonFile) continue;
+    const url = URL.createObjectURL(f);
+    assets.set((f.webkitRelativePath || f.name).replaceAll("\\", "/"), url);
+    assets.set(f.name, url);
+  }
+  const steps = Array.isArray(bundle.steps) ? bundle.steps : [];
+  const failed = bundle.status !== "PASSED" || steps.some((s) => s.status !== "PASSED" || s.pixelCheck?.isBlank);
+  customData = {
+    level: failed ? "fail" : (bundle.demoSample ? "warn" : "pass"),
+    badgeKo: `${bundle.name || "로컬 증거"} · ${failed ? "🔴 FAIL" : "🟢 LOADED"}`,
+    badgeEn: `${bundle.name || "Local Evidence"} · ${failed ? "🔴 FAIL" : "🟢 LOADED"}`,
+    descKo: `로컬 파일에서 ${steps.length}개 단계를 불러왔습니다.`,
+    descEn: `Loaded ${steps.length} step(s) from your local ProofRun folder.`,
+    cards: steps.map((s, idx) => {
+      const shot = s.screenshot ? s.screenshot.split("/").pop() : null;
+      return {
+        title: `#${idx + 1} ${s.label || s.title || s.id}`,
+        ok: s.status === "PASSED" && !s.pixelCheck?.isBlank,
+        meta: `${s.status} · ${s.durationMs ?? 0}ms`,
+        img: (s.screenshot && assets.get(s.screenshot)) || (shot && assets.get(shot)) || null
+      };
+    })
+  };
+  renderShowcase();
+}
+
+const dropzone = document.getElementById("dropzone");
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (e.dataTransfer?.files?.length) loadLocalFiles(e.dataTransfer.files);
+});
+document.getElementById("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) loadLocalFiles(e.target.files); });
+document.getElementById("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) loadLocalFiles(e.target.files); });
+document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLang(); });
+
+applyLang();
+</script>
+</body>
+</html>

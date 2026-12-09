@@ -123,6 +123,7 @@ Exposes `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_c
 | Command | Purpose | Deps | Exit Codes |
 | --- | --- | --- | --- |
 | `demo` | Instant zero-dep preview report (`DEMO_SAMPLE`) | None | `0 / 1` |
+| `doctor` | Friendly environment self-check (Node, Git, optional Playwright) | None | `0 / 1` |
 | `check <url>` | Zero-config Desktop + Mobile visual proof + `report.html` + `summary.md` | Optional Playwright | `0 / 1 / 3` |
 | `report [file]` | Convert any `evidence.json` into a self-contained shareable `report.html` + `summary.md` | None | `0 / 1 / 3` |
 | `record -- <cmd>` | Run any command and bind exit code + Git working-tree hash into `.proofrun/evidence.json` | None | `0 / cmd` |
