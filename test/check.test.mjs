@@ -96,8 +96,8 @@ test("runUrlCheck captures desktop + mobile screens, builds report, and binds Gi
     assert.equal(res.manifest.kind, "proofrun-url-check");
     assert.equal(res.manifest.steps.length, 2);
     const html = await readFile(res.reportPath, "utf8");
-    assert.match(html, /Desktop \(1280×800\)/);
-    assert.match(html, /Mobile \(390×844\)/);
+    assert.match(html, /데스크톱/);
+    assert.match(html, /모바일/);
     assert.match(html, /data:image\/png;base64,/);
 
     // Move evidence outside untracked scan interference by committing nothing — wait: outDir is inside repoDir!

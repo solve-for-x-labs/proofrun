@@ -156,10 +156,10 @@ export async function runUrlCheck(rawUrl, {
   const browser = await chromium.launch({ headless: true });
 
   const surfaces = [
-    { id: "01-desktop", label: "Desktop (1280×800)", viewport: { width: 1280, height: 800 }, recordVideo: true }
+    { id: "01-desktop", label: lang === "en" ? "Desktop" : "데스크톱", viewport: { width: 1280, height: 800 }, recordVideo: true }
   ];
   if (mobile) {
-    surfaces.push({ id: "02-mobile", label: "Mobile (390×844)", viewport: { width: 390, height: 844 }, recordVideo: false });
+    surfaces.push({ id: "02-mobile", label: lang === "en" ? "Mobile" : "모바일", viewport: { width: 390, height: 844 }, recordVideo: false });
   }
 
   const steps = [];

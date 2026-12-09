@@ -516,19 +516,18 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 
 <main class="shell">
   <section class="hero" id="heroIntro">
-    <h1 data-i18n="title">화면을 직접 보고 한 번에 승인하세요.</h1>
-    <p data-i18n="sub">URL만 입력하면 데스크톱·모바일 화면을 캡처하고, 공유용 보고서를 바로 만듭니다.</p>
+    <h1 data-i18n="title">화면을 보고 바로 승인하세요</h1>
   </section>
 
   <section aria-label="URL verification">
     <form id="checkForm" class="spotlight">
-      <input id="urlInput" class="url-input" type="url" placeholder="https://example.com 또는 http://localhost:3000" required>
+      <input id="urlInput" class="url-input" type="url" placeholder="https://example.com" required>
       <button type="submit" id="checkBtn" class="btn-primary" data-i18n="checkBtn">검증하기</button>
     </form>
     <div class="cmd-sub">
       <div class="cmd-left">
-        <label class="check-label"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 화면(390×844) 포함</span></label>
-        <button type="button" id="demoBtn" class="demo-link" data-i18n="demoBtn">샘플로 미리보기</button>
+        <label class="check-label"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
+        <button type="button" id="demoBtn" class="demo-link" data-i18n="demoBtn">샘플 보기</button>
       </div>
       <span id="statusLine" class="busy-line"></span>
     </div>
@@ -538,8 +537,8 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
   <nav id="runsStrip" class="runs-strip" aria-label="Recent runs" hidden></nav>
 
   <section id="emptyState" class="empty-state">
-    <p data-i18n="emptyHint">검증할 주소를 입력하거나 샘플을 열어 실제 화면 보고서를 확인해 보세요.</p>
-    <button type="button" id="emptyDemoBtn" class="btn-secondary" data-i18n="demoBtn">샘플로 미리보기</button>
+    <p data-i18n="emptyHint">주소를 입력하거나 샘플을 열어보세요</p>
+    <button type="button" id="emptyDemoBtn" class="btn-secondary" data-i18n="demoBtn">샘플 보기</button>
   </section>
 
   <article id="reportCanvas" class="canvas" hidden>
@@ -553,17 +552,15 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <p class="meta-sub" id="verdictMeta"></p>
       </div>
       <div class="canvas-actions">
-        <button type="button" id="copySummaryBtn" data-i18n="copyBtn">요약 복사</button>
+        <button type="button" id="copySummaryBtn" data-i18n="copyBtn">복사</button>
         <a id="openTabLink" class="link-btn" target="_blank" rel="noreferrer" data-i18n="openTab">새 탭</a>
         <a id="downloadLink" class="link-btn btn-secondary" download data-i18n="downloadHtml">HTML 저장</a>
       </div>
     </div>
-    <div id="demoBanner" class="demo-note" hidden></div>
 
     <section class="stage-wrap" aria-label="Captured screen">
       <div class="stage-top">
         <div class="segmented" role="tablist" id="stepTabs"></div>
-        <span class="stage-hint" data-i18n="zoomHint">화면을 누르면 크게 볼 수 있습니다</span>
       </div>
       <div class="stage">
         <div id="stageMedia"></div>
@@ -578,18 +575,15 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 
     <section class="explain-wrap" id="explainSection" hidden>
       <div class="explain-head">
-        <h3 data-i18n="explainTitle">쉬운 말 해설</h3>
-        <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">기술 원문 전체 펼치기</button>
+        <h3 data-i18n="explainTitle">문제 요약</h3>
+        <button type="button" id="techToggleBtn" data-i18n="techToggleOpen">원문 펼치기</button>
       </div>
       <div class="explain-list" id="explainGrid"></div>
     </section>
 
     <section class="signoff" id="signoffCard" aria-labelledby="signoffTitle">
       <div class="signoff-bar">
-        <div>
-          <h3 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인하시겠어요?</h3>
-          <p data-i18n="signoffSub">결정을 저장하고 메신저 회신 문구를 바로 복사할 수 있습니다.</p>
-        </div>
+        <h3 id="signoffTitle" data-i18n="signoffTitle">이 화면을 승인할까요?</h3>
         <div class="signoff-btns">
           <button type="button" class="btn-secondary" id="changesBtn" aria-pressed="false" data-i18n="changesBtn">수정 요청</button>
           <button type="button" class="btn-primary" id="approveBtn" aria-pressed="false" data-i18n="approveBtn">승인하기</button>
@@ -601,26 +595,26 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
           <input type="text" id="decisionNote" class="field" autocomplete="off">
         </div>
         <div class="drawer-actions">
-          <button type="button" id="saveDecisionBtn" class="btn-primary" data-i18n="saveDecisionBtn">저장 및 회신 문구 복사</button>
-          <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">JSON 저장</button>
+          <button type="button" id="saveDecisionBtn" class="btn-primary" data-i18n="saveDecisionBtn">저장하고 복사</button>
+          <button type="button" id="downloadDecisionBtn" class="btn-secondary" data-i18n="downloadDecisionBtn">파일 저장</button>
           <span id="saveStateText" style="font-size:13px;color:var(--pass)"></span>
         </div>
         <details class="drawer-preview">
-          <summary data-i18n="previewSummary">복사될 문구 미리보기</summary>
+          <summary data-i18n="previewSummary">문구 미리보기</summary>
           <pre id="decisionPreview"></pre>
         </details>
       </div>
     </section>
 
     <details class="tech-foot">
-      <summary data-i18n="techSummary">개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)</summary>
+      <summary data-i18n="techSummary">기술 정보</summary>
       <div class="kv-list" id="techKvList"></div>
       <ul class="log-ul" id="techLogs" hidden></ul>
     </details>
   </article>
 
   <section id="decisionsSection" class="decisions-wrap" hidden>
-    <h3 data-i18n="decTitle">저장된 검토 결정</h3>
+    <h3 data-i18n="decTitle">저장된 기록</h3>
     <ul id="decisionsList" class="dec-list"></ul>
   </section>
 </main>
@@ -640,90 +634,84 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 const BOOT = ${boot};
 const COPY = {
   ko: {
-    title: "화면을 직접 보고 한 번에 승인하세요.",
-    sub: "URL만 입력하면 데스크톱·모바일 화면을 캡처하고, 공유용 보고서를 바로 만듭니다.",
-    urlPh: "https://example.com 또는 http://localhost:3000",
+    title: "화면을 보고 바로 승인하세요",
+    urlPh: "https://example.com",
     checkBtn: "검증하기",
-    demoBtn: "샘플로 미리보기",
-    mobileOpt: "모바일 화면(390×844) 포함",
-    emptyHint: "검증할 주소를 입력하거나 샘플을 열어 실제 화면 보고서를 확인해 보세요.",
-    recentLabel: "최근 기록",
-    copyBtn: "요약 복사",
+    demoBtn: "샘플 보기",
+    mobileOpt: "모바일 포함",
+    emptyHint: "주소를 입력하거나 샘플을 열어보세요",
+    recentLabel: "최근",
+    copyBtn: "복사",
     openTab: "새 탭",
     downloadHtml: "HTML 저장",
-    zoomHint: "화면을 누르면 크게 볼 수 있습니다",
-    noShot: "이미지가 없는 명령 실행 단계입니다.",
-    explainTitle: "쉬운 말 해설",
-    techToggleOpen: "기술 원문 전체 펼치기",
-    techToggleClose: "기술 원문 접기",
+    noShot: "이미지 없음",
+    explainTitle: "문제 요약",
+    techToggleOpen: "원문 펼치기",
+    techToggleClose: "원문 접기",
     explainAction: "권장 조치",
-    explainRaw: "기술 원문 보기",
-    signoffTitle: "이 화면을 승인하시겠어요?",
-    signoffSub: "결정을 저장하고 메신저 회신 문구를 바로 복사할 수 있습니다.",
+    explainRaw: "원문 보기",
+    signoffTitle: "이 화면을 승인할까요?",
     approveBtn: "승인하기",
     changesBtn: "수정 요청",
-    saveDecisionBtn: "저장 및 회신 문구 복사",
-    downloadDecisionBtn: "JSON 저장",
-    previewSummary: "복사될 문구 미리보기",
-    reviewerPh: "이름 (선택)",
-    notePh: "전달할 한 줄 메모 (선택)",
-    stepMemoPh: "이 화면에 메모 남기기 (선택)",
-    techSummary: "개발자용 기술 정보 (Git 지문 · 콘솔 · 네트워크)",
-    decTitle: "저장된 검토 결정",
+    saveDecisionBtn: "저장하고 복사",
+    downloadDecisionBtn: "파일 저장",
+    previewSummary: "문구 미리보기",
+    reviewerPh: "이름",
+    notePh: "한 줄 메모",
+    stepMemoPh: "메모 남기기",
+    techSummary: "기술 정보",
+    decTitle: "저장된 기록",
     closeBtn: "닫기",
-    runningCheck: "실제 브라우저로 화면을 캡처하고 있습니다...",
-    runningDemo: "체험용 샘플을 불러오는 중입니다...",
-    doctorReady: "브라우저 캡처 준비됨",
-    doctorNoPw: "코어 준비됨 (URL 캡처 시 Playwright 필요)",
-    demoBanner: "체험용 샘플입니다. 실제 사이트는 위 입력창에 URL을 넣어 검증하세요.",
-    copied: "요약 문구를 복사했습니다.",
-    savedCopied: "결정을 저장하고 회신 문구를 복사했습니다.",
+    runningCheck: "캡처 중...",
+    runningDemo: "불러오는 중...",
+    doctorReady: "준비됨",
+    doctorNoPw: "Playwright 미설치",
+    copied: "복사됨",
+    savedCopied: "저장됨",
     approvedLabel: "승인",
     changesLabel: "수정 요청",
+    sampleStatus: "샘플",
     statusLabels: { PASS: "확인 완료", WARN: "확인 필요", FAIL: "수정 필요" }
   },
   en: {
-    title: "Inspect real screens and sign off in one place.",
-    sub: "Enter any URL to capture desktop & mobile views and share a clean visual proof report.",
-    urlPh: "https://example.com or http://localhost:3000",
+    title: "Review screens and approve",
+    urlPh: "https://example.com",
     checkBtn: "Verify",
-    demoBtn: "Preview sample",
-    mobileOpt: "Include Mobile (390×844)",
-    emptyHint: "Enter a URL above or open the sample to preview a visual proof report.",
+    demoBtn: "Sample",
+    mobileOpt: "Include mobile",
+    emptyHint: "Enter a URL or open a sample",
     recentLabel: "Recent",
-    copyBtn: "Copy summary",
+    copyBtn: "Copy",
     openTab: "New tab",
     downloadHtml: "Save HTML",
-    zoomHint: "Click the screen to zoom",
-    noShot: "Command verification step (no screenshot).",
-    explainTitle: "Plain-language explanation",
-    techToggleOpen: "Expand raw details",
-    techToggleClose: "Hide raw details",
-    explainAction: "Next step",
-    explainRaw: "Inspect raw diagnostic",
-    signoffTitle: "Ready to approve this screen?",
-    signoffSub: "Save your decision locally and copy a clean reply message.",
+    noShot: "No image",
+    explainTitle: "Issues",
+    techToggleOpen: "Show raw",
+    techToggleClose: "Hide raw",
+    explainAction: "Next",
+    explainRaw: "Raw log",
+    signoffTitle: "Approve this screen?",
     approveBtn: "Approve",
     changesBtn: "Request changes",
-    saveDecisionBtn: "Save & copy reply",
-    downloadDecisionBtn: "Save JSON",
-    previewSummary: "Preview reply message",
-    reviewerPh: "Your name (optional)",
-    notePh: "One-line note (optional)",
-    stepMemoPh: "Add a note for this screen (optional)",
-    techSummary: "Technical provenance (Git fingerprint, console & network)",
+    saveDecisionBtn: "Save and copy",
+    downloadDecisionBtn: "Save file",
+    previewSummary: "Preview",
+    reviewerPh: "Name",
+    notePh: "Note",
+    stepMemoPh: "Add a note",
+    techSummary: "Technical info",
     decTitle: "Saved decisions",
     closeBtn: "Close",
-    runningCheck: "Capturing desktop & mobile screens...",
-    runningDemo: "Building sample report...",
-    doctorReady: "Browser capture ready",
-    doctorNoPw: "Core ready (Playwright needed for live URLs)",
-    demoBanner: "Interactive sample (DEMO_SAMPLE). Enter any URL above to capture live proof.",
-    copied: "Summary copied to clipboard.",
-    savedCopied: "Decision saved and reply copied.",
+    runningCheck: "Capturing...",
+    runningDemo: "Loading...",
+    doctorReady: "Ready",
+    doctorNoPw: "Playwright needed",
+    copied: "Copied",
+    savedCopied: "Saved",
     approvedLabel: "Approved",
     changesLabel: "Changes requested",
-    statusLabels: { PASS: "Verified", WARN: "Needs review", FAIL: "Action required" }
+    sampleStatus: "Sample",
+    statusLabels: { PASS: "Verified", WARN: "Review", FAIL: "Action needed" }
   }
 };
 
@@ -910,16 +898,10 @@ function renderStage() {
     d.textContent = COPY[lang].noShot;
     media.appendChild(d);
   }
-  const pixelLabel = step.pixelCheck
-    ? (step.pixelCheck.isBlank
-        ? (lang === "ko" ? "빈 화면 감지" : "Blank screen detected")
-        : (lang === "ko" ? "정상 화면 확인" : "Real UI verified"))
+  const pixelLabel = step.pixelCheck?.isBlank
+    ? (lang === "ko" ? "빈 화면 감지" : "Blank screen")
     : (step.mediaMissing ? (lang === "ko" ? "이미지 누락" : "Missing image") : "");
-  document.getElementById("stagePixelMeta").textContent = [
-    pixelLabel,
-    step.imageWidth ? step.imageWidth + " × " + step.imageHeight : "",
-    (step.durationMs ?? 0) + "ms"
-  ].filter(Boolean).join(" · ");
+  document.getElementById("stagePixelMeta").textContent = pixelLabel;
   document.getElementById("stageUrl").textContent = step.url || "";
 
   const errEl = document.getElementById("stageError");
@@ -930,7 +912,7 @@ function renderStage() {
     errEl.hidden = true;
   }
   const memoInput = document.getElementById("stepMemoInput");
-  memoInput.placeholder = COPY[lang].stepMemoPh + " (" + step.label + ")";
+  memoInput.placeholder = COPY[lang].stepMemoPh;
   memoInput.value = stepMemos.get(step.id) || "";
 }
 
@@ -1013,23 +995,16 @@ function renderActiveReport() {
   const statusEl = document.getElementById("verdictStatusLine");
   statusEl.className = "status-line " + lvl;
   document.getElementById("verdictDot").className = "dot" + (lvl === "pass" ? "" : " " + lvl);
-  document.getElementById("verdictStatusText").textContent = t.statusLabels[activeReport.verdict.level] || activeReport.verdict.level;
+  document.getElementById("verdictStatusText").textContent = activeReport.verdict.isDemo
+    ? t.sampleStatus
+    : (t.statusLabels[activeReport.verdict.level] || activeReport.verdict.level);
   document.getElementById("verdictHeadline").textContent = lang === "ko" ? activeReport.verdict.headlineKo : activeReport.verdict.headlineEn;
   const errCount = activeReport.verdict.counts.networkFailures + activeReport.verdict.counts.consoleErrors + activeReport.verdict.counts.blankScreens;
   const dt = String(activeReport.capturedAt || "").slice(0, 16).replace("T", " ");
-  document.getElementById("verdictMeta").textContent = [
-    activeReport.name,
-    dt,
-    lang === "ko" ? activeReport.freshness.detailKo : activeReport.freshness.detailEn,
-    lang === "ko" ? "오류 " + errCount + "건" : errCount + " issue(s)"
-  ].filter(Boolean).join(" · ");
-  const demoBanner = document.getElementById("demoBanner");
-  if (activeReport.verdict.isDemo) {
-    demoBanner.textContent = t.demoBanner;
-    demoBanner.hidden = false;
-  } else {
-    demoBanner.hidden = true;
-  }
+  const metaParts = [activeReport.name, dt];
+  if (activeReport.freshness.status === "STALE") metaParts.push(lang === "ko" ? "코드 변경됨" : "Code changed");
+  if (errCount > 0) metaParts.push(lang === "ko" ? "오류 " + errCount + "건" : errCount + " issues");
+  document.getElementById("verdictMeta").textContent = metaParts.join(" · ");
   renderTabs();
   renderStage();
   renderExplanations();
@@ -1065,17 +1040,16 @@ function collectDecisionRecord() {
 function buildDecisionMessage(rec) {
   const isKo = lang === "ko";
   const label = rec.decision === "APPROVED"
-    ? (isKo ? "승인 (APPROVED)" : "APPROVED")
-    : (isKo ? "수정 요청 (REQUEST CHANGES)" : "REQUEST CHANGES");
+    ? (isKo ? "승인" : "APPROVED")
+    : (isKo ? "수정 요청" : "REQUEST CHANGES");
   const lines = [
-    "[ProofRun " + (isKo ? "검토 회신" : "Sign-Off") + "] " + rec.reportName,
+    "[ProofRun] " + rec.reportName,
     (isKo ? "결정" : "Decision") + ": " + label,
-    (isKo ? "검증 판정" : "Proof Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " (Git " + rec.gitHead.slice(0, 8) + ")" : "")
+    (isKo ? "판정" : "Verdict") + ": " + rec.reportVerdict + (rec.gitHead ? " · " + rec.gitHead.slice(0, 8) : "")
   ];
   if (rec.reviewer) lines.push((isKo ? "검토자" : "Reviewer") + ": " + rec.reviewer);
   if (rec.note) lines.push((isKo ? "메모" : "Note") + ": " + rec.note);
   if (rec.stepNotes.length) {
-    lines.push(isKo ? "화면별 메모:" : "Screen notes:");
     for (const s of rec.stepNotes) lines.push("- " + s.label + ": " + s.note);
   }
   return lines.join("\\n");

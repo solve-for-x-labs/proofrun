@@ -129,7 +129,7 @@ export async function runDemo({ outDir = "proofrun-demo", lang = "ko" } = {}) {
     schemaVersion: "0.2",
     kind: "proofrun-demo-sample",
     demoSample: true,
-    name: lang === "en" ? "Checkout Landing · Sample" : "결제 랜딩 화면 · 샘플",
+    name: lang === "en" ? "Checkout Landing" : "결제 랜딩 화면",
     status: "PASSED",
     fingerprint: {
       repo: null,
