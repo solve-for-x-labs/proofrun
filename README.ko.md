@@ -67,6 +67,7 @@ node bin/proofrun.mjs report .proofrun/evidence.json --lang ko
 | 명령어 | 하는 일 |
 | --- | --- |
 | `proofrun demo` | 0-의존성 체험 샘플 보고서 생성 (`DEMO_SAMPLE` 명시) |
+| `proofrun doctor` | Node · Git · Playwright 준비 상태를 쉬운 말로 1초 점검 |
 | `proofrun check <url>` | URL 하나로 데스크톱+모바일 캡처, 빈 화면/오류 검증, `report.html` 생성 |
 | `proofrun report [file]` | 어떤 `evidence.json`이든 비개발자 공유용 단일 `report.html` + `summary.md`로 변환 |
 | `proofrun record -- <cmd>` | 테스트 명령을 실행하고 현재 Git 상태(추적 안 된 파일 포함)를 SHA-256으로 묶어 기록 |
