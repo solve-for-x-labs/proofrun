@@ -1,13 +1,15 @@
 {
   "name": "proofrun",
-  "version": "0.9.0",
-  "description": "Zero-config visual proof and shareable HTML reports for software & AI agent verification",
+  "version": "1.0.0",
+  "description": "Zero-install Before/After visual diff & PR proof verifier for AI coding agents and developers",
   "license": "MIT",
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
   "exports": {
     ".": "./bin/proofrun.mjs",
+    "./cdp": "./bin/cdp.mjs",
+    "./compare": "./bin/compare.mjs",
     "./report": "./bin/report.mjs",
     "./check": "./bin/check.mjs",
     "./demo": "./bin/demo.mjs",

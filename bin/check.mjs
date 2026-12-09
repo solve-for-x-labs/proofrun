@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
+import { resolveBrowserLauncher } from "./cdp.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -58,6 +59,7 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
   let title = "";
   let finalUrl = url;
   let brokenImages = 0;
+  let overflowPx = 0;
 
   try {
     const response = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
@@ -70,10 +72,18 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
     title = await page.title();
     finalUrl = page.url();
     if (typeof page.evaluate === "function") {
-      brokenImages = await page.evaluate(() => {
+      const domStats = await page.evaluate(() => {
         const imgs = [...document.querySelectorAll("img")];
-        return imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
-      }).catch(() => 0);
+        const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
+        const overflow = Math.max(0, Math.round((document.documentElement?.scrollWidth ?? 0) - window.innerWidth));
+        return { broken, overflow };
+      }).catch(() => ({ broken: 0, overflow: 0 }));
+      if (typeof domStats === "number") {
+        brokenImages = domStats;
+      } else if (domStats && typeof domStats === "object") {
+        brokenImages = Number(domStats.broken ?? 0);
+        overflowPx = Number(domStats.overflow ?? 0);
+      }
     }
   } catch (caught) {
     status = "FAILED";
@@ -115,6 +125,7 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
       title,
       viewport,
       brokenImages,
+      overflowPx,
       screenshot: `screens/${filename}`,
       screenshotSha256: sha(pngBytes),
       domSha256: sha(dom),
@@ -152,7 +163,8 @@ export async function runUrlCheck(rawUrl, {
   const ignorePrefix = insideRepo ? `${relOut.replace(/\/$/, "")}/` : ".proofrun/";
   const fp = await computeFingerprint(absRepo, { ignorePrefix });
   if (insideRepo) fp.ignorePrefix = ignorePrefix;
-  const chromium = launcher ? await launcher() : await defaultPlaywrightLauncher();
+  const resolvedBrowser = await resolveBrowserLauncher({ launcher });
+  const chromium = await resolvedBrowser.launcher();
   const browser = await chromium.launch({ headless: true });
 
   const surfaces = [
@@ -200,8 +212,8 @@ export async function runUrlCheck(rawUrl, {
     status: runStatus,
     fingerprint: fp,
     runtime: {
-      adapter: "playwright",
-      browser: "chromium",
+      adapter: resolvedBrowser.engine,
+      browser: resolvedBrowser.browserName,
       viewports: surfaces.map((s) => s.viewport),
       video: desktopVideoRel
     },
