@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba, renderDiffHeatmapPng } from "../bin/png-pixel.mjs";
-import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "../bin/compare.mjs";
+import { buildPrCommentMarkdown, captureVisualBaseline, postPrComment, runVisualCompare, uploadPrVisualAssets } from "../bin/compare.mjs";
 
 const exec = promisify(execFile);
 
@@ -118,6 +118,130 @@ test("runVisualCompare compares URL vs URL and generates slider HTML + PR markdo
   }
 });
 
+test("buildPrCommentMarkdown renders Before / After / Diff image table only when imageUrls are provided", () => {
+  const manifest = {
+    verdict: "PASS",
+    beforeLabel: "https://before.local/",
+    afterLabel: "https://after.local/",
+    fingerprint: { gitHead: "abcdef1234567890" },
+    surfaces: [
+      { id: "desktop", labelKo: "데스크톱", labelEn: "Desktop", ok: true, diffPercent: 1.25, overflowPx: 0, issues: [] }
+    ]
+  };
+
+  const textOnly = buildPrCommentMarkdown(manifest, { lang: "en" });
+  assert.doesNotMatch(textOnly, /Visual Comparison/);
+  assert.doesNotMatch(textOnly, /!\[Before\]/);
+
+  const withImages = buildPrCommentMarkdown(manifest, {
+    lang: "en",
+    imageUrls: {
+      desktop: {
+        beforeUrl: "https://github.com/org/repo/releases/download/proofrun-assets/before.png",
+        afterUrl: "https://github.com/org/repo/releases/download/proofrun-assets/after.png",
+        diffUrl: "https://github.com/org/repo/releases/download/proofrun-assets/diff.png"
+      }
+    }
+  });
+  assert.match(withImages, /#### Visual Comparison/);
+  assert.match(withImages, /\| Surface \| Before \| After \| Diff \|/);
+  assert.match(withImages, /!\[Before\]\(https:\/\/github\.com\/org\/repo\/releases\/download\/proofrun-assets\/before\.png\)/);
+  assert.match(withImages, /!\[Diff\]\(https:\/\/github\.com\/org\/repo\/releases\/download\/proofrun-assets\/diff\.png\)/);
+});
+
+test("uploadPrVisualAssets and postPrComment attach screenshots via gh release only when attach is enabled", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-attach-"));
+  try {
+    const res = await runVisualCompare({
+      beforeUrl: "https://before.local/",
+      afterUrl: "https://after.local/",
+      repo: repoDir,
+      mobile: false,
+      waitMs: 0,
+      launcher: makeFakeLauncher({ afterVariant: "changed" })
+    });
+
+    const callsWithoutAttach = [];
+    const fakeGhNoAttach = async (args) => {
+      callsWithoutAttach.push(args);
+      return { stdout: "https://github.com/org/repo/pull/42#issuecomment-1\n" };
+    };
+    const postedText = await postPrComment({
+      repo: repoDir,
+      pr: 42,
+      markdown: res.prMarkdownEn,
+      attach: false,
+      runGh: fakeGhNoAttach
+    });
+    assert.equal(postedText.attached, false);
+    assert.equal(callsWithoutAttach.length, 1);
+    assert.equal(callsWithoutAttach[0][0], "pr");
+
+    const callsWithAttach = [];
+    let releaseExists = false;
+    const fakeGhAttach = async (args) => {
+      callsWithAttach.push(args);
+      if (args[0] === "repo" && args[1] === "view") return { stdout: "solve-for-x-labs/proofrun\n" };
+      if (args[0] === "release" && args[1] === "view") {
+        if (!releaseExists) throw new Error("release not found");
+        return { stdout: "{}\n" };
+      }
+      if (args[0] === "release" && args[1] === "create") {
+        releaseExists = true;
+        return { stdout: "https://github.com/solve-for-x-labs/proofrun/releases/tag/proofrun-assets\n" };
+      }
+      if (args[0] === "release" && args[1] === "upload") {
+        assert.equal(args[2], "proofrun-assets");
+        assert.ok(args.includes("--clobber"));
+        return { stdout: "" };
+      }
+      if (args[0] === "pr" && args[1] === "comment") {
+        const body = args[args.indexOf("--body") + 1];
+        assert.match(body, /!\[Before\]\(https:\/\/github\.com\/solve-for-x-labs\/proofrun\/releases\/download\/proofrun-assets\/pr-42-/);
+        assert.match(body, /!\[After\]\(/);
+        assert.match(body, /!\[Diff\]\(/);
+        return { stdout: "https://github.com/solve-for-x-labs/proofrun/pull/42#issuecomment-2\n" };
+      }
+      throw new Error(`Unexpected gh args: ${args.join(" ")}`);
+    };
+
+    const postedWithImages = await postPrComment({
+      repo: repoDir,
+      pr: 42,
+      attach: true,
+      manifest: res.manifest,
+      comparePath: res.comparePath,
+      lang: "en",
+      runGh: fakeGhAttach
+    });
+    assert.equal(postedWithImages.attached, true);
+    assert.ok(postedWithImages.imageUrls.desktop.beforeUrl.includes("proofrun-assets"));
+    assert.ok(callsWithAttach.some((a) => a[0] === "release" && a[1] === "create"));
+    assert.ok(callsWithAttach.some((a) => a[0] === "release" && a[1] === "upload"));
+
+    // Second run reuses existing release without calling `gh release create`
+    const callsReuse = [];
+    await uploadPrVisualAssets({
+      manifest: res.manifest,
+      comparePath: res.comparePath,
+      repo: repoDir,
+      pr: 42,
+      runGh: async (args) => {
+        callsReuse.push(args);
+        return fakeGhAttach(args);
+      }
+    });
+    assert.equal(callsReuse.some((a) => a[0] === "release" && a[1] === "create"), false);
+
+    await assert.rejects(
+      () => uploadPrVisualAssets({ manifest: res.manifest, comparePath: res.comparePath, repo: repoDir, assetTag: "bad tag!" }),
+      /Invalid asset tag/
+    );
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
 test("baseline -> compare workflow blocks mobile horizontal overflow and blank screens as FAIL", async () => {
   const repoDir = await mkdtemp(join(tmpdir(), "proofrun-base-"));
   try {
@@ -152,6 +276,130 @@ test("baseline -> compare workflow blocks mobile horizontal overflow and blank s
     });
     assert.equal(blankRes.verdict, "FAIL");
     assert.equal(blankRes.manifest.surfaces[0].afterBlank, true);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("buildPrCommentMarkdown renders Before / After / Diff image table only when imageUrls are provided", () => {
+  const manifest = {
+    verdict: "PASS",
+    beforeLabel: "https://before.local/",
+    afterLabel: "https://after.local/",
+    fingerprint: { gitHead: "abcdef1234567890" },
+    surfaces: [
+      { id: "desktop", labelKo: "데스크톱", labelEn: "Desktop", ok: true, diffPercent: 1.25, overflowPx: 0, issues: [] }
+    ]
+  };
+
+  const textOnly = buildPrCommentMarkdown(manifest, { lang: "en" });
+  assert.doesNotMatch(textOnly, /Visual Comparison/);
+  assert.doesNotMatch(textOnly, /!\[Before\]/);
+
+  const withImages = buildPrCommentMarkdown(manifest, {
+    lang: "en",
+    imageUrls: {
+      desktop: {
+        beforeUrl: "https://github.com/org/repo/releases/download/proofrun-assets/before.png",
+        afterUrl: "https://github.com/org/repo/releases/download/proofrun-assets/after.png",
+        diffUrl: "https://github.com/org/repo/releases/download/proofrun-assets/diff.png"
+      }
+    }
+  });
+  assert.match(withImages, /#### Visual Comparison/);
+  assert.match(withImages, /\| Surface \| Before \| After \| Diff \|/);
+  assert.match(withImages, /!\[Before\]\(https:\/\/github\.com\/org\/repo\/releases\/download\/proofrun-assets\/before\.png\)/);
+  assert.match(withImages, /!\[Diff\]\(https:\/\/github\.com\/org\/repo\/releases\/download\/proofrun-assets\/diff\.png\)/);
+});
+
+test("uploadPrVisualAssets and postPrComment attach screenshots via gh release only when attach is enabled", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-attach-"));
+  try {
+    const res = await runVisualCompare({
+      beforeUrl: "https://before.local/",
+      afterUrl: "https://after.local/",
+      repo: repoDir,
+      mobile: false,
+      waitMs: 0,
+      launcher: makeFakeLauncher({ afterVariant: "changed" })
+    });
+
+    const callsWithoutAttach = [];
+    const fakeGhNoAttach = async (args) => {
+      callsWithoutAttach.push(args);
+      return { stdout: "https://github.com/org/repo/pull/42#issuecomment-1\n" };
+    };
+    const postedText = await postPrComment({
+      repo: repoDir,
+      pr: 42,
+      markdown: res.prMarkdownEn,
+      attach: false,
+      runGh: fakeGhNoAttach
+    });
+    assert.equal(postedText.attached, false);
+    assert.equal(callsWithoutAttach.length, 1);
+    assert.equal(callsWithoutAttach[0][0], "pr");
+
+    const callsWithAttach = [];
+    let releaseExists = false;
+    const fakeGhAttach = async (args) => {
+      callsWithAttach.push(args);
+      if (args[0] === "repo" && args[1] === "view") return { stdout: "solve-for-x-labs/proofrun\n" };
+      if (args[0] === "release" && args[1] === "view") {
+        if (!releaseExists) throw new Error("release not found");
+        return { stdout: "{}\n" };
+      }
+      if (args[0] === "release" && args[1] === "create") {
+        releaseExists = true;
+        return { stdout: "https://github.com/solve-for-x-labs/proofrun/releases/tag/proofrun-assets\n" };
+      }
+      if (args[0] === "release" && args[1] === "upload") {
+        assert.equal(args[2], "proofrun-assets");
+        assert.ok(args.includes("--clobber"));
+        return { stdout: "" };
+      }
+      if (args[0] === "pr" && args[1] === "comment") {
+        const body = args[args.indexOf("--body") + 1];
+        assert.match(body, /!\[Before\]\(https:\/\/github\.com\/solve-for-x-labs\/proofrun\/releases\/download\/proofrun-assets\/pr-42-/);
+        assert.match(body, /!\[After\]\(/);
+        assert.match(body, /!\[Diff\]\(/);
+        return { stdout: "https://github.com/solve-for-x-labs/proofrun/pull/42#issuecomment-2\n" };
+      }
+      throw new Error(`Unexpected gh args: ${args.join(" ")}`);
+    };
+
+    const postedWithImages = await postPrComment({
+      repo: repoDir,
+      pr: 42,
+      attach: true,
+      manifest: res.manifest,
+      comparePath: res.comparePath,
+      lang: "en",
+      runGh: fakeGhAttach
+    });
+    assert.equal(postedWithImages.attached, true);
+    assert.ok(postedWithImages.imageUrls.desktop.beforeUrl.includes("proofrun-assets"));
+    assert.ok(callsWithAttach.some((a) => a[0] === "release" && a[1] === "create"));
+    assert.ok(callsWithAttach.some((a) => a[0] === "release" && a[1] === "upload"));
+
+    // Second run reuses existing release without calling `gh release create`
+    const callsReuse = [];
+    await uploadPrVisualAssets({
+      manifest: res.manifest,
+      comparePath: res.comparePath,
+      repo: repoDir,
+      pr: 42,
+      runGh: async (args) => {
+        callsReuse.push(args);
+        return fakeGhAttach(args);
+      }
+    });
+    assert.equal(callsReuse.some((a) => a[0] === "release" && a[1] === "create"), false);
+
+    await assert.rejects(
+      () => uploadPrVisualAssets({ manifest: res.manifest, comparePath: res.comparePath, repo: repoDir, assetTag: "bad tag!" }),
+      /Invalid asset tag/
+    );
   } finally {
     await rm(repoDir, { recursive: true, force: true });
   }

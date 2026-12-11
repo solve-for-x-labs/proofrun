@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
@@ -239,7 +240,7 @@ function collectSurfaceIssues(after) {
   return issues;
 }
 
-export function buildPrCommentMarkdown(manifest, { lang = "ko" } = {}) {
+export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const statusTag = manifest.verdict === "PASS"
     ? (isKo ? "PASS" : "PASS")
@@ -274,6 +275,26 @@ export function buildPrCommentMarkdown(manifest, { lang = "ko" } = {}) {
     lines.push("", isKo ? "#### 감지된 문제" : "#### Blocking Issues", "");
     for (const item of allIssues) {
       lines.push(`- **${item.surface}**: ${isKo ? item.titleKo : item.titleEn} — \`${String(item.raw).replace(/`/g, "'")}\``);
+    }
+  }
+
+  const surfacesWithImages = (manifest.surfaces ?? []).filter((s) => {
+    const entry = imageUrls?.[s.id];
+    return entry && (entry.beforeUrl || entry.afterUrl || entry.diffUrl);
+  });
+  if (surfacesWithImages.length > 0) {
+    lines.push(
+      "",
+      isKo ? "#### 시각 비교" : "#### Visual Comparison",
+      "",
+      isKo ? "| 화면 | Before | After | Diff |" : "| Surface | Before | After | Diff |",
+      "| --- | :---: | :---: | :---: |"
+    );
+    for (const s of surfacesWithImages) {
+      const label = isKo ? s.labelKo : s.labelEn;
+      const entry = imageUrls[s.id];
+      const cell = (alt, url) => (url ? `![${alt}](${url})` : "-");
+      lines.push(`| ${label} | ${cell("Before", entry.beforeUrl)} | ${cell("After", entry.afterUrl)} | ${cell("Diff", entry.diffUrl)} |`);
     }
   }
 
@@ -557,10 +578,132 @@ export async function runVisualCompare({
   };
 }
 
-export async function postPrComment({ repo = process.cwd(), pr = null, markdown }) {
+export async function uploadPrVisualAssets({
+  manifest,
+  comparePath = null,
+  repo = process.cwd(),
+  pr = null,
+  assetTag = "proofrun-assets",
+  runGh = null
+} = {}) {
+  if (!manifest || !Array.isArray(manifest.surfaces)) {
+    throw new Error("Invalid compare manifest: surfaces array is required.");
+  }
+  const cleanTag = String(assetTag ?? "").trim();
+  if (!cleanTag || !/^[a-zA-Z0-9._-]+$/.test(cleanTag)) {
+    throw new Error(`Invalid asset tag: ${String(assetTag)}`);
+  }
+
+  const absRepo = resolve(repo);
+  const compareDir = comparePath ? dirname(resolve(comparePath)) : join(absRepo, ".proofrun", "compare");
+  const ghExec = runGh ?? ((args) => exec("gh", args, { cwd: absRepo, timeout: 30_000 }));
+
+  const repoRes = await ghExec(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+  const repoSlug = String(repoRes?.stdout ?? "").trim();
+  if (!repoSlug || !repoSlug.includes("/")) {
+    throw new Error("Could not resolve GitHub repository (owner/repo) via gh repo view.");
+  }
+
+  let prLabel = pr ? String(pr).replace(/^#/, "").trim() : "";
+  if (!prLabel) {
+    try {
+      const prRes = await ghExec(["pr", "view", "--json", "number", "--jq", ".number"]);
+      prLabel = String(prRes?.stdout ?? "").trim() || "local";
+    } catch {
+      prLabel = "local";
+    }
+  }
+
+  const shortSha = String(manifest.fingerprint?.gitHead ?? "local").replace(/[^a-zA-Z0-9]/g, "").slice(0, 7) || "local";
+  const stageDir = await mkdtemp(join(tmpdir(), "proofrun-pr-assets-"));
+  const stagedPaths = [];
+  const imageUrls = {};
+
+  try {
+    for (const surface of manifest.surfaces) {
+      const slots = [
+        ["beforeUrl", surface.before?.screenshot, "before"],
+        ["afterUrl", surface.after?.screenshot, "after"],
+        ["diffUrl", surface.diffScreenshot, "diff"]
+      ];
+      const entry = {};
+      for (const [key, relPath, suffix] of slots) {
+        if (!relPath) continue;
+        const srcPath = resolve(compareDir, relPath);
+        const assetName = `pr-${prLabel}-${shortSha}-${surface.id}-${suffix}.png`;
+        const dstPath = join(stageDir, assetName);
+        try {
+          await copyFile(srcPath, dstPath);
+          stagedPaths.push(dstPath);
+          entry[key] = `https://github.com/${repoSlug}/releases/download/${encodeURIComponent(cleanTag)}/${encodeURIComponent(assetName)}`;
+        } catch {
+          // Skip missing local screenshot file without failing remaining surfaces
+        }
+      }
+      if (Object.keys(entry).length > 0) {
+        imageUrls[surface.id] = entry;
+      }
+    }
+
+    if (stagedPaths.length === 0) {
+      throw new Error(`No screenshot PNGs found in ${compareDir} to attach.`);
+    }
+
+    try {
+      await ghExec(["release", "view", cleanTag]);
+    } catch {
+      await ghExec([
+        "release",
+        "create",
+        cleanTag,
+        "--title",
+        "ProofRun Visual Assets",
+        "--notes",
+        "Visual diff screenshots uploaded by ProofRun for pull request reviews."
+      ]);
+    }
+
+    await ghExec(["release", "upload", cleanTag, ...stagedPaths, "--clobber"]);
+    return { repoSlug, assetTag: cleanTag, prNumber: prLabel, imageUrls, uploadedCount: stagedPaths.length };
+  } finally {
+    await rm(stageDir, { recursive: true, force: true });
+  }
+}
+
+export async function postPrComment({
+  repo = process.cwd(),
+  pr = null,
+  markdown = null,
+  attach = false,
+  manifest = null,
+  comparePath = null,
+  lang = "ko",
+  assetTag = "proofrun-assets",
+  runGh = null
+} = {}) {
+  const absRepo = resolve(repo);
+  const ghExec = runGh ?? ((args) => exec("gh", args, { cwd: absRepo, timeout: 20_000 }));
+
+  let uploaded = null;
+  let finalMarkdown = markdown;
+  if (attach) {
+    if (!manifest) {
+      throw new Error("compare manifest is required when attach is enabled.");
+    }
+    uploaded = await uploadPrVisualAssets({ manifest, comparePath, repo: absRepo, pr, assetTag, runGh: ghExec });
+    finalMarkdown = buildPrCommentMarkdown(manifest, { lang, imageUrls: uploaded.imageUrls });
+  } else if (!finalMarkdown && manifest) {
+    finalMarkdown = buildPrCommentMarkdown(manifest, { lang });
+  }
+
   const args = ["pr", "comment"];
   if (pr) args.push(String(pr));
-  args.push("--body", markdown);
-  const { stdout } = await exec("gh", args, { cwd: resolve(repo), timeout: 20_000 });
-  return { posted: true, output: stdout.trim() };
+  args.push("--body", finalMarkdown);
+  const { stdout } = await ghExec(args);
+  return {
+    posted: true,
+    output: String(stdout ?? "").trim(),
+    attached: Boolean(attach),
+    imageUrls: uploaded?.imageUrls ?? null
+  };
 }
