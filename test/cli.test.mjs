@@ -33,3 +33,8 @@ test("CLI exposes stable version and scoped JSON output", async () => {
   assert.equal(graph.nodes.length, 1);
   assert.equal(graph.nodes[0].source.path, "app/page.py");
 });
+
+test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
+  const help = await run(process.execPath, ["bin/proofrun.mjs", "--help"]);
+  assert.match(help.stdout, /proofrun pr \[compare\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
+});
