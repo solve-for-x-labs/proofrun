@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>]\n  proofrun baseline <url> [--out <dir>] [--no-mobile]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>] [--freeze-animations] [--mask <selector>] [--color-scheme light|dark]\n  proofrun baseline <url> [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--color-scheme light|dark]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -68,7 +68,26 @@ async function main(argv) {
   if (argv[0] === "compare") {
     const module = await import("./compare.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const collectAll = (name) => {
+      const values = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === name && i + 1 < argv.length) {
+          values.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return values;
+    };
+    const valueFlags = new Set(["--repo", "--out", "--baseline", "--max-diff", "--lang", "--mask", "--color-scheme"]);
+    const positional = [];
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (argv[i].startsWith("--")) continue;
+      positional.push(argv[i]);
+    }
     if (positional.length === 0) {
       throw new Error("compare requires `<before-url> <after-url>` or `<after-url>` with a saved baseline");
     }
@@ -81,7 +100,23 @@ async function main(argv) {
     const lang = option("--lang", "ko");
     const mobile = !argv.includes("--no-mobile");
     const fullPage = argv.includes("--full-page");
-    const result = await module.runVisualCompare({ beforeUrl, afterUrl, baselinePath, repo, outDir, mobile, fullPage, maxDiffRatio, lang });
+    const freezeAnimations = argv.includes("--freeze-animations");
+    const maskSelectors = collectAll("--mask");
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
+    const result = await module.runVisualCompare({
+      beforeUrl,
+      afterUrl,
+      baselinePath,
+      repo,
+      outDir,
+      mobile,
+      fullPage,
+      maxDiffRatio,
+      lang,
+      freezeAnimations,
+      maskSelectors,
+      colorScheme
+    });
     const summary = result.manifest.surfaces.map((s) => `${s.id}:${s.ok ? "PASS" : "FAIL"}(${s.diffPercent}%)`).join(" ");
     process.stdout.write(`ProofRun compare ${result.verdict}: ${summary}\nReport: ${result.reportPath}\nPR: ${result.prPath}\n`);
     if (result.verdict === "FAIL") process.exitCode = 3;
@@ -355,24 +390,56 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  if (/^https?:\/\//i.test(String(argv[1] ?? ""))) {
+  const baselineValueFlags = new Set(["--repo", "--out", "--format", "--include", "--exclude", "--mask", "--color-scheme"]);
+  const baselinePositional = [];
+  for (let i = 1; i < argv.length; i += 1) {
+    if (baselineValueFlags.has(argv[i])) {
+      i += 1;
+      continue;
+    }
+    if (argv[i].startsWith("--")) continue;
+    baselinePositional.push(argv[i]);
+  }
+  const baselineTarget = baselinePositional[0] ?? "";
+  if (/^https?:\/\//i.test(String(baselineTarget))) {
     const module = await import("./compare.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const collectAll = (name) => {
+      const values = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === name && i + 1 < argv.length) {
+          values.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return values;
+    };
     const repo = resolve(option("--repo", process.cwd()));
     const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "baseline");
     const mobile = !argv.includes("--no-mobile");
     const fullPage = argv.includes("--full-page");
-    const result = await module.captureVisualBaseline(argv[1], { repo, outDir, mobile, fullPage });
+    const freezeAnimations = argv.includes("--freeze-animations");
+    const maskSelectors = collectAll("--mask");
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
+    const result = await module.captureVisualBaseline(baselineTarget, {
+      repo,
+      outDir,
+      mobile,
+      fullPage,
+      freezeAnimations,
+      maskSelectors,
+      colorScheme
+    });
     process.stdout.write(`ProofRun baseline saved: ${result.baselinePath} (${result.manifest.surfaces.length} surfaces via ${result.manifest.runtime.browser})\n`);
     return;
   }
-  const source = resolve(argv[1] ?? "");
+  const source = resolve(baselineTarget);
   const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
   const out = resolve(option("--out", "proofrun-output"));
   const format = option("--format", "both");
   const include = list(option("--include", "")); const exclude = list(option("--exclude", ""));
   if (!["json", "html", "both"].includes(format)) throw new Error("--format must be json, html, or both");
-  if (!argv[1] || !(await stat(source).catch(() => false))) throw new Error("source-dir is required and must exist");
+  if (!baselineTarget || !(await stat(source).catch(() => false))) throw new Error("source-dir is required and must exist");
   const allFiles = await walk(source); const files = Object.fromEntries(Object.entries(allFiles).filter(([path]) => selected(path, include, exclude)));
   const graph = { sourceRoot: ".", ...analyze(files), filters: { include, exclude } };
   await mkdir(out, { recursive: true });
