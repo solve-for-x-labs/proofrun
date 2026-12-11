@@ -1,0 +1,208 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { encodePngRgba } from "../bin/png-pixel.mjs";
+import { createUiServer } from "../bin/ui.mjs";
+
+function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const req = httpRequest({ hostname: "127.0.0.1", port, method, path, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolvePromise({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.on("error", rejectPromise);
+    if (body !== null) req.write(body);
+    req.end();
+  });
+}
+
+function makeFakeLauncher() {
+  return async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          on() {},
+          async goto(url) { this._url = url; return { status: () => 200 }; },
+          async waitForTimeout() {},
+          async title() { return "Studio Check App"; },
+          url() { return this._url; },
+          async evaluate() { return 0; },
+          async content() { return "<html><body><h1>Hello Studio</h1></body></html>"; },
+          async screenshot({ path }) {
+            const w = 40; const h = 30;
+            const rgba = Buffer.alloc(w * h * 4);
+            for (let y = 0; y < h; y += 1) {
+              for (let x = 0; x < w; x += 1) {
+                const i = (y * w + x) * 4;
+                rgba[i] = y < 10 ? 15 : 240; rgba[i + 1] = y < 10 ? 98 : 245; rgba[i + 2] = 254; rgba[i + 3] = 255;
+              }
+            }
+            await writeFile(path, encodePngRgba(w, h, rgba));
+          },
+          video() { return null; }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+}
+
+test("proofrun ui enforces Fail-Closed Host, Origin, and CSRF token checks", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-sec-"));
+  const studio = await createUiServer({ repo: repoDir, port: 0, playwrightProbe: async () => false });
+  try {
+    // Evil DNS-rebinding Host header -> 403
+    const badHost = await rawHttp({ port: studio.port, path: "/", headers: { Host: "evil.example:80" } });
+    assert.equal(badHost.status, 403);
+
+    // POST without CSRF token -> 403
+    const noToken = await rawHttp({
+      port: studio.port,
+      method: "POST",
+      path: "/api/demo",
+      headers: { Host: `127.0.0.1:${studio.port}`, "Content-Type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(noToken.status, 403);
+
+    // POST with foreign Origin -> 403
+    const badOrigin = await rawHttp({
+      port: studio.port,
+      method: "POST",
+      path: "/api/demo",
+      headers: {
+        Host: `127.0.0.1:${studio.port}`,
+        Origin: "https://attacker.example",
+        "X-ProofRun-Token": studio.token,
+        "Content-Type": "application/json"
+      },
+      body: "{}"
+    });
+    assert.equal(badOrigin.status, 403);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("proofrun ui runs demo, URL check, clean download without CSRF leak, and persists human decisions", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-flow-"));
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+
+    // 1. Studio HTML loads cleanly in Clean White single-canvas mode (no iframe clutter)
+    const home = await fetch(`${base}/`);
+    assert.equal(home.status, 200);
+    const homeHtml = await home.text();
+    assert.match(homeHtml, /ProofRun Studio/);
+    assert.match(homeHtml, /<meta name="color-scheme" content="light">/);
+    assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
+    assert.match(homeHtml, /id="themeBtn"/);
+    assert.ok(!homeHtml.includes("<iframe"), "proofrun ui should render directly on a single canvas without iframe nesting");
+
+    // 2. Doctor endpoint works
+    const doc = await (await fetch(`${base}/api/doctor?lang=ko`)).json();
+    assert.equal(doc.kind, "proofrun-doctor");
+
+    // 3. Reject unsafe file:// URL with translated explanation
+    const badUrl = await fetch(`${base}/api/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ url: "file:///etc/passwd" })
+    });
+    assert.equal(badUrl.status, 400);
+
+    // 4. Run 1-second demo and verify JSON detail API + live view vs clean downloadable HTML (no CSRF token leak!)
+    const demoRes = await (await fetch(`${base}/api/demo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ lang: "ko" })
+    })).json();
+    assert.ok(demoRes.runId);
+
+    const runDetail = await (await fetch(`${base}/api/runs/${demoRes.runId}?lang=ko`)).json();
+    assert.equal(runDetail.runId, demoRes.runId);
+    assert.equal(runDetail.steps.length, 2);
+    assert.match(runDetail.steps[0].imageSrc, /^data:image\/png;base64,/);
+
+    const liveView = await (await fetch(`${base}/runs/${demoRes.runId}/view?lang=ko`)).text();
+    assert.ok(liveView.includes(studio.token), "live studio view should wire local decision hook");
+    assert.match(liveView, /signoffCard/);
+    assert.match(liveView, /explainGrid/);
+
+    const cleanDownload = await (await fetch(`${base}/runs/${demoRes.runId}/download`)).text();
+    assert.ok(!cleanDownload.includes(studio.token), "downloaded shareable report.html must NEVER leak local CSRF token");
+    assert.match(cleanDownload, /data:image\/png;base64,/);
+
+    // 5. Run URL check via injected launcher
+    const checkRes = await (await fetch(`${base}/api/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ url: "https://example.local/", mobile: true, lang: "ko" })
+    })).json();
+    assert.equal(checkRes.verdict, "PASS");
+
+    // 6. Save human Sign-Off decision and confirm persisted on disk & returned by /api/runs
+    const decRes = await (await fetch(`${base}/api/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({
+        runId: checkRes.runId,
+        decision: "APPROVED",
+        reportName: "Visual Check · example.local",
+        reportVerdict: "PASS",
+        reviewer: "PM Jihoon",
+        note: "모바일 레이아웃 완벽합니다!",
+        stepNotes: [{ stepId: "01-desktop", label: "Desktop", note: "OK" }]
+      })
+    })).json();
+    assert.equal(decRes.ok, true);
+
+    const saved = JSON.parse(await readFile(studio.decisionsPath, "utf8"));
+    assert.equal(saved.decisions.length, 1);
+    assert.equal(saved.decisions[0].reviewer, "PM Jihoon");
+    assert.equal(saved.decisions[0].decision, "APPROVED");
+
+    const runsData = await (await fetch(`${base}/api/runs`)).json();
+    assert.equal(runsData.runs.length, 2);
+    assert.equal(runsData.decisions.length, 1);
+
+    // 7. Save visual baseline + run Before/After compare via Studio API + clean download
+    const baseSave = await (await fetch(`${base}/api/baseline`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ url: "https://example.local/", mobile: true })
+    })).json();
+    assert.equal(baseSave.ok, true);
+
+    const baseInfo = await (await fetch(`${base}/api/baseline`)).json();
+    assert.equal(baseInfo.exists, true);
+
+    const cmpRes = await (await fetch(`${base}/api/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local/after", mobile: true, lang: "ko" })
+    })).json();
+    assert.equal(cmpRes.verdict, "PASS");
+    assert.equal(cmpRes.report.surfaces.length, 2);
+    assert.match(cmpRes.report.surfaces[0].diffSrc, /^data:image\/png;base64,/);
+
+    const cmpDownload = await (await fetch(`${base}/runs/${cmpRes.runId}/download`)).text();
+    assert.ok(!cmpDownload.includes(studio.token), "downloaded compare HTML must NEVER leak local CSRF token");
+    assert.match(cmpDownload, /compare-frame/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

@@ -1,16 +1,35 @@
 {
   "name": "proofrun",
-  "version": "0.4.2",
-  "description": "Code-grounded human decisions for agentic software work",
+  "version": "1.0.0",
+  "description": "Zero-install Before/After visual diff & PR proof verifier for AI coding agents and developers",
   "license": "MIT",
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
+  "exports": {
+    ".": "./bin/proofrun.mjs",
+    "./cdp": "./bin/cdp.mjs",
+    "./compare": "./bin/compare.mjs",
+    "./report": "./bin/report.mjs",
+    "./check": "./bin/check.mjs",
+    "./demo": "./bin/demo.mjs",
+    "./doctor": "./bin/doctor.mjs",
+    "./explain": "./bin/explain.mjs",
+    "./ui": "./bin/ui.mjs",
+    "./playwright": "./bin/playwright-reporter.mjs",
+    "./mcp": "./bin/mcp.mjs",
+    "./pixel": "./bin/png-pixel.mjs"
+  },
   "files": [
+    ".claude-plugin",
     "bin",
+    "hooks",
+    "skills",
+    "viewer",
     "schemas",
     "examples",
     "README.md",
+    "README.ko.md",
     "CHANGELOG.md",
     "docs",
     "LICENSE"
@@ -27,9 +46,13 @@
     "url": "https://github.com/solve-for-x-labs/proofrun/issues"
   },
   "keywords": [
+    "visual-testing",
+    "playwright",
+    "mcp",
+    "screenshot-diff",
+    "qa-automation",
     "agent",
     "agentic",
-    "code-analysis",
     "provenance",
     "human-in-the-loop",
     "developer-tools"
@@ -40,6 +63,9 @@
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "test": "node --test packages/analyzers/test/*.test.mjs packages/forecast/test/*.test.mjs test/*.test.mjs",
+    "demo": "node bin/proofrun.mjs demo",
+    "ui": "node bin/proofrun.mjs ui",
+    "doctor": "node bin/proofrun.mjs doctor",
     "build:baseline": "node scripts/build-baseline.mjs",
     "journey:fixture": "node examples/journey-app/server.mjs",
     "view": "python3 -m http.server 8766 --directory ."

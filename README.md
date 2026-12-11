@@ -1,98 +1,79 @@
 # ProofRun
 
-> Code-grounded human decisions for agentic software work.
+**Zero-install Before/After visual diff and PR proof verifier for AI coding agents and developers.**
 
-ProofRun records what an agent changed, why a human was called, what the real code and runtime prove, and how to verify or roll back the result.
+[한국어](README.ko.md) · [Live Slider Preview](https://solve-for-x-labs.github.io/proofrun/)
 
-## First vertical slice
+ProofRun drives the **Chrome, Brave, Edge, or Arc already installed on your machine** over pure Node 22 WebSocket + Chrome DevTools Protocol — **no `npm install playwright`, no 400MB browser download, zero runtime dependencies**.
 
-```text
-real Next.js repository
-  -> source-linked baseline map
-  -> model/tool/repository fingerprint
-  -> agent run
-  -> exception forecast and circuit breaker
-  -> visual change surface
-  -> human decision
-  -> verification and reversible evidence package
+Compare two URLs or snapshot a local baseline before an AI agent edits your UI, inspect changes with a clean **Before / After slider and pixel-diff heatmap**, automatically block **blank screens, mobile horizontal overflow, broken images, HTTP 5xx, and console errors**, and paste or post proof straight into GitHub PRs.
+
+---
+
+## Quickstart
+
+### 1. Visual Studio in your browser
+```bash
+node bin/proofrun.mjs ui
+```
+Opens a clean white single-canvas Before / After comparator at `http://127.0.0.1:4318`. Paste any two URLs (or save a local baseline first) and drag the slider.
+
+### 2. Compare two live URLs (e.g. production vs localhost)
+```bash
+node bin/proofrun.mjs compare https://your-prod.app http://localhost:3000
 ```
 
-## Status
+### 3. Snapshot before edits, verify after edits
+```bash
+# Before you or an AI agent touches UI code
+node bin/proofrun.mjs baseline http://localhost:3000
 
-Early public prototype: [github.com/solve-for-x-labs/proofrun](https://github.com/solve-for-x-labs/proofrun).
-The core is dependency-light, read-only, and uses explicit heuristic labels.
+# After editing — diffs desktop & mobile, blocks broken layouts
+node bin/proofrun.mjs compare http://localhost:3000
 
-## Run locally
+# Print or post clean Markdown summary to your GitHub PR
+node bin/proofrun.mjs pr
+node bin/proofrun.mjs pr --post
+```
+
+---
+
+## Why ProofRun
+
+- **Zero Browser Setup**: Automatically finds Chrome, Brave, Edge, or Arc on macOS, Windows, and Linux using built-in Node 22+ `WebSocket` + CDP (falls back to Playwright if installed in CI).
+- **Real Visual Truth, Not Mocked Unit Tests**:
+  - Interactive **Slider / Side-by-Side / Pixel Diff Heatmap** HTML report (`report.html`, self-contained with embedded PNGs)
+  - Pure-Node PNG **blank-screen detection** (catches white/black crash screens even on HTTP 200)
+  - **Mobile horizontal overflow detection** (`scrollWidth > innerWidth`)
+  - Broken `<img>`, HTTP 4xx/5xx, and JS console/page error capture
+- **Git-Freshness & AI Agent Guard**:
+  - Binds every comparison to your exact Git `HEAD` + working-tree + untracked-file SHA-256 hash — editing a file after verification automatically invalidates stale proof.
+  - Built-in stdio **MCP server** (`proofrun mcp`) exposing `proofrun_baseline`, `proofrun_compare`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`.
+  - Built-in **Claude Code Stop / PreToolUse hook** (`proofrun hook claude`) to block finishing or pushing broken/unverified UI.
+
+---
+
+## CLI Reference
+
+| Command | Purpose |
+| --- | --- |
+| `proofrun ui` | Launch clean local Before / After visual comparator (`127.0.0.1` only) |
+| `proofrun compare <before> <after>` | Capture desktop + mobile diff, heatmap PNG, `report.html`, and `pr-comment.md` |
+| `proofrun baseline <url>` | Save a Before visual snapshot to `.proofrun/baseline/` |
+| `proofrun compare <after>` | Diff `<after>` against the saved baseline |
+| `proofrun pr [--post]` | Output or post Before / After Markdown table to the current GitHub PR |
+| `proofrun check <url>` | Single-URL desktop + mobile visual verification |
+| `proofrun doctor` | Verify Node 22+, Git, and detected local Chrome/Edge/Brave |
+| `proofrun mcp` | Start zero-dependency stdio MCP server for AI coding agents |
+| `proofrun hook claude` | Claude Code `Stop` / `PreToolUse` freshness & visual proof gate |
+| `proofrun record -- <cmd>` | Bind any test/build command to live Git working-tree fingerprint |
+
+---
+
+## Development
 
 ```bash
 npm test
-npm run build:baseline
-open artifacts/baseline/index.html
 ```
 
-## Run a real user journey
-
-The baseline is only a source map. It is not runtime proof. For runtime proof, define a journey
-with real actions and assertions, then run it with the optional Playwright browser adapter:
-
-```bash
-npm install -D playwright
-npx playwright install chromium
-node examples/journey-app/server.mjs
-# in another terminal
-node bin/proofrun.mjs journey schemas/journey-spec.example.json \
-  --repo . --out proofrun-journey
-open proofrun-journey/replay.html
-```
-
-The replay is the primary artifact: it shows the real screen for every step, the exact failed
-assertion, console/network failures, runtime fingerprint, and the Git state that produced the
-screens. A failed journey stops at the first failed step and still preserves that screen.
-
-Re-check freshness before accepting evidence:
-
-```bash
-node bin/proofrun.mjs verify proofrun-journey/evidence.json --repo .
-# FRESH or exit 2 with STALE_REVERIFY_REQUIRED
-```
-
-The example fixture is deliberately small but real. Replace the example JSON with a journey for
-your web app. Supported actions are `goto`, `fill`, `click`, and `press`; assertions are
-`visible`, `text`, and `url`. When Playwright is not installed, ProofRun fails explicitly rather
-than presenting a synthetic screenshot as runtime evidence.
-
-## Install the CLI
-
-After the tagged GitHub release is published:
-
-```bash
-npm install -g https://github.com/solve-for-x-labs/proofrun/releases/download/v0.3.0/proofrun-0.3.0.tgz
-proofrun baseline ./your-repository --out ./proofrun-output
-```
-
-The CLI is dependency-free and requires Node 22 or newer. Use `--format json` in CI, `--format
-html` for a reviewer artifact, and `--include`/`--exclude` to scope large repositories.
-
-## What makes it general-purpose
-
-- Works on common JavaScript/TypeScript, Python, Go, Rust, JVM, Swift, Vue, Svelte, PHP, and
-  Ruby source trees without assuming one framework.
-- Keeps every displayed node linked to a relative source path and line.
-- Produces a stable JSON schema that future AST/runtime adapters can implement.
-- Does not execute the target project, access credentials, call the network, or modify Git.
-- Keeps human approval, forecast, and irreversible-effect policy separate from the analyzer.
-
-See [docs/ADAPTERS.md](docs/ADAPTERS.md) for the extension contract and [CONTRIBUTING.md](CONTRIBUTING.md)
-for the OSS workflow.
-
-The standalone baseline page is a reviewer surface, not runtime proof. The journey replay is the
-runtime viewer. It shows actual browser pixels first; text is only the decision metadata around
-the captured screen. No screenshot is presented as live evidence unless it was captured during
-the current run.
-
-## Design rules
-
-- No diagram without provenance.
-- Humans decide at irreversible boundaries; routine recovery stays autonomous.
-- Model self-confidence is not ground truth.
-- Every run records verification and rollback evidence.
+MIT License.

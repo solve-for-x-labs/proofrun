@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PassThrough } from "node:stream";
+import { startMcpServer } from "../bin/mcp.mjs";
+import { encodePngRgba } from "../bin/png-pixel.mjs";
+
+const exec = promisify(execFile);
+const CLI = resolve("bin/proofrun.mjs");
+
+async function makeTempRepo() {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-mcp-"));
+  await exec("git", ["-C", dir, "init"]);
+  await exec("git", ["-C", dir, "config", "user.name", "Test"]);
+  await exec("git", ["-C", dir, "config", "user.email", "test@example.com"]);
+  await writeFile(join(dir, "index.js"), "export const v = 1;\n");
+  await exec("git", ["-C", dir, "add", "index.js"]);
+  await exec("git", ["-C", dir, "commit", "-m", "init"]);
+  return dir;
+}
+
+function makeUiPng() {
+  const rgba = new Uint8Array(24 * 16 * 4);
+  for (let y = 0; y < 16; y += 1) {
+    for (let x = 0; x < 24; x += 1) {
+      const i = (y * 24 + x) * 4;
+      rgba[i] = y < 8 ? 30 : 230;
+      rgba[i + 1] = x < 12 ? 90 : 200;
+      rgba[i + 2] = 160;
+      rgba[i + 3] = 255;
+    }
+  }
+  return encodePngRgba(24, 16, rgba);
+}
+
+function runMcpSession(repo, messages) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn("node", [CLI, "mcp", "--repo", repo], { stdio: ["pipe", "pipe", "pipe"] });
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    child.stdout.on("data", (c) => stdoutChunks.push(c));
+    child.stderr.on("data", (c) => stderrChunks.push(c));
+    child.on("error", rejectPromise);
+    child.on("close", (code) => {
+      const out = Buffer.concat(stdoutChunks).toString("utf8").trim();
+      const err = Buffer.concat(stderrChunks).toString("utf8");
+      const responses = out ? out.split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+      resolvePromise({ code, responses, stderr: err });
+    });
+
+    for (const msg of messages) {
+      child.stdin.write(typeof msg === "string" ? `${msg}\n` : `${JSON.stringify(msg)}\n`);
+    }
+    child.stdin.end();
+  });
+}
+
+test("stdio MCP server handles initialize, tools/list, record -> status -> gate -> stale, pixel tools, and errors", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const uiPng = join(repo, ".proofrun-ui.png");
+    const blankPng = join(repo, ".proofrun-blank.png");
+    const solidWhite = new Uint8Array(24 * 16 * 4);
+    solidWhite.fill(255);
+    await writeFile(uiPng, makeUiPng());
+    await writeFile(blankPng, encodePngRgba(24, 16, solidWhite));
+
+    const firstPass = await runMcpSession(repo, [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "ping" },
+      { jsonrpc: "2.0", id: 3, method: "tools/list" },
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "proofrun_status", arguments: {} } },
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "proofrun_gate", arguments: {} } },
+      {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "proofrun_record", arguments: { command: ["node", "-e", "console.log('ok')"], name: "unit" } }
+      },
+      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "proofrun_status", arguments: {} } },
+      { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "proofrun_gate", arguments: {} } },
+      { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "proofrun_pixel_check", arguments: { path: uiPng } } },
+      { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "proofrun_pixel_diff", arguments: { beforePath: uiPng, afterPath: blankPng } } },
+      { jsonrpc: "2.0", id: 11, method: "unknown/method" },
+      { jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "no_such_tool", arguments: {} } },
+      "{not-valid-json"
+    ]);
+
+    assert.equal(firstPass.code, 0, firstPass.stderr);
+    const byId = new Map(firstPass.responses.map((r) => [r.id, r]));
+
+    assert.equal(byId.get(1).result.serverInfo.name, "proofrun");
+    assert.deepEqual(byId.get(2).result, {});
+    assert.deepEqual(
+      byId.get(3).result.tools.map((t) => t.name),
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare"]
+    );
+    assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
+    assert.equal(byId.get(5).result.structuredContent.allow, false);
+    assert.equal(byId.get(6).result.structuredContent.status, "PASSED");
+    assert.equal(byId.get(7).result.structuredContent.status, "FRESH");
+    assert.equal(byId.get(8).result.structuredContent.allow, true);
+    assert.equal(byId.get(9).result.structuredContent.verdict, "NON_BLANK");
+    assert.equal(byId.get(10).result.structuredContent.verdict, "VISUAL_DIFF_EXCEEDED");
+    assert.equal(byId.get(11).error.code, -32601);
+    assert.equal(byId.get(12).error.code, -32602);
+    assert.equal(byId.get(null).error.code, -32700);
+
+    // Edit repo after record -> status becomes STALE and gate blocks
+    await writeFile(join(repo, "index.js"), "export const v = 2;\n");
+    const secondPass = await runMcpSession(repo, [
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "proofrun_status", arguments: {} } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "proofrun_gate", arguments: {} } }
+    ]);
+    assert.equal(secondPass.responses[0].result.structuredContent.status, "STALE");
+    assert.ok(secondPass.responses[0].result.structuredContent.changedFiles.includes("index.js"));
+    assert.equal(secondPass.responses[1].result.structuredContent.allow, false);
+    assert.equal(secondPass.responses[1].result.structuredContent.decision, "BLOCK");
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("MCP server also supports Content-Length header framing and CLI status exit codes", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on("data", (c) => chunks.push(c));
+
+    const serverDone = startMcpServer({ input, output, repo });
+    const req = JSON.stringify({ jsonrpc: "2.0", id: 99, method: "ping" });
+    input.end(`Content-Length: ${Buffer.byteLength(req, "utf8")}\r\n\r\n${req}`);
+    await serverDone;
+
+    const rawOut = Buffer.concat(chunks).toString("utf8");
+    assert.match(rawOut, /^Content-Length: \d+\r\n\r\n/);
+    const body = JSON.parse(rawOut.split("\r\n\r\n")[1]);
+    assert.equal(body.id, 99);
+    assert.deepEqual(body.result, {});
+
+    // CLI status: missing -> 3, record -> fresh (0), edit -> stale (2)
+    let missingCode = 0;
+    try {
+      await exec("node", [CLI, "status", "--repo", repo, "--json"]);
+    } catch (err) {
+      missingCode = err.code;
+      assert.equal(JSON.parse(err.stdout).status, "MISSING");
+    }
+    assert.equal(missingCode, 3);
+
+    await exec("node", [CLI, "record", "--repo", repo, "--", "node", "-e", "process.exit(0)"]);
+    const freshOut = await exec("node", [CLI, "status", "--repo", repo, "--json"]);
+    assert.equal(JSON.parse(freshOut.stdout).status, "FRESH");
+
+    await writeFile(join(repo, "index.js"), "export const v = 99;\n");
+    let staleCode = 0;
+    try {
+      await exec("node", [CLI, "status", "--repo", repo, "--json"]);
+    } catch (err) {
+      staleCode = err.code;
+      assert.equal(JSON.parse(err.stdout).status, "STALE");
+    }
+    assert.equal(staleCode, 2);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

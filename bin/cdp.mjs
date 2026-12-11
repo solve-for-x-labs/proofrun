@@ -1,0 +1,495 @@
+import { spawn } from "node:child_process";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const MAC_BROWSERS = [
+  { name: "Google Chrome", path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" },
+  { name: "Brave Browser", path: "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" },
+  { name: "Microsoft Edge", path: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" },
+  { name: "Arc", path: "/Applications/Arc.app/Contents/MacOS/Arc" },
+  { name: "Chromium", path: "/Applications/Chromium.app/Contents/MacOS/Chromium" },
+  { name: "Google Chrome Canary", path: "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary" }
+];
+
+const LINUX_BROWSERS = [
+  { name: "Google Chrome", path: "/usr/bin/google-chrome" },
+  { name: "Google Chrome", path: "/usr/bin/google-chrome-stable" },
+  { name: "Chromium", path: "/usr/bin/chromium" },
+  { name: "Chromium", path: "/usr/bin/chromium-browser" },
+  { name: "Chromium", path: "/snap/bin/chromium" },
+  { name: "Microsoft Edge", path: "/usr/bin/microsoft-edge" },
+  { name: "Brave Browser", path: "/usr/bin/brave-browser" }
+];
+
+function getWindowsBrowsers() {
+  const roots = [
+    process.env.PROGRAMFILES,
+    process.env["PROGRAMFILES(X86)"],
+    process.env.LOCALAPPDATA
+  ].filter(Boolean);
+  const rels = [
+    { name: "Google Chrome", rel: join("Google", "Chrome", "Application", "chrome.exe") },
+    { name: "Microsoft Edge", rel: join("Microsoft", "Edge", "Application", "msedge.exe") },
+    { name: "Brave Browser", rel: join("BraveSoftware", "Brave-Browser", "Application", "brave.exe") }
+  ];
+  const out = [];
+  for (const root of roots) {
+    for (const item of rels) {
+      out.push({ name: item.name, path: join(root, item.rel) });
+    }
+  }
+  return out;
+}
+
+async function isExecutable(filePath) {
+  if (!filePath) return false;
+  try {
+    await access(filePath, process.platform === "win32" ? fsConstants.F_OK : fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function findSystemBrowser({ browserPath = null } = {}) {
+  const envCandidates = [browserPath, process.env.PROOFRUN_CHROME_PATH, process.env.CHROME_PATH].filter(Boolean);
+  for (const candidate of envCandidates) {
+    if (await isExecutable(candidate)) {
+      return { executablePath: candidate, name: "Chrome" };
+    }
+  }
+
+  const list = process.platform === "darwin"
+    ? MAC_BROWSERS
+    : process.platform === "win32"
+      ? getWindowsBrowsers()
+      : LINUX_BROWSERS;
+
+  for (const item of list) {
+    if (await isExecutable(item.path)) {
+      return { executablePath: item.path, name: item.name };
+    }
+  }
+  return null;
+}
+
+class CdpClient {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.eventListeners = new Set();
+
+    ws.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(typeof event.data === "string" ? event.data : Buffer.from(event.data).toString("utf8"));
+      } catch {
+        return;
+      }
+      if (typeof msg.id === "number") {
+        const slot = this.pending.get(msg.id);
+        if (!slot) return;
+        this.pending.delete(msg.id);
+        if (msg.error) {
+          slot.reject(new Error(`CDP ${slot.method} failed: ${msg.error.message || JSON.stringify(msg.error)}`));
+        } else {
+          slot.resolve(msg.result ?? {});
+        }
+        return;
+      }
+      if (msg.method) {
+        for (const fn of this.eventListeners) fn(msg);
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      for (const [, slot] of this.pending) {
+        slot.reject(new Error("CDP WebSocket closed"));
+      }
+      this.pending.clear();
+    });
+  }
+
+  static connect(wsUrl, timeoutMs = 8000) {
+    if (typeof globalThis.WebSocket !== "function") {
+      return Promise.reject(new Error("Node 22+ built-in WebSocket is required for zero-install Chrome CDP capture."));
+    }
+    return new Promise((resolvePromise, rejectPromise) => {
+      const ws = new globalThis.WebSocket(wsUrl);
+      const timer = setTimeout(() => {
+        try { ws.close(); } catch {}
+        rejectPromise(new Error("Timed out connecting to Chrome DevTools WebSocket"));
+      }, timeoutMs);
+      ws.addEventListener("open", () => {
+        clearTimeout(timer);
+        resolvePromise(new CdpClient(ws));
+      }, { once: true });
+      ws.addEventListener("error", () => {
+        clearTimeout(timer);
+        rejectPromise(new Error("Failed to connect to Chrome DevTools WebSocket"));
+      }, { once: true });
+    });
+  }
+
+  send(method, params = {}, sessionId = undefined) {
+    return new Promise((resolvePromise, rejectPromise) => {
+      if (this.ws.readyState !== 1) {
+        rejectPromise(new Error(`CDP WebSocket not open (state=${this.ws.readyState})`));
+        return;
+      }
+      const id = this.nextId++;
+      this.pending.set(id, { resolve: resolvePromise, reject: rejectPromise, method });
+      const payload = sessionId ? { id, method, params, sessionId } : { id, method, params };
+      this.ws.send(JSON.stringify(payload));
+    });
+  }
+
+  onEvent(fn) {
+    this.eventListeners.add(fn);
+    return () => this.eventListeners.delete(fn);
+  }
+
+  close() {
+    try { this.ws.close(); } catch {}
+  }
+}
+
+function launchChromeProcess(executablePath, userDataDir, timeoutMs = 10_000) {
+  const args = [
+    "--headless=new",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-extensions",
+    "--disable-sync",
+    "--disable-translate",
+    "--mute-audio",
+    "--hide-scrollbars",
+    "--metrics-recording-only",
+    "--disable-gpu",
+    "about:blank"
+  ];
+  if (process.platform === "linux" && typeof process.getuid === "function" && process.getuid() === 0) {
+    args.push("--no-sandbox");
+  }
+
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(executablePath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderrBuf = "";
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill("SIGKILL"); } catch {}
+      rejectPromise(new Error(`Chrome did not expose DevTools endpoint within ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    child.stderr.on("data", (chunk) => {
+      if (settled) return;
+      stderrBuf += chunk.toString("utf8");
+      const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuf);
+      if (match) {
+        settled = true;
+        clearTimeout(timer);
+        resolvePromise({ child, wsUrl: match[1] });
+      }
+    });
+
+    child.once("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      rejectPromise(err);
+    });
+
+    child.once("exit", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      rejectPromise(new Error(`Chrome exited early (code ${code}): ${stderrBuf.slice(0, 300)}`));
+    });
+  });
+}
+
+function createCdpPage(client, sessionId, viewport) {
+  const listeners = { console: [], pageerror: [], requestfailed: [], response: [] };
+  const inFlight = new Set();
+  const requestUrls = new Map();
+  let mainFrameId = null;
+  let mainDocStatus = null;
+  let loadResolvers = [];
+
+  const emit = (name, arg) => {
+    for (const fn of listeners[name] ?? []) {
+      try { fn(arg); } catch {}
+    }
+  };
+
+  const unsub = client.onEvent((msg) => {
+    if (msg.sessionId !== sessionId) return;
+    const { method, params = {} } = msg;
+
+    if (method === "Page.loadEventFired") {
+      const pending = loadResolvers;
+      loadResolvers = [];
+      for (const fn of pending) fn();
+      return;
+    }
+
+    if (method === "Network.requestWillBeSent") {
+      inFlight.add(params.requestId);
+      requestUrls.set(params.requestId, params.request?.url ?? "");
+      if (params.type === "Document" && !mainFrameId && params.frameId) {
+        mainFrameId = params.frameId;
+      }
+      return;
+    }
+
+    if (method === "Network.responseReceived") {
+      const url = params.response?.url ?? requestUrls.get(params.requestId) ?? "";
+      const status = params.response?.status ?? 0;
+      if (params.type === "Document" && (!mainFrameId || params.frameId === mainFrameId)) {
+        mainDocStatus = status;
+      }
+      emit("response", { status: () => status, url: () => url });
+      return;
+    }
+
+    if (method === "Network.loadingFinished") {
+      inFlight.delete(params.requestId);
+      return;
+    }
+
+    if (method === "Network.loadingFailed") {
+      inFlight.delete(params.requestId);
+      if (params.canceled) return;
+      const url = requestUrls.get(params.requestId) ?? "";
+      const errorText = params.errorText || "requestfailed";
+      emit("requestfailed", { url: () => url, failure: () => ({ errorText }) });
+      return;
+    }
+
+    if (method === "Runtime.consoleAPICalled") {
+      const type = params.type === "warning" ? "warning" : params.type || "log";
+      const text = (params.args || []).map((a) => a.value ?? a.description ?? "").join(" ").trim();
+      emit("console", { type: () => type, text: () => text });
+      return;
+    }
+
+    if (method === "Runtime.exceptionThrown") {
+      const details = params.exceptionDetails || {};
+      const text = details.exception?.description || details.text || "Uncaught exception";
+      emit("pageerror", new Error(text));
+    }
+  });
+
+  async function evalExpr(expression) {
+    const res = await client.send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true
+    }, sessionId);
+    if (res.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || "Evaluation failed");
+    }
+    return res.result?.value;
+  }
+
+  let lastUrl = "about:blank";
+
+  return {
+    on(event, fn) {
+      if (listeners[event]) listeners[event].push(fn);
+    },
+    async goto(url, { timeout = 20_000 } = {}) {
+      mainFrameId = null;
+      mainDocStatus = null;
+      inFlight.clear();
+      requestUrls.clear();
+      lastUrl = url;
+
+      const loadDone = new Promise((resolveLoad) => loadResolvers.push(resolveLoad));
+      const nav = await client.send("Page.navigate", { url }, sessionId);
+      if (nav.errorText) {
+        throw new Error(`Navigation failed (${nav.errorText}) for ${url}`);
+      }
+      if (nav.frameId) mainFrameId = nav.frameId;
+
+      let navTimer;
+      try {
+        await Promise.race([
+          loadDone,
+          new Promise((_, rejectTimeout) => {
+            navTimer = setTimeout(() => rejectTimeout(new Error(`Timeout ${timeout}ms exceeded while loading ${url}`)), timeout);
+          })
+        ]);
+      } finally {
+        clearTimeout(navTimer);
+      }
+
+      // Brief network-idle settle so client frameworks render
+      const settleDeadline = Date.now() + Math.min(2500, Math.max(400, timeout / 4));
+      let quietSince = inFlight.size === 0 ? Date.now() : 0;
+      while (Date.now() < settleDeadline) {
+        if (inFlight.size === 0) {
+          if (!quietSince) quietSince = Date.now();
+          if (Date.now() - quietSince >= 180) break;
+        } else {
+          quietSince = 0;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      try {
+        await evalExpr("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        const href = await evalExpr("window.location.href");
+        if (typeof href === "string" && href) lastUrl = href;
+      } catch {}
+
+      return { status: () => mainDocStatus ?? 200 };
+    },
+    async emulateMedia({ colorScheme } = {}) {
+      const features = colorScheme
+        ? [{ name: "prefers-color-scheme", value: String(colorScheme) }]
+        : [];
+      await client.send("Emulation.setEmulatedMedia", { features }, sessionId);
+    },
+    async waitForTimeout(ms) {
+      if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+    },
+    async title() {
+      return String((await evalExpr("document.title")) ?? "");
+    },
+    url() {
+      return lastUrl;
+    },
+    async evaluate(fn, arg) {
+      const expr = typeof fn === "function"
+        ? `(${fn.toString()})(${arg === undefined ? "" : JSON.stringify(arg)})`
+        : String(fn);
+      return evalExpr(expr);
+    },
+    async content() {
+      return String((await evalExpr("document.documentElement ? document.documentElement.outerHTML : ''")) ?? "");
+    },
+    async screenshot({ path, fullPage = false } = {}) {
+      const params = { format: "png", fromSurface: true };
+      if (fullPage) {
+        params.captureBeyondViewport = true;
+      } else if (viewport) {
+        params.clip = { x: 0, y: 0, width: viewport.width, height: viewport.height, scale: 1 };
+      }
+      const res = await client.send("Page.captureScreenshot", params, sessionId);
+      const buf = Buffer.from(res.data, "base64");
+      if (path) await writeFile(path, buf);
+      return buf;
+    },
+    video() {
+      return null;
+    },
+    _dispose() {
+      unsub();
+    }
+  };
+}
+
+export function createCdpLauncher({ executablePath }) {
+  return async () => ({
+    launch: async () => {
+      const userDataDir = await mkdtemp(join(tmpdir(), "proofrun-cdp-"));
+      let child = null;
+      let client = null;
+      try {
+        const launched = await launchChromeProcess(executablePath, userDataDir);
+        child = launched.child;
+        client = await CdpClient.connect(launched.wsUrl);
+      } catch (err) {
+        if (child) {
+          try { child.kill("SIGKILL"); } catch {}
+        }
+        await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+        throw err;
+      }
+
+      return {
+        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null } = {}) {
+          const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
+          const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
+          const setupCalls = [
+            client.send("Page.enable", {}, sessionId),
+            client.send("Runtime.enable", {}, sessionId),
+            client.send("Network.enable", {}, sessionId),
+            client.send("Emulation.setDeviceMetricsOverride", {
+              width: viewport.width,
+              height: viewport.height,
+              deviceScaleFactor: 1,
+              mobile: viewport.width <= 500
+            }, sessionId)
+          ];
+          if (colorScheme) {
+            setupCalls.push(
+              client.send("Emulation.setEmulatedMedia", {
+                features: [{ name: "prefers-color-scheme", value: String(colorScheme) }]
+              }, sessionId)
+            );
+          }
+          await Promise.all(setupCalls);
+          const page = createCdpPage(client, sessionId, viewport);
+          return {
+            async newPage() {
+              return page;
+            },
+            async close() {
+              page._dispose();
+              try { await client.send("Target.closeTarget", { targetId }); } catch {}
+            }
+          };
+        },
+        async close() {
+          try { await client.send("Browser.close"); } catch {}
+          client.close();
+          if (child && !child.killed) {
+            try { child.kill("SIGTERM"); } catch {}
+            await new Promise((r) => setTimeout(r, 150));
+            try { child.kill("SIGKILL"); } catch {}
+          }
+          await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+        }
+      };
+    }
+  });
+}
+
+export async function resolveBrowserLauncher({ launcher = null, browserPath = null } = {}) {
+  if (typeof launcher === "function") {
+    return { engine: "custom", browserName: "Custom Launcher", launcher };
+  }
+  const sys = await findSystemBrowser({ browserPath });
+  if (sys) {
+    return {
+      engine: "cdp",
+      browserName: sys.name,
+      executablePath: sys.executablePath,
+      launcher: createCdpLauncher({ executablePath: sys.executablePath })
+    };
+  }
+  try {
+    const pw = await import("playwright");
+    return {
+      engine: "playwright",
+      browserName: "Playwright Chromium",
+      launcher: async () => pw.chromium
+    };
+  } catch {
+    throw new Error(
+      "No Chromium-based browser found. Install Google Chrome/Brave/Edge, set PROOFRUN_CHROME_PATH, or install Playwright."
+    );
+  }
+}
