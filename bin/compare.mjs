@@ -19,10 +19,50 @@ const DEFAULT_SURFACES = [
   { id: "mobile", labelKo: "모바일", labelEn: "Mobile", viewport: { width: 390, height: 844 } }
 ];
 
-async function capturePageSurface(browser, { id, labelKo, labelEn, url, viewport, screenshotPath, fullPage = false, timeoutMs = 20_000, waitMs = 250 }) {
+const VALID_COLOR_SCHEMES = new Set(["light", "dark"]);
+
+export function normalizeColorScheme(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const normalized = String(value).trim().toLowerCase();
+  if (!VALID_COLOR_SCHEMES.has(normalized)) {
+    throw new Error(`Invalid colorScheme "${String(value)}". Expected "light" or "dark".`);
+  }
+  return normalized;
+}
+
+export function normalizeMaskSelectors(value) {
+  if (!value) return [];
+  const rawList = Array.isArray(value) ? value : [value];
+  const out = [];
+  for (const item of rawList) {
+    const trimmed = String(item ?? "").trim();
+    if (trimmed) out.push(trimmed);
+  }
+  return out;
+}
+
+async function capturePageSurface(browser, {
+  id,
+  labelKo,
+  labelEn,
+  url,
+  viewport,
+  screenshotPath,
+  fullPage = false,
+  timeoutMs = 20_000,
+  waitMs = 250,
+  freezeAnimations = false,
+  maskSelectors = [],
+  colorScheme = null
+}) {
   const started = Date.now();
-  const context = await browser.newContext({ viewport });
+  const contextOptions = colorScheme ? { viewport, colorScheme } : { viewport };
+  const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
+
+  if (colorScheme && typeof page.emulateMedia === "function") {
+    await page.emulateMedia({ colorScheme });
+  }
 
   const consoleErrors = [];
   const networkFailures = [];
@@ -61,6 +101,15 @@ async function capturePageSurface(browser, { id, labelKo, labelEn, url, viewport
     title = await page.title();
     finalUrl = page.url();
     if (typeof page.evaluate === "function") {
+      await page.evaluate(async () => {
+        if (document.fonts && document.fonts.ready) {
+          await Promise.race([
+            document.fonts.ready,
+            new Promise((resolveTimer) => setTimeout(resolveTimer, 2000))
+          ]);
+        }
+      }).catch(() => {});
+
       const domStats = await page.evaluate(() => {
         const imgs = [...document.querySelectorAll("img")];
         const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
@@ -72,6 +121,63 @@ async function capturePageSurface(browser, { id, labelKo, labelEn, url, viewport
       } else if (domStats && typeof domStats === "object") {
         brokenImages = Number(domStats.broken ?? 0);
         overflowPx = Number(domStats.overflow ?? 0);
+      }
+
+      if (freezeAnimations || maskSelectors.length > 0) {
+        await page.evaluate(async ({ freeze, selectors }) => {
+          if (freeze) {
+            const style = document.createElement("style");
+            style.setAttribute("data-proofrun-freeze", "true");
+            style.textContent = [
+              "*, *::before, *::after {",
+              "  animation: none !important;",
+              "  transition: none !important;",
+              "  scroll-behavior: auto !important;",
+              "  caret-color: transparent !important;",
+              "}"
+            ].join("\n");
+            (document.head || document.documentElement).appendChild(style);
+            if (typeof document.getAnimations === "function") {
+              for (const anim of document.getAnimations()) {
+                try {
+                  anim.currentTime = 0;
+                  anim.pause();
+                } catch {}
+              }
+            }
+          }
+          if (Array.isArray(selectors) && selectors.length > 0) {
+            const root = document.body || document.documentElement;
+            for (const selector of selectors) {
+              let nodes = [];
+              try {
+                nodes = [...document.querySelectorAll(selector)];
+              } catch {
+                continue;
+              }
+              for (const el of nodes) {
+                const rect = el.getBoundingClientRect();
+                if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+                const left = Math.floor(rect.left + window.scrollX);
+                const top = Math.floor(rect.top + window.scrollY);
+                const width = Math.ceil(rect.right + window.scrollX) - left;
+                const height = Math.ceil(rect.bottom + window.scrollY) - top;
+                const box = document.createElement("div");
+                box.setAttribute("data-proofrun-mask", "true");
+                box.style.position = "absolute";
+                box.style.left = `${left}px`;
+                box.style.top = `${top}px`;
+                box.style.width = `${width}px`;
+                box.style.height = `${height}px`;
+                box.style.background = "#e5e8eb";
+                box.style.pointerEvents = "none";
+                box.style.zIndex = "2147483647";
+                root.appendChild(box);
+              }
+            }
+          }
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }, { freeze: Boolean(freezeAnimations), selectors: maskSelectors }).catch(() => {});
       }
     }
   } catch (caught) {
@@ -117,10 +223,16 @@ export async function captureVisualBaseline(rawUrl, {
   fullPage = false,
   timeoutMs = 20_000,
   waitMs = 250,
+  freezeAnimations = false,
+  maskSelectors = [],
+  colorScheme = null,
   launcher = null,
   browserPath = null
 } = {}) {
   const url = validateCheckUrl(rawUrl);
+  const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
+  const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
   const screensDir = join(absOut, "screens");
@@ -147,7 +259,10 @@ export async function captureVisualBaseline(rawUrl, {
         screenshotPath: join(screensDir, filename),
         fullPage,
         timeoutMs,
-        waitMs
+        waitMs,
+        freezeAnimations: resolvedFreeze,
+        maskSelectors: resolvedMaskSelectors,
+        colorScheme: resolvedColorScheme
       });
       surfaces.push({
         id: captured.id,
@@ -180,6 +295,11 @@ export async function captureVisualBaseline(rawUrl, {
     capturedAt: new Date().toISOString(),
     fingerprint: fp,
     runtime: { adapter: resolvedBrowser.engine, browser: resolvedBrowser.browserName },
+    captureOptions: {
+      freezeAnimations: resolvedFreeze,
+      maskSelectors: resolvedMaskSelectors,
+      colorScheme: resolvedColorScheme
+    },
     surfaces
   };
   const baselinePath = join(absOut, "baseline.json");
@@ -318,12 +438,18 @@ export async function runVisualCompare({
   lang = "ko",
   timeoutMs = 20_000,
   waitMs = 250,
+  freezeAnimations = false,
+  maskSelectors = [],
+  colorScheme = null,
   launcher = null,
   browserPath = null,
   writeRepoEvidence = true
 } = {}) {
   const validAfterUrl = validateCheckUrl(afterUrl);
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
+  const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
+  const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
   const screensDir = join(absOut, "screens");
@@ -366,7 +492,10 @@ export async function runVisualCompare({
           screenshotPath: bPath,
           fullPage,
           timeoutMs,
-          waitMs
+          waitMs,
+          freezeAnimations: resolvedFreeze,
+          maskSelectors: resolvedMaskSelectors,
+          colorScheme: resolvedColorScheme
         });
         beforeBytes = capB.pngBytes;
         beforeMeta = {
@@ -395,7 +524,10 @@ export async function runVisualCompare({
         screenshotPath: aPath,
         fullPage,
         timeoutMs,
-        waitMs
+        waitMs,
+        freezeAnimations: resolvedFreeze,
+        maskSelectors: resolvedMaskSelectors,
+        colorScheme: resolvedColorScheme
       });
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
@@ -478,6 +610,11 @@ export async function runVisualCompare({
     capturedAt: new Date().toISOString(),
     fingerprint: fp,
     runtime: { adapter: resolvedBrowser.engine, browser: resolvedBrowser.browserName },
+    captureOptions: {
+      freezeAnimations: resolvedFreeze,
+      maskSelectors: resolvedMaskSelectors,
+      colorScheme: resolvedColorScheme
+    },
     surfaces: cleanSurfaces
   };
   const manifest = { ...manifestBody, artifactSha256: sha(json(manifestBody)) };

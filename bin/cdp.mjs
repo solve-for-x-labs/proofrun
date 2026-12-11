@@ -355,6 +355,12 @@ function createCdpPage(client, sessionId, viewport) {
 
       return { status: () => mainDocStatus ?? 200 };
     },
+    async emulateMedia({ colorScheme } = {}) {
+      const features = colorScheme
+        ? [{ name: "prefers-color-scheme", value: String(colorScheme) }]
+        : [];
+      await client.send("Emulation.setEmulatedMedia", { features }, sessionId);
+    },
     async waitForTimeout(ms) {
       if (ms > 0) await new Promise((r) => setTimeout(r, ms));
     },
@@ -413,10 +419,10 @@ export function createCdpLauncher({ executablePath }) {
       }
 
       return {
-        async newContext({ viewport = { width: 1280, height: 800 } } = {}) {
+        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null } = {}) {
           const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
           const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
-          await Promise.all([
+          const setupCalls = [
             client.send("Page.enable", {}, sessionId),
             client.send("Runtime.enable", {}, sessionId),
             client.send("Network.enable", {}, sessionId),
@@ -426,7 +432,15 @@ export function createCdpLauncher({ executablePath }) {
               deviceScaleFactor: 1,
               mobile: viewport.width <= 500
             }, sessionId)
-          ]);
+          ];
+          if (colorScheme) {
+            setupCalls.push(
+              client.send("Emulation.setEmulatedMedia", {
+                features: [{ name: "prefers-color-scheme", value: String(colorScheme) }]
+              }, sessionId)
+            );
+          }
+          await Promise.all(setupCalls);
           const page = createCdpPage(client, sessionId, viewport);
           return {
             async newPage() {

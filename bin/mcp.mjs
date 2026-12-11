@@ -111,7 +111,10 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         url: { type: "string", description: "Target http:// or https:// URL" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
-        mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" }
+        mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
   },
@@ -128,7 +131,10 @@ export const MCP_TOOLS = Object.freeze([
         afterUrl: { type: "string", description: "Target After URL to verify" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
         mobile: { type: "boolean", description: "Also compare mobile viewport (default true)" },
-        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" }
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
   }
@@ -282,7 +288,10 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     const repo = resolve(args.repo ?? defaultRepo);
     const saved = await captureVisualBaseline(args.url, {
       repo,
-      mobile: args.mobile !== false
+      mobile: args.mobile !== false,
+      freezeAnimations: Boolean(args.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
+      colorScheme: args.colorScheme ?? null
     });
     return {
       ok: true,
@@ -303,7 +312,10 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       afterUrl: args.afterUrl,
       repo,
       mobile: args.mobile !== false,
-      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null
+      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null,
+      freezeAnimations: Boolean(args.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
+      colorScheme: args.colorScheme ?? null
     });
     return {
       verdict: result.verdict,
