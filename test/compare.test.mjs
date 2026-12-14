@@ -85,6 +85,10 @@ test("renderDiffHeatmapPng highlights changed pixels and handles differing heigh
   assert.equal(diff.sameDimensions, false);
   assert.ok(diff.diffPixels > 0);
   assert.ok(diff.pngBuffer.length > 50);
+  assert.ok(diff.diffBounds);
+  assert.equal(diff.diffBounds.width, 32);
+  assert.equal(diff.diffBounds.y + diff.diffBounds.height, 30);
+  assert.ok(diff.regionSummary.bottom > 0);
 });
 
 test("runVisualCompare compares URL vs URL and generates slider HTML + PR markdown + Git-bound evidence", async () => {
@@ -109,6 +113,12 @@ test("runVisualCompare compares URL vs URL and generates slider HTML + PR markdo
     assert.equal(res.verdict, "PASS");
     assert.equal(res.manifest.surfaces.length, 2);
     assert.ok(res.manifest.surfaces[0].diffPercent > 0);
+    assert.deepEqual(res.manifest.surfaces[0].diffBounds, { x: 12, y: 16, width: 39, height: 12 });
+    assert.deepEqual(res.manifest.surfaces[0].regionSummary, { top: 0, middle: 0.9167, bottom: 0.0833 });
+
+    const compareJson = JSON.parse(await readFile(res.comparePath, "utf8"));
+    assert.deepEqual(compareJson.surfaces[0].diffBounds, { x: 12, y: 16, width: 39, height: 12 });
+    assert.deepEqual(compareJson.surfaces[0].regionSummary, { top: 0, middle: 0.9167, bottom: 0.0833 });
 
     const html = await readFile(res.reportPath, "utf8");
     assert.match(html, /<meta name="color-scheme" content="light">/);
@@ -120,9 +130,19 @@ test("runVisualCompare compares URL vs URL and generates slider HTML + PR markdo
     assert.match(prMd, /ProofRun Visual Diff — `PASS`/);
     assert.match(prMd, /데스크톱/);
     assert.match(prMd, /모바일/);
+    assert.match(prMd, /변경 영역/);
+    assert.match(prMd, /12,16 39×12/);
+    assert.match(prMd, /중단 92%/);
+
+    const prMdEn = buildPrCommentMarkdown(res.manifest, { lang: "en" });
+    assert.match(prMdEn, /Diff Area/);
+    assert.match(prMdEn, /12,16 39×12/);
+    assert.match(prMdEn, /middle 92%/);
 
     const repoEvidence = JSON.parse(await readFile(join(repoDir, ".proofrun", "evidence.json"), "utf8"));
     assert.equal(repoEvidence.status, "PASSED");
+    assert.deepEqual(repoEvidence.steps[0].diffBounds, { x: 12, y: 16, width: 39, height: 12 });
+    assert.deepEqual(repoEvidence.steps[0].regionSummary, { top: 0, middle: 0.9167, bottom: 0.0833 });
   } finally {
     await rm(repoDir, { recursive: true, force: true });
   }

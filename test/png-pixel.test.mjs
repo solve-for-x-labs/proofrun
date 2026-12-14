@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { analyzePngPixels, decodePng, diffPngBuffers, encodePngRgba } from "../bin/png-pixel.mjs";
+import { analyzePngPixels, decodePng, diffPngBuffers, encodePngRgba, renderDiffHeatmapPng } from "../bin/png-pixel.mjs";
 import { assessEvidenceFile } from "../bin/readiness.mjs";
 
 const exec = promisify(execFile);
@@ -106,6 +106,67 @@ test("diffPngBuffers distinguishes identical, within-threshold, exceeded, and di
   const mismatch = diffPngBuffers(basePng, differentSize);
   assert.equal(mismatch.sameDimensions, false);
   assert.equal(mismatch.verdict, "DIMENSION_MISMATCH");
+  assert.deepEqual(mismatch.diffBounds, { x: 0, y: 0, width: 20, height: 20 });
+  assert.ok(Math.abs((mismatch.regionSummary.top + mismatch.regionSummary.middle + mismatch.regionSummary.bottom) - 1) < 0.002);
+});
+
+test("diffPngBuffers and renderDiffHeatmapPng compute exact diffBounds and 3-band regionSummary", () => {
+  const width = 30;
+  const height = 30;
+  const basePixels = solidRgba(width, height, [240, 240, 240]);
+  const basePng = encodePngRgba(width, height, basePixels);
+
+  // Identical images -> diffBounds is null and all region ratios are 0
+  const identical = diffPngBuffers(basePng, basePng);
+  assert.equal(identical.diffBounds, null);
+  assert.deepEqual(identical.regionSummary, { top: 0, middle: 0, bottom: 0 });
+
+  const identicalHeat = renderDiffHeatmapPng(basePng, basePng);
+  assert.equal(identicalHeat.diffBounds, null);
+  assert.deepEqual(identicalHeat.regionSummary, { top: 0, middle: 0, bottom: 0 });
+
+  // Mutate a 5x4 rectangle strictly in the top band: x in [4..8], y in [2..5]
+  const topPixels = new Uint8Array(basePixels);
+  for (let y = 2; y <= 5; y += 1) {
+    for (let x = 4; x <= 8; x += 1) {
+      const i = (y * width + x) * 4;
+      topPixels[i] = 20; topPixels[i + 1] = 40; topPixels[i + 2] = 220;
+    }
+  }
+  const topPng = encodePngRgba(width, height, topPixels);
+  const topDiff = diffPngBuffers(basePng, topPng);
+  assert.deepEqual(topDiff.diffBounds, { x: 4, y: 2, width: 5, height: 4 });
+  assert.deepEqual(topDiff.regionSummary, { top: 1, middle: 0, bottom: 0 });
+
+  const topHeat = renderDiffHeatmapPng(basePng, topPng);
+  assert.deepEqual(topHeat.diffBounds, { x: 4, y: 2, width: 5, height: 4 });
+  assert.deepEqual(topHeat.regionSummary, { top: 1, middle: 0, bottom: 0 });
+
+  // Mutate 10 pixels in middle (y=12, x=5..14) and 10 pixels in bottom (y=24, x=10..19)
+  const splitPixels = new Uint8Array(basePixels);
+  for (let x = 5; x <= 14; x += 1) {
+    const i = (12 * width + x) * 4;
+    splitPixels[i] = 10; splitPixels[i + 1] = 10; splitPixels[i + 2] = 10;
+  }
+  for (let x = 10; x <= 19; x += 1) {
+    const i = (24 * width + x) * 4;
+    splitPixels[i] = 10; splitPixels[i + 1] = 10; splitPixels[i + 2] = 10;
+  }
+  const splitPng = encodePngRgba(width, height, splitPixels);
+  const splitDiff = diffPngBuffers(basePng, splitPng);
+  assert.deepEqual(splitDiff.diffBounds, { x: 5, y: 12, width: 15, height: 13 });
+  assert.deepEqual(splitDiff.regionSummary, { top: 0, middle: 0.5, bottom: 0.5 });
+
+  const splitHeat = renderDiffHeatmapPng(basePng, splitPng);
+  assert.deepEqual(splitHeat.diffBounds, { x: 5, y: 12, width: 15, height: 13 });
+  assert.deepEqual(splitHeat.regionSummary, { top: 0, middle: 0.5, bottom: 0.5 });
+
+  // Edge case: 1px tall image never divides by zero
+  const tinyA = encodePngRgba(4, 1, solidRgba(4, 1, [0, 0, 0]));
+  const tinyB = encodePngRgba(4, 1, solidRgba(4, 1, [255, 255, 255]));
+  const tinyDiff = diffPngBuffers(tinyA, tinyB);
+  assert.deepEqual(tinyDiff.diffBounds, { x: 0, y: 0, width: 4, height: 1 });
+  assert.deepEqual(tinyDiff.regionSummary, { top: 1, middle: 0, bottom: 0 });
 });
 
 test("readiness assessEvidenceFile overrides verified-real when local PNG is actually blank", async () => {
