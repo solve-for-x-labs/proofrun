@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
-import { startMcpServer } from "../bin/mcp.mjs";
+import { callMcpTool, startMcpServer } from "../bin/mcp.mjs";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
 
 const exec = promisify(execFile);
@@ -107,6 +107,9 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.equal(byId.get(8).result.structuredContent.allow, true);
     assert.equal(byId.get(9).result.structuredContent.verdict, "NON_BLANK");
     assert.equal(byId.get(10).result.structuredContent.verdict, "VISUAL_DIFF_EXCEEDED");
+    assert.deepEqual(byId.get(10).result.structuredContent.diffBounds, { x: 0, y: 0, width: 24, height: 16 });
+    assert.ok(byId.get(10).result.structuredContent.regionSummary.top > 0);
+    assert.ok(byId.get(10).result.structuredContent.regionSummary.bottom > 0);
     assert.equal(byId.get(11).error.code, -32601);
     assert.equal(byId.get(12).error.code, -32602);
     assert.equal(byId.get(null).error.code, -32700);
@@ -168,6 +171,73 @@ test("MCP server also supports Content-Length header framing and CLI status exit
       assert.equal(JSON.parse(err.stdout).status, "STALE");
     }
     assert.equal(staleCode, 2);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surface", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const makeFrame = (isAfter) => {
+      const w = 30;
+      const h = 30;
+      const rgba = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const i = (y * w + x) * 4;
+          const isHeader = y < 5;
+          const isCta = x >= 6 && x <= 15 && y >= 12 && y <= 17;
+          if (isHeader) {
+            rgba[i] = 20; rgba[i + 1] = 30; rgba[i + 2] = 50; rgba[i + 3] = 255;
+          } else if (isCta) {
+            rgba[i] = isAfter ? 239 : 49;
+            rgba[i + 1] = isAfter ? 68 : 130;
+            rgba[i + 2] = isAfter ? 68 : 246;
+            rgba[i + 3] = 255;
+          } else {
+            rgba[i] = 250; rgba[i + 1] = 250; rgba[i + 2] = 250; rgba[i + 3] = 255;
+          }
+        }
+      }
+      return encodePngRgba(w, h, rgba);
+    };
+
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "MCP Spatial"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = makeFrame(currentUrl.includes("after"));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const result = await callMcpTool(
+      "proofrun_compare",
+      { beforeUrl: "https://before.local/", afterUrl: "https://after.local/", mobile: false },
+      { repo, launcher: fakeLauncher }
+    );
+
+    assert.equal(result.verdict, "PASS");
+    assert.equal(result.surfaces.length, 1);
+    assert.deepEqual(result.surfaces[0].diffBounds, { x: 6, y: 12, width: 10, height: 6 });
+    assert.deepEqual(result.surfaces[0].regionSummary, { top: 0, middle: 1, bottom: 0 });
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

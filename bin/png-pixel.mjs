@@ -312,6 +312,44 @@ export function analyzePngPixels(buffer, options = {}) {
   };
 }
 
+function finalizeSpatialTelemetry({ minX, minY, maxX, maxY, diffPixels, topDiff, middleDiff, bottomDiff }) {
+  if (diffPixels === 0 || maxX < minX || maxY < minY) {
+    return {
+      diffBounds: null,
+      regionSummary: { top: 0, middle: 0, bottom: 0 }
+    };
+  }
+  return {
+    diffBounds: {
+      x: minX,
+      y: minY,
+      width: maxX - minX + 1,
+      height: maxY - minY + 1
+    },
+    regionSummary: {
+      top: Number((topDiff / diffPixels).toFixed(4)),
+      middle: Number((middleDiff / diffPixels).toFixed(4)),
+      bottom: Number((bottomDiff / diffPixels).toFixed(4))
+    }
+  };
+}
+
+function computeFullCanvasRegionSummary(height) {
+  let topRows = 0;
+  let middleRows = 0;
+  let bottomRows = 0;
+  for (let y = 0; y < height; y += 1) {
+    if (y * 3 < height) topRows += 1;
+    else if (y * 3 < height * 2) middleRows += 1;
+    else bottomRows += 1;
+  }
+  return {
+    top: Number((topRows / height).toFixed(4)),
+    middle: Number((middleRows / height).toFixed(4)),
+    bottom: Number((bottomRows / height).toFixed(4))
+  };
+}
+
 export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   const {
     channelTolerance = 8,
@@ -324,6 +362,8 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   const afterAnalysis = analyzePngPixels(afterBuf, options);
 
   if (before.width !== after.width || before.height !== after.height) {
+    const maxWidth = Math.max(before.width, after.width);
+    const maxHeight = Math.max(before.height, after.height);
     return {
       sameDimensions: false,
       before: { width: before.width, height: before.height, isBlank: beforeAnalysis.isBlank },
@@ -332,21 +372,46 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
       diffPixels: Math.max(before.width * before.height, after.width * after.height),
       diffRatio: 1,
       maxChannelDelta: 255,
+      diffBounds: { x: 0, y: 0, width: maxWidth, height: maxHeight },
+      regionSummary: computeFullCanvasRegionSummary(maxHeight),
       verdict: "DIMENSION_MISMATCH"
     };
   }
 
-  const totalPixels = before.width * before.height;
+  const { width, height } = before;
+  const totalPixels = width * height;
   let diffPixels = 0;
   let maxChannelDelta = 0;
-  for (let i = 0; i < before.rgba.length; i += 4) {
-    const dr = Math.abs(before.rgba[i] - after.rgba[i]);
-    const dg = Math.abs(before.rgba[i + 1] - after.rgba[i + 1]);
-    const db = Math.abs(before.rgba[i + 2] - after.rgba[i + 2]);
-    const da = Math.abs(before.rgba[i + 3] - after.rgba[i + 3]);
-    const delta = Math.max(dr, dg, db, da);
-    if (delta > maxChannelDelta) maxChannelDelta = delta;
-    if (delta > channelTolerance) diffPixels += 1;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  let topDiff = 0;
+  let middleDiff = 0;
+  let bottomDiff = 0;
+
+  let i = 0;
+  for (let y = 0; y < height; y += 1) {
+    const band = y * 3 < height ? 0 : (y * 3 < height * 2 ? 1 : 2);
+    for (let x = 0; x < width; x += 1) {
+      const dr = Math.abs(before.rgba[i] - after.rgba[i]);
+      const dg = Math.abs(before.rgba[i + 1] - after.rgba[i + 1]);
+      const db = Math.abs(before.rgba[i + 2] - after.rgba[i + 2]);
+      const da = Math.abs(before.rgba[i + 3] - after.rgba[i + 3]);
+      i += 4;
+      const delta = Math.max(dr, dg, db, da);
+      if (delta > maxChannelDelta) maxChannelDelta = delta;
+      if (delta > channelTolerance) {
+        diffPixels += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (band === 0) topDiff += 1;
+        else if (band === 1) middleDiff += 1;
+        else bottomDiff += 1;
+      }
+    }
   }
 
   const diffRatio = diffPixels / totalPixels;
@@ -354,10 +419,21 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   if (diffPixels === 0) verdict = "IDENTICAL";
   else if (diffRatio <= maxDiffRatio) verdict = "WITHIN_THRESHOLD";
 
+  const { diffBounds, regionSummary } = finalizeSpatialTelemetry({
+    minX,
+    minY,
+    maxX,
+    maxY,
+    diffPixels,
+    topDiff,
+    middleDiff,
+    bottomDiff
+  });
+
   return {
     sameDimensions: true,
-    width: before.width,
-    height: before.height,
+    width,
+    height,
     before: { width: before.width, height: before.height, isBlank: beforeAnalysis.isBlank },
     after: { width: after.width, height: after.height, isBlank: afterAnalysis.isBlank },
     totalPixels,
@@ -366,6 +442,8 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
     maxChannelDelta,
     channelTolerance,
     maxDiffRatio,
+    diffBounds,
+    regionSummary,
     verdict
   };
 }
@@ -402,8 +480,16 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
   const totalPixels = width * height;
   let diffPixels = 0;
   let maxChannelDelta = 0;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  let topDiff = 0;
+  let middleDiff = 0;
+  let bottomDiff = 0;
 
   for (let y = 0; y < height; y += 1) {
+    const band = y * 3 < height ? 0 : (y * 3 < height * 2 ? 1 : 2);
     for (let x = 0; x < width; x += 1) {
       const dst = (y * width + x) * 4;
       const inB = x < before.width && y < before.height;
@@ -412,6 +498,13 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
       if (!inB || !inA) {
         diffPixels += 1;
         maxChannelDelta = 255;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (band === 0) topDiff += 1;
+        else if (band === 1) middleDiff += 1;
+        else bottomDiff += 1;
         // Soft amber highlight for added/removed canvas region
         out[dst] = 245;
         out[dst + 1] = 158;
@@ -431,6 +524,13 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
 
       if (delta > channelTolerance) {
         diffPixels += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (band === 0) topDiff += 1;
+        else if (band === 1) middleDiff += 1;
+        else bottomDiff += 1;
         const strength = Math.min(1, 0.45 + (delta / 255) * 0.55);
         out[dst] = Math.round(239 * strength + 255 * (1 - strength));
         out[dst + 1] = Math.round(68 * strength + 228 * (1 - strength));
@@ -452,6 +552,17 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
   if (diffPixels === 0 && sameDimensions) verdict = "IDENTICAL";
   else if (diffRatio <= maxDiffRatio && sameDimensions) verdict = "WITHIN_THRESHOLD";
 
+  const { diffBounds, regionSummary } = finalizeSpatialTelemetry({
+    minX,
+    minY,
+    maxX,
+    maxY,
+    diffPixels,
+    topDiff,
+    middleDiff,
+    bottomDiff
+  });
+
   return {
     pngBuffer: encodePngRgba(width, height, out),
     width,
@@ -462,6 +573,8 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
     diffRatio: Number(diffRatio.toFixed(6)),
     diffPercent: Number((diffRatio * 100).toFixed(2)),
     maxChannelDelta,
+    diffBounds,
+    regionSummary,
     verdict
   };
 }

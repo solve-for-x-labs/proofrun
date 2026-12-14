@@ -87,7 +87,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_pixel_diff",
     description:
-      "Compare two local PNG screenshots at the pixel level (dimensions, differing pixel ratio, max RGBA delta, and blank-screen checks).",
+      "Compare two local PNG screenshots at the pixel level (dimensions, differing pixel ratio, diffBounds bounding box, top/middle/bottom regionSummary, max RGBA delta, and blank-screen checks).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -121,7 +121,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_compare",
     description:
-      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps, catch blank screens / mobile overflow / console & network errors, and bind visual proof into .proofrun/evidence.json.",
+      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps with spatial diffBounds and regionSummary telemetry, catch blank screens / mobile overflow / console & network errors, and bind visual proof into .proofrun/evidence.json.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -291,7 +291,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       mobile: args.mobile !== false,
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
-      colorScheme: args.colorScheme ?? null
+      colorScheme: args.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
     });
     return {
       ok: true,
@@ -315,7 +316,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null,
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
-      colorScheme: args.colorScheme ?? null
+      colorScheme: args.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
     });
     return {
       verdict: result.verdict,
@@ -326,6 +328,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         id: s.id,
         ok: s.ok,
         diffPercent: s.diffPercent,
+        diffBounds: s.diffBounds,
+        regionSummary: s.regionSummary,
         overflowPx: s.overflowPx,
         issues: s.issues
       }))

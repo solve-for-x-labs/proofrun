@@ -360,11 +360,31 @@ function collectSurfaceIssues(after) {
   return issues;
 }
 
+function formatDiffRegionCell(surface, isKo) {
+  const bounds = surface?.diffBounds;
+  if (!bounds) return "-";
+  const box = `\`${bounds.x},${bounds.y} ${bounds.width}×${bounds.height}\``;
+  const summary = surface?.regionSummary;
+  if (!summary) return box;
+  const labels = isKo
+    ? [["top", "상단"], ["middle", "중단"], ["bottom", "하단"]]
+    : [["top", "top"], ["middle", "middle"], ["bottom", "bottom"]];
+  const parts = [];
+  for (const [key, label] of labels) {
+    const pct = Math.round(Number(summary[key] ?? 0) * 100);
+    if (pct > 0) parts.push(`${label} ${pct}%`);
+  }
+  return parts.length > 0 ? `${box} · ${parts.join(" · ")}` : box;
+}
+
 export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const statusTag = manifest.verdict === "PASS"
     ? (isKo ? "PASS" : "PASS")
     : "FAIL";
+  const hasSpatial = (manifest.surfaces ?? []).some(
+    (s) => s.diffBounds !== undefined || s.regionSummary !== undefined
+  );
 
   const lines = [
     `### ProofRun Visual Diff — \`${statusTag}\``,
@@ -374,12 +394,21 @@ export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null
     ""
   ];
 
-  lines.push(
-    isKo
-      ? "| 화면 | 판정 | 픽셀 변화 | 가로 넘침 | 오류 |"
-      : "| Surface | Status | Pixel Diff | Overflow | Errors |",
-    "| --- | --- | --- | --- | --- |"
-  );
+  if (hasSpatial) {
+    lines.push(
+      isKo
+        ? "| 화면 | 판정 | 픽셀 변화 | 변경 영역 | 가로 넘침 | 오류 |"
+        : "| Surface | Status | Pixel Diff | Diff Area | Overflow | Errors |",
+      "| --- | --- | --- | --- | --- | --- |"
+    );
+  } else {
+    lines.push(
+      isKo
+        ? "| 화면 | 판정 | 픽셀 변화 | 가로 넘침 | 오류 |"
+        : "| Surface | Status | Pixel Diff | Overflow | Errors |",
+      "| --- | --- | --- | --- | --- |"
+    );
+  }
 
   for (const s of manifest.surfaces) {
     const label = isKo ? s.labelKo : s.labelEn;
@@ -387,7 +416,12 @@ export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null
     const diff = `${s.diffPercent}%`;
     const ov = s.overflowPx > 2 ? `+${s.overflowPx}px` : "0px";
     const errs = String((s.issues ?? []).length);
-    lines.push(`| ${label} | ${st} | ${diff} | ${ov} | ${errs} |`);
+    if (hasSpatial) {
+      const area = formatDiffRegionCell(s, isKo);
+      lines.push(`| ${label} | ${st} | ${diff} | ${area} | ${ov} | ${errs} |`);
+    } else {
+      lines.push(`| ${label} | ${st} | ${diff} | ${ov} | ${errs} |`);
+    }
   }
 
   const allIssues = manifest.surfaces.flatMap((s) => (s.issues ?? []).map((i) => ({ surface: isKo ? s.labelKo : s.labelEn, ...i })));
@@ -557,6 +591,8 @@ export async function runVisualCompare({
         totalPixels: heatmap.totalPixels,
         diffRatio: heatmap.diffRatio,
         diffPercent: heatmap.diffPercent,
+        diffBounds: heatmap.diffBounds,
+        regionSummary: heatmap.regionSummary,
         sameDimensions: heatmap.sameDimensions,
         afterBlank: capA.pixelCheck.isBlank,
         overflowPx: capA.overflowPx,
@@ -675,6 +711,8 @@ export async function runVisualCompare({
       brokenImages: s.brokenImages,
       overflowPx: s.overflowPx,
       diffPercent: s.diffPercent,
+      diffBounds: s.diffBounds,
+      regionSummary: s.regionSummary,
       screenshot: s.after.screenshot,
       screenshotSha256: s.after.screenshotSha256,
       capture: s.afterBlank ? "blank-capture" : "verified-real",
