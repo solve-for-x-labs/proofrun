@@ -157,7 +157,7 @@ class CdpClient {
   }
 }
 
-function launchChromeProcess(executablePath, userDataDir, timeoutMs = 10_000) {
+function launchChromeProcess(executablePath, userDataDir, timeoutMs = 20_000) {
   const args = [
     "--headless=new",
     "--remote-debugging-port=0",
@@ -173,9 +173,13 @@ function launchChromeProcess(executablePath, userDataDir, timeoutMs = 10_000) {
     "--hide-scrollbars",
     "--metrics-recording-only",
     "--disable-gpu",
+    ...(process.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
     "about:blank"
   ];
-  if (process.platform === "linux" && typeof process.getuid === "function" && process.getuid() === 0) {
+  if (
+    process.platform === "linux" &&
+    ((typeof process.getuid === "function" && process.getuid() === 0) || Boolean(process.env.CI))
+  ) {
     args.push("--no-sandbox");
   }
 
@@ -188,7 +192,12 @@ function launchChromeProcess(executablePath, userDataDir, timeoutMs = 10_000) {
       if (settled) return;
       settled = true;
       try { child.kill("SIGKILL"); } catch {}
-      rejectPromise(new Error(`Chrome did not expose DevTools endpoint within ${timeoutMs}ms`));
+      const tail = stderrBuf.trim().slice(-300);
+      rejectPromise(
+        new Error(
+          `Chrome did not expose DevTools endpoint within ${timeoutMs}ms${tail ? `: ${tail}` : ""}`
+        )
+      );
     }, timeoutMs);
 
     child.stderr.on("data", (chunk) => {
