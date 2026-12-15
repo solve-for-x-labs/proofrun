@@ -109,6 +109,8 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /<meta name="color-scheme" content="light">/);
     assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
     assert.match(homeHtml, /id="themeBtn"/);
+    assert.match(homeHtml, /copyFixPromptBtn/);
+    assert.match(homeHtml, /role="status"/);
     assert.ok(!homeHtml.includes("<iframe"), "proofrun ui should render directly on a single canvas without iframe nesting");
 
     // 2. Doctor endpoint works
@@ -197,6 +199,16 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.equal(cmpRes.verdict, "PASS");
     assert.equal(cmpRes.report.surfaces.length, 2);
     assert.match(cmpRes.report.surfaces[0].diffSrc, /^data:image\/png;base64,/);
+    assert.ok(cmpRes.report.surfaces[0].domAudit, "Studio compare API must surface domAudit");
+
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/", "/pricing"], mobile: false, lang: "ko" })
+    })).json();
+    assert.equal(auditRes.verdict, "PASS");
+    assert.equal(auditRes.healthScore, 100);
+    assert.equal(auditRes.routes.length, 2);
 
     const cmpDownload = await (await fetch(`${base}/runs/${cmpRes.runId}/download`)).text();
     assert.ok(!cmpDownload.includes(studio.token), "downloaded compare HTML must NEVER leak local CSRF token");

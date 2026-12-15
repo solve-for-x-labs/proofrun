@@ -15,7 +15,7 @@ const exec = promisify(execFile);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 
-const DEFAULT_SURFACES = [
+export const DEFAULT_SURFACES = [
   { id: "desktop", labelKo: "데스크톱", labelEn: "Desktop", viewport: { width: 1280, height: 800 } },
   { id: "mobile", labelKo: "모바일", labelEn: "Mobile", viewport: { width: 390, height: 844 } }
 ];
@@ -42,7 +42,11 @@ export function normalizeMaskSelectors(value) {
   return out;
 }
 
-async function capturePageSurface(browser, {
+export function normalizeClickSelectors(value) {
+  return normalizeMaskSelectors(value);
+}
+
+export async function capturePageSurface(browser, {
   id,
   labelKo,
   labelEn,
@@ -54,6 +58,7 @@ async function capturePageSurface(browser, {
   waitMs = 250,
   freezeAnimations = false,
   maskSelectors = [],
+  clickSelectors = [],
   colorScheme = null
 }) {
   const started = Date.now();
@@ -111,6 +116,31 @@ async function capturePageSurface(browser, {
           ]);
         }
       }).catch(() => {});
+
+      if (Array.isArray(clickSelectors) && clickSelectors.length > 0) {
+        const clickOutcome = await page.evaluate(async ({ selectors }) => {
+          for (const selector of selectors) {
+            let target = null;
+            try {
+              target = document.querySelector(selector);
+            } catch {
+              return { ok: false, missing: selector, invalid: true };
+            }
+            if (!target) return { ok: false, missing: selector, invalid: false };
+            if (typeof target.click === "function") target.click();
+          }
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return { ok: true };
+        }, { selectors: clickSelectors }).catch(() => ({ ok: true }));
+        if (clickOutcome && clickOutcome.ok === false) {
+          status = "FAILED";
+          error = clickOutcome.invalid
+            ? `Invalid click selector: ${clickOutcome.missing}`
+            : `Click selector not found: ${clickOutcome.missing}`;
+        } else if (waitMs > 0) {
+          await page.waitForTimeout(Math.min(waitMs, 250));
+        }
+      }
 
       const domStats = await page.evaluate(() => {
         const describeEl = (el) => {
@@ -304,6 +334,7 @@ export async function captureVisualBaseline(rawUrl, {
   waitMs = 250,
   freezeAnimations = false,
   maskSelectors = [],
+  clickSelectors = [],
   colorScheme = null,
   launcher = null,
   browserPath = null
@@ -311,6 +342,7 @@ export async function captureVisualBaseline(rawUrl, {
   const url = validateCheckUrl(rawUrl);
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
+  const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
@@ -341,6 +373,7 @@ export async function captureVisualBaseline(rawUrl, {
         waitMs,
         freezeAnimations: resolvedFreeze,
         maskSelectors: resolvedMaskSelectors,
+        clickSelectors: resolvedClickSelectors,
         colorScheme: resolvedColorScheme
       });
       surfaces.push({
@@ -378,7 +411,8 @@ export async function captureVisualBaseline(rawUrl, {
     captureOptions: {
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
-      colorScheme: resolvedColorScheme
+      colorScheme: resolvedColorScheme,
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
     },
     surfaces
   };
@@ -387,7 +421,7 @@ export async function captureVisualBaseline(rawUrl, {
   return { manifest, baselinePath, outDir: absOut };
 }
 
-function collectSurfaceIssues(after) {
+export function collectSurfaceIssues(after) {
   const issues = [];
   if (after.pixelCheck?.isBlank) {
     issues.push({
@@ -590,6 +624,7 @@ export async function runVisualCompare({
   waitMs = 250,
   freezeAnimations = false,
   maskSelectors = [],
+  clickSelectors = [],
   colorScheme = null,
   launcher = null,
   browserPath = null,
@@ -599,6 +634,7 @@ export async function runVisualCompare({
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
+  const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
@@ -645,6 +681,7 @@ export async function runVisualCompare({
           waitMs,
           freezeAnimations: resolvedFreeze,
           maskSelectors: resolvedMaskSelectors,
+          clickSelectors: resolvedClickSelectors,
           colorScheme: resolvedColorScheme
         });
         beforeBytes = capB.pngBytes;
@@ -677,6 +714,7 @@ export async function runVisualCompare({
         waitMs,
         freezeAnimations: resolvedFreeze,
         maskSelectors: resolvedMaskSelectors,
+        clickSelectors: resolvedClickSelectors,
         colorScheme: resolvedColorScheme
       });
 
@@ -767,7 +805,8 @@ export async function runVisualCompare({
     captureOptions: {
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
-      colorScheme: resolvedColorScheme
+      colorScheme: resolvedColorScheme,
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
     },
     surfaces: cleanSurfaces
   };

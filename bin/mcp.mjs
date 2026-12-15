@@ -7,6 +7,7 @@ import { evaluateClaudeHook } from "./hook.mjs";
 import { gateEvidence } from "./gate.mjs";
 import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
+import { runSiteAudit } from "./audit.mjs";
 
 const VERSION = (() => {
   try {
@@ -114,6 +115,7 @@ export const MCP_TOOLS = Object.freeze([
         mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -134,7 +136,31 @@ export const MCP_TOOLS = Object.freeze([
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_audit",
+    description:
+      "Run a multi-route full-site visual and DOM geometry QA audit across desktop and mobile viewports, computing a 0-100 Health Score, PBP v1 bundle, Scorecard HTML, and Master 1-Click AI Fix Prompt.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["afterUrl"],
+      properties: {
+        afterUrl: { type: "string", description: "Target site URL or origin to audit" },
+        beforeUrl: { type: "string", description: "Optional baseline site origin for full-site Before/After visual diff" },
+        routes: { type: "array", items: { type: "string" }, description: "Same-origin route paths to audit (e.g. ['/', '/pricing', '/checkout'])" },
+        discover: { type: "boolean", description: "Auto-discover same-origin links from entry page (default false)" },
+        maxRoutes: { type: "number", minimum: 1, maximum: 20, description: "Max routes to audit when discover is enabled (default 5)" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        mobile: { type: "boolean", description: "Also audit mobile viewport (default true)" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
     }
   }
@@ -291,6 +317,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       mobile: args.mobile !== false,
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -316,6 +343,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null,
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -334,6 +362,48 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         overflowPx: s.overflowPx,
         domAudit: s.domAudit,
         issues: s.issues
+      }))
+    };
+  }
+
+  if (name === "proofrun_audit") {
+    if (typeof args.afterUrl !== "string" || !args.afterUrl.trim()) {
+      throw new Error("proofrun_audit requires `afterUrl`");
+    }
+    const repo = resolve(args.repo ?? defaultRepo);
+    const result = await runSiteAudit({
+      beforeUrl: args.beforeUrl || null,
+      afterUrl: args.afterUrl,
+      routes: Array.isArray(args.routes) ? args.routes : null,
+      discover: Boolean(args.discover),
+      maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : 5,
+      repo,
+      mobile: args.mobile !== false,
+      freezeAnimations: Boolean(args.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      colorScheme: args.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
+    });
+    return {
+      verdict: result.verdict,
+      healthScore: result.healthScore,
+      grade: result.grade,
+      auditPath: result.auditPath,
+      scorecardPath: result.scorecardPath,
+      prPath: result.prPath,
+      fixPrompt: result.manifest.fixPrompt?.en ?? null,
+      routes: result.manifest.routes.map((r) => ({
+        route: r.route,
+        verdict: r.verdict,
+        surfaces: r.surfaces.map((s) => ({
+          id: s.id,
+          ok: s.ok,
+          diffPercent: s.diffPercent,
+          overflowPx: s.overflowPx,
+          domAudit: s.domAudit,
+          issues: s.issues
+        }))
       }))
     };
   }

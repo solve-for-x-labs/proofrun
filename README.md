@@ -75,7 +75,8 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bu
 | Command | Purpose |
 | --- | --- |
 | `proofrun ui` | Launch clean local Before / After visual comparator (`127.0.0.1` only) |
-| `proofrun compare <before> <after>` | Capture desktop + mobile diff, heatmap PNG, `report.html`, and `pr-comment.md` |
+| `proofrun compare <before> <after>` | Capture desktop + mobile diff, heatmap PNG, `report.html`, and `pr-comment.md` (supports `--click <selector>`) |
+| `proofrun audit <url> [--routes /,/pricing]` | Multi-route full-site QA audit with 0-100 Health Score, `scorecard.html`, and Master AI Fix Prompt |
 | `proofrun baseline <url>` | Save a Before visual snapshot to `.proofrun/baseline/` |
 | `proofrun compare <after>` | Diff `<after>` against the saved baseline |
 | `proofrun pr [--post]` | Output or post Before / After Markdown table to the current GitHub PR |
@@ -87,6 +88,14 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bu
 | `proofrun record -- <cmd>` | Bind any test/build command to live Git working-tree fingerprint |
 
 ---
+
+## Programmatic TypeScript SDK
+
+```ts
+import { auditSite, compareUrls, compileFixPrompt, validateProofBundle } from "proofrun/sdk";
+```
+
+Ships strict TypeScript definitions (`types/index.d.ts`) and a zero-dependency PBP v1 bundle validator (`validateProofBundle`).
 
 ## Development
 

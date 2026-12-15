@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  PBP_PROTOCOL_VERSION,
+  auditSite,
+  compileFixPrompt,
+  diffPng,
+  inspectPng,
+  validateProofBundle
+} from "../bin/sdk.mjs";
+import { encodePngRgba } from "../bin/png-pixel.mjs";
+
+const exec = promisify(execFile);
+
+test("validateProofBundle validates compare, audit, and browser signoff PBP v1 bundles", () => {
+  assert.equal(PBP_PROTOCOL_VERSION, "pbp/1.0");
+
+  const validCompare = {
+    schemaVersion: "0.2",
+    protocol: "pbp/1.0",
+    kind: "proofrun-visual-compare",
+    verdict: "PASS",
+    status: "PASSED",
+    capturedAt: "2026-12-15T12:00:00.000Z",
+    fingerprint: { gitHead: "abc1234", dirty: false },
+    surfaces: [
+      {
+        id: "desktop",
+        ok: true,
+        diffPixels: 0,
+        totalPixels: 1000,
+        diffRatio: 0,
+        diffPercent: 0,
+        diffBounds: null,
+        regionSummary: { top: 0, middle: 0, bottom: 0 },
+        domAudit: { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] },
+        issues: []
+      }
+    ],
+    artifactSha256: "a".repeat(64)
+  };
+  const okCompare = validateProofBundle(validCompare);
+  assert.equal(okCompare.valid, true, JSON.stringify(okCompare.errors));
+  assert.equal(okCompare.protocol, "pbp/1.0");
+  assert.equal(okCompare.kind, "proofrun-visual-compare");
+
+  const validAudit = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    status: "FAILED",
+    healthScore: 68,
+    grade: "C",
+    capturedAt: "2026-12-15T12:00:00.000Z",
+    fingerprint: { gitHead: null, dirty: false },
+    routes: [
+      {
+        route: "/",
+        verdict: "FAIL",
+        surfaces: validCompare.surfaces
+      }
+    ],
+    artifactSha256: "b".repeat(64)
+  };
+  const okAudit = validateProofBundle(validAudit);
+  assert.equal(okAudit.valid, true, JSON.stringify(okAudit.errors));
+
+  const invalid = validateProofBundle({
+    schemaVersion: "0.2",
+    kind: "proofrun-visual-compare",
+    verdict: "MAYBE",
+    status: "PASSED",
+    capturedAt: "not-a-date",
+    fingerprint: null,
+    surfaces: [
+      {
+        id: "mobile",
+        ok: true,
+        diffPixels: -1,
+        totalPixels: 10,
+        diffRatio: 2,
+        diffPercent: 200,
+        regionSummary: { top: 1.5, middle: 0, bottom: 0 },
+        domAudit: { clippedCount: 2, occludedCount: 0, clippedElements: [], occludedCtas: [] },
+        issues: []
+      }
+    ],
+    artifactSha256: "short"
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.some((e) => e.includes("verdict")));
+  assert.ok(invalid.errors.some((e) => e.includes("artifactSha256")));
+  assert.ok(invalid.errors.some((e) => e.includes("diffRatio")));
+  assert.ok(invalid.errors.some((e) => e.includes("domAudit.clippedCount")));
+});
+
+test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with strict TypeScript declarations", async () => {
+  const rgbaA = Buffer.alloc(16 * 16 * 4, 255);
+  const rgbaB = Buffer.alloc(16 * 16 * 4, 255);
+  for (let i = 0; i < 64; i += 1) {
+    rgbaA[i * 4] = 20;
+    rgbaB[i * 4] = 220;
+  }
+  const pngA = encodePngRgba(16, 16, rgbaA);
+  const pngB = encodePngRgba(16, 16, rgbaB);
+  assert.equal(inspectPng(pngA).isBlank, false);
+  assert.ok(diffPng(pngA, pngB).diffPixels > 0);
+  assert.equal(typeof compileFixPrompt, "function");
+  assert.equal(typeof auditSite, "function");
+
+  const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
+  assert.equal(pkg.types, "./types/index.d.ts");
+  assert.ok(pkg.files.includes("types"));
+  assert.ok(pkg.exports["./sdk"]);
+
+  const dts = await readFile(resolve("types/index.d.ts"), "utf8");
+  for (const sym of [
+    "export type ProofBundleV1",
+    "export interface SiteAuditResult",
+    "export interface FixPromptResult",
+    "export interface BundleValidationResult",
+    "export function validateProofBundle",
+    "export function auditSite",
+    "export function compareUrls"
+  ]) {
+    assert.ok(dts.includes(sym), `types/index.d.ts missing declaration: ${sym}`);
+  }
+
+  // Run real strict TypeScript compilation whenever local tsc is available
+  const candidates = [resolve("node_modules/.bin/tsc"), "tsc"];
+  let tscCmd = null;
+  for (const cmd of candidates) {
+    try {
+      await exec(cmd, ["--version"]);
+      tscCmd = cmd;
+      break;
+    } catch {}
+  }
+  if (tscCmd) {
+    const dir = await mkdtemp(join(tmpdir(), "proofrun-ts-sdk-"));
+    try {
+      const typesPath = resolve("types/index.d.ts").replaceAll("\\", "/");
+      const checkFile = join(dir, "consumer.ts");
+      await writeFile(
+        checkFile,
+        `import type {
+  ProofBundleV1,
+  SiteAuditResult,
+  FixPromptResult,
+  BundleValidationResult,
+  TargetAiTool
+} from ${JSON.stringify(typesPath)};
+
+const tool: TargetAiTool = "lovable";
+const check = (res: SiteAuditResult, v: BundleValidationResult, fp: FixPromptResult): number => {
+  if (!v.valid || !fp.hasIssues || !tool) return res.healthScore;
+  const bundle: ProofBundleV1 = res.manifest;
+  return bundle.verdict === "PASS" ? 100 : res.healthScore;
+};
+export { check };
+`,
+        "utf8"
+      );
+      await exec(tscCmd, [
+        "--noEmit",
+        "--strict",
+        "--target",
+        "ES2022",
+        "--module",
+        "NodeNext",
+        "--moduleResolution",
+        "NodeNext",
+        checkFile
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});

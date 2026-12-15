@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -297,6 +297,51 @@ test("callMcpTool proofrun_compare surfaces domAudit failures and compiled fixPr
     assert.equal(typeof result.fixPrompt, "string");
     assert.match(result.fixPrompt, /button#buy/);
     assert.match(result.fixPrompt, /h1\.hero/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore and master fixPrompt", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Audit MCP"; },
+              url() { return currentUrl; },
+              async evaluate() {
+                const isPricing = currentUrl.includes("/pricing");
+                return { broken: 0, overflow: isPricing ? 28 : 0, clippedElements: [], occludedCtas: [] };
+              },
+              async screenshot({ path }) {
+                const png = makeUiPng();
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const result = await callMcpTool(
+      "proofrun_audit",
+      { afterUrl: "https://after.local", routes: ["/", "/pricing"], mobile: false },
+      { repo, launcher: fakeLauncher }
+    );
+    assert.equal(result.verdict, "FAIL");
+    assert.equal(result.routes.length, 2);
+    assert.ok(typeof result.healthScore === "number" && result.healthScore < 100);
+    assert.match(result.fixPrompt, /\/pricing/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
