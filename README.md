@@ -33,7 +33,21 @@ node bin/proofrun.mjs compare http://localhost:3000
 
 # Print or post clean Markdown summary to your GitHub PR
 node bin/proofrun.mjs pr
-node bin/proofrun.mjs pr --post
+node bin/proofrun.mjs pr --post --attach
+```
+
+### 4. GitHub Actions (Zero-Install CI)
+Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bucket, no SaaS keys. See [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml) for a full workflow.
+
+```yaml
+- uses: solve-for-x-labs/proofrun@v1
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  with:
+    before-url: https://your-prod.example.com
+    after-url: https://your-preview.example.com
+    post-comment: "true"
+    attach: "true"
 ```
 
 ---

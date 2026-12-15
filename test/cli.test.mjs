@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 const run = promisify(execFile);
@@ -40,4 +40,185 @@ test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   assert.match(help.stdout, /--freeze-animations/);
   assert.match(help.stdout, /--mask <selector>/);
   assert.match(help.stdout, /--color-scheme light\|dark/);
+});
+
+function extractActionRunScript(actionYaml) {
+  const lines = actionYaml.split("\n");
+  const start = lines.findIndex((line) => /^\s+run:\s*\|\s*$/.test(line));
+  assert.ok(start >= 0, "action.yml must contain a block-scalar run: | step");
+  const scriptLines = [];
+  let baseIndent = null;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") {
+      scriptLines.push("");
+      continue;
+    }
+    const indent = line.match(/^ */)[0].length;
+    if (baseIndent === null) baseIndent = indent;
+    if (indent < baseIndent) break;
+    scriptLines.push(line.slice(baseIndent));
+  }
+  return scriptLines.join("\n").trim() + "\n";
+}
+
+test("GitHub Composite Action (action.yml) satisfies contract, security, docs, and packaging checks", async () => {
+  const [actionYaml, exampleYml, pkgJson, readmeEn, readmeKo] = await Promise.all([
+    readFile("action.yml", "utf8"),
+    readFile("examples/ci/visual-diff-pr.yml", "utf8"),
+    readFile("package.json", "utf8"),
+    readFile("README.md", "utf8"),
+    readFile("README.ko.md", "utf8")
+  ]);
+
+  const pkg = JSON.parse(pkgJson);
+  assert.ok(pkg.files.includes("action.yml"), "package.json files must include action.yml");
+
+  assert.match(actionYaml, /using:\s*["']?composite["']?/);
+  assert.match(actionYaml, /uses:\s*actions\/setup-node@v4/);
+  for (const input of [
+    "before-url:",
+    "after-url:",
+    "baseline:",
+    "attach:",
+    "asset-tag:",
+    "post-comment:",
+    "freeze-animations:",
+    "mask:",
+    "color-scheme:",
+    "max-diff:",
+    "fail-on-diff:",
+    "lang:"
+  ]) {
+    assert.ok(actionYaml.includes(input), `action.yml missing input ${input}`);
+  }
+  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:"]) {
+    assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
+  }
+
+  const runScript = extractActionRunScript(actionYaml);
+  assert.doesNotMatch(
+    runScript,
+    /\$\{\{\s*inputs\./,
+    "action.yml run script must pass inputs via env rather than interpolating ${{ inputs.* }} directly"
+  );
+  assert.match(runScript, /GITHUB_ACTION_PATH.*bin\/proofrun\.mjs/);
+
+  assert.match(exampleYml, /uses:\s*solve-for-x-labs\/proofrun@/);
+  assert.doesNotMatch(exampleYml, /playwright install/, "visual-diff-pr.yml must stay zero-install without playwright install");
+  assert.match(readmeEn, /uses:\s*solve-for-x-labs\/proofrun@/);
+  assert.match(readmeKo, /uses:\s*solve-for-x-labs\/proofrun@/);
+});
+
+test("GitHub Composite Action shell step builds safe argv, writes outputs, posts PR comment on FAIL, and propagates exit 3", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  const runScript = extractActionRunScript(actionYaml);
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-test-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    const outDir = join(repoDir, ".proofrun", "compare");
+    const callsLog = join(workDir, "calls.json");
+    const ghOutput = join(workDir, "github_output.txt");
+    const pwnMarker = join(workDir, "pwned");
+
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+    await writeFile(ghOutput, "", "utf8");
+
+    // Stub CLI recording exact argv without executing a real browser or gh
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+appendFileSync(${JSON.stringify(callsLog)}, JSON.stringify(argv) + "\\n");
+if (argv[0] === "compare") {
+  const outIdx = argv.indexOf("--out");
+  const out = outIdx >= 0 ? argv[outIdx + 1] : join(process.cwd(), ".proofrun", "compare");
+  mkdirSync(out, { recursive: true });
+  const verdict = process.env.STUB_VERDICT || "PASS";
+  writeFileSync(join(out, "compare.json"), JSON.stringify({ verdict }) + "\\n");
+  writeFileSync(join(out, "report.html"), "<html></html>\\n");
+  writeFileSync(join(out, "pr-comment.md"), "### ProofRun\\n");
+  if (verdict === "FAIL") process.exit(3);
+}
+`,
+      "utf8"
+    );
+
+    const scriptPath = join(workDir, "step.sh");
+    await writeFile(scriptPath, runScript, "utf8");
+
+    let exitCode = 0;
+    try {
+      await run("bash", ["-e", scriptPath], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          GITHUB_ACTION_PATH: fakeActionDir,
+          GITHUB_OUTPUT: ghOutput,
+          STUB_VERDICT: "FAIL",
+          INPUT_BEFORE_URL: "https://prod.example.com",
+          INPUT_AFTER_URL: "https://preview.example.com",
+          INPUT_BASELINE: "",
+          INPUT_REPO: repoDir,
+          INPUT_OUT: outDir,
+          INPUT_MOBILE: "true",
+          INPUT_FULL_PAGE: "false",
+          INPUT_MAX_DIFF: "0.02",
+          INPUT_FREEZE_ANIMATIONS: "true",
+          INPUT_MASK: `.clock\n[data-ts="$(touch ${pwnMarker})"]\n`,
+          INPUT_COLOR_SCHEME: "dark",
+          INPUT_LANG: "en",
+          INPUT_POST_COMMENT: "true",
+          INPUT_ATTACH: "true",
+          INPUT_ASSET_TAG: "proofrun-ci-assets",
+          INPUT_PR: "42",
+          INPUT_FAIL_ON_DIFF: "true"
+        }
+      });
+    } catch (err) {
+      exitCode = err.code;
+    }
+
+    assert.equal(exitCode, 3, "FAIL verdict with fail-on-diff=true must propagate exit code 3");
+
+    const calls = (await readFile(callsLog, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(calls.length, 2, "must invoke compare and then pr --post even when compare fails with exit 3");
+
+    const [compareCall, prCall] = calls;
+    assert.equal(compareCall[0], "compare");
+    assert.equal(compareCall[1], "https://prod.example.com");
+    assert.equal(compareCall[2], "https://preview.example.com");
+    assert.ok(compareCall.includes("--freeze-animations"));
+    assert.equal(compareCall[compareCall.indexOf("--color-scheme") + 1], "dark");
+    assert.equal(compareCall[compareCall.indexOf("--max-diff") + 1], "0.02");
+    const masks = [];
+    for (let i = 0; i < compareCall.length; i += 1) {
+      if (compareCall[i] === "--mask") masks.push(compareCall[i + 1]);
+    }
+    assert.deepEqual(masks, [".clock", `[data-ts="$(touch ${pwnMarker})"]`]);
+
+    assert.equal(prCall[0], "pr");
+    assert.equal(prCall[1], resolve(outDir, "compare.json"));
+    assert.ok(prCall.includes("--post"));
+    assert.ok(prCall.includes("--attach"));
+    assert.equal(prCall[prCall.indexOf("--asset-tag") + 1], "proofrun-ci-assets");
+    assert.equal(prCall[prCall.indexOf("--pr") + 1], "42");
+
+    const outputs = await readFile(ghOutput, "utf8");
+    assert.match(outputs, /^verdict=FAIL$/m);
+    assert.match(outputs, /^compare-path=.*compare\.json$/m);
+    assert.match(outputs, /^report-path=.*report\.html$/m);
+    assert.match(outputs, /^pr-comment-path=.*pr-comment\.md$/m);
+
+    await assert.rejects(() => readFile(pwnMarker), "shell metacharacters in mask input must never execute");
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
 });
