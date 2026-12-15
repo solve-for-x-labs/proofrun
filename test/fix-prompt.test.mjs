@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { buildFixPrompt, normalizeTargetTool } from "../bin/fix-prompt.mjs";
+
+test("normalizeTargetTool accepts supported AI builders and rejects invalid tool names", () => {
+  assert.equal(normalizeTargetTool(undefined), "universal");
+  assert.equal(normalizeTargetTool("CURSOR"), "cursor");
+  assert.equal(normalizeTargetTool(" lovable "), "lovable");
+  assert.equal(normalizeTargetTool("v0"), "v0");
+  assert.equal(normalizeTargetTool("claude-code"), "claude-code");
+  assert.throws(() => normalizeTargetTool("unknown-ide"), /Invalid target tool/);
+});
+
+test("buildFixPrompt compiles structured Korean & English fix prompts with DOM audit and spatial bounds", () => {
+  const failingManifest = {
+    schemaVersion: "0.2",
+    protocol: "pbp/1.0",
+    kind: "proofrun-visual-compare",
+    verdict: "FAIL",
+    beforeLabel: "https://prod.example.com/",
+    afterLabel: "http://localhost:3000/",
+    afterUrl: "http://localhost:3000/",
+    surfaces: [
+      {
+        id: "mobile",
+        labelKo: "모바일",
+        labelEn: "Mobile",
+        viewport: { width: 390, height: 844 },
+        ok: false,
+        diffPercent: 18.4,
+        diffBounds: { x: 16, y: 520, width: 358, height: 140 },
+        regionSummary: { top: 0, middle: 0.25, bottom: 0.75 },
+        overflowPx: 42,
+        brokenImages: 1,
+        domAudit: {
+          clippedCount: 1,
+          occludedCount: 1,
+          clippedElements: [
+            { tag: "h1", selector: "h1.hero-title", text: "팀 요금제 업그레이드", axis: "x", overflowPx: 28, rect: { x: 16, y: 80, width: 140, height: 32 } }
+          ],
+          occludedCtas: [
+            { tag: "button", selector: "button#pay-cta", text: "결제하기", occludedBy: "div.cookie-banner", rect: { x: 24, y: 740, width: 342, height: 48 } }
+          ]
+        },
+        issues: [
+          { kind: "overflow", titleKo: "가로 레이아웃 넘침 +42px", titleEn: "Horizontal overflow +42px", raw: "scrollWidth exceeds viewport 390px by 42px" },
+          { kind: "cta-occluded", titleKo: "클릭 버튼 가려짐 1개", titleEn: "1 occluded CTA button", raw: "cta-occluded: button#pay-cta (\"결제하기\") covered by div.cookie-banner at 195,764" },
+          { kind: "text-clipped", titleKo: "텍스트 잘림 감지 1개", titleEn: "1 clipped text element", raw: "text-clipped: h1.hero-title (\"팀 요금제 업그레이드\") overflow +28px (x)" }
+        ]
+      }
+    ]
+  };
+
+  const koLovable = buildFixPrompt(failingManifest, { lang: "ko", targetTool: "lovable" });
+  assert.equal(koLovable.verdict, "FAIL");
+  assert.equal(koLovable.hasIssues, true);
+  assert.equal(koLovable.issueCount, 3);
+  assert.equal(koLovable.targetTool, "lovable");
+  assert.match(koLovable.prompt, /Lovable/);
+  assert.match(koLovable.prompt, /390×844/);
+  assert.match(koLovable.prompt, /button#pay-cta/);
+  assert.match(koLovable.prompt, /div\.cookie-banner/);
+  assert.match(koLovable.prompt, /h1\.hero-title/);
+  assert.match(koLovable.prompt, /16,520 358×140/);
+  assert.match(koLovable.prompt, /하단 75%/);
+
+  const enCursor = buildFixPrompt(failingManifest, { lang: "en", targetTool: "cursor" });
+  assert.equal(enCursor.targetTool, "cursor");
+  assert.match(enCursor.prompt, /Cursor/);
+  assert.match(enCursor.prompt, /Mobile \(390×844\)/);
+  assert.match(enCursor.prompt, /Horizontal overflow \+42px/);
+  assert.match(enCursor.prompt, /button#pay-cta/);
+  assert.match(enCursor.prompt, /bottom 75%/);
+  assert.match(enCursor.prompt, /proofrun compare/);
+});
+
+test("buildFixPrompt returns clean pass result when manifest has no blocking issues", () => {
+  const passManifest = {
+    verdict: "PASS",
+    afterLabel: "http://localhost:3000/",
+    surfaces: [
+      { id: "desktop", labelKo: "데스크톱", labelEn: "Desktop", viewport: { width: 1280, height: 800 }, ok: true, diffPercent: 0, issues: [] }
+    ]
+  };
+  const res = buildFixPrompt(passManifest, { lang: "en" });
+  assert.equal(res.verdict, "PASS");
+  assert.equal(res.hasIssues, false);
+  assert.equal(res.issueCount, 0);
+  assert.match(res.prompt, /No blocking UI issues/i);
+});
+
+test("schemas/pbp-v1.schema.json is a valid Draft 2020-12 JSON Schema covering PBP v1 fields", async () => {
+  const raw = await readFile(resolve("schemas/pbp-v1.schema.json"), "utf8");
+  const schema = JSON.parse(raw);
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.match(schema.$id, /pbp-v1\.schema\.json/);
+  assert.equal(schema.type, "object");
+  for (const prop of ["schemaVersion", "protocol", "kind", "verdict", "fingerprint", "surfaces", "fixPrompt", "signOff", "artifactSha256"]) {
+    assert.ok(schema.properties[prop], `PBP v1 schema missing property: ${prop}`);
+  }
+  const surfaceProps = schema.$defs.surface.properties;
+  for (const prop of ["diffBounds", "regionSummary", "domAudit", "issues"]) {
+    assert.ok(surfaceProps[prop], `PBP v1 surface schema missing property: ${prop}`);
+  }
+  const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
+  assert.equal(pkg.exports["./fix-prompt"], "./bin/fix-prompt.mjs");
+  assert.equal(pkg.exports["./schemas/pbp-v1.schema.json"], "./schemas/pbp-v1.schema.json");
+});

@@ -11,7 +11,7 @@
     } catch (e) {}
   </script>
   <title>ProofRun — Before / After UI Visual Diff</title>
-  <meta name="description" content="Zero-install Before/After visual diff and PR proof verifier using your local Chrome.">
+  <meta name="description" content="Zero-install Before/After visual diff, DOM geometry audit, and 1-click AI fix prompt verifier.">
   <style>
     :root {
       color-scheme: light;
@@ -24,6 +24,7 @@
       --ink-2: #4e5968;
       --ink-3: #8b95a1;
       --accent: #3182f6;
+      --accent-hover: #1b64da;
       --pass: #00a86b;
       --fail: #e53935;
       --shadow-frame: 0 12px 34px rgba(15, 23, 42, .08);
@@ -40,6 +41,7 @@
       --ink-2: #b4bcc8;
       --ink-3: #7d8694;
       --accent: #4c94ff;
+      --accent-hover: #3182f6;
       --pass: #22c58b;
       --fail: #f87171;
       --shadow-frame: 0 14px 36px rgba(0, 0, 0, .45);
@@ -65,17 +67,24 @@
     .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
     .nav-actions { display: flex; align-items: center; gap: 6px; }
 
-    button, .link-btn {
+    button, .link-btn, .file-btn {
       font: inherit; font-size: 13px; font-weight: 600;
       border: 0; background: transparent; color: var(--ink-2);
       border-radius: 8px; padding: 6px 11px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
+      min-inline-size: 24px; min-block-size: 30px;
     }
-    button:hover, .link-btn:hover { background: var(--track); color: var(--ink); }
-    button:focus-visible, .link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:hover, .link-btn:hover, .file-btn:hover { background: var(--track); color: var(--ink); }
+    button:focus-visible, .link-btn:focus-visible, .file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
     .link-btn.primary { background: var(--ink); color: var(--bg); padding: 6px 13px; }
     .link-btn.primary:hover { opacity: .88; background: var(--ink); color: var(--bg); }
+    button.btn-accent { background: var(--accent); color: #ffffff; padding: 6px 12px; }
+    button.btn-accent:hover { background: var(--accent-hover); color: #ffffff; }
+    button.btn-outline, .file-btn.outline {
+      background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink);
+    }
     .icon-btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     .shell { max-width: 1020px; margin: 0 auto; padding: 48px 24px 80px; }
     .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
@@ -98,6 +107,7 @@
       display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
       margin-bottom: 12px;
     }
+    .bar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 9px; }
     .seg-btn {
       padding: 5px 12px; border-radius: 7px; font-size: 13px; font-weight: 600;
@@ -113,8 +123,10 @@
     .stage {
       background: var(--stage); border: 1px solid var(--line);
       border-radius: 16px; padding: 20px;
-      display: flex; justify-content: center;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      transition: border-color .15s ease;
     }
+    .stage.dragover { border-color: var(--accent); }
     .compare-frame {
       position: relative; width: 100%; max-width: 880px;
       border-radius: 12px; overflow: hidden;
@@ -141,6 +153,7 @@
     .corner-tag.right { right: 12px; }
     .compare-frame.dragging .corner-tag { opacity: 0; }
     .range-a11y { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+    .compare-frame:has(.range-a11y:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 
     .side-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .shot-btn {
@@ -149,6 +162,13 @@
     }
     .shot-btn:hover { background: #fff; }
     .shot-btn img { width: 100%; display: block; }
+
+    .studio-bar {
+      width: 100%; max-width: 880px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding-top: 12px; border-top: 1px solid var(--line);
+    }
+    .studio-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     .cmds {
       margin-top: 32px;
@@ -185,6 +205,11 @@
       position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
       background: var(--ink); color: var(--bg); padding: 8px 16px;
       border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity .15s ease;
+    }
+    .toast.visible { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .toast, .corner-tag, .stage { transition: none; }
     }
     @media (max-width: 780px) {
       .cmds, .side-grid { grid-template-columns: 1fr; }
@@ -210,7 +235,7 @@
   <section class="hero">
     <div>
       <h1 data-i18n="heroTitle">UI 변경, 말 대신 슬라이더로 검증하세요</h1>
-      <p data-i18n="heroSub">내 PC의 Chrome으로 설치 없이 Before / After 화면을 비교하고 PR에 붙입니다</p>
+      <p data-i18n="heroSub">이미지 2장을 끌어다 놓거나 로컬 Chrome으로 설치 없이 Before / After 화면을 비교하고 수정 프롬프트를 복사합니다</p>
     </div>
     <div class="cmd-pill">
       <code>proofrun ui</code>
@@ -225,9 +250,30 @@
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="side" data-i18n="mSide">나란히</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
       </div>
-      <span class="stat-chip"><span class="dot"></span><span data-i18n="diffStat">4.8% 변경 · 오류 0</span></span>
+      <div class="bar-right">
+        <span class="stat-chip"><span class="dot"></span><span id="diffStatText" data-i18n="diffStat">4.8% 변경 · 오류 0</span></span>
+      </div>
     </div>
-    <div class="stage" id="stageMount"></div>
+    <div class="stage" id="stageDrop">
+      <div id="stageMount" style="width:100%;display:flex;justify-content:center"></div>
+      <div class="studio-bar">
+        <div class="studio-group">
+          <label class="file-btn outline">
+            <span data-i18n="pickBefore">Before 선택</span>
+            <input id="beforeFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+          </label>
+          <label class="file-btn outline">
+            <span data-i18n="pickAfter">After 선택</span>
+            <input id="afterFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+          </label>
+          <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
+        </div>
+        <div class="studio-group">
+          <button type="button" id="copyFixPromptBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+          <button type="button" id="downloadReceiptBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="cmds">
@@ -236,17 +282,17 @@
       <code>proofrun compare &lt;before&gt; &lt;after&gt;</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c2">수정 전 기준 저장</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs baseline http://localhost:3000" data-i18n="copy">복사</button></div>
-      <code>proofrun baseline &lt;url&gt;</code>
+      <div class="cmd-top"><span data-i18n="c2">수정 프롬프트 생성</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs fix-prompt --tool cursor" data-i18n="copy">복사</button></div>
+      <code>proofrun fix-prompt --tool cursor</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 출력</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs pr" data-i18n="copy">복사</button></div>
-      <code>proofrun pr --post</code>
+      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 출력</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs pr --post --attach" data-i18n="copy">복사</button></div>
+      <code>proofrun pr --post --attach</code>
     </div>
   </section>
 
   <footer>
-    <span>ProofRun · MIT</span>
+    <span>ProofRun · MIT · PBP v1</span>
     <a href="https://github.com/solve-for-x-labs/proofrun" target="_blank" rel="noreferrer">solve-for-x-labs/proofrun</a>
   </footer>
 </main>
@@ -259,37 +305,61 @@
   <img id="lbImg" class="lb-img" alt="">
 </dialog>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 const COPY = {
   ko: {
     heroTitle: "UI 변경, 말 대신 슬라이더로 검증하세요",
-    heroSub: "내 PC의 Chrome으로 설치 없이 Before / After 화면을 비교하고 PR에 붙입니다",
+    heroSub: "이미지 2장을 끌어다 놓거나 로컬 Chrome으로 설치 없이 Before / After 화면을 비교하고 수정 프롬프트를 복사합니다",
     copy: "복사",
     mSlider: "슬라이더",
     mSide: "나란히",
     mDiff: "차이 강조",
     diffStat: "4.8% 변경 · 오류 0",
+    pickBefore: "Before 선택",
+    pickAfter: "After 선택",
+    resetSample: "샘플 복원",
+    copyFix: "AI 수정 프롬프트 복사",
+    saveReceipt: "승인 영수증 저장",
+    unchanged: "변경 없음",
+    changed: "변경",
+    top: "상단",
+    middle: "중단",
+    bottom: "하단",
     c1: "URL 대 URL 비교",
-    c2: "수정 전 기준 저장",
+    c2: "수정 프롬프트 생성",
     c3: "PR 코멘트 출력",
     closeBtn: "닫기",
-    copied: "복사됨"
+    copied: "복사됨",
+    copyFailed: "복사 실패",
+    receiptSaved: "승인 영수증 저장됨"
   },
   en: {
     heroTitle: "Verify UI changes with a live slider, not claims",
-    heroSub: "Zero-install Before / After visual diff using your local Chrome, ready for PRs and AI agents",
+    heroSub: "Drop 2 screenshots right here or run zero-install Chrome visual diffs and copy 1-click AI fix prompts",
     copy: "Copy",
     mSlider: "Slider",
     mSide: "Side by side",
     mDiff: "Diff",
     diffStat: "4.8% changed · 0 errors",
+    pickBefore: "Choose Before",
+    pickAfter: "Choose After",
+    resetSample: "Reset sample",
+    copyFix: "Copy AI Fix Prompt",
+    saveReceipt: "Save Sign-Off Receipt",
+    unchanged: "No visual change",
+    changed: "changed",
+    top: "top",
+    middle: "middle",
+    bottom: "bottom",
     c1: "URL vs URL diff",
-    c2: "Save local baseline",
+    c2: "Compile AI fix prompt",
     c3: "Post to GitHub PR",
     closeBtn: "Close",
-    copied: "Copied"
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    receiptSaved: "Receipt saved"
   }
 };
 
@@ -328,12 +398,27 @@ function makeProductSvg(variant) {
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 
-const IMGS = {
-  before: makeProductSvg("before"),
-  after: makeProductSvg("after"),
-  diff: makeProductSvg("diff")
+const SAMPLE_STATE = {
+  isCustom: false,
+  beforeName: "sample-before.svg",
+  afterName: "sample-after.svg",
+  beforeSrc: makeProductSvg("before"),
+  afterSrc: makeProductSvg("after"),
+  diffSrc: makeProductSvg("diff"),
+  width: 880,
+  height: 470,
+  sameDimensions: true,
+  diffPixels: 19852,
+  totalPixels: 413600,
+  diffRatio: 0.048,
+  diffPercent: 4.8,
+  diffBounds: { x: 56, y: 138, width: 768, height: 256 },
+  regionSummary: { top: 0.18, middle: 0.34, bottom: 0.48 }
 };
 
+let activeDiff = { ...SAMPLE_STATE };
+let customBefore = null;
+let customAfter = null;
 let lang = "ko";
 let mode = "slider";
 let splitPct = 52;
@@ -352,22 +437,192 @@ document.getElementById("themeBtn").addEventListener("click", () => {
   syncThemeIcon();
 });
 
+let toastTimer = null;
+let lastStatus = "";
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  clearTimeout(toastTimer);
+  let out = msg;
+  if (out === lastStatus) out += "\u00A0";
+  lastStatus = out;
+  toast.textContent = "";
+  requestAnimationFrame(() => {
+    toast.textContent = out;
+    toast.classList.add("visible");
+  });
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("visible");
+    toast.textContent = "";
+  }, 1800);
+}
+
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopy(text);
+  }
+}
+
+async function sha256Text(text) {
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return "0".repeat(64);
+}
+
+function loadImage(src) {
+  return new Promise((resolveImg, rejectImg) => {
+    const img = new Image();
+    img.onload = () => resolveImg(img);
+    img.onerror = () => rejectImg(new Error("Image decode failed"));
+    img.src = src;
+  });
+}
+
+function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
+  const width = Math.max(beforeImg.naturalWidth || beforeImg.width, afterImg.naturalWidth || afterImg.width);
+  const height = Math.max(beforeImg.naturalHeight || beforeImg.height, afterImg.naturalHeight || afterImg.height);
+  const sameDimensions = (beforeImg.naturalWidth === afterImg.naturalWidth) && (beforeImg.naturalHeight === afterImg.naturalHeight);
+
+  const cA = document.createElement("canvas");
+  const cB = document.createElement("canvas");
+  const cOut = document.createElement("canvas");
+  cA.width = cB.width = cOut.width = width;
+  cA.height = cB.height = cOut.height = height;
+
+  const ctxA = cA.getContext("2d", { willReadFrequently: true });
+  const ctxB = cB.getContext("2d", { willReadFrequently: true });
+  const ctxOut = cOut.getContext("2d");
+  ctxA.fillStyle = "#ffffff";
+  ctxA.fillRect(0, 0, width, height);
+  ctxB.fillStyle = "#ffffff";
+  ctxB.fillRect(0, 0, width, height);
+  ctxA.drawImage(beforeImg, 0, 0);
+  ctxB.drawImage(afterImg, 0, 0);
+
+  const dataA = ctxA.getImageData(0, 0, width, height).data;
+  const dataB = ctxB.getImageData(0, 0, width, height).data;
+  const outImg = ctxOut.createImageData(width, height);
+  const out = outImg.data;
+
+  let diffPixels = 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  let topCount = 0, midCount = 0, botCount = 0;
+  const thirdH = height / 3;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const delta = Math.max(
+        Math.abs(dataA[i] - dataB[i]),
+        Math.abs(dataA[i + 1] - dataB[i + 1]),
+        Math.abs(dataA[i + 2] - dataB[i + 2]),
+        Math.abs(dataA[i + 3] - dataB[i + 3])
+      );
+      if (delta > channelTolerance) {
+        diffPixels += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (y < thirdH) topCount += 1;
+        else if (y < thirdH * 2) midCount += 1;
+        else botCount += 1;
+        out[i] = 239; out[i + 1] = 68; out[i + 2] = 68; out[i + 3] = 235;
+      } else {
+        const lum = Math.round(0.299 * dataB[i] + 0.587 * dataB[i + 1] + 0.114 * dataB[i + 2]);
+        const soft = Math.round(lum * 0.35 + 255 * 0.65);
+        out[i] = soft; out[i + 1] = soft; out[i + 2] = soft; out[i + 3] = 255;
+      }
+    }
+  }
+  ctxOut.putImageData(outImg, 0, 0);
+
+  const totalPixels = width * height;
+  const diffRatio = totalPixels > 0 ? Number((diffPixels / totalPixels).toFixed(6)) : 0;
+  const diffPercent = Number((diffRatio * 100).toFixed(2));
+  return {
+    width,
+    height,
+    sameDimensions,
+    diffPixels,
+    totalPixels,
+    diffRatio,
+    diffPercent,
+    diffBounds: diffPixels > 0 ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null,
+    regionSummary: diffPixels > 0
+      ? {
+          top: Number((topCount / diffPixels).toFixed(4)),
+          middle: Number((midCount / diffPixels).toFixed(4)),
+          bottom: Number((botCount / diffPixels).toFixed(4))
+        }
+      : { top: 0, middle: 0, bottom: 0 },
+    diffSrc: cOut.toDataURL("image/png")
+  };
+}
+
+function buildFixPromptText(state, isKo) {
+  const b = state.diffBounds;
+  const r = state.regionSummary;
+  const area = b ? `${b.x},${b.y} ${b.width}×${b.height}` : "-";
+  const bands = [
+    [isKo ? "상단" : "top", Math.round(r.top * 100)],
+    [isKo ? "중단" : "middle", Math.round(r.middle * 100)],
+    [isKo ? "하단" : "bottom", Math.round(r.bottom * 100)]
+  ].filter(([, pct]) => pct > 0).map(([label, pct]) => `${label} ${pct}%`).join(", ");
+
+  return isKo
+    ? `ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요.\n\n- 비교: ${state.beforeName} → ${state.afterName} (${state.width}×${state.height})\n- 픽셀 변화: ${state.diffPercent}% · 변경 영역 ${area}${bands ? ` (${bands})` : ""}\n- 완료 기준: 레이아웃 넘침·텍스트 잘림·가려진 클릭 버튼 0건 유지`
+    : `Review the ProofRun visual diff and fix any unintended UI regressions.\n\n- Compare: ${state.beforeName} -> ${state.afterName} (${state.width}×${state.height})\n- Pixel diff: ${state.diffPercent}% · area ${area}${bands ? ` (${bands})` : ""}\n- Acceptance: 0 overflow, 0 clipped text, 0 occluded CTA buttons`;
+}
+
+function syncStatText() {
+  const t = COPY[lang];
+  const stat = document.getElementById("diffStatText");
+  if (!activeDiff.isCustom) {
+    stat.textContent = t.diffStat;
+    return;
+  }
+  const b = activeDiff.diffBounds;
+  const box = b ? ` · ${b.x},${b.y} ${b.width}×${b.height}` : "";
+  stat.textContent = activeDiff.diffPixels === 0 ? t.unchanged : `${activeDiff.diffPercent}% ${t.changed}${box}`;
+}
+
 function renderStage() {
   const mount = document.getElementById("stageMount");
   mount.innerHTML = "";
+  document.getElementById("resetSampleBtn").hidden = !activeDiff.isCustom;
+  syncStatText();
+
   if (mode === "slider") {
     const frame = document.createElement("div");
     frame.className = "compare-frame";
     frame.style.setProperty("--split", splitPct + "%");
 
     const afterImg = document.createElement("img");
-    afterImg.src = IMGS.after;
+    afterImg.src = activeDiff.afterSrc;
     afterImg.alt = "After";
 
     const beforeWrap = document.createElement("div");
     beforeWrap.className = "layer-before";
     const beforeImg = document.createElement("img");
-    beforeImg.src = IMGS.before;
+    beforeImg.src = activeDiff.beforeSrc;
     beforeImg.alt = "Before";
     beforeWrap.appendChild(beforeImg);
 
@@ -392,9 +647,11 @@ function renderStage() {
     slider.value = String(splitPct);
     slider.className = "range-a11y";
     slider.setAttribute("aria-label", "Before After comparison");
+    slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     slider.addEventListener("input", () => {
       splitPct = Number(slider.value);
       frame.style.setProperty("--split", splitPct + "%");
+      slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     });
     slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
     slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
@@ -405,7 +662,7 @@ function renderStage() {
   } else if (mode === "side") {
     const grid = document.createElement("div");
     grid.className = "side-grid";
-    for (const [label, src] of [["Before", IMGS.before], ["After", IMGS.after]]) {
+    for (const [label, src] of [["Before", activeDiff.beforeSrc], ["After", activeDiff.afterSrc]]) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "shot-btn";
@@ -423,12 +680,27 @@ function renderStage() {
     btn.className = "shot-btn";
     btn.style.maxWidth = "880px";
     const img = document.createElement("img");
-    img.src = IMGS.diff;
+    img.src = activeDiff.diffSrc;
     img.alt = "Diff";
     btn.appendChild(img);
-    btn.addEventListener("click", () => openLightbox("Diff", IMGS.diff));
+    btn.addEventListener("click", () => openLightbox("Diff", activeDiff.diffSrc));
     mount.appendChild(btn);
   }
+}
+
+async function applyCustomPair() {
+  if (!customBefore || !customAfter) return;
+  const [imgB, imgA] = await Promise.all([loadImage(customBefore.url), loadImage(customAfter.url)]);
+  const diff = computeCanvasDiff(imgB, imgA);
+  activeDiff = {
+    isCustom: true,
+    beforeName: customBefore.name,
+    afterName: customAfter.name,
+    beforeSrc: customBefore.url,
+    afterSrc: customAfter.url,
+    ...diff
+  };
+  renderStage();
 }
 
 function applyLang() {
@@ -461,17 +733,95 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
+document.getElementById("beforeFileInput").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  customBefore = { name: f.name, url: URL.createObjectURL(f) };
+  applyCustomPair();
+});
+document.getElementById("afterFileInput").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  customAfter = { name: f.name, url: URL.createObjectURL(f) };
+  applyCustomPair();
+});
+
+const stageDrop = document.getElementById("stageDrop");
+stageDrop.addEventListener("dragover", (e) => { e.preventDefault(); stageDrop.classList.add("dragover"); });
+stageDrop.addEventListener("dragleave", () => stageDrop.classList.remove("dragover"));
+stageDrop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  stageDrop.classList.remove("dragover");
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  if (files.length >= 2) {
+    customBefore = { name: files[0].name, url: URL.createObjectURL(files[0]) };
+    customAfter = { name: files[1].name, url: URL.createObjectURL(files[1]) };
+    applyCustomPair();
+  }
+});
+
+document.getElementById("resetSampleBtn").addEventListener("click", () => {
+  customBefore = null;
+  customAfter = null;
+  activeDiff = { ...SAMPLE_STATE };
+  renderStage();
+});
+
+document.getElementById("copyFixPromptBtn").addEventListener("click", async () => {
+  const ok = await copyTextSafe(buildFixPromptText(activeDiff, lang !== "en"));
+  showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
+});
+
+document.getElementById("downloadReceiptBtn").addEventListener("click", async () => {
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: "PASS",
+    status: "PASSED",
+    mode: "browser-canvas-diff",
+    beforeLabel: activeDiff.beforeName,
+    afterLabel: activeDiff.afterName,
+    capturedAt: new Date().toISOString(),
+    fingerprint: { gitHead: null, gitBranch: null, dirty: false, workingTreeSha256: null, capturedAt: new Date().toISOString() },
+    surfaces: [{
+      id: "browser-upload",
+      labelKo: "브라우저 비교",
+      labelEn: "Browser Compare",
+      viewport: { width: activeDiff.width, height: activeDiff.height },
+      ok: true,
+      diffPixels: activeDiff.diffPixels,
+      totalPixels: activeDiff.totalPixels,
+      diffRatio: activeDiff.diffRatio,
+      diffPercent: activeDiff.diffPercent,
+      diffBounds: activeDiff.diffBounds,
+      regionSummary: activeDiff.regionSummary,
+      sameDimensions: activeDiff.sameDimensions,
+      issues: []
+    }],
+    fixPrompt: {
+      ko: buildFixPromptText(activeDiff, true),
+      en: buildFixPromptText(activeDiff, false)
+    },
+    signOff: { decision: "APPROVED", signedAt: new Date().toISOString() }
+  };
+  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  showToast(COPY[lang].receiptSaved);
+});
+
 document.querySelectorAll("[data-mode]").forEach((b) => {
   b.addEventListener("click", () => { mode = b.dataset.mode; applyLang(); });
 });
 document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLang(); });
 document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(btn.getAttribute("data-copy")); } catch {}
-    const toast = document.getElementById("toast");
-    toast.textContent = COPY[lang].copied;
-    toast.hidden = false;
-    setTimeout(() => { toast.hidden = true; }, 1600);
+    const ok = await copyTextSafe(btn.getAttribute("data-copy"));
+    showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
   });
 });
 

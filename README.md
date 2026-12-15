@@ -58,7 +58,10 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bu
 - **Real Visual Truth, Not Mocked Unit Tests**:
   - Interactive **Slider / Side-by-Side / Pixel Diff Heatmap** HTML report (`report.html`, self-contained with embedded PNGs)
   - Pure-Node PNG **blank-screen detection** (catches white/black crash screens even on HTTP 200)
-  - **Mobile horizontal overflow detection** (`scrollWidth > innerWidth`)
+  - **Mobile horizontal overflow & DOM geometry audit** (`scrollWidth > innerWidth`, occluded CTA buttons via hit-testing, and clipped headings/labels)
+  - **1-Click AI Fix Prompt Compiler** (`proofrun fix-prompt`) turning failures + spatial `diffBounds` into copy-pasteable prompts for Lovable, v0, Cursor, or Claude Code
+  - **Serverless Browser Studio** (`viewer/index.html` & live GitHub Pages preview): drag & drop 2 screenshots for instant client-side Canvas diff, slider/heatmap, AI fix prompt copy, and PBP v1 Sign-Off Receipt
+  - **Open Proof Bundle Protocol v1** (`schemas/pbp-v1.schema.json`, Draft 2020-12 JSON Schema)
   - Broken `<img>`, HTTP 4xx/5xx, and JS console/page error capture
 - **Git-Freshness & AI Agent Guard**:
   - Binds every comparison to your exact Git `HEAD` + working-tree + untracked-file SHA-256 hash — editing a file after verification automatically invalidates stale proof.
@@ -76,6 +79,7 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bu
 | `proofrun baseline <url>` | Save a Before visual snapshot to `.proofrun/baseline/` |
 | `proofrun compare <after>` | Diff `<after>` against the saved baseline |
 | `proofrun pr [--post]` | Output or post Before / After Markdown table to the current GitHub PR |
+| `proofrun fix-prompt [compare.json]` | Compile a copy-pasteable AI fix prompt (`--tool universal\|cursor\|lovable\|v0\|claude-code`) |
 | `proofrun check <url>` | Single-URL desktop + mobile visual verification |
 | `proofrun doctor` | Verify Node 22+, Git, and detected local Chrome/Edge/Brave |
 | `proofrun mcp` | Start zero-dependency stdio MCP server for AI coding agents |

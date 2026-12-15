@@ -37,9 +37,46 @@ test("CLI exposes stable version and scoped JSON output", async () => {
 test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   const help = await run(process.execPath, ["bin/proofrun.mjs", "--help"]);
   assert.match(help.stdout, /proofrun pr \[compare\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
+  assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\]/);
   assert.match(help.stdout, /--freeze-animations/);
   assert.match(help.stdout, /--mask <selector>/);
   assert.match(help.stdout, /--color-scheme light\|dark/);
+});
+
+test("CLI fix-prompt outputs copy-pasteable AI fix prompts from compare.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-fixprompt-cli-"));
+  try {
+    const comparePath = join(dir, "compare.json");
+    await writeFile(comparePath, JSON.stringify({
+      schemaVersion: "0.2",
+      protocol: "pbp/1.0",
+      verdict: "FAIL",
+      afterLabel: "http://localhost:3000/",
+      surfaces: [{
+        id: "mobile",
+        labelKo: "모바일",
+        labelEn: "Mobile",
+        viewport: { width: 390, height: 844 },
+        ok: false,
+        diffPercent: 9.5,
+        overflowPx: 36,
+        issues: [{ kind: "overflow", titleKo: "가로 레이아웃 넘침 +36px", titleEn: "Horizontal overflow +36px", raw: "scrollWidth exceeds viewport 390px by 36px" }]
+      }]
+    }), "utf8");
+
+    const textOut = await run(process.execPath, ["bin/proofrun.mjs", "fix-prompt", comparePath, "--lang", "en", "--tool", "v0"]);
+    assert.match(textOut.stdout, /v0/);
+    assert.match(textOut.stdout, /Horizontal overflow \+36px/);
+
+    const jsonOut = await run(process.execPath, ["bin/proofrun.mjs", "fix-prompt", comparePath, "--lang", "ko", "--tool", "cursor", "--json"]);
+    const parsed = JSON.parse(jsonOut.stdout);
+    assert.equal(parsed.verdict, "FAIL");
+    assert.equal(parsed.targetTool, "cursor");
+    assert.equal(parsed.issueCount, 1);
+    assert.match(parsed.prompt, /Cursor/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 function extractActionRunScript(actionYaml) {

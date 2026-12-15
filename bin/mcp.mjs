@@ -121,7 +121,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_compare",
     description:
-      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps with spatial diffBounds and regionSummary telemetry, catch blank screens / mobile overflow / console & network errors, and bind visual proof into .proofrun/evidence.json.",
+      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps with spatial diffBounds and regionSummary telemetry, audit DOM geometry (occluded CTAs & clipped text), compile a 1-click AI Fix Prompt on failures, and bind visual proof into .proofrun/evidence.json.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -324,6 +324,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       reportPath: result.reportPath,
       prPath: result.prPath,
       prMarkdown: result.prMarkdownEn,
+      fixPrompt: result.manifest.fixPrompt?.en ?? null,
       surfaces: result.manifest.surfaces.map((s) => ({
         id: s.id,
         ok: s.ok,
@@ -331,6 +332,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         diffBounds: s.diffBounds,
         regionSummary: s.regionSummary,
         overflowPx: s.overflowPx,
+        domAudit: s.domAudit,
         issues: s.issues
       }))
     };

@@ -238,6 +238,65 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
     assert.equal(result.surfaces.length, 1);
     assert.deepEqual(result.surfaces[0].diffBounds, { x: 6, y: 12, width: 10, height: 6 });
     assert.deepEqual(result.surfaces[0].regionSummary, { top: 0, middle: 1, bottom: 0 });
+    assert.deepEqual(result.surfaces[0].domAudit, {
+      clippedCount: 0,
+      occludedCount: 0,
+      clippedElements: [],
+      occludedCtas: []
+    });
+    assert.equal(result.fixPrompt, null);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_compare surfaces domAudit failures and compiled fixPrompt", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "DOM Fail"; },
+              url() { return currentUrl; },
+              async evaluate() {
+                const isAfter = currentUrl.includes("after");
+                return {
+                  broken: 0,
+                  overflow: 0,
+                  clippedElements: isAfter ? [{ tag: "h1", selector: "h1.hero", text: "Headline", axis: "x", overflowPx: 22, rect: { x: 8, y: 12, width: 100, height: 28 } }] : [],
+                  occludedCtas: isAfter ? [{ tag: "button", selector: "button#buy", text: "Buy", occludedBy: "div.banner", rect: { x: 10, y: 200, width: 120, height: 40 } }] : []
+                };
+              },
+              async screenshot({ path }) {
+                const png = makeUiPng();
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const result = await callMcpTool(
+      "proofrun_compare",
+      { beforeUrl: "https://before.local/", afterUrl: "https://after.local/", mobile: false },
+      { repo, launcher: fakeLauncher }
+    );
+    assert.equal(result.verdict, "FAIL");
+    assert.equal(result.surfaces[0].domAudit.occludedCount, 1);
+    assert.equal(result.surfaces[0].domAudit.clippedCount, 1);
+    assert.equal(typeof result.fixPrompt, "string");
+    assert.match(result.fixPrompt, /button#buy/);
+    assert.match(result.fixPrompt, /h1\.hero/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
