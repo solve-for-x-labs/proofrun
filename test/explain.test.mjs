@@ -12,7 +12,9 @@ test("translateDiagnostic converts common web, network, JS, pixel, and Git error
     ["Timeout 20000ms exceeded", "timeout"],
     ["TypeError: Cannot read properties of undefined (reading 'map')", "js-typeerror"],
     ["Blank or single-color screen detected (100.0% uniform)", "blank-screen"],
-    ["STALE_REVERIFY_REQUIRED", "git-stale"]
+    ["STALE_REVERIFY_REQUIRED", "git-stale"],
+    ["cta-occluded: button#pay covered by div.modal at 200,400", "cta-occluded"],
+    ["text-clipped: h1.title overflow +24px (x)", "text-clipped"]
   ];
 
   for (const [raw, expectedId] of cases) {

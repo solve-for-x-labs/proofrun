@@ -476,3 +476,75 @@ test("live Chrome CDP deterministic capture: --mask hides dynamic timestamps, --
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("DOM geometry audit catches occluded CTAs and clipped text, embedding AI fix prompt in HTML and PR markdown", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const server = createServer((req, res) => {
+    const isAfter = req.url.includes("after");
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html>
+      <html><head><style>
+        body { margin: 0; padding: 24px; background: #fff; color: #111; font: 18px sans-serif; }
+        .clipped-head {
+          width: ${isAfter ? "60px" : "420px"};
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        .cta-wrap { position: relative; margin-top: 24px; width: 220px; height: 52px; }
+        #checkout-btn { width: 200px; height: 48px; background: #3182f6; color: #fff; border: 0; font-size: 16px; }
+        .blocker {
+          position: absolute; inset: 0; background: rgba(0, 0, 0, .5);
+          display: ${isAfter ? "block" : "none"};
+        }
+      </style></head>
+      <body>
+        <h1 class="clipped-head">Subscription Checkout Summary</h1>
+        <div class="cta-wrap">
+          <button id="checkout-btn" type="button">Complete Payment</button>
+          <div class="blocker"></div>
+        </div>
+      </body></html>`);
+  });
+
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-dom-audit-"));
+  try {
+    const res = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/before`,
+      afterUrl: `http://127.0.0.1:${port}/after`,
+      repo: repoDir,
+      mobile: false,
+      waitMs: 50
+    });
+
+    assert.equal(res.verdict, "FAIL");
+    assert.equal(res.manifest.protocol, "pbp/1.0");
+    const surf = res.manifest.surfaces[0];
+    assert.ok(surf.domAudit.occludedCount >= 1, "must detect occluded CTA button");
+    assert.ok(surf.domAudit.clippedCount >= 1, "must detect clipped heading text");
+    assert.ok(surf.issues.some((i) => i.kind === "cta-occluded"));
+    assert.ok(surf.issues.some((i) => i.kind === "text-clipped"));
+    assert.ok(res.manifest.fixPrompt?.ko && res.manifest.fixPrompt?.en);
+    assert.match(res.manifest.fixPrompt.en, /#checkout-btn/);
+    assert.match(res.manifest.fixPrompt.en, /\.clipped-head/);
+
+    const prMdEn = buildPrCommentMarkdown(res.manifest, { lang: "en" });
+    assert.match(prMdEn, /<details>/);
+    assert.match(prMdEn, /AI Fix Prompt/);
+    assert.match(prMdEn, /#checkout-btn/);
+
+    const html = await readFile(res.reportPath, "utf8");
+    assert.match(html, /copyFixPromptBtn/);
+    assert.match(html, /role="status"/);
+    assert.match(html, /#checkout-btn/);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

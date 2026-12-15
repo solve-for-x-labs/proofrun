@@ -58,7 +58,10 @@ node bin/proofrun.mjs pr --post --attach
 - **말이 아니라 픽셀로 검증**:
   - **슬라이더 · 나란히 · 차이 강조 히트맵** 단일 HTML 보고서 생성
   - HTTP 200이어도 흰/검은 빈 화면을 잡아내는 순수 Node 픽셀 분석
-  - **모바일 가로 레이아웃 넘침**(`scrollWidth > innerWidth`) 자동 감지
+  - **모바일 가로 레이아웃 넘침 & DOM 기하 감사**(`scrollWidth > innerWidth`, 다른 레이어에 가려진 클릭 버튼, 잘린 제목·라벨 자동 감지)
+  - **원클릭 AI 수정 프롬프트 생성**(`proofrun fix-prompt`): 실패 원인·변경 좌표(`diffBounds`)를 Lovable · v0 · Cursor · Claude Code에 바로 붙여넣는 프롬프트로 컴파일
+  - **서버리스 브라우저 스튜디오**(`viewer/index.html` 및 GitHub Pages): PNG/JPG 2장을 끌어다 놓으면 업로드 없이 즉시 픽셀 비교·슬라이더·히트맵·수정 프롬프트 복사·PBP v1 승인 영수증 저장
+  - **Open Proof Bundle Protocol v1**(`schemas/pbp-v1.schema.json`, JSON Schema Draft 2020-12)
   - 깨진 이미지, HTTP 4xx/5xx, JS 콘솔 오류 자동 차단
 - **AI 코딩 에이전트 가드 & Git 최신성 바인딩**:
   - 모든 검증 결과에 Git `HEAD`와 미커밋·미추적 파일 SHA-256 지문을 바인딩해 검증 이후 코드가 바뀌면 자동 무효화합니다.
@@ -76,6 +79,7 @@ node bin/proofrun.mjs pr --post --attach
 | `proofrun baseline <url>` | 수정 전 기준 화면 저장 |
 | `proofrun compare <after>` | 저장된 기준 화면과 현재 URL 자동 비교 |
 | `proofrun pr [--post]` | GitHub PR용 마크다운 표 출력 또는 바로 코멘트 등록 |
+| `proofrun fix-prompt [compare.json]` | AI 빌더용 수정 프롬프트 출력 (`--tool universal\|cursor\|lovable\|v0\|claude-code`) |
 | `proofrun doctor` | Node 22+, Git, 감지된 로컬 Chrome 환경 확인 |
 | `proofrun mcp` | AI 에이전트용 stdio MCP 서버 실행 |
 

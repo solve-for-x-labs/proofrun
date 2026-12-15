@@ -10,7 +10,7 @@
       if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
     } catch (e) {}
   </script>
-  <title>ProofRun Viewer</title>
+  <title>ProofRun Studio</title>
   <style>
     :root {
       color-scheme: light;
@@ -64,8 +64,8 @@
 
     .nav-wrap { border-bottom: 1px solid var(--line); background: var(--bg); }
     .nav {
-      max-width: 920px; margin: 0 auto; padding: 14px 24px;
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      max-width: 980px; margin: 0 auto; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
     .brand-group { display: flex; align-items: center; gap: 10px; }
     .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
@@ -78,48 +78,26 @@
       border: 0; background: transparent; color: var(--ink-2);
       border-radius: 8px; padding: 7px 12px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
+      min-inline-size: 24px; min-block-size: 32px;
       transition: background .12s ease, color .12s ease;
     }
     button:hover, .file-label:hover { background: var(--track); color: var(--ink); }
     button:focus-visible, .file-label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.btn-primary { background: var(--accent); color: #fff; border-radius: 10px; padding: 8px 14px; }
     button.btn-primary:hover { background: var(--accent-hover); color: #fff; }
-    .file-label.outline { background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink); border-radius: 10px; padding: 9px 15px; }
+    button.btn-outline, .file-label.outline {
+      background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink);
+      border-radius: 10px; padding: 8px 14px;
+    }
     .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
 
-    .shell { max-width: 920px; margin: 0 auto; padding: 40px 24px 80px; }
-    .intro h1 { margin: 0 0 8px; font-size: clamp(24px, 3.2vw, 30px); font-weight: 700; letter-spacing: -.025em; }
-    .intro p { margin: 0; font-size: 15px; color: var(--ink-2); }
-
-    .dropzone {
-      margin-top: 24px; border: 1px dashed var(--line-strong); border-radius: 18px; padding: 36px 24px;
-      text-align: center; background: var(--surface);
-      transition: border-color .15s ease, background .15s ease;
+    .shell { max-width: 980px; margin: 0 auto; padding: 36px 24px 80px; }
+    .head-row {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
     }
-    .dropzone.dragover { border-color: var(--accent); background: var(--track); }
-    .dropzone strong { display: block; font-size: 15px; font-weight: 700; }
-    .dropzone p { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
-    .drop-actions { margin-top: 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .intro h1 { margin: 0; font-size: clamp(24px, 3.2vw, 30px); font-weight: 700; letter-spacing: -.025em; }
+    .intro p { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); }
 
-    .canvas { margin-top: 32px; }
-    .status-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
-    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; background: var(--pass); }
-    .dot.warn { background: var(--warn); }
-    .dot.fail { background: var(--fail); }
-    .status-line.pass { color: var(--pass); }
-    .status-line.warn { color: var(--warn); }
-    .status-line.fail { color: var(--fail); }
-    .headline { margin: 8px 0 6px; font-size: clamp(22px, 3vw, 28px); font-weight: 700; letter-spacing: -.025em; }
-    .meta-sub { margin: 0; font-size: 14px; color: var(--ink-3); }
-    .demo-note {
-      margin-top: 14px; padding: 11px 14px; border-radius: 10px;
-      background: var(--surface); border: 1px solid var(--line);
-      font-size: 13px; color: var(--ink-2);
-    }
-
-    .stage-wrap { margin-top: 24px; }
-    .stage-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 10px; }
     .seg-btn {
       padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
@@ -127,9 +105,67 @@
       display: inline-flex; align-items: center; gap: 6px;
     }
     .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
-    .stage-hint { font-size: 13px; color: var(--ink-3); }
 
-    .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    .drop-pair {
+      margin-top: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+    }
+    .slot-drop {
+      border: 1px dashed var(--line-strong); border-radius: 14px; padding: 20px 18px;
+      background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .slot-drop.dragover { border-color: var(--accent); background: var(--track); }
+    .slot-meta { min-width: 0; }
+    .slot-meta strong { display: block; font-size: 14px; font-weight: 700; }
+    .slot-meta span { display: block; font-size: 12.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .studio-panel { margin-top: 24px; }
+    .bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .stat-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 700; color: var(--ink-2);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; background: var(--pass); }
+    .dot.warn { background: var(--warn); }
+    .dot.fail { background: var(--fail); }
+
+    .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+    .stage-center { display: flex; justify-content: center; }
+
+    .compare-frame {
+      position: relative; width: 100%; max-width: 880px;
+      border-radius: 12px; overflow: hidden;
+      background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
+      user-select: none; touch-action: none;
+      --split: 50%;
+    }
+    .compare-frame img { display: block; width: 100%; height: auto; pointer-events: none; }
+    .layer-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+    .layer-before img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+    .divider { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; background: var(--accent); transform: translateX(-1px); pointer-events: none; }
+    .handle {
+      position: absolute; top: 50%; left: var(--split); transform: translate(-50%, -50%);
+      width: 36px; height: 36px; border-radius: 999px; background: #fff; color: #191f28;
+      border: 1px solid rgba(15, 23, 42, .14); box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
+      display: flex; align-items: center; justify-content: center; cursor: ew-resize;
+    }
+    .corner-tag {
+      position: absolute; bottom: 12px; padding: 3px 9px; border-radius: 6px;
+      background: rgba(25, 31, 40, .74); color: #fff; font-size: 11.5px; font-weight: 600;
+      pointer-events: none; transition: opacity .15s ease;
+    }
+    .corner-tag.left { left: 12px; }
+    .corner-tag.right { right: 12px; }
+    .compare-frame.dragging .corner-tag { opacity: 0; }
+    .range-a11y { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+    .compare-frame:has(.range-a11y:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .side-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .shot-trigger {
       display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0;
       border-radius: 12px; overflow: hidden;
@@ -139,6 +175,39 @@
     .shot-trigger:hover { background: #ffffff; }
     .shot-trigger img { max-width: 100%; max-height: 540px; width: auto; height: auto; display: block; margin: 0 auto; background: #ffffff; }
     .no-shot { padding: 56px 20px; text-align: center; color: var(--ink-3); font-size: 14px; }
+
+    .action-bar {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .action-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .region-text { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .status-bubble {
+      font-size: 12.5px; font-weight: 600; color: var(--pass);
+      opacity: 0; transition: opacity .15s ease;
+    }
+    .status-bubble.visible { opacity: 1; }
+    .status-bubble.failed { color: var(--fail); }
+
+    .dropzone {
+      margin-top: 22px; border: 1px dashed var(--line-strong); border-radius: 18px; padding: 36px 24px;
+      text-align: center; background: var(--surface);
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: var(--track); }
+    .dropzone strong { display: block; font-size: 15px; font-weight: 700; }
+    .dropzone p { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
+    .drop-actions { margin-top: 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+    .canvas { margin-top: 28px; }
+    .status-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .status-line.pass { color: var(--pass); }
+    .status-line.warn { color: var(--warn); }
+    .status-line.fail { color: var(--fail); }
+    .headline { margin: 8px 0 6px; font-size: clamp(22px, 3vw, 28px); font-weight: 700; letter-spacing: -.025em; }
+    .meta-sub { margin: 0; font-size: 14px; color: var(--ink-3); }
+    .stage-wrap { margin-top: 22px; }
+    .stage-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .stage-foot {
       margin-top: 14px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
@@ -156,9 +225,13 @@
     .lb-head h1 { font-size: 16px; margin: 0; font-weight: 700; }
     .lb-img { max-width: 100%; max-height: 76vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
 
+    @media (prefers-reduced-motion: reduce) {
+      .status-bubble, .corner-tag, button, .file-label { transition: none; }
+    }
     @media (max-width: 680px) {
       .nav { padding: 12px 16px; }
       .shell { padding: 24px 16px 64px; }
+      .drop-pair, .side-grid { grid-template-columns: 1fr; }
       .stage { padding: 14px; }
     }
   </style>
@@ -169,12 +242,12 @@
     <div class="brand-group">
       <span class="brand">ProofRun</span>
       <span class="crumb-sep">/</span>
-      <span class="crumb-name">Viewer</span>
+      <span class="crumb-name">Studio</span>
     </div>
     <div class="nav-actions">
       <button type="button" id="sampleBtn" class="btn-primary" data-i18n="sampleBtn">샘플 보기</button>
       <button type="button" id="langBtn">EN</button>
-      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환" title="다크 모드 전환">
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
         <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
     </div>
@@ -182,47 +255,104 @@
 </div>
 
 <main class="shell">
-  <section class="intro">
-    <h1 data-i18n="title">실제 화면을 바로 확인하세요</h1>
-  </section>
-
-  <section class="dropzone" id="dropzone" aria-label="Evidence file dropzone">
-    <strong data-i18n="dropTitle">결과 폴더를 끌어다 놓으세요</strong>
-    <p data-i18n="dropSub">브라우저 안에서만 열립니다</p>
-    <div class="drop-actions">
-      <label class="file-label outline">
-        <span data-i18n="pickFiles">파일 선택</span>
-        <input id="fileInput" type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp,.webm" class="sr-only">
-      </label>
-      <label class="file-label outline">
-        <span data-i18n="pickFolder">폴더 열기</span>
-        <input id="folderInput" type="file" webkitdirectory multiple class="sr-only">
-      </label>
+  <div class="head-row">
+    <section class="intro">
+      <h1 data-i18n="title">실제 화면을 바로 비교하고 승인하세요</h1>
+      <p data-i18n="sub">서버 업로드 없이 브라우저 안에서 픽셀 차이와 수정 프롬프트를 계산합니다</p>
+    </section>
+    <div class="segmented" role="tablist" id="workspaceTabs">
+      <button type="button" class="seg-btn" role="tab" aria-selected="true" data-ws="studio" data-i18n="wsStudio">화면 비교</button>
+      <button type="button" class="seg-btn" role="tab" aria-selected="false" data-ws="bundle" data-i18n="wsBundle">증거 폴더</button>
     </div>
-  </section>
+  </div>
 
-  <article id="result" class="canvas" hidden>
-    <div class="status-line pass" id="statusLine">
-      <span class="dot" id="statusDot" aria-hidden="true"></span>
-      <span id="statusText"></span>
-    </div>
-    <h2 class="headline" id="headline"></h2>
-    <p class="meta-sub" id="metaSub"></p>
-
-    <section class="stage-wrap">
-      <div class="stage-top">
-        <div class="segmented" role="tablist" id="stepTabs"></div>
-      </div>
-      <div class="stage">
-        <div id="stageMedia"></div>
-        <div class="stage-foot">
-          <span id="stageLeft"></span>
-          <span id="stageRight" style="color:var(--ink-3)"></span>
+  <section id="studioView">
+    <div class="drop-pair">
+      <div class="slot-drop" id="beforeDrop">
+        <div class="slot-meta">
+          <strong data-i18n="beforeLabel">Before 이미지</strong>
+          <span id="beforeFileName" data-i18n="dropHint">PNG · JPG · WebP 끌어다 놓기</span>
         </div>
-        <div id="stageError" class="err-strip" hidden></div>
+        <label class="file-label outline">
+          <span data-i18n="chooseImg">선택</span>
+          <input id="beforeFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+        </label>
+      </div>
+      <div class="slot-drop" id="afterDrop">
+        <div class="slot-meta">
+          <strong data-i18n="afterLabel">After 이미지</strong>
+          <span id="afterFileName" data-i18n="dropHint">PNG · JPG · WebP 끌어다 놓기</span>
+        </div>
+        <label class="file-label outline">
+          <span data-i18n="chooseImg">선택</span>
+          <input id="afterFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+        </label>
+      </div>
+    </div>
+
+    <div id="studioResult" class="studio-panel" hidden>
+      <div class="bar">
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn" role="tab" aria-selected="true" data-mode="slider" data-i18n="mSlider">슬라이더</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="side" data-i18n="mSide">나란히</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
+        </div>
+        <span class="stat-chip"><span class="dot" id="studioDot"></span><span id="studioStat"></span></span>
+      </div>
+
+      <div class="stage">
+        <div id="studioStage" class="stage-center"></div>
+        <div class="action-bar">
+          <span class="region-text" id="studioRegion"></span>
+          <div class="action-group">
+            <button type="button" id="copyFixPromptBtn" class="btn-primary" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+            <button type="button" id="downloadReceiptBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
+            <span id="studioStatus" class="status-bubble" role="status"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bundleView" hidden>
+    <section class="dropzone" id="dropzone" aria-label="Evidence file dropzone">
+      <strong data-i18n="dropTitle">결과 폴더나 이미지 2장을 끌어다 놓으세요</strong>
+      <p data-i18n="dropSub">브라우저 안에서만 열립니다</p>
+      <div class="drop-actions">
+        <label class="file-label outline">
+          <span data-i18n="pickFiles">파일 선택</span>
+          <input id="fileInput" type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp,.webm" class="sr-only">
+        </label>
+        <label class="file-label outline">
+          <span data-i18n="pickFolder">폴더 열기</span>
+          <input id="folderInput" type="file" webkitdirectory multiple class="sr-only">
+        </label>
       </div>
     </section>
-  </article>
+
+    <article id="result" class="canvas" hidden>
+      <div class="status-line pass" id="statusLine">
+        <span class="dot" id="statusDot" aria-hidden="true"></span>
+        <span id="statusText"></span>
+      </div>
+      <h2 class="headline" id="headline"></h2>
+      <p class="meta-sub" id="metaSub"></p>
+
+      <section class="stage-wrap">
+        <div class="stage-top">
+          <div class="segmented" role="tablist" id="stepTabs"></div>
+        </div>
+        <div class="stage">
+          <div id="stageMedia"></div>
+          <div class="stage-foot">
+            <span id="stageLeft"></span>
+            <span id="stageRight" style="color:var(--ink-3)"></span>
+          </div>
+          <div id="stageError" class="err-strip" hidden></div>
+        </div>
+      </section>
+    </article>
+  </section>
 </main>
 
 <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
@@ -237,9 +367,29 @@
 <script>
 const TEXT = {
   ko: {
-    title: "실제 화면을 바로 확인하세요",
+    title: "실제 화면을 바로 비교하고 승인하세요",
+    sub: "서버 업로드 없이 브라우저 안에서 픽셀 차이와 수정 프롬프트를 계산합니다",
+    wsStudio: "화면 비교",
+    wsBundle: "증거 폴더",
+    beforeLabel: "Before 이미지",
+    afterLabel: "After 이미지",
+    dropHint: "PNG · JPG · WebP 끌어다 놓기",
+    chooseImg: "선택",
+    mSlider: "슬라이더",
+    mSide: "나란히",
+    mDiff: "차이 강조",
+    copyFix: "AI 수정 프롬프트 복사",
+    saveReceipt: "승인 영수증 저장",
+    copied: "복사됨",
+    copyFailed: "복사 실패",
+    receiptSaved: "영수증 저장됨",
+    unchanged: "픽셀 변화 없음",
+    changed: "변경",
+    top: "상단",
+    middle: "중단",
+    bottom: "하단",
     sampleBtn: "샘플 보기",
-    dropTitle: "결과 폴더를 끌어다 놓으세요",
+    dropTitle: "결과 폴더나 이미지 2장을 끌어다 놓으세요",
     dropSub: "브라우저 안에서만 열립니다",
     pickFiles: "파일 선택",
     pickFolder: "폴더 열기",
@@ -252,9 +402,29 @@ const TEXT = {
     noJson: "evidence.json 파일을 찾을 수 없습니다."
   },
   en: {
-    title: "Inspect screens locally",
+    title: "Compare screens and sign off locally",
+    sub: "Pixel diff, spatial bounds, and AI fix prompts computed strictly in your browser",
+    wsStudio: "Compare",
+    wsBundle: "Bundle",
+    beforeLabel: "Before image",
+    afterLabel: "After image",
+    dropHint: "Drop PNG · JPG · WebP",
+    chooseImg: "Choose",
+    mSlider: "Slider",
+    mSide: "Side by side",
+    mDiff: "Diff",
+    copyFix: "Copy AI Fix Prompt",
+    saveReceipt: "Save Sign-Off Receipt",
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    receiptSaved: "Receipt saved",
+    unchanged: "No visual change",
+    changed: "changed",
+    top: "top",
+    middle: "middle",
+    bottom: "bottom",
     sampleBtn: "Sample",
-    dropTitle: "Drop an output folder here",
+    dropTitle: "Drop an output folder or 2 screenshots",
     dropSub: "Opens strictly inside your browser",
     pickFiles: "Choose files",
     pickFolder: "Open folder",
@@ -269,6 +439,12 @@ const TEXT = {
 };
 
 let lang = "ko";
+let workspace = "studio";
+let studioMode = "slider";
+let splitPct = 50;
+let beforeFile = null;
+let afterFile = null;
+let studioDiff = null;
 let currentBundle = null;
 let currentAssets = new Map();
 let activeStep = 0;
@@ -287,20 +463,323 @@ document.getElementById("themeBtn").addEventListener("click", () => {
   syncThemeIcon();
 });
 
-function makeCleanSvg(title, sub) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
-    <rect width="640" height="400" fill="#ffffff"/>
-    <line x1="0" y1="52" x2="640" y2="52" stroke="#e5e8eb"/>
-    <circle cx="28" cy="26" r="5" fill="#00a86b"/>
-    <text x="42" y="31" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="700" fill="#191f28">Acme App</text>
-    <rect x="524" y="14" width="88" height="24" rx="8" fill="#3182f6"/>
-    <text x="32" y="102" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="22" font-weight="700" fill="#191f28">${title}</text>
-    <text x="32" y="128" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="13.5" fill="#4e5968">${sub}</text>
-    <rect x="32" y="156" width="576" height="96" rx="14" fill="#f7f8fa" stroke="#e5e8eb"/>
-    <rect x="52" y="178" width="180" height="12" rx="6" fill="#191f28" opacity=".14"/>
-    <rect x="52" y="204" width="280" height="10" rx="5" fill="#191f28" opacity=".08"/>
-    <rect x="32" y="270" width="278" height="96" rx="14" fill="#f7f8fa" stroke="#e5e8eb"/>
-    <rect x="330" y="270" width="278" height="96" rx="14" fill="#f7f8fa" stroke="#e5e8eb"/>
+let statusTimer = null;
+let lastAnnouncement = "";
+function announceStatus(msg, ok = true) {
+  const el = document.getElementById("studioStatus");
+  clearTimeout(statusTimer);
+  let out = msg;
+  if (out === lastAnnouncement) out += "\u00A0";
+  lastAnnouncement = out;
+  el.classList.toggle("failed", !ok);
+  el.textContent = "";
+  requestAnimationFrame(() => {
+    el.textContent = out;
+    el.classList.add("visible");
+  });
+  statusTimer = setTimeout(() => {
+    el.classList.remove("visible");
+    el.textContent = "";
+  }, 2000);
+}
+
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopy(text);
+  }
+}
+
+async function sha256Text(text) {
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return "0".repeat(64);
+}
+
+function loadImage(src) {
+  return new Promise((resolveImg, rejectImg) => {
+    const img = new Image();
+    img.onload = () => resolveImg(img);
+    img.onerror = () => rejectImg(new Error("Image decode failed"));
+    img.src = src;
+  });
+}
+
+function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
+  const width = Math.max(beforeImg.naturalWidth || beforeImg.width, afterImg.naturalWidth || afterImg.width);
+  const height = Math.max(beforeImg.naturalHeight || beforeImg.height, afterImg.naturalHeight || afterImg.height);
+  const sameDimensions = (beforeImg.naturalWidth === afterImg.naturalWidth) && (beforeImg.naturalHeight === afterImg.naturalHeight);
+
+  const cA = document.createElement("canvas");
+  const cB = document.createElement("canvas");
+  const cOut = document.createElement("canvas");
+  cA.width = cB.width = cOut.width = width;
+  cA.height = cB.height = cOut.height = height;
+
+  const ctxA = cA.getContext("2d", { willReadFrequently: true });
+  const ctxB = cB.getContext("2d", { willReadFrequently: true });
+  const ctxOut = cOut.getContext("2d");
+  ctxA.fillStyle = "#ffffff";
+  ctxA.fillRect(0, 0, width, height);
+  ctxB.fillStyle = "#ffffff";
+  ctxB.fillRect(0, 0, width, height);
+  ctxA.drawImage(beforeImg, 0, 0);
+  ctxB.drawImage(afterImg, 0, 0);
+
+  const dataA = ctxA.getImageData(0, 0, width, height).data;
+  const dataB = ctxB.getImageData(0, 0, width, height).data;
+  const outImg = ctxOut.createImageData(width, height);
+  const out = outImg.data;
+
+  let diffPixels = 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  let topCount = 0, midCount = 0, botCount = 0;
+  const thirdH = height / 3;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const dr = Math.abs(dataA[i] - dataB[i]);
+      const dg = Math.abs(dataA[i + 1] - dataB[i + 1]);
+      const db = Math.abs(dataA[i + 2] - dataB[i + 2]);
+      const da = Math.abs(dataA[i + 3] - dataB[i + 3]);
+      if (Math.max(dr, dg, db, da) > channelTolerance) {
+        diffPixels += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (y < thirdH) topCount += 1;
+        else if (y < thirdH * 2) midCount += 1;
+        else botCount += 1;
+        out[i] = 239;
+        out[i + 1] = 68;
+        out[i + 2] = 68;
+        out[i + 3] = 235;
+      } else {
+        const lum = Math.round(0.299 * dataB[i] + 0.587 * dataB[i + 1] + 0.114 * dataB[i + 2]);
+        const soft = Math.round(lum * 0.35 + 255 * 0.65);
+        out[i] = soft;
+        out[i + 1] = soft;
+        out[i + 2] = soft;
+        out[i + 3] = 255;
+      }
+    }
+  }
+  ctxOut.putImageData(outImg, 0, 0);
+
+  const totalPixels = width * height;
+  const diffRatio = totalPixels > 0 ? Number((diffPixels / totalPixels).toFixed(6)) : 0;
+  const diffPercent = Number((diffRatio * 100).toFixed(2));
+  const diffBounds = diffPixels > 0
+    ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 }
+    : null;
+  const regionSummary = diffPixels > 0
+    ? {
+        top: Number((topCount / diffPixels).toFixed(4)),
+        middle: Number((midCount / diffPixels).toFixed(4)),
+        bottom: Number((botCount / diffPixels).toFixed(4))
+      }
+    : { top: 0, middle: 0, bottom: 0 };
+
+  return {
+    width,
+    height,
+    sameDimensions,
+    diffPixels,
+    totalPixels,
+    diffRatio,
+    diffPercent,
+    diffBounds,
+    regionSummary,
+    diffSrc: cOut.toDataURL("image/png")
+  };
+}
+
+function buildBrowserFixPrompt(diff, isKo) {
+  const b = diff.diffBounds;
+  const r = diff.regionSummary;
+  const area = b ? `${b.x},${b.y} ${b.width}×${b.height}` : "-";
+  const bands = [
+    [isKo ? "상단" : "top", Math.round(r.top * 100)],
+    [isKo ? "중단" : "middle", Math.round(r.middle * 100)],
+    [isKo ? "하단" : "bottom", Math.round(r.bottom * 100)]
+  ].filter(([, pct]) => pct > 0).map(([label, pct]) => `${label} ${pct}%`).join(", ");
+
+  if (isKo) {
+    return [
+      "ProofRun 브라우저 비교에서 감지된 시각 변경 영역을 검토하고 의도치 않은 UI 깨짐을 수정해 주세요.",
+      "",
+      `- 비교 이미지: ${diff.beforeName} → ${diff.afterName}`,
+      `- 해상도: ${diff.width}×${diff.height}`,
+      `- 픽셀 변화: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px)`,
+      `- 변경 영역: ${area}${bands ? ` (${bands})` : ""}`,
+      "",
+      "완료 기준:",
+      "1. 의도한 스타일 변경만 유지하고 레이아웃 밀림·텍스트 잘림·버튼 가려짐을 제거하세요.",
+      "2. 수정 후 Before/After 스크린샷을 다시 비교해 의도 외 변경 영역이 없는지 확인하세요."
+    ].join("\n");
+  }
+  return [
+    "Review the visual diff detected in ProofRun Studio and fix any unintended UI regressions.",
+    "",
+    `- Images: ${diff.beforeName} -> ${diff.afterName}`,
+    `- Resolution: ${diff.width}×${diff.height}`,
+    `- Pixel diff: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px)`,
+    `- Changed area: ${area}${bands ? ` (${bands})` : ""}`,
+    "",
+    "Acceptance criteria:",
+    "1. Preserve only intended design changes and resolve any layout shift, clipped text, or occluded CTA.",
+    "2. Re-compare Before/After screenshots to confirm zero unexpected visual regressions."
+  ].join("\n");
+}
+
+function renderStudio() {
+  const panel = document.getElementById("studioResult");
+  if (!studioDiff) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const t = TEXT[lang];
+  const isKo = lang !== "en";
+  document.getElementById("studioDot").className = "dot" + (studioDiff.diffPixels > 0 ? " warn" : "");
+  document.getElementById("studioStat").textContent = studioDiff.diffPixels === 0
+    ? t.unchanged
+    : `${studioDiff.diffPercent}% ${t.changed}`;
+
+  const b = studioDiff.diffBounds;
+  const r = studioDiff.regionSummary;
+  const parts = [];
+  if (b) parts.push(`${b.x},${b.y} ${b.width}×${b.height}`);
+  for (const [k, label] of [["top", t.top], ["middle", t.middle], ["bottom", t.bottom]]) {
+    const pct = Math.round((r[k] || 0) * 100);
+    if (pct > 0) parts.push(`${label} ${pct}%`);
+  }
+  document.getElementById("studioRegion").textContent = parts.join(" · ");
+
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.mode === studioMode));
+  });
+
+  const mount = document.getElementById("studioStage");
+  mount.innerHTML = "";
+  if (studioMode === "slider") {
+    const frame = document.createElement("div");
+    frame.className = "compare-frame";
+    frame.style.setProperty("--split", splitPct + "%");
+
+    const afterImg = document.createElement("img");
+    afterImg.src = studioDiff.afterSrc;
+    afterImg.alt = "After";
+
+    const beforeWrap = document.createElement("div");
+    beforeWrap.className = "layer-before";
+    const beforeImg = document.createElement("img");
+    beforeImg.src = studioDiff.beforeSrc;
+    beforeImg.alt = "Before";
+    beforeWrap.appendChild(beforeImg);
+
+    const divider = document.createElement("div");
+    divider.className = "divider";
+    const handle = document.createElement("div");
+    handle.className = "handle";
+    handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
+
+    const tagL = document.createElement("span");
+    tagL.className = "corner-tag left";
+    tagL.textContent = "Before";
+    const tagR = document.createElement("span");
+    tagR.className = "corner-tag right";
+    tagR.textContent = "After";
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "0.5";
+    slider.value = String(splitPct);
+    slider.className = "range-a11y";
+    slider.setAttribute("aria-label", isKo ? "Before After 비교 슬라이더" : "Before After comparison slider");
+    slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
+    slider.addEventListener("input", () => {
+      splitPct = Number(slider.value);
+      frame.style.setProperty("--split", splitPct + "%");
+      slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
+    });
+    slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
+    slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
+    slider.addEventListener("pointercancel", () => frame.classList.remove("dragging"));
+
+    frame.append(afterImg, beforeWrap, divider, handle, tagL, tagR, slider);
+    mount.appendChild(frame);
+  } else if (studioMode === "side") {
+    const grid = document.createElement("div");
+    grid.className = "side-grid";
+    for (const [label, src] of [["Before", studioDiff.beforeSrc], ["After", studioDiff.afterSrc]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-trigger";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = label;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(label, src, `${studioDiff.width}×${studioDiff.height}`));
+      grid.appendChild(btn);
+    }
+    mount.appendChild(grid);
+  } else {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shot-trigger";
+    const img = document.createElement("img");
+    img.src = studioDiff.diffSrc;
+    img.alt = t.mDiff;
+    btn.appendChild(img);
+    btn.addEventListener("click", () => openLightbox(t.mDiff, studioDiff.diffSrc, `${studioDiff.diffPercent}%`));
+    mount.appendChild(btn);
+  }
+}
+
+async function runStudioPair(beforeSrc, afterSrc, beforeName, afterName) {
+  const [imgB, imgA] = await Promise.all([loadImage(beforeSrc), loadImage(afterSrc)]);
+  const diff = computeCanvasDiff(imgB, imgA);
+  studioDiff = { ...diff, beforeSrc, afterSrc, beforeName, afterName };
+  document.getElementById("beforeFileName").textContent = beforeName;
+  document.getElementById("afterFileName").textContent = afterName;
+  renderStudio();
+}
+
+function makeSampleSvg(variant) {
+  const isBefore = variant === "before";
+  const btnBg = isBefore ? "#4b5563" : "#3182f6";
+  const btnX = isBefore ? 640 : 624;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="470" viewBox="0 0 880 470">
+    <rect width="880" height="470" fill="#ffffff"/>
+    <line x1="0" y1="60" x2="880" y2="60" stroke="#e5e8eb"/>
+    <text x="56" y="36" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" fill="#191f28">PayFlow</text>
+    <text x="56" y="164" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28" font-weight="700" fill="#191f28">${isBefore ? "결제 확인" : "팀 요금제 결제"}</text>
+    <rect x="56" y="196" width="768" height="128" rx="14" fill="#f7f8fa" stroke="#e5e8eb"/>
+    <text x="82" y="276" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="26" font-weight="800" fill="#191f28">${isBefore ? "₩29,000 / mo" : "₩29,000"}</text>
+    <rect x="${btnX}" y="350" width="${isBefore ? 184 : 200}" height="44" rx="10" fill="${btnBg}"/>
+    <text x="${btnX + (isBefore ? 92 : 100)}" y="377" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="700" fill="#ffffff">${isBefore ? "Pay Now" : "결제하기 · ₩29,000"}</text>
   </svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
@@ -317,10 +796,9 @@ const SAMPLE_BUNDLE = {
     { id: "02-mobile", label: "모바일", status: "PASSED", url: "https://example.local/mobile", durationMs: 98, screenshot: "sample:mobile" }
   ]
 };
-
 const SAMPLE_ASSETS = new Map([
-  ["sample:desktop", makeCleanSvg("Desktop Landing · Verified", "DEMO_SAMPLE · Non-blank UI · 0 errors")],
-  ["sample:mobile", makeCleanSvg("Mobile Checkout · Verified", "DEMO_SAMPLE · Responsive layout · 0 broken images")]
+  ["sample:desktop", makeSampleSvg("before")],
+  ["sample:mobile", makeSampleSvg("after")]
 ]);
 
 function findAssetUrl(shotPath, assets) {
@@ -412,6 +890,15 @@ function renderBundle(bundle, assets) {
   document.getElementById("result").hidden = false;
 }
 
+function setWorkspace(nextWs) {
+  workspace = nextWs;
+  document.getElementById("studioView").hidden = workspace !== "studio";
+  document.getElementById("bundleView").hidden = workspace !== "bundle";
+  document.querySelectorAll("[data-ws]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.ws === workspace));
+  });
+}
+
 function applyLanguage() {
   document.documentElement.lang = lang;
   const t = TEXT[lang];
@@ -420,12 +907,36 @@ function applyLanguage() {
     if (t[key]) el.textContent = t[key];
   });
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
+  if (studioDiff) renderStudio();
   if (currentBundle) renderBundle(currentBundle, currentAssets);
+}
+
+async function handleSlotFile(slot, file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  if (slot === "before") {
+    beforeFile = { name: file.name, url };
+    document.getElementById("beforeFileName").textContent = file.name;
+  } else {
+    afterFile = { name: file.name, url };
+    document.getElementById("afterFileName").textContent = file.name;
+  }
+  if (beforeFile && afterFile) {
+    await runStudioPair(beforeFile.url, afterFile.url, beforeFile.name, afterFile.name);
+  }
 }
 
 async function handleFiles(fileList) {
   const files = [...fileList];
   const jsonFile = files.find((f) => f.name === "evidence.json") || files.find((f) => f.name.endsWith(".json"));
+  const imageFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  if (!jsonFile && imageFiles.length >= 2) {
+    setWorkspace("studio");
+    beforeFile = { name: imageFiles[0].name, url: URL.createObjectURL(imageFiles[0]) };
+    afterFile = { name: imageFiles[1].name, url: URL.createObjectURL(imageFiles[1]) };
+    await runStudioPair(beforeFile.url, afterFile.url, beforeFile.name, afterFile.name);
+    return;
+  }
   if (!jsonFile) {
     alert(TEXT[lang].noJson);
     return;
@@ -438,6 +949,7 @@ async function handleFiles(fileList) {
     assets.set(key, URL.createObjectURL(f));
     assets.set(f.name, assets.get(key));
   }
+  setWorkspace("bundle");
   renderBundle(bundle, assets);
 }
 
@@ -460,6 +972,80 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
+for (const [elId, slot] of [["beforeDrop", "before"], ["afterDrop", "after"]]) {
+  const el = document.getElementById(elId);
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("dragover"); });
+  el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.classList.remove("dragover");
+    const dropped = [...(e.dataTransfer?.files || [])];
+    if (dropped.length >= 2) {
+      handleSlotFile("before", dropped[0]);
+      handleSlotFile("after", dropped[1]);
+    } else if (dropped[0]) {
+      handleSlotFile(slot, dropped[0]);
+    }
+  });
+}
+
+document.getElementById("beforeFileInput").addEventListener("change", (e) => { if (e.target.files?.[0]) handleSlotFile("before", e.target.files[0]); });
+document.getElementById("afterFileInput").addEventListener("change", (e) => { if (e.target.files?.[0]) handleSlotFile("after", e.target.files[0]); });
+
+document.getElementById("copyFixPromptBtn").addEventListener("click", async () => {
+  if (!studioDiff) return;
+  const prompt = buildBrowserFixPrompt(studioDiff, lang !== "en");
+  const ok = await copyTextSafe(prompt);
+  announceStatus(ok ? TEXT[lang].copied : TEXT[lang].copyFailed, ok);
+});
+
+document.getElementById("downloadReceiptBtn").addEventListener("click", async () => {
+  if (!studioDiff) return;
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: "PASS",
+    status: "PASSED",
+    mode: "browser-canvas-diff",
+    beforeLabel: studioDiff.beforeName,
+    afterLabel: studioDiff.afterName,
+    capturedAt: new Date().toISOString(),
+    fingerprint: { gitHead: null, gitBranch: null, dirty: false, workingTreeSha256: null, capturedAt: new Date().toISOString() },
+    surfaces: [{
+      id: "browser-upload",
+      labelKo: "브라우저 비교",
+      labelEn: "Browser Compare",
+      viewport: { width: studioDiff.width, height: studioDiff.height },
+      ok: true,
+      diffPixels: studioDiff.diffPixels,
+      totalPixels: studioDiff.totalPixels,
+      diffRatio: studioDiff.diffRatio,
+      diffPercent: studioDiff.diffPercent,
+      diffBounds: studioDiff.diffBounds,
+      regionSummary: studioDiff.regionSummary,
+      sameDimensions: studioDiff.sameDimensions,
+      issues: []
+    }],
+    fixPrompt: {
+      ko: buildBrowserFixPrompt(studioDiff, true),
+      en: buildBrowserFixPrompt(studioDiff, false)
+    },
+    signOff: {
+      decision: "APPROVED",
+      signedAt: new Date().toISOString()
+    }
+  };
+  const digest = await sha256Text(JSON.stringify(body));
+  const receipt = { ...body, artifactSha256: digest };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  announceStatus(TEXT[lang].receiptSaved, true);
+});
+
 const dropzone = document.getElementById("dropzone");
 dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
 dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
@@ -470,7 +1056,21 @@ dropzone.addEventListener("drop", (e) => {
 });
 document.getElementById("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
 document.getElementById("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
-document.getElementById("sampleBtn").addEventListener("click", () => renderBundle(SAMPLE_BUNDLE, SAMPLE_ASSETS));
+
+document.querySelectorAll("[data-ws]").forEach((btn) => {
+  btn.addEventListener("click", () => setWorkspace(btn.dataset.ws));
+});
+document.querySelectorAll("[data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => { studioMode = btn.dataset.mode; renderStudio(); });
+});
+
+document.getElementById("sampleBtn").addEventListener("click", async () => {
+  if (workspace === "bundle") {
+    renderBundle(SAMPLE_BUNDLE, SAMPLE_ASSETS);
+  } else {
+    await runStudioPair(makeSampleSvg("before"), makeSampleSvg("after"), "before-sample.svg", "after-sample.svg");
+  }
+});
 document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLanguage(); });
 
 syncThemeIcon();

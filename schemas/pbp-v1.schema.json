@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/solve-for-x-labs/proofrun/main/schemas/pbp-v1.schema.json",
+  "title": "ProofRun Open Proof Bundle Protocol (PBP) v1",
+  "description": "Portable, Git-bound visual verification bundle schema for Before/After UI diffs, spatial bounding boxes, DOM geometry audits, AI fix prompts, and human sign-off receipts.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "verdict",
+    "status",
+    "capturedAt",
+    "fingerprint",
+    "surfaces",
+    "artifactSha256"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Manifest payload version (e.g. '0.2' or '1.0')."
+    },
+    "protocol": {
+      "type": "string",
+      "const": "pbp/1.0",
+      "description": "Open Proof Bundle Protocol identifier."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["proofrun-visual-compare", "proofrun-signoff-receipt"]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "FAIL"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["PASSED", "FAILED"]
+    },
+    "beforeLabel": { "type": "string" },
+    "afterLabel": { "type": "string" },
+    "beforeUrl": { "type": ["string", "null"] },
+    "afterUrl": { "type": ["string", "null"] },
+    "mode": {
+      "type": "string",
+      "enum": ["url-vs-url", "baseline-vs-url", "browser-canvas-diff"]
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "fingerprint": {
+      "$ref": "#/$defs/fingerprint"
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "adapter": { "type": "string" },
+        "browser": { "type": "string" }
+      }
+    },
+    "captureOptions": {
+      "type": "object",
+      "properties": {
+        "freezeAnimations": { "type": "boolean" },
+        "maskSelectors": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "colorScheme": {
+          "type": ["string", "null"],
+          "enum": ["light", "dark", null]
+        }
+      }
+    },
+    "surfaces": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/surface" }
+    },
+    "fixPrompt": {
+      "type": ["object", "null"],
+      "properties": {
+        "ko": { "type": "string" },
+        "en": { "type": "string" }
+      }
+    },
+    "signOff": {
+      "type": ["object", "null"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": ["APPROVED", "CHANGES_REQUESTED"]
+        },
+        "reviewer": { "type": "string" },
+        "note": { "type": "string" },
+        "signedAt": { "type": "string", "format": "date-time" },
+        "bundleSha256": { "type": "string" }
+      },
+      "required": ["decision", "signedAt"]
+    },
+    "artifactSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "$defs": {
+    "fingerprint": {
+      "type": "object",
+      "properties": {
+        "gitHead": { "type": ["string", "null"] },
+        "gitBranch": { "type": ["string", "null"] },
+        "dirty": { "type": "boolean" },
+        "workingTreeSha256": { "type": ["string", "null"] },
+        "capturedAt": { "type": "string" }
+      }
+    },
+    "rect": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      }
+    },
+    "regionSummary": {
+      "type": "object",
+      "required": ["top", "middle", "bottom"],
+      "properties": {
+        "top": { "type": "number", "minimum": 0, "maximum": 1 },
+        "middle": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bottom": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "domAudit": {
+      "type": "object",
+      "required": ["clippedCount", "occludedCount", "clippedElements", "occludedCtas"],
+      "properties": {
+        "clippedCount": { "type": "integer", "minimum": 0 },
+        "occludedCount": { "type": "integer", "minimum": 0 },
+        "clippedElements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "axis", "overflowPx"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "axis": { "type": "string", "enum": ["x", "y", "xy"] },
+              "overflowPx": { "type": "number", "minimum": 0 },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
+        },
+        "occludedCtas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "occludedBy"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "occludedBy": { "type": "string" },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": ["kind", "titleKo", "titleEn", "raw"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "blank",
+            "overflow",
+            "broken-image",
+            "cta-occluded",
+            "text-clipped",
+            "step-error",
+            "network",
+            "console",
+            "diff-threshold"
+          ]
+        },
+        "titleKo": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "raw": { "type": "string" }
+      }
+    },
+    "surface": {
+      "type": "object",
+      "required": ["id", "ok", "diffPixels", "totalPixels", "diffRatio", "diffPercent", "issues"],
+      "properties": {
+        "id": { "type": "string" },
+        "labelKo": { "type": "string" },
+        "labelEn": { "type": "string" },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "ok": { "type": "boolean" },
+        "diffPixels": { "type": "integer", "minimum": 0 },
+        "totalPixels": { "type": "integer", "minimum": 0 },
+        "diffRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "diffPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "diffBounds": {
+          "oneOf": [{ "$ref": "#/$defs/rect" }, { "type": "null" }]
+        },
+        "regionSummary": {
+          "oneOf": [{ "$ref": "#/$defs/regionSummary" }, { "type": "null" }]
+        },
+        "sameDimensions": { "type": "boolean" },
+        "afterBlank": { "type": "boolean" },
+        "overflowPx": { "type": "number", "minimum": 0 },
+        "brokenImages": { "type": "integer", "minimum": 0 },
+        "domAudit": { "$ref": "#/$defs/domAudit" },
+        "issues": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/issue" }
+        },
+        "diffScreenshot": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

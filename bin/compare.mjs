@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import { renderCompareHtml } from "./compare-html.mjs";
+import { buildFixPrompt } from "./fix-prompt.mjs";
 import { analyzePngPixels, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 
@@ -89,6 +90,7 @@ async function capturePageSurface(browser, {
   let finalUrl = url;
   let brokenImages = 0;
   let overflowPx = 0;
+  let domAudit = { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] };
 
   try {
     const resp = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
@@ -111,16 +113,92 @@ async function capturePageSurface(browser, {
       }).catch(() => {});
 
       const domStats = await page.evaluate(() => {
+        const describeEl = (el) => {
+          if (!el || !el.tagName) return "unknown";
+          const tag = el.tagName.toLowerCase();
+          if (el.id) return `${tag}#${el.id}`.slice(0, 64);
+          const classes = typeof el.className === "string"
+            ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2)
+            : [];
+          return (classes.length ? `${tag}.${classes.join(".")}` : tag).slice(0, 64);
+        };
+        const isVisible = (el, style, rect) => {
+          if (!rect || rect.width < 8 || rect.height < 8) return false;
+          if (style.display === "none" || style.visibility === "hidden") return false;
+          if (Number.parseFloat(style.opacity || "1") === 0) return false;
+          return true;
+        };
+
         const imgs = [...document.querySelectorAll("img")];
         const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
         const overflow = Math.max(0, Math.round((document.documentElement?.scrollWidth ?? 0) - window.innerWidth));
-        return { broken, overflow };
-      }).catch(() => ({ broken: 0, overflow: 0 }));
+
+        const clippedElements = [];
+        const textNodes = [...document.querySelectorAll('button, a, h1, h2, h3, h4, [role="button"], label, input[type="submit"], input[type="button"]')];
+        for (const el of textNodes) {
+          if (clippedElements.length >= 10) break;
+          const text = String(el.innerText ?? el.value ?? "").trim().replace(/\s+/g, " ");
+          if (!text) continue;
+          const rect = el.getBoundingClientRect();
+          const style = window.getComputedStyle(el);
+          if (!isVisible(el, style, rect)) continue;
+          if (el.clientWidth <= 0 || el.clientHeight <= 0) continue;
+          const clipX = (style.overflowX === "hidden" || style.overflowX === "clip") && (el.scrollWidth - el.clientWidth > 2);
+          const clipY = (style.overflowY === "hidden" || style.overflowY === "clip") && (el.scrollHeight - el.clientHeight > 2);
+          if (clipX || clipY) {
+            const dx = clipX ? Math.round(el.scrollWidth - el.clientWidth) : 0;
+            const dy = clipY ? Math.round(el.scrollHeight - el.clientHeight) : 0;
+            clippedElements.push({
+              tag: el.tagName.toLowerCase(),
+              selector: describeEl(el),
+              text: text.slice(0, 60),
+              axis: clipX && clipY ? "xy" : (clipX ? "x" : "y"),
+              overflowPx: Math.max(dx, dy),
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+          }
+        }
+
+        const occludedCtas = [];
+        const ctas = [...document.querySelectorAll('button, a[href], [role="button"], input[type="submit"], input[type="button"]')];
+        for (const el of ctas) {
+          if (occludedCtas.length >= 10) break;
+          if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 16 || rect.height < 16) continue;
+          const style = window.getComputedStyle(el);
+          if (!isVisible(el, style, rect) || style.pointerEvents === "none") continue;
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) continue;
+          const hit = document.elementFromPoint(cx, cy);
+          if (hit && hit !== el && !el.contains(hit) && !hit.contains(el) && !hit.hasAttribute("data-proofrun-mask")) {
+            const text = String(el.innerText ?? el.value ?? el.getAttribute("aria-label") ?? "").trim().replace(/\s+/g, " ");
+            occludedCtas.push({
+              tag: el.tagName.toLowerCase(),
+              selector: describeEl(el),
+              text: text.slice(0, 60),
+              occludedBy: describeEl(hit),
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+          }
+        }
+
+        return { broken, overflow, clippedElements, occludedCtas };
+      }).catch(() => ({ broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
       } else if (domStats && typeof domStats === "object") {
         brokenImages = Number(domStats.broken ?? 0);
         overflowPx = Number(domStats.overflow ?? 0);
+        const clippedElements = Array.isArray(domStats.clippedElements) ? domStats.clippedElements : [];
+        const occludedCtas = Array.isArray(domStats.occludedCtas) ? domStats.occludedCtas : [];
+        domAudit = {
+          clippedCount: clippedElements.length,
+          occludedCount: occludedCtas.length,
+          clippedElements,
+          occludedCtas
+        };
       }
 
       if (freezeAnimations || maskSelectors.length > 0) {
@@ -207,6 +285,7 @@ async function capturePageSurface(browser, {
     httpStatus,
     brokenImages,
     overflowPx,
+    domAudit,
     consoleErrors,
     networkFailures,
     pixelCheck,
@@ -276,6 +355,7 @@ export async function captureVisualBaseline(rawUrl, {
         httpStatus: captured.httpStatus,
         brokenImages: captured.brokenImages,
         overflowPx: captured.overflowPx,
+        domAudit: captured.domAudit,
         consoleErrors: captured.consoleErrors,
         networkFailures: captured.networkFailures,
         pixelCheck: captured.pixelCheck,
@@ -331,6 +411,28 @@ function collectSurfaceIssues(after) {
       titleKo: `깨진 이미지 ${after.brokenImages}개`,
       titleEn: `${after.brokenImages} broken image`,
       raw: `${after.brokenImages} <img> elements with naturalWidth === 0`
+    });
+  }
+  const occludedCtas = after.domAudit?.occludedCtas ?? [];
+  if (occludedCtas.length > 0) {
+    const first = occludedCtas[0];
+    const cx = first.rect ? Math.round(first.rect.x + first.rect.width / 2) : 0;
+    const cy = first.rect ? Math.round(first.rect.y + first.rect.height / 2) : 0;
+    issues.push({
+      kind: "cta-occluded",
+      titleKo: `클릭 버튼 가려짐 ${occludedCtas.length}개`,
+      titleEn: `${occludedCtas.length} occluded CTA button${occludedCtas.length === 1 ? "" : "s"}`,
+      raw: `cta-occluded: ${first.selector}${first.text ? ` ("${first.text}")` : ""} covered by ${first.occludedBy} at ${cx},${cy}`
+    });
+  }
+  const clippedElements = after.domAudit?.clippedElements ?? [];
+  if (clippedElements.length > 0) {
+    const first = clippedElements[0];
+    issues.push({
+      kind: "text-clipped",
+      titleKo: `텍스트 잘림 감지 ${clippedElements.length}개`,
+      titleEn: `${clippedElements.length} clipped text element${clippedElements.length === 1 ? "" : "s"}`,
+      raw: `text-clipped: ${first.selector}${first.text ? ` ("${first.text}")` : ""} overflow +${first.overflowPx}px (${first.axis})`
     });
   }
   if (after.error && !after.pixelCheck?.isBlank) {
@@ -429,6 +531,20 @@ export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null
     lines.push("", isKo ? "#### 감지된 문제" : "#### Blocking Issues", "");
     for (const item of allIssues) {
       lines.push(`- **${item.surface}**: ${isKo ? item.titleKo : item.titleEn} — \`${String(item.raw).replace(/`/g, "'")}\``);
+    }
+    const compiledFix = manifest.fixPrompt?.[isKo ? "ko" : "en"]
+      || buildFixPrompt(manifest, { lang: isKo ? "ko" : "en" }).prompt;
+    if (compiledFix) {
+      lines.push(
+        "",
+        "<details>",
+        `<summary>${isKo ? "AI 수정 프롬프트 복사 (AI Fix Prompt)" : "AI Fix Prompt"}</summary>`,
+        "",
+        "```text",
+        compiledFix.trim(),
+        "```",
+        "</details>"
+      );
     }
   }
 
@@ -597,6 +713,7 @@ export async function runVisualCompare({
         afterBlank: capA.pixelCheck.isBlank,
         overflowPx: capA.overflowPx,
         brokenImages: capA.brokenImages,
+        domAudit: capA.domAudit,
         httpStatus: capA.httpStatus,
         consoleErrors: capA.consoleErrors,
         networkFailures: capA.networkFailures,
@@ -633,8 +750,9 @@ export async function runVisualCompare({
   const afterLabel = validAfterUrl;
 
   const cleanSurfaces = surfaceResults.map(({ _inline, ...rest }) => rest);
-  const manifestBody = {
+  const draftManifest = {
     schemaVersion: "0.2",
+    protocol: "pbp/1.0",
     kind: "proofrun-visual-compare",
     verdict,
     status: verdict === "PASS" ? "PASSED" : "FAILED",
@@ -653,6 +771,12 @@ export async function runVisualCompare({
     },
     surfaces: cleanSurfaces
   };
+  const fixPromptKo = buildFixPrompt(draftManifest, { lang: "ko" }).prompt;
+  const fixPromptEn = buildFixPrompt(draftManifest, { lang: "en" }).prompt;
+  const manifestBody = {
+    ...draftManifest,
+    fixPrompt: verdict === "FAIL" ? { ko: fixPromptKo, en: fixPromptEn } : null
+  };
   const manifest = { ...manifestBody, artifactSha256: sha(json(manifestBody)) };
 
   const prMarkdownKo = buildPrCommentMarkdown(manifest, { lang: "ko" });
@@ -664,6 +788,8 @@ export async function runVisualCompare({
     afterLabel,
     prMarkdownKo,
     prMarkdownEn,
+    fixPromptKo: verdict === "FAIL" ? fixPromptKo : null,
+    fixPromptEn: verdict === "FAIL" ? fixPromptEn : null,
     surfaces: surfaceResults.map((s) => ({
       id: s.id,
       labelKo: s.labelKo,
@@ -672,6 +798,7 @@ export async function runVisualCompare({
       diffPercent: s.diffPercent,
       afterBlank: s.afterBlank,
       overflowPx: s.overflowPx,
+      domAudit: s.domAudit,
       issues: s.issues,
       beforeSrc: s._inline.beforeSrc,
       afterSrc: s._inline.afterSrc,
@@ -710,6 +837,7 @@ export async function runVisualCompare({
       viewport: s.viewport,
       brokenImages: s.brokenImages,
       overflowPx: s.overflowPx,
+      domAudit: s.domAudit,
       diffPercent: s.diffPercent,
       diffBounds: s.diffBounds,
       regionSummary: s.regionSummary,

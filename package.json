@@ -15,10 +15,12 @@
     "./demo": "./bin/demo.mjs",
     "./doctor": "./bin/doctor.mjs",
     "./explain": "./bin/explain.mjs",
+    "./fix-prompt": "./bin/fix-prompt.mjs",
     "./ui": "./bin/ui.mjs",
     "./playwright": "./bin/playwright-reporter.mjs",
     "./mcp": "./bin/mcp.mjs",
-    "./pixel": "./bin/png-pixel.mjs"
+    "./pixel": "./bin/png-pixel.mjs",
+    "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },
   "files": [
     ".claude-plugin",

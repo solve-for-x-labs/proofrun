@@ -227,6 +227,32 @@ const RULES = [
     actionEn: "Check the missing image URLs and ensure assets are published."
   },
   {
+    id: "cta-occluded",
+    severity: "high",
+    match: /cta-occluded|occluded CTA|클릭 버튼 가려짐/i,
+    titleKo: "핵심 클릭 버튼이 다른 요소에 가려져 누를 수 없습니다",
+    titleEn: "An interactive CTA button is covered by another element",
+    meaningKo: "배너, 모달, 스티키 바 등 다른 레이어가 버튼 중앙을 덮고 있어 클릭이 가로채집니다.",
+    meaningEn: "Another DOM element intercepts pointer hit-testing at the center of the button.",
+    impactKo: "사용자가 결제·가입·제출 버튼을 눌러도 반응하지 않아 이탈합니다.",
+    impactEn: "Visitors cannot click key call-to-action buttons, breaking conversion flows.",
+    actionKo: "겹치는 요소의 z-index나 고정 위치를 조정해 버튼이 완전히 드러나도록 수정하세요.",
+    actionEn: "Adjust the overlapping element's z-index or fixed positioning so the CTA is unobstructed."
+  },
+  {
+    id: "text-clipped",
+    severity: "medium",
+    match: /text-clipped|clipped text|텍스트 잘림/i,
+    titleKo: "화면 텍스트나 제목이 컨테이너 밖으로 잘려 보입니다",
+    titleEn: "Text or heading is clipped inside its container",
+    meaningKo: "좁은 폭에 `overflow: hidden`이 걸려 글자가 끝까지 표시되지 못했습니다.",
+    meaningEn: "Element content exceeds its clipped box dimensions (`scrollWidth > clientWidth` or `scrollHeight > clientHeight`).",
+    impactKo: "버튼 문구, 가격, 제목이 끊겨 사용자가 내용을 정확히 읽지 못합니다.",
+    impactEn: "Users miss critical button labels, pricing, or heading text.",
+    actionKo: "줄바꿈 허용, 반응형 여백 축소, 또는 컨테이너 최소 폭 조정을 적용하세요.",
+    actionEn: "Allow text wrapping, adjust responsive widths, or tune typography size."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
@@ -342,6 +368,20 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
           url: step.url
         })
       );
+    }
+    if (step.domAudit?.occludedCount > 0) {
+      const first = step.domAudit.occludedCtas?.[0];
+      const detail = first
+        ? `cta-occluded: ${first.selector} covered by ${first.occludedBy}`
+        : `cta-occluded: ${step.domAudit.occludedCount} occluded CTA(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.clippedCount > 0) {
+      const first = step.domAudit.clippedElements?.[0];
+      const detail = first
+        ? `text-clipped: ${first.selector} overflow +${first.overflowPx}px (${first.axis})`
+        : `text-clipped: ${step.domAudit.clippedCount} clipped text element(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {
       pushUnique(translateDiagnostic(step.error, { source: "step", url: step.url }));

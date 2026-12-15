@@ -27,6 +27,8 @@ export function renderCompareHtml(payload, { defaultLang = "ko" } = {}) {
     afterLabel: payload.afterLabel,
     prMarkdownKo: payload.prMarkdownKo,
     prMarkdownEn: payload.prMarkdownEn,
+    fixPromptKo: payload.fixPromptKo || null,
+    fixPromptEn: payload.fixPromptEn || null,
     surfaces: payload.surfaces
   });
 
@@ -196,6 +198,10 @@ export function renderCompareHtml(payload, { defaultLang = "ko" } = {}) {
       position: absolute; inset: 0; width: 100%; height: 100%;
       margin: 0; opacity: 0; cursor: ew-resize;
     }
+    .compare-frame:has(.range-a11y:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
 
     .side-grid {
       width: 100%; max-width: 1360px;
@@ -225,6 +231,44 @@ export function renderCompareHtml(payload, { defaultLang = "ko" } = {}) {
     }
     .issue-item strong { color: var(--fail); font-weight: 700; }
     .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); overflow-wrap: anywhere; }
+    .fix-prompt-wrap {
+      margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .fix-prompt-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .copy-wrap { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+    .copy-btn-accent {
+      background: var(--accent); color: #ffffff; padding: 6px 12px;
+      min-inline-size: 24px; min-block-size: 30px;
+    }
+    .copy-btn-accent:hover { background: var(--accent-hover); color: #ffffff; }
+    .copy-tip {
+      font-size: 12px; font-weight: 600; color: var(--pass);
+      opacity: 0; transition: opacity .15s ease;
+    }
+    .copy-tip.visible { opacity: 1; }
+    .copy-tip.failed { color: var(--fail); }
+    .fix-prompt-details summary {
+      cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+    }
+    .fix-prompt-pre {
+      margin: 8px 0 0; padding: 10px 12px; border-radius: 8px;
+      background: var(--stage); border: 1px solid var(--line);
+      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--ink); white-space: pre-wrap; overflow-x: auto; max-height: 220px;
+    }
+    .toast {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      background: var(--ink); color: var(--bg); padding: 8px 16px;
+      border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity .15s ease;
+    }
+    .toast.visible { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .copy-tip, .toast, .corner-tag { transition: none; }
+    }
 
     dialog.lightbox {
       max-width: min(95vw, 1360px); max-height: 92vh;
@@ -237,11 +281,6 @@ export function renderCompareHtml(payload, { defaultLang = "ko" } = {}) {
     .lb-head h1 { margin: 0; font-size: 14px; font-weight: 700; }
     .lb-img { max-width: 100%; max-height: 80vh; display: block; margin: 0 auto; border-radius: 8px; background: #fff; border: 1px solid var(--line); }
 
-    .toast {
-      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-      background: var(--ink); color: var(--bg); padding: 8px 16px;
-      border-radius: 999px; font-size: 12.5px; font-weight: 600;
-    }
     @media (max-width: 820px) {
       .topbar { height: auto; padding: 10px 12px; flex-wrap: wrap; }
       .side-grid { grid-template-columns: 1fr; }
@@ -285,7 +324,7 @@ export function renderCompareHtml(payload, { defaultLang = "ko" } = {}) {
   <img id="lbImg" class="lb-img" alt="">
 </dialog>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 const DATA = ${clientData};
@@ -295,6 +334,10 @@ const COPY = {
     mSide: "나란히",
     mDiff: "차이 강조",
     copyPr: "PR 복사",
+    copyFix: "AI 수정 프롬프트 복사",
+    previewFix: "프롬프트 미리보기",
+    fixCopied: "AI 수정 프롬프트 복사됨",
+    copyFailed: "복사 실패",
     closeBtn: "닫기",
     copied: "PR 마크다운 복사됨",
     unchanged: "변경 없음",
@@ -310,6 +353,10 @@ const COPY = {
     mSide: "Side by side",
     mDiff: "Diff",
     copyPr: "Copy PR",
+    copyFix: "Copy AI Fix Prompt",
+    previewFix: "Preview prompt",
+    fixCopied: "AI Fix Prompt copied",
+    copyFailed: "Copy failed",
     closeBtn: "Close",
     copied: "PR markdown copied",
     unchanged: "No visual change",
@@ -341,11 +388,45 @@ document.getElementById("themeBtn").addEventListener("click", () => {
   syncThemeIcon();
 });
 
+let toastTimer = null;
+let lastStatusMsg = "";
 function showToast(msg) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.hidden = false;
-  setTimeout(() => { el.hidden = true; }, 1800);
+  clearTimeout(toastTimer);
+  let out = msg;
+  if (out === lastStatusMsg) out += "\\u00A0";
+  lastStatusMsg = out;
+  el.textContent = "";
+  requestAnimationFrame(() => {
+    el.textContent = out;
+    el.classList.add("visible");
+  });
+  toastTimer = setTimeout(() => {
+    el.classList.remove("visible");
+    el.textContent = "";
+  }, 1800);
+}
+
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopy(text);
+  }
 }
 
 function renderSurfaceTabs() {
@@ -430,9 +511,11 @@ function renderStage(surface) {
     slider.value = String(splitPct);
     slider.className = "range-a11y";
     slider.setAttribute("aria-label", "Before After comparison slider");
+    slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     slider.addEventListener("input", () => {
       splitPct = Number(slider.value);
       frame.style.setProperty("--split", splitPct + "%");
+      slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     });
     slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
     slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
@@ -478,7 +561,8 @@ function renderStage(surface) {
 function renderIssues(surface) {
   const bar = document.getElementById("issuesBar");
   const issues = surface.issues || [];
-  if (!issues.length) {
+  const promptText = lang === "ko" ? DATA.fixPromptKo : DATA.fixPromptEn;
+  if (!issues.length && !promptText) {
     bar.hidden = true;
     bar.innerHTML = "";
     return;
@@ -494,6 +578,44 @@ function renderIssues(surface) {
     code.textContent = item.raw || "";
     row.append(strong, code);
     bar.appendChild(row);
+  }
+  if (promptText) {
+    const t = COPY[lang];
+    const wrap = document.createElement("div");
+    wrap.className = "fix-prompt-wrap";
+
+    const head = document.createElement("div");
+    head.className = "fix-prompt-head";
+
+    const copyWrap = document.createElement("span");
+    copyWrap.className = "copy-wrap";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "copyFixPromptBtn";
+    btn.className = "copy-btn-accent";
+    btn.setAttribute("command", "--copy");
+    btn.setAttribute("commandfor", "fixPromptCode");
+    btn.textContent = t.copyFix;
+    const tip = document.createElement("span");
+    tip.className = "copy-tip";
+    tip.setAttribute("role", "status");
+    copyWrap.append(btn, tip);
+    head.appendChild(copyWrap);
+
+    const details = document.createElement("details");
+    details.className = "fix-prompt-details";
+    const summary = document.createElement("summary");
+    summary.textContent = t.previewFix;
+    const pre = document.createElement("pre");
+    pre.className = "fix-prompt-pre";
+    const codeEl = document.createElement("code");
+    codeEl.id = "fixPromptCode";
+    codeEl.textContent = promptText;
+    pre.appendChild(codeEl);
+    details.append(summary, pre);
+
+    wrap.append(head, details);
+    bar.appendChild(wrap);
   }
 }
 
@@ -535,14 +657,54 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
+const copyTimers = new WeakMap();
+async function handleCopyCommand(button, target) {
+  if (!button || !target) return;
+  const text = target.textContent.trim();
+  if (!text) return;
+  const ok = await copyTextSafe(text);
+  const tip = button.nextElementSibling;
+  const t = COPY[lang];
+  if (tip && tip.getAttribute("role") === "status") {
+    clearTimeout(copyTimers.get(button));
+    let msg = ok ? t.fixCopied : t.copyFailed;
+    if (msg === lastStatusMsg) msg += "\\u00A0";
+    lastStatusMsg = msg;
+    tip.classList.toggle("failed", !ok);
+    tip.textContent = "";
+    requestAnimationFrame(() => {
+      tip.textContent = msg;
+      tip.classList.add("visible");
+    });
+    copyTimers.set(button, setTimeout(() => {
+      tip.classList.remove("visible");
+      tip.textContent = "";
+    }, 2000));
+  } else {
+    showToast(ok ? t.fixCopied : t.copyFailed);
+  }
+}
+document.addEventListener("command", (event) => {
+  if (event.command === "--copy") handleCopyCommand(event.source, event.target);
+}, true);
+if (!("CommandEvent" in window)) {
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented) return;
+    const button = event.target.closest('button[command="--copy"]');
+    if (!button) return;
+    const target = document.getElementById(button.getAttribute("commandfor"));
+    if (target) handleCopyCommand(button, target);
+  });
+}
+
 document.querySelectorAll("[data-mode]").forEach((b) => {
   b.addEventListener("click", () => { mode = b.dataset.mode; renderAll(); });
 });
 document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; renderAll(); });
 document.getElementById("copyPrBtn").addEventListener("click", async () => {
   const md = lang === "ko" ? DATA.prMarkdownKo : DATA.prMarkdownEn;
-  try { await navigator.clipboard.writeText(md); } catch {}
-  showToast(COPY[lang].copied);
+  const ok = await copyTextSafe(md);
+  showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
 });
 
 syncThemeIcon();

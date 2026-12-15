@@ -1,0 +1,179 @@
+/**
+ * Deterministic 1-click AI Fix Prompt compiler for ProofRun visual verification bundles.
+ * Turns pixel diff telemetry, spatial bounds, DOM geometry audits, and runtime errors
+ * into copy-pasteable prompts tailored for Lovable, v0, Cursor, Claude Code, or any AI tool.
+ * Zero external dependencies, zero network/LLM calls.
+ */
+
+const VALID_TOOLS = new Map([
+  ["universal", { id: "universal", labelKo: "AI 코딩 도구", labelEn: "AI Coding Assistant" }],
+  ["cursor", { id: "cursor", labelKo: "Cursor", labelEn: "Cursor" }],
+  ["lovable", { id: "lovable", labelKo: "Lovable", labelEn: "Lovable" }],
+  ["v0", { id: "v0", labelKo: "v0", labelEn: "v0" }],
+  ["claude-code", { id: "claude-code", labelKo: "Claude Code", labelEn: "Claude Code" }]
+]);
+
+export function normalizeTargetTool(value) {
+  if (value === null || value === undefined || value === "") return "universal";
+  const normalized = String(value).trim().toLowerCase();
+  if (!VALID_TOOLS.has(normalized)) {
+    throw new Error(
+      `Invalid target tool "${String(value)}". Expected one of: ${[...VALID_TOOLS.keys()].join(", ")}.`
+    );
+  }
+  return normalized;
+}
+
+function formatRegionLine(surface, isKo) {
+  const bounds = surface?.diffBounds;
+  if (!bounds) return null;
+  const box = `${bounds.x},${bounds.y} ${bounds.width}×${bounds.height}`;
+  const summary = surface?.regionSummary;
+  if (!summary) return box;
+  const labels = isKo
+    ? [["top", "상단"], ["middle", "중단"], ["bottom", "하단"]]
+    : [["top", "top"], ["middle", "middle"], ["bottom", "bottom"]];
+  const parts = [];
+  for (const [key, label] of labels) {
+    const pct = Math.round(Number(summary[key] ?? 0) * 100);
+    if (pct > 0) parts.push(`${label} ${pct}%`);
+  }
+  return parts.length > 0 ? `${box} (${parts.join(", ")})` : box;
+}
+
+function formatSurfaceHeader(surface, isKo) {
+  const label = isKo ? (surface.labelKo || surface.id) : (surface.labelEn || surface.id);
+  const vp = surface.viewport?.width && surface.viewport?.height
+    ? `${surface.viewport.width}×${surface.viewport.height}`
+    : null;
+  return vp ? `${label} (${vp})` : label;
+}
+
+function toolGuidanceLine(toolId, isKo) {
+  if (toolId === "lovable") {
+    return isKo
+      ? "Lovable에서 아래 UI/레이아웃 문제를 최소한의 스타일 및 컴포넌트 수정으로 해결해 주세요."
+      : "In Lovable, fix the verified UI and layout issues below with minimal component and CSS edits.";
+  }
+  if (toolId === "v0") {
+    return isKo
+      ? "v0 컴포넌트 코드에서 아래 검증된 UI/레이아웃 문제를 수정해 주세요."
+      : "In the v0 component code, fix the verified UI and layout issues below.";
+  }
+  if (toolId === "cursor") {
+    return isKo
+      ? "Cursor에서 관련 프론트엔드 컴포넌트와 스타일을 찾아 아래 검증된 UI 결함을 수정해 주세요."
+      : "In Cursor, locate the relevant frontend components and stylesheets and fix the verified UI defects below.";
+  }
+  if (toolId === "claude-code") {
+    return isKo
+      ? "Claude Code로 아래 검증된 UI 결함을 수정한 뒤 `proofrun compare`를 다시 실행해 PASS를 확인해 주세요."
+      : "In Claude Code, fix the verified UI defects below and re-run `proofrun compare` until verdict is PASS.";
+  }
+  return isKo
+    ? "아래 ProofRun 시각 검증에서 발견된 UI/레이아웃 문제를 수정해 주세요."
+    : "Fix the verified UI and layout issues detected by ProofRun below.";
+}
+
+export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
+  const isKo = lang !== "en";
+  const toolId = normalizeTargetTool(targetTool);
+  const toolMeta = VALID_TOOLS.get(toolId);
+  const surfaces = Array.isArray(manifest?.surfaces) ? manifest.surfaces : [];
+
+  const failingSurfaces = surfaces.filter((s) => !s.ok || (Array.isArray(s.issues) && s.issues.length > 0));
+  const issueCount = failingSurfaces.reduce((sum, s) => sum + (Array.isArray(s.issues) ? s.issues.length : 0), 0);
+  const verdict = manifest?.verdict === "FAIL" || issueCount > 0 ? "FAIL" : "PASS";
+
+  if (verdict === "PASS" && issueCount === 0) {
+    const prompt = isKo
+      ? `ProofRun 검증 결과 차단할 UI 문제가 없습니다 (PASS). 대상: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`
+      : `No blocking UI issues detected by ProofRun (PASS). Target: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`;
+    return {
+      verdict: "PASS",
+      lang: isKo ? "ko" : "en",
+      targetTool: toolId,
+      hasIssues: false,
+      issueCount: 0,
+      summary: isKo ? "차단 문제 없음" : "No blocking issues",
+      prompt
+    };
+  }
+
+  const lines = [
+    toolGuidanceLine(toolId, isKo),
+    "",
+    `${isKo ? "대상 화면" : "Target"}: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`
+  ];
+  if (manifest?.beforeLabel) {
+    lines.push(`${isKo ? "비교 기준" : "Baseline"}: ${manifest.beforeLabel}`);
+  }
+  lines.push("");
+
+  for (const surface of failingSurfaces) {
+    lines.push(`### ${formatSurfaceHeader(surface, isKo)}`);
+    const region = formatRegionLine(surface, isKo);
+    if (typeof surface.diffPercent === "number" && surface.diffPercent > 0) {
+      lines.push(
+        isKo
+          ? `- 시각 변화: ${surface.diffPercent}%${region ? ` · 영역 ${region}` : ""}`
+          : `- Visual diff: ${surface.diffPercent}%${region ? ` · area ${region}` : ""}`
+      );
+    }
+
+    for (const issue of surface.issues ?? []) {
+      const title = isKo ? (issue.titleKo || issue.titleEn || issue.kind) : (issue.titleEn || issue.titleKo || issue.kind);
+      const raw = issue.raw ? ` — ${issue.raw}` : "";
+      lines.push(`- [${issue.kind}] ${title}${raw}`);
+    }
+
+    const occluded = surface.domAudit?.occludedCtas ?? [];
+    for (const item of occluded) {
+      lines.push(
+        isKo
+          ? `  - 가려진 CTA 수정: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}가 \`${item.occludedBy}\` 아래에 가려져 있습니다. z-index 또는 겹치는 배너/오버레이 위치를 조정해 클릭 가능하게 하세요.`
+          : `  - Unblock occluded CTA: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} is covered by \`${item.occludedBy}\`. Adjust z-index or overlapping overlay positioning so it is clickable.`
+      );
+    }
+
+    const clipped = surface.domAudit?.clippedElements ?? [];
+    for (const item of clipped) {
+      lines.push(
+        isKo
+          ? `  - 잘린 텍스트 수정: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}가 ${item.axis}축으로 +${item.overflowPx}px 잘렸습니다. 줄바꿈(wrap), 반응형 폭, 또는 폰트 크기를 조정하세요.`
+          : `  - Fix clipped text: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} overflows by +${item.overflowPx}px on the ${item.axis}-axis. Allow wrapping or adjust container width/font size.`
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(isKo ? "완료 기준:" : "Acceptance criteria:");
+  lines.push(
+    isKo
+      ? "1. 데스크톱 및 모바일 뷰포트에서 가로 넘침(0px), 가려진 클릭 버튼(0개), 잘린 텍스트(0개)를 보장하세요."
+      : "1. Ensure 0px horizontal overflow, 0 occluded CTA buttons, and 0 clipped text elements across desktop and mobile viewports."
+  );
+  lines.push(
+    isKo
+      ? "2. 콘솔 오류, 네트워크 실패, 깨진 이미지가 0건이어야 합니다."
+      : "2. Ensure 0 console errors, 0 failed network requests, and 0 broken images."
+  );
+  lines.push(
+    isKo
+      ? "3. 수정 후 `proofrun compare`를 다시 실행해 판정이 PASS인지 확인하세요."
+      : "3. Re-run `proofrun compare` after editing to verify verdict is PASS."
+  );
+
+  const toolLabel = isKo ? toolMeta.labelKo : toolMeta.labelEn;
+  return {
+    verdict: "FAIL",
+    lang: isKo ? "ko" : "en",
+    targetTool: toolId,
+    hasIssues: true,
+    issueCount,
+    summary: isKo
+      ? `${toolLabel}용 수정 프롬프트 (${issueCount}건)`
+      : `Fix prompt for ${toolLabel} (${issueCount} issue${issueCount === 1 ? "" : "s"})`,
+    prompt: lines.join("\n").trim() + "\n"
+  };
+}
