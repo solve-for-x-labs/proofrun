@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Zero-install Before/After visual diff & PR proof verifier for AI coding agents and developers",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
@@ -10,6 +11,11 @@
     ".": "./bin/proofrun.mjs",
     "./cdp": "./bin/cdp.mjs",
     "./compare": "./bin/compare.mjs",
+    "./audit": "./bin/audit.mjs",
+    "./sdk": {
+      "types": "./types/index.d.ts",
+      "default": "./bin/sdk.mjs"
+    },
     "./report": "./bin/report.mjs",
     "./check": "./bin/check.mjs",
     "./demo": "./bin/demo.mjs",
@@ -30,6 +36,7 @@
     "skills",
     "viewer",
     "schemas",
+    "types",
     "examples",
     "README.md",
     "README.ko.md",

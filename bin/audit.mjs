@@ -1,0 +1,783 @@
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
+import { resolveBrowserLauncher } from "./cdp.mjs";
+import { validateCheckUrl } from "./check.mjs";
+import {
+  DEFAULT_SURFACES,
+  capturePageSurface,
+  collectSurfaceIssues,
+  normalizeClickSelectors,
+  normalizeColorScheme,
+  normalizeMaskSelectors
+} from "./compare.mjs";
+import { buildFixPrompt } from "./fix-prompt.mjs";
+import { renderDiffHeatmapPng } from "./png-pixel.mjs";
+import { computeFingerprint } from "./record.mjs";
+
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+const json = (value) => JSON.stringify(value, null, 2) + "\n";
+
+const ASSET_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|pdf|zip|tar|gz|mp4|webm|mp3|woff2?|ttf|css|js|mjs|json|xml)$/i;
+
+const ISSUE_PENALTY = {
+  blank: 25,
+  "step-error": 25,
+  "cta-occluded": 18,
+  network: 12,
+  overflow: 12,
+  console: 10,
+  "diff-threshold": 10,
+  "text-clipped": 8,
+  "broken-image": 8
+};
+
+function safeJsonForScript(value) {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (ch) => ({
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "&": "\\u0026",
+    "\u2028": "\\u2028",
+    "\u2029": "\\u2029"
+  })[ch]);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[ch]);
+}
+
+export function normalizeRoutes(input) {
+  if (!input || (Array.isArray(input) && input.length === 0)) return ["/"];
+  const rawList = Array.isArray(input)
+    ? input
+    : String(input).split(",");
+
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const raw = String(item ?? "").trim();
+    if (!raw) continue;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) || raw.startsWith("//")) {
+      throw new Error(`Invalid route "${raw}". Route must be a same-origin path starting with '/'.`);
+    }
+    let normalized = raw.startsWith("/") ? raw : `/${raw}`;
+    const qIdx = normalized.indexOf("?");
+    let pathPart = qIdx >= 0 ? normalized.slice(0, qIdx) : normalized;
+    const queryPart = qIdx >= 0 ? normalized.slice(qIdx) : "";
+    pathPart = pathPart.replace(/\/{2,}/g, "/");
+    if (pathPart.length > 1 && pathPart.endsWith("/")) {
+      pathPart = pathPart.slice(0, -1);
+    }
+    normalized = `${pathPart}${queryPart}`;
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      out.push(normalized);
+    }
+  }
+  return out.length > 0 ? out : ["/"];
+}
+
+export function computeHealthScore(routes) {
+  let score = 100;
+  let totalIssues = 0;
+  for (const route of routes ?? []) {
+    for (const surface of route.surfaces ?? []) {
+      for (const issue of surface.issues ?? []) {
+        totalIssues += 1;
+        score -= ISSUE_PENALTY[issue.kind] ?? 8;
+      }
+    }
+  }
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const grade = clamped >= 90 ? "A" : (clamped >= 75 ? "B" : (clamped >= 55 ? "C" : "F"));
+  return { score: clamped, grade, totalIssues };
+}
+
+function slugRoute(routePath, idx) {
+  if (routePath === "/") return `${String(idx + 1).padStart(2, "0")}-root`;
+  const clean = routePath.replace(/^\//, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  return `${String(idx + 1).padStart(2, "0")}-${clean || "route"}`;
+}
+
+function joinOriginRoute(baseUrl, routePath) {
+  const origin = new URL(baseUrl).origin;
+  return new URL(routePath, origin).toString();
+}
+
+async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, timeoutMs = 20_000 } = {}) {
+  const entryOrigin = new URL(entryUrl).origin;
+  const context = await browser.newContext({ viewport: DEFAULT_SURFACES[0].viewport });
+  const page = await context.newPage();
+  const discovered = [];
+  try {
+    await page.goto(entryUrl, { waitUntil: "networkidle", timeout: timeoutMs });
+    const rawHrefs = await page.evaluate(() => {
+      return [...document.querySelectorAll("a[href]")]
+        .map((a) => a.getAttribute("href") || "")
+        .filter(Boolean);
+    }).catch(() => []);
+    for (const href of Array.isArray(rawHrefs) ? rawHrefs : []) {
+      if (discovered.length >= maxRoutes) break;
+      const trimmed = String(href).trim();
+      if (!trimmed || trimmed.startsWith("#") || /^(mailto:|tel:|javascript:)/i.test(trimmed)) continue;
+      let resolved;
+      try {
+        resolved = new URL(trimmed, entryUrl);
+      } catch {
+        continue;
+      }
+      if (resolved.origin !== entryOrigin) continue;
+      if (ASSET_EXT_RE.test(resolved.pathname)) continue;
+      let path = resolved.pathname.replace(/\/{2,}/g, "/");
+      if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+      if (!discovered.includes(path)) discovered.push(path);
+    }
+  } finally {
+    await context.close();
+  }
+  return discovered;
+}
+
+function buildMasterAuditFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
+  const flatSurfaces = [];
+  for (const r of manifest.routes ?? []) {
+    for (const s of r.surfaces ?? []) {
+      flatSurfaces.push({
+        ...s,
+        labelKo: `${r.route} · ${s.labelKo || s.id}`,
+        labelEn: `${r.route} · ${s.labelEn || s.id}`
+      });
+    }
+  }
+  return buildFixPrompt(
+    {
+      verdict: manifest.verdict,
+      beforeLabel: manifest.beforeOrigin || null,
+      afterLabel: manifest.afterOrigin,
+      afterUrl: manifest.afterOrigin,
+      surfaces: flatSurfaces
+    },
+    { lang, targetTool }
+  );
+}
+
+export function buildAuditPrMarkdown(manifest, { lang = "ko" } = {}) {
+  const isKo = lang !== "en";
+  const lines = [
+    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\``,
+    "",
+    `- Target: \`${manifest.afterOrigin}\``
+  ];
+  if (manifest.beforeOrigin) {
+    lines.push(`- Baseline: \`${manifest.beforeOrigin}\``);
+  }
+  lines.push(
+    "",
+    isKo
+      ? "| 경로 | 판정 | 데스크톱 | 모바일 | 감지된 문제 |"
+      : "| Route | Status | Desktop | Mobile | Issues |",
+    "| --- | --- | --- | --- | --- |"
+  );
+
+  for (const r of manifest.routes ?? []) {
+    const d = r.surfaces.find((s) => s.id === "desktop");
+    const m = r.surfaces.find((s) => s.id === "mobile");
+    const fmt = (s) => {
+      if (!s) return "-";
+      const badge = s.ok ? "`PASS`" : "`FAIL`";
+      return typeof s.diffPercent === "number" && manifest.beforeOrigin ? `${badge} (${s.diffPercent}%)` : badge;
+    };
+    const issueCount = r.surfaces.reduce((sum, s) => sum + (s.issues?.length ?? 0), 0);
+    lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
+  }
+
+  const promptText = manifest.fixPrompt?.[isKo ? "ko" : "en"];
+  if (manifest.verdict === "FAIL" && promptText) {
+    lines.push(
+      "",
+      "<details>",
+      `<summary>${isKo ? "마스터 AI 수정 프롬프트 복사 (Master AI Fix Prompt)" : "Master AI Fix Prompt"}</summary>`,
+      "",
+      "```text",
+      promptText.trim(),
+      "```",
+      "</details>"
+    );
+  }
+  if (manifest.fingerprint?.gitHead) {
+    lines.push("", `Git \`${manifest.fingerprint.gitHead.slice(0, 12)}\``);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
+  const initialLang = defaultLang === "en" ? "en" : "ko";
+  const clientData = safeJsonForScript({
+    initialLang,
+    verdict: payload.verdict,
+    healthScore: payload.healthScore,
+    grade: payload.grade,
+    afterOrigin: payload.afterOrigin,
+    beforeOrigin: payload.beforeOrigin || null,
+    fixPromptKo: payload.fixPromptKo || null,
+    fixPromptEn: payload.fixPromptEn || null,
+    routes: payload.routes
+  });
+
+  return `<!doctype html>
+<html lang="${initialLang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var s = localStorage.getItem("proofrun-theme");
+      if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
+    } catch (e) {}
+  </script>
+  <title>ProofRun Site Audit · ${escapeHtml(payload.afterOrigin)}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --stage: #f7f8fa;
+      --track: #f2f4f6;
+      --line: #e5e8eb;
+      --line-strong: #d1d6db;
+      --ink: #191f28;
+      --ink-2: #4e5968;
+      --ink-3: #8b95a1;
+      --accent: #3182f6;
+      --accent-hover: #1b64da;
+      --pass: #00a86b;
+      --fail: #e53935;
+      --fail-bg: #fff5f5;
+      --shadow-frame: 0 12px 32px rgba(15, 23, 42, .08);
+      --shadow-pill: 0 1px 2px rgba(15, 23, 42, .08);
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --bg: #111315;
+      --stage: #181b1f;
+      --track: #22262c;
+      --line: #2a2f37;
+      --line-strong: #3a414b;
+      --ink: #f2f4f7;
+      --ink-2: #b4bcc8;
+      --ink-3: #7d8694;
+      --accent: #4c94ff;
+      --accent-hover: #3182f6;
+      --pass: #22c58b;
+      --fail: #f87171;
+      --fail-bg: #2a181a;
+      --shadow-frame: 0 14px 36px rgba(0, 0, 0, .45);
+      --shadow-pill: 0 1px 2px rgba(0, 0, 0, .4);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", system-ui, sans-serif;
+      word-break: keep-all; -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      height: 54px; border-bottom: 1px solid var(--line); padding: 0 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .tb-group { display: flex; align-items: center; gap: 8px; }
+    .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
+    .score-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      background: var(--track); color: var(--pass);
+    }
+    .score-pill.fail { background: var(--fail-bg); color: var(--fail); }
+    .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
+    .dot.fail { background: var(--fail); }
+    button {
+      font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent;
+      color: var(--ink-2); border-radius: 8px; padding: 6px 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; min-inline-size: 24px; min-block-size: 30px;
+    }
+    button:hover { background: var(--track); color: var(--ink); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.btn-accent { background: var(--accent); color: #fff; }
+    button.btn-accent:hover { background: var(--accent-hover); color: #fff; }
+    .shell { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; display: flex; flex-direction: column; gap: 16px; }
+    .tabs-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 9px; flex-wrap: wrap; }
+    .seg-btn { padding: 5px 11px; border-radius: 7px; }
+    .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
+    .stage {
+      background: var(--stage); border: 1px solid var(--line); border-radius: 14px;
+      padding: 18px; display: flex; justify-content: center;
+    }
+    .stage img { max-width: 100%; max-height: 560px; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow-frame); background: #fff; }
+    .panel {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .issue-item {
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      font-size: 13px; border-left: 3px solid var(--fail); padding-left: 10px;
+    }
+    .issue-item strong { color: var(--fail); }
+    .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); }
+    .copy-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .copy-tip { font-size: 12px; font-weight: 600; color: var(--pass); opacity: 0; transition: opacity .15s ease; }
+    .copy-tip.visible { opacity: 1; }
+    .copy-tip.failed { color: var(--fail); }
+    pre.prompt-box {
+      margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--stage);
+      border: 1px solid var(--line); font: 12px/1.55 ui-monospace, monospace;
+      white-space: pre-wrap; max-height: 220px; overflow: auto;
+    }
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="tb-group">
+    <span class="brand">ProofRun Audit</span>
+    <span class="score-pill${payload.verdict === "FAIL" ? " fail" : ""}" id="scorePill">
+      <span class="dot${payload.verdict === "FAIL" ? " fail" : ""}"></span>
+      <span>${payload.healthScore}/100 · ${payload.grade}</span>
+    </span>
+  </div>
+  <div class="tb-group">
+    <button type="button" id="langBtn">EN</button>
+    <button type="button" id="themeBtn" aria-label="테마 전환">Theme</button>
+  </div>
+</header>
+<main class="shell">
+  <div class="tabs-bar">
+    <div class="segmented" role="tablist" id="routeTabs"></div>
+    <div class="segmented" role="tablist" id="surfaceTabs"></div>
+  </div>
+  <div class="stage" id="stageMount"></div>
+  <section class="panel" id="issuesPanel" hidden></section>
+</main>
+<div id="auditStatus" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
+<script>
+const DATA = ${clientData};
+const COPY = {
+  ko: { copyFix: "마스터 AI 수정 프롬프트 복사", preview: "프롬프트 미리보기", copied: "복사됨", failed: "복사 실패", ok: "문제 없음" },
+  en: { copyFix: "Copy Master AI Fix Prompt", preview: "Preview prompt", copied: "Copied", failed: "Copy failed", ok: "All clear" }
+};
+let lang = DATA.initialLang || "ko";
+let routeIdx = 0;
+let surfaceIdx = 0;
+const themeMeta = document.querySelector('meta[name="color-scheme"]');
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const next = themeMeta.content === "dark" ? "light" : "dark";
+  themeMeta.content = next;
+  try { localStorage.setItem("proofrun-theme", next); } catch {}
+});
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const ta = Object.assign(document.createElement("textarea"), { value: text });
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(ta);
+  ta.select();
+  try { return document.execCommand("copy"); } finally {
+    ta.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+async function copySafe(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return legacyCopy(text); }
+}
+function render() {
+  document.documentElement.lang = lang;
+  document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
+  const rTabs = document.getElementById("routeTabs");
+  rTabs.innerHTML = "";
+  DATA.routes.forEach((r, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "seg-btn";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(idx === routeIdx));
+    const dot = document.createElement("span");
+    dot.className = "dot" + (r.verdict === "PASS" ? "" : " fail");
+    btn.append(dot, document.createTextNode(r.route));
+    btn.addEventListener("click", () => { routeIdx = idx; surfaceIdx = 0; render(); });
+    rTabs.appendChild(btn);
+  });
+
+  const route = DATA.routes[routeIdx] || DATA.routes[0];
+  const sTabs = document.getElementById("surfaceTabs");
+  sTabs.innerHTML = "";
+  (route?.surfaces || []).forEach((s, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "seg-btn";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(idx === surfaceIdx));
+    const dot = document.createElement("span");
+    dot.className = "dot" + (s.ok ? "" : " fail");
+    btn.append(dot, document.createTextNode(lang === "ko" ? s.labelKo : s.labelEn));
+    btn.addEventListener("click", () => { surfaceIdx = idx; render(); });
+    sTabs.appendChild(btn);
+  });
+
+  const surf = route?.surfaces?.[surfaceIdx] || route?.surfaces?.[0];
+  const stage = document.getElementById("stageMount");
+  stage.innerHTML = "";
+  if (surf && surf.afterSrc) {
+    const img = document.createElement("img");
+    img.src = surf.diffSrc || surf.afterSrc;
+    img.alt = route.route + " " + surf.id;
+    stage.appendChild(img);
+  }
+
+  const panel = document.getElementById("issuesPanel");
+  const issues = surf?.issues || [];
+  const promptText = lang === "ko" ? DATA.fixPromptKo : DATA.fixPromptEn;
+  if (!issues.length && !promptText) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  panel.innerHTML = "";
+  for (const item of issues) {
+    const row = document.createElement("div");
+    row.className = "issue-item";
+    const strong = document.createElement("strong");
+    strong.textContent = lang === "ko" ? item.titleKo : item.titleEn;
+    const code = document.createElement("code");
+    code.textContent = item.raw || "";
+    row.append(strong, code);
+    panel.appendChild(row);
+  }
+  if (promptText) {
+    const t = COPY[lang];
+    const row = document.createElement("div");
+    row.className = "copy-row";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "copyFixPromptBtn";
+    btn.className = "btn-accent";
+    btn.textContent = t.copyFix;
+    const tip = document.createElement("span");
+    tip.className = "copy-tip";
+    tip.setAttribute("role", "status");
+    btn.addEventListener("click", async () => {
+      const ok = await copySafe(promptText);
+      tip.classList.toggle("failed", !ok);
+      tip.textContent = ok ? t.copied : t.failed;
+      tip.classList.add("visible");
+      setTimeout(() => { tip.classList.remove("visible"); tip.textContent = ""; }, 2000);
+    });
+    row.append(btn, tip);
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = t.preview;
+    const pre = document.createElement("pre");
+    pre.className = "prompt-box";
+    pre.textContent = promptText;
+    details.append(summary, pre);
+    panel.append(row, details);
+  }
+}
+document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; render(); });
+render();
+</script>
+</body>
+</html>
+`;
+}
+
+export async function runSiteAudit({
+  afterUrl,
+  beforeUrl = null,
+  routes = null,
+  discover = false,
+  maxRoutes = 5,
+  repo = process.cwd(),
+  outDir = null,
+  mobile = true,
+  fullPage = false,
+  channelTolerance = 10,
+  maxDiffRatio = null,
+  lang = "ko",
+  timeoutMs = 20_000,
+  waitMs = 250,
+  freezeAnimations = false,
+  maskSelectors = [],
+  clickSelectors = [],
+  colorScheme = null,
+  launcher = null,
+  browserPath = null
+} = {}) {
+  const validAfterUrl = validateCheckUrl(afterUrl);
+  const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
+  const afterOrigin = new URL(validAfterUrl).origin;
+  const beforeOrigin = validBeforeUrl ? new URL(validBeforeUrl).origin : null;
+  const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
+  const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
+  const resolvedFreeze = Boolean(freezeAnimations);
+  const absRepo = resolve(repo);
+  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
+  const screensDir = join(absOut, "screens");
+  await mkdir(screensDir, { recursive: true });
+
+  const relOut = relative(absRepo, absOut).replaceAll("\\", "/");
+  const insideRepo = relOut && !relOut.startsWith("..") && !relOut.startsWith("/");
+  const ignorePrefix = insideRepo ? `${relOut.replace(/\/$/, "")}/` : ".proofrun/";
+  const fp = await computeFingerprint(absRepo, { ignorePrefix });
+  if (insideRepo) fp.ignorePrefix = ignorePrefix;
+
+  const resolvedBrowser = await resolveBrowserLauncher({ launcher, browserPath });
+  const chromium = await resolvedBrowser.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  const initialRoutes = routes ? normalizeRoutes(routes) : [new URL(validAfterUrl).pathname || "/"];
+  const routeList = [...initialRoutes];
+  const targets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const routeResults = [];
+
+  try {
+    if (discover) {
+      const found = await discoverSameOriginRoutes(browser, validAfterUrl, {
+        maxRoutes: Math.max(1, Math.min(20, Number(maxRoutes) || 5)),
+        timeoutMs
+      });
+      for (const r of found) {
+        if (routeList.length >= Math.max(1, Math.min(20, Number(maxRoutes) || 5))) break;
+        if (!routeList.includes(r)) routeList.push(r);
+      }
+    }
+
+    for (let idx = 0; idx < routeList.length; idx += 1) {
+      const routePath = routeList[idx];
+      const slug = slugRoute(routePath, idx);
+      const targetAfterUrl = joinOriginRoute(validAfterUrl, routePath);
+      const targetBeforeUrl = validBeforeUrl ? joinOriginRoute(validBeforeUrl, routePath) : null;
+      const surfaces = [];
+
+      for (const s of targets) {
+        let beforeBytes = null;
+        let beforeMeta = null;
+        if (targetBeforeUrl) {
+          const bRel = `screens/${slug}-${s.id}-before.png`;
+          const capB = await capturePageSurface(browser, {
+            ...s,
+            url: targetBeforeUrl,
+            screenshotPath: join(absOut, bRel),
+            fullPage,
+            timeoutMs,
+            waitMs,
+            freezeAnimations: resolvedFreeze,
+            maskSelectors: resolvedMaskSelectors,
+            clickSelectors: resolvedClickSelectors,
+            colorScheme: resolvedColorScheme
+          });
+          beforeBytes = capB.pngBytes;
+          beforeMeta = {
+            url: capB.url,
+            status: capB.status,
+            screenshot: bRel,
+            screenshotSha256: capB.screenshotSha256
+          };
+        }
+
+        const aRel = `screens/${slug}-${s.id}-after.png`;
+        const capA = await capturePageSurface(browser, {
+          ...s,
+          url: targetAfterUrl,
+          screenshotPath: join(absOut, aRel),
+          fullPage,
+          timeoutMs,
+          waitMs,
+          freezeAnimations: resolvedFreeze,
+          maskSelectors: resolvedMaskSelectors,
+          clickSelectors: resolvedClickSelectors,
+          colorScheme: resolvedColorScheme
+        });
+
+        let diffPixels = 0;
+        let totalPixels = capA.pixelCheck.width * capA.pixelCheck.height;
+        let diffRatio = 0;
+        let diffPercent = 0;
+        let diffBounds = null;
+        let regionSummary = { top: 0, middle: 0, bottom: 0 };
+        let sameDimensions = true;
+        let diffRel = null;
+        let diffSrc = null;
+
+        if (beforeBytes) {
+          const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
+            channelTolerance,
+            maxDiffRatio: maxDiffRatio ?? 1
+          });
+          diffRel = `screens/${slug}-${s.id}-diff.png`;
+          await writeFile(join(absOut, diffRel), heatmap.pngBuffer);
+          diffPixels = heatmap.diffPixels;
+          totalPixels = heatmap.totalPixels;
+          diffRatio = heatmap.diffRatio;
+          diffPercent = heatmap.diffPercent;
+          diffBounds = heatmap.diffBounds;
+          regionSummary = heatmap.regionSummary;
+          sameDimensions = heatmap.sameDimensions;
+          diffSrc = `data:image/png;base64,${heatmap.pngBuffer.toString("base64")}`;
+        }
+
+        const issues = collectSurfaceIssues(capA);
+        if (beforeBytes && maxDiffRatio !== null && diffRatio > maxDiffRatio) {
+          issues.push({
+            kind: "diff-threshold",
+            titleKo: `픽셀 변화 한도 초과 ${diffPercent}%`,
+            titleEn: `Pixel diff exceeded ${diffPercent}%`,
+            raw: `diffRatio=${diffRatio} > maxDiffRatio=${maxDiffRatio}`
+          });
+        }
+
+        surfaces.push({
+          id: s.id,
+          labelKo: s.labelKo,
+          labelEn: s.labelEn,
+          viewport: s.viewport,
+          ok: issues.length === 0,
+          diffPixels,
+          totalPixels,
+          diffRatio,
+          diffPercent,
+          diffBounds,
+          regionSummary,
+          sameDimensions,
+          afterBlank: capA.pixelCheck.isBlank,
+          overflowPx: capA.overflowPx,
+          brokenImages: capA.brokenImages,
+          domAudit: capA.domAudit,
+          httpStatus: capA.httpStatus,
+          consoleErrors: capA.consoleErrors,
+          networkFailures: capA.networkFailures,
+          issues,
+          before: beforeMeta,
+          after: {
+            url: capA.url,
+            title: capA.title,
+            status: capA.status,
+            error: capA.error,
+            screenshot: aRel,
+            screenshotSha256: capA.screenshotSha256,
+            pixelCheck: capA.pixelCheck,
+            durationMs: capA.durationMs
+          },
+          diffScreenshot: diffRel,
+          _inline: {
+            afterSrc: `data:image/png;base64,${capA.pngBytes.toString("base64")}`,
+            diffSrc
+          }
+        });
+      }
+
+      const routeOk = surfaces.every((s) => s.ok);
+      routeResults.push({
+        route: routePath,
+        afterUrl: targetAfterUrl,
+        beforeUrl: targetBeforeUrl,
+        verdict: routeOk ? "PASS" : "FAIL",
+        surfaces
+      });
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const health = computeHealthScore(routeResults);
+  const verdict = routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL";
+  const cleanRoutes = routeResults.map((r) => ({
+    ...r,
+    surfaces: r.surfaces.map(({ _inline, ...rest }) => rest)
+  }));
+
+  const draft = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-site-audit",
+    verdict,
+    status: verdict === "PASS" ? "PASSED" : "FAILED",
+    healthScore: health.score,
+    grade: health.grade,
+    totalIssues: health.totalIssues,
+    beforeOrigin,
+    afterOrigin,
+    mode: beforeOrigin ? "site-compare" : "site-audit",
+    capturedAt: new Date().toISOString(),
+    fingerprint: fp,
+    runtime: { adapter: resolvedBrowser.engine, browser: resolvedBrowser.browserName },
+    captureOptions: {
+      freezeAnimations: resolvedFreeze,
+      maskSelectors: resolvedMaskSelectors,
+      colorScheme: resolvedColorScheme,
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
+    },
+    routes: cleanRoutes
+  };
+
+  const fixPromptKo = buildMasterAuditFixPrompt(draft, { lang: "ko" }).prompt;
+  const fixPromptEn = buildMasterAuditFixPrompt(draft, { lang: "en" }).prompt;
+  const manifestBody = {
+    ...draft,
+    fixPrompt: verdict === "FAIL" ? { ko: fixPromptKo, en: fixPromptEn } : null
+  };
+  const manifest = { ...manifestBody, artifactSha256: sha(json(manifestBody)) };
+
+  const prMarkdownKo = buildAuditPrMarkdown(manifest, { lang: "ko" });
+  const prMarkdownEn = buildAuditPrMarkdown(manifest, { lang: "en" });
+  const scorecardHtml = renderAuditScorecardHtml({
+    verdict,
+    healthScore: health.score,
+    grade: health.grade,
+    afterOrigin,
+    beforeOrigin,
+    fixPromptKo: verdict === "FAIL" ? fixPromptKo : null,
+    fixPromptEn: verdict === "FAIL" ? fixPromptEn : null,
+    routes: routeResults.map((r) => ({
+      route: r.route,
+      verdict: r.verdict,
+      surfaces: r.surfaces.map((s) => ({
+        id: s.id,
+        labelKo: s.labelKo,
+        labelEn: s.labelEn,
+        ok: s.ok,
+        issues: s.issues,
+        afterSrc: s._inline.afterSrc,
+        diffSrc: s._inline.diffSrc
+      }))
+    }))
+  }, { defaultLang: lang });
+
+  const auditPath = join(absOut, "audit.json");
+  const scorecardPath = join(absOut, "scorecard.html");
+  const prPath = join(absOut, "pr-comment.md");
+  await Promise.all([
+    writeFile(auditPath, json(manifest), "utf8"),
+    writeFile(scorecardPath, scorecardHtml, "utf8"),
+    writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8")
+  ]);
+
+  return {
+    verdict,
+    healthScore: health.score,
+    grade: health.grade,
+    manifest,
+    auditPath,
+    scorecardPath,
+    prPath,
+    prMarkdownKo,
+    prMarkdownEn
+  };
+}

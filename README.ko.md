@@ -75,7 +75,8 @@ node bin/proofrun.mjs pr --post --attach
 | 명령 | 역할 |
 | --- | --- |
 | `proofrun ui` | 로컬 Before / After 슬라이더 스튜디오 실행 |
-| `proofrun compare <before> <after>` | 데스크톱·모바일 비교, 픽셀 히트맵, `report.html`, `pr-comment.md` 생성 |
+| `proofrun compare <before> <after>` | 데스크톱·모바일 비교, 픽셀 히트맵, `report.html`, `pr-comment.md` 생성 (`--click <selector>` 지원) |
+| `proofrun audit <url> [--routes /,/pricing]` | 다중 경로 사이트 일괄 QA 감사, 0~100 건강 점수, `scorecard.html`, 마스터 AI 수정 프롬프트 생성 |
 | `proofrun baseline <url>` | 수정 전 기준 화면 저장 |
 | `proofrun compare <after>` | 저장된 기준 화면과 현재 URL 자동 비교 |
 | `proofrun pr [--post]` | GitHub PR용 마크다운 표 출력 또는 바로 코멘트 등록 |

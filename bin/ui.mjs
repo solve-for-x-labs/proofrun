@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { runSiteAudit } from "./audit.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runDemo } from "./demo.mjs";
@@ -165,8 +166,11 @@ async function loadComparePayload(runDir, runId) {
       labelEn: s.labelEn,
       ok: s.ok,
       diffPercent: s.diffPercent,
+      diffBounds: s.diffBounds ?? null,
+      regionSummary: s.regionSummary ?? null,
       afterBlank: s.afterBlank,
       overflowPx: s.overflowPx,
+      domAudit: s.domAudit ?? { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] },
       issues: s.issues ?? [],
       beforeSrc: bBuf ? `data:image/png;base64,${bBuf.toString("base64")}` : null,
       afterSrc: aBuf ? `data:image/png;base64,${aBuf.toString("base64")}` : null,
@@ -180,6 +184,8 @@ async function loadComparePayload(runDir, runId) {
     afterUrl: manifest.afterUrl,
     prMarkdownKo: prKo,
     prMarkdownEn: prKo,
+    fixPromptKo: manifest.fixPrompt?.ko ?? null,
+    fixPromptEn: manifest.fixPrompt?.en ?? null,
     surfaces
   };
 }
@@ -585,7 +591,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
   <img id="lbImg" class="lb-img" alt="">
 </dialog>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 const BOOT = ${boot};
@@ -601,6 +607,9 @@ const COPY = {
     mSide: "나란히",
     mDiff: "차이 강조",
     copyPr: "PR 복사",
+    copyFix: "AI 수정 프롬프트 복사",
+    fixCopied: "AI 수정 프롬프트 복사됨",
+    copyFailed: "복사 실패",
     downloadHtml: "HTML 저장",
     closeBtn: "닫기",
     capturing: "캡처 중...",
@@ -627,6 +636,9 @@ const COPY = {
     mSide: "Side by side",
     mDiff: "Diff",
     copyPr: "Copy PR",
+    copyFix: "Copy AI Fix Prompt",
+    fixCopied: "AI Fix Prompt copied",
+    copyFailed: "Copy failed",
     downloadHtml: "Save HTML",
     closeBtn: "Close",
     capturing: "Capturing...",
@@ -665,11 +677,35 @@ document.getElementById("themeBtn").addEventListener("click", () => {
   syncThemeIcon();
 });
 
+let toastTimer = null;
+let lastStatus = "";
 function showToast(msg) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
+  clearTimeout(toastTimer);
+  let out = msg;
+  if (out === lastStatus) out += "\\u00A0";
+  lastStatus = out;
+  el.setAttribute("role", "status");
+  el.textContent = out;
   el.hidden = false;
-  setTimeout(() => { el.hidden = true; }, 1800);
+  toastTimer = setTimeout(() => { el.hidden = true; el.textContent = ""; }, 1800);
+}
+
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextSafe(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return legacyCopy(text); }
 }
 
 function showError(msg) {
@@ -794,9 +830,11 @@ function renderStage(surface) {
     slider.value = String(splitPct);
     slider.className = "range-a11y";
     slider.setAttribute("aria-label", "Before After slider");
+    slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     slider.addEventListener("input", () => {
       splitPct = Number(slider.value);
       frame.style.setProperty("--split", splitPct + "%");
+      slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
     });
     slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
     slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
@@ -842,7 +880,8 @@ function renderStage(surface) {
 function renderIssues(surface) {
   const bar = document.getElementById("issuesBar");
   const issues = surface.issues || [];
-  if (!issues.length) {
+  const promptText = activeCompare ? (lang === "ko" ? activeCompare.fixPromptKo : activeCompare.fixPromptEn) : null;
+  if (!issues.length && !promptText) {
     bar.hidden = true;
     bar.innerHTML = "";
     return;
@@ -857,6 +896,27 @@ function renderIssues(surface) {
     const code = document.createElement("code");
     code.textContent = item.raw || "";
     row.append(strong, code);
+    bar.appendChild(row);
+  }
+  if (promptText) {
+    const t = COPY[lang];
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:10px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "copyFixPromptBtn";
+    btn.className = "btn-accent";
+    btn.textContent = t.copyFix;
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
+    btn.addEventListener("click", async () => {
+      const ok = await copyTextSafe(promptText);
+      status.textContent = ok ? t.fixCopied : t.copyFailed;
+      showToast(ok ? t.fixCopied : t.copyFailed);
+      setTimeout(() => { status.textContent = ""; }, 2000);
+    });
+    row.append(btn, status);
     bar.appendChild(row);
   }
 }
@@ -1124,14 +1184,19 @@ export async function createUiServer({
             afterUrl: result.manifest.afterUrl,
             prMarkdownKo: result.prMarkdownKo,
             prMarkdownEn: result.prMarkdownEn,
+            fixPromptKo: result.manifest.fixPrompt?.ko ?? null,
+            fixPromptEn: result.manifest.fixPrompt?.en ?? null,
             surfaces: result.surfaces.map((s) => ({
               id: s.id,
               labelKo: s.labelKo,
               labelEn: s.labelEn,
               ok: s.ok,
               diffPercent: s.diffPercent,
+              diffBounds: s.diffBounds ?? null,
+              regionSummary: s.regionSummary ?? null,
               afterBlank: s.afterBlank,
               overflowPx: s.overflowPx,
+              domAudit: s.domAudit,
               issues: s.issues,
               beforeSrc: s._inline.beforeSrc,
               afterSrc: s._inline.afterSrc,
@@ -1139,6 +1204,40 @@ export async function createUiServer({
             }))
           };
           return sendJson(res, 200, { runId, verdict: result.verdict, report });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/audit") {
+        const body = await readJsonBody(req);
+        const runLang = body.lang === "en" ? "en" : "ko";
+        const runId = makeRunId("audit");
+        const outDir = join(runsDir, runId);
+        try {
+          const result = await runSiteAudit({
+            beforeUrl: body.beforeUrl || null,
+            afterUrl: body.afterUrl,
+            routes: body.routes ?? null,
+            discover: Boolean(body.discover),
+            maxRoutes: typeof body.maxRoutes === "number" ? body.maxRoutes : 5,
+            repo: absRepo,
+            outDir,
+            mobile: body.mobile !== false,
+            lang: runLang,
+            clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
+            launcher
+          });
+          return sendJson(res, 200, {
+            runId,
+            verdict: result.verdict,
+            healthScore: result.healthScore,
+            grade: result.grade,
+            auditPath: result.auditPath,
+            scorecardPath: result.scorecardPath,
+            fixPrompt: result.manifest.fixPrompt ?? null,
+            routes: result.manifest.routes
+          });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
         }
