@@ -1,0 +1,41 @@
+# Copy into .github/workflows/ of any repository to run zero-install visual diff
+# on pull requests using ubuntu-latest's pre-installed Chrome (no Playwright download).
+#
+# Permissions:
+# - pull-requests: write -> required only when post-comment is "true"
+# - contents: write      -> required only when attach is "true" (uploads PNGs to a GitHub Release tag)
+
+name: visual-diff
+
+on:
+  pull_request:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  proofrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare production vs preview and post visual proof
+        id: visual
+        uses: solve-for-x-labs/proofrun@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          before-url: https://your-prod.example.com
+          after-url: https://your-preview.example.com
+          freeze-animations: "true"
+          post-comment: "true"
+          attach: "true"
+          pr: ${{ github.event.pull_request.number }}
+
+      - name: Upload self-contained HTML slider report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proofrun-visual-diff
+          path: ${{ steps.visual.outputs.report-path }}

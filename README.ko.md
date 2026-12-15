@@ -31,9 +31,23 @@ node bin/proofrun.mjs baseline http://localhost:3000
 # 수정 후 데스크톱·모바일 자동 비교 및 깨진 화면 차단
 node bin/proofrun.mjs compare http://localhost:3000
 
-# GitHub PR에 바로 붙일 마크다운 출력 또는 자동 등록
+# GitHub PR에 바로 붙일 마크다운 출력 또는 이미지 포함 자동 등록
 node bin/proofrun.mjs pr
-node bin/proofrun.mjs pr --post
+node bin/proofrun.mjs pr --post --attach
+```
+
+### 4. GitHub Actions (제로 설치 CI)
+`ubuntu-latest` 기본 탑재 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3·SaaS 키 없이 PR에 Before / After / Diff 증명을 자동 등록합니다. 전체 예시는 [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)을 참고하세요.
+
+```yaml
+- uses: solve-for-x-labs/proofrun@v1
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  with:
+    before-url: https://your-prod.example.com
+    after-url: https://your-preview.example.com
+    post-comment: "true"
+    attach: "true"
 ```
 
 ---
