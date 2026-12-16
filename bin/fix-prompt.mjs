@@ -120,6 +120,20 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : `- Visual diff: ${surface.diffPercent}%${region ? ` · area ${region}` : ""}`
       );
     }
+    if (Array.isArray(surface.diffRegions) && surface.diffRegions.length > 1) {
+      const bandLabels = isKo
+        ? { top: "상단", middle: "중단", bottom: "하단" }
+        : { top: "top", middle: "middle", bottom: "bottom" };
+      const clusters = surface.diffRegions
+        .slice(0, 5)
+        .map((r) => `${bandLabels[r.band] || r.band} ${r.x},${r.y} ${r.width}×${r.height} (${Math.round((r.share ?? 0) * 100)}%)`)
+        .join(", ");
+      lines.push(
+        isKo
+          ? `- 분리된 변경 구역 (${surface.diffRegions.length}개): ${clusters}`
+          : `- Separated diff regions (${surface.diffRegions.length}): ${clusters}`
+      );
+    }
 
     for (const issue of surface.issues ?? []) {
       const title = isKo ? (issue.titleKo || issue.titleEn || issue.kind) : (issue.titleEn || issue.titleKo || issue.kind);

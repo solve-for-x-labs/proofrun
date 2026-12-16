@@ -149,6 +149,19 @@
         "height": { "type": "number", "minimum": 0 }
       }
     },
+    "diffRegion": {
+      "type": "object",
+      "required": ["x", "y", "width", "height", "diffPixels", "share", "band"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 },
+        "diffPixels": { "type": "integer", "minimum": 0 },
+        "share": { "type": "number", "minimum": 0, "maximum": 1 },
+        "band": { "type": "string", "enum": ["top", "middle", "bottom"] }
+      }
+    },
     "regionSummary": {
       "type": "object",
       "required": ["top", "middle", "bottom"],
@@ -234,13 +247,31 @@
         },
         "ok": { "type": "boolean" },
         "diffPixels": { "type": "integer", "minimum": 0 },
+        "aaPixels": { "type": "integer", "minimum": 0 },
         "totalPixels": { "type": "integer", "minimum": 0 },
         "diffRatio": { "type": "number", "minimum": 0, "maximum": 1 },
         "diffPercent": { "type": "number", "minimum": 0, "maximum": 100 },
         "diffBounds": {
           "oneOf": [{ "$ref": "#/$defs/rect" }, { "type": "null" }]
         },
-        "regionSummary": {
+        "diffRegions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/diffRegion" }
+        },
+        "diffRegion": {
+      "type": "object",
+      "required": ["x", "y", "width", "height", "diffPixels", "share", "band"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 },
+        "diffPixels": { "type": "integer", "minimum": 0 },
+        "share": { "type": "number", "minimum": 0, "maximum": 1 },
+        "band": { "type": "string", "enum": ["top", "middle", "bottom"] }
+      }
+    },
+    "regionSummary": {
           "oneOf": [{ "$ref": "#/$defs/regionSummary" }, { "type": "null" }]
         },
         "sameDimensions": { "type": "boolean" },

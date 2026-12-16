@@ -97,7 +97,8 @@ export const MCP_TOOLS = Object.freeze([
         beforePath: { type: "string", description: "Path to baseline PNG file" },
         afterPath: { type: "string", description: "Path to candidate PNG file" },
         channelTolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel tolerance 0-255 (default 8)" },
-        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Allowed differing pixel ratio (default 0.01)" }
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Allowed differing pixel ratio (default 0.01)" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" }
       }
     }
   },
@@ -137,6 +138,7 @@ export const MCP_TOOLS = Object.freeze([
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -160,6 +162,7 @@ export const MCP_TOOLS = Object.freeze([
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
     }
@@ -303,7 +306,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     }
     return diffPngFiles(resolve(defaultRepo, args.beforePath), resolve(defaultRepo, args.afterPath), {
       channelTolerance: args.channelTolerance,
-      maxDiffRatio: args.maxDiffRatio
+      maxDiffRatio: args.maxDiffRatio,
+      ignoreAntialiasing: Boolean(args.ignoreAntialiasing)
     });
   }
 
@@ -344,6 +348,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -357,7 +362,9 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         id: s.id,
         ok: s.ok,
         diffPercent: s.diffPercent,
+        aaPixels: s.aaPixels ?? 0,
         diffBounds: s.diffBounds,
+        diffRegions: s.diffRegions ?? [],
         regionSummary: s.regionSummary,
         overflowPx: s.overflowPx,
         domAudit: s.domAudit,
@@ -382,6 +389,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -400,6 +408,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
           id: s.id,
           ok: s.ok,
           diffPercent: s.diffPercent,
+          aaPixels: s.aaPixels ?? 0,
+          diffRegions: s.diffRegions ?? [],
           overflowPx: s.overflowPx,
           domAudit: s.domAudit,
           issues: s.issues

@@ -619,6 +619,7 @@ export async function runVisualCompare({
   fullPage = false,
   maxDiffRatio = null,
   channelTolerance = 10,
+  ignoreAntialiasing = false,
   lang = "ko",
   timeoutMs = 20_000,
   waitMs = 250,
@@ -720,7 +721,8 @@ export async function runVisualCompare({
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
         channelTolerance,
-        maxDiffRatio: maxDiffRatio ?? 1
+        maxDiffRatio: maxDiffRatio ?? 1,
+        ignoreAntialiasing: Boolean(ignoreAntialiasing)
       });
       const diffRel = `screens/${s.id}-diff.png`;
       await writeFile(join(absOut, diffRel), heatmap.pngBuffer);
@@ -742,10 +744,12 @@ export async function runVisualCompare({
         viewport: s.viewport,
         ok: issues.length === 0,
         diffPixels: heatmap.diffPixels,
+        aaPixels: heatmap.aaPixels,
         totalPixels: heatmap.totalPixels,
         diffRatio: heatmap.diffRatio,
         diffPercent: heatmap.diffPercent,
         diffBounds: heatmap.diffBounds,
+        diffRegions: heatmap.diffRegions,
         regionSummary: heatmap.regionSummary,
         sameDimensions: heatmap.sameDimensions,
         afterBlank: capA.pixelCheck.isBlank,
@@ -806,7 +810,8 @@ export async function runVisualCompare({
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
-      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
+      ...(ignoreAntialiasing ? { ignoreAntialiasing: true } : {})
     },
     surfaces: cleanSurfaces
   };
@@ -879,6 +884,8 @@ export async function runVisualCompare({
       domAudit: s.domAudit,
       diffPercent: s.diffPercent,
       diffBounds: s.diffBounds,
+      diffRegions: s.diffRegions,
+      aaPixels: s.aaPixels,
       regionSummary: s.regionSummary,
       screenshot: s.after.screenshot,
       screenshotSha256: s.after.screenshotSha256,

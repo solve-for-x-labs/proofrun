@@ -509,6 +509,7 @@ export async function runSiteAudit({
   fullPage = false,
   channelTolerance = 10,
   maxDiffRatio = null,
+  ignoreAntialiasing = false,
   lang = "ko",
   timeoutMs = 20_000,
   waitMs = 250,
@@ -607,10 +608,12 @@ export async function runSiteAudit({
         });
 
         let diffPixels = 0;
+        let aaPixels = 0;
         let totalPixels = capA.pixelCheck.width * capA.pixelCheck.height;
         let diffRatio = 0;
         let diffPercent = 0;
         let diffBounds = null;
+        let diffRegions = [];
         let regionSummary = { top: 0, middle: 0, bottom: 0 };
         let sameDimensions = true;
         let diffRel = null;
@@ -619,15 +622,18 @@ export async function runSiteAudit({
         if (beforeBytes) {
           const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
             channelTolerance,
-            maxDiffRatio: maxDiffRatio ?? 1
+            maxDiffRatio: maxDiffRatio ?? 1,
+            ignoreAntialiasing: Boolean(ignoreAntialiasing)
           });
           diffRel = `screens/${slug}-${s.id}-diff.png`;
           await writeFile(join(absOut, diffRel), heatmap.pngBuffer);
           diffPixels = heatmap.diffPixels;
+          aaPixels = heatmap.aaPixels;
           totalPixels = heatmap.totalPixels;
           diffRatio = heatmap.diffRatio;
           diffPercent = heatmap.diffPercent;
           diffBounds = heatmap.diffBounds;
+          diffRegions = heatmap.diffRegions;
           regionSummary = heatmap.regionSummary;
           sameDimensions = heatmap.sameDimensions;
           diffSrc = `data:image/png;base64,${heatmap.pngBuffer.toString("base64")}`;
@@ -650,10 +656,12 @@ export async function runSiteAudit({
           viewport: s.viewport,
           ok: issues.length === 0,
           diffPixels,
+          aaPixels,
           totalPixels,
           diffRatio,
           diffPercent,
           diffBounds,
+          diffRegions,
           regionSummary,
           sameDimensions,
           afterBlank: capA.pixelCheck.isBlank,

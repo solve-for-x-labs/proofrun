@@ -167,6 +167,99 @@ test("diffPngBuffers and renderDiffHeatmapPng compute exact diffBounds and 3-ban
   const tinyDiff = diffPngBuffers(tinyA, tinyB);
   assert.deepEqual(tinyDiff.diffBounds, { x: 0, y: 0, width: 4, height: 1 });
   assert.deepEqual(tinyDiff.regionSummary, { top: 1, middle: 0, bottom: 0 });
+  assert.equal(tinyDiff.diffRegions.length, 1);
+});
+
+test("diffPngBuffers and renderDiffHeatmapPng separate distant changes into multi-region diffRegions clusters", () => {
+  const width = 96;
+  const height = 96;
+  const base = solidRgba(width, height, [250, 250, 250]);
+  const changed = new Uint8Array(base);
+
+  // Cluster 1 (top header): x=6..25 (20px), y=4..9 (6px) => 120 pixels
+  for (let y = 4; y <= 9; y += 1) {
+    for (let x = 6; x <= 25; x += 1) {
+      const i = (y * width + x) * 4;
+      changed[i] = 49; changed[i + 1] = 130; changed[i + 2] = 246;
+    }
+  }
+  // Cluster 2 (bottom footer): x=50..69 (20px), y=82..85 (4px) => 80 pixels
+  for (let y = 82; y <= 85; y += 1) {
+    for (let x = 50; x <= 69; x += 1) {
+      const i = (y * width + x) * 4;
+      changed[i] = 239; changed[i + 1] = 68; changed[i + 2] = 68;
+    }
+  }
+
+  const beforePng = encodePngRgba(width, height, base);
+  const afterPng = encodePngRgba(width, height, changed);
+
+  for (const res of [diffPngBuffers(beforePng, afterPng), renderDiffHeatmapPng(beforePng, afterPng)]) {
+    assert.equal(res.diffPixels, 200);
+    assert.deepEqual(res.diffBounds, { x: 6, y: 4, width: 64, height: 82 });
+    assert.equal(res.diffRegions.length, 2);
+    assert.deepEqual(res.diffRegions[0], {
+      x: 6, y: 4, width: 20, height: 6, diffPixels: 120, share: 0.6, band: "top"
+    });
+    assert.deepEqual(res.diffRegions[1], {
+      x: 50, y: 82, width: 20, height: 4, diffPixels: 80, share: 0.4, band: "bottom"
+    });
+  }
+});
+
+test("ignoreAntialiasing filters 1px subpixel edge smoothing while still catching real solid regressions", () => {
+  const width = 32;
+  const height = 24;
+  const makeEdgeImage = (edgeGray, solidBlockColor) => {
+    const px = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 4;
+        if (x < 10) {
+          px[i] = 255; px[i + 1] = 255; px[i + 2] = 255; px[i + 3] = 255;
+        } else if (x === 10) {
+          // 1px anti-aliased edge transition between white and dark slate
+          px[i] = edgeGray; px[i + 1] = edgeGray; px[i + 2] = edgeGray; px[i + 3] = 255;
+        } else {
+          px[i] = 24; px[i + 1] = 30; px[i + 2] = 40; px[i + 3] = 255;
+        }
+        if (solidBlockColor && x >= 18 && x <= 25 && y >= 6 && y <= 15) {
+          px[i] = solidBlockColor[0];
+          px[i + 1] = solidBlockColor[1];
+          px[i + 2] = solidBlockColor[2];
+          px[i + 3] = 255;
+        }
+      }
+    }
+    return encodePngRgba(width, height, px);
+  };
+
+  // Pure AA edge shift (140 -> 185 along 1px boundary)
+  const beforeAa = makeEdgeImage(140, null);
+  const afterAa = makeEdgeImage(185, null);
+
+  const strictDiff = diffPngBuffers(beforeAa, afterAa, { channelTolerance: 8, ignoreAntialiasing: false });
+  assert.equal(strictDiff.diffPixels, height);
+  assert.equal(strictDiff.aaPixels, 0);
+
+  const aaFiltered = diffPngBuffers(beforeAa, afterAa, { channelTolerance: 8, ignoreAntialiasing: true });
+  assert.equal(aaFiltered.diffPixels, 0);
+  assert.equal(aaFiltered.aaPixels, height);
+  assert.equal(aaFiltered.verdict, "IDENTICAL");
+  assert.deepEqual(aaFiltered.diffRegions, []);
+
+  const aaHeat = renderDiffHeatmapPng(beforeAa, afterAa, { channelTolerance: 8, ignoreAntialiasing: true });
+  assert.equal(aaHeat.diffPixels, 0);
+  assert.equal(aaHeat.aaPixels, height);
+
+  // Real solid button color change + AA shift -> AA ignored, solid block caught!
+  const beforeBtn = makeEdgeImage(140, [49, 130, 246]);
+  const afterBtn = makeEdgeImage(185, [239, 68, 68]);
+  const realDiff = diffPngBuffers(beforeBtn, afterBtn, { channelTolerance: 8, ignoreAntialiasing: true });
+  assert.ok(realDiff.diffPixels >= 60, `expected solid button regression to be caught, got ${realDiff.diffPixels}`);
+  assert.equal(realDiff.aaPixels, height);
+  assert.equal(realDiff.diffRegions.length, 1);
+  assert.equal(realDiff.diffRegions[0].x >= 18, true);
 });
 
 test("readiness assessEvidenceFile overrides verified-real when local PNG is actually blank", async () => {
