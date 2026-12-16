@@ -40,6 +40,7 @@ test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\]/);
   assert.match(help.stdout, /proofrun audit <url>/);
   assert.match(help.stdout, /--click <selector>/);
+  assert.match(help.stdout, /--ignore-aa/);
   assert.match(help.stdout, /--freeze-animations/);
   assert.match(help.stdout, /--mask <selector>/);
   assert.match(help.stdout, /--color-scheme light\|dark/);

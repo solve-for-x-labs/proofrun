@@ -237,6 +237,11 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
     assert.equal(result.verdict, "PASS");
     assert.equal(result.surfaces.length, 1);
     assert.deepEqual(result.surfaces[0].diffBounds, { x: 6, y: 12, width: 10, height: 6 });
+    assert.equal(result.surfaces[0].diffRegions.length, 1);
+    assert.deepEqual(result.surfaces[0].diffRegions[0], {
+      x: 6, y: 12, width: 10, height: 6, diffPixels: 60, share: 1, band: "middle"
+    });
+    assert.equal(result.surfaces[0].aaPixels, 0);
     assert.deepEqual(result.surfaces[0].regionSummary, { top: 0, middle: 1, bottom: 0 });
     assert.deepEqual(result.surfaces[0].domAudit, {
       clippedCount: 0,

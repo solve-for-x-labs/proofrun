@@ -31,6 +31,10 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
         ok: false,
         diffPercent: 18.4,
         diffBounds: { x: 16, y: 520, width: 358, height: 140 },
+        diffRegions: [
+          { x: 16, y: 24, width: 220, height: 32, diffPixels: 600, share: 0.6, band: "top" },
+          { x: 24, y: 740, width: 342, height: 48, diffPixels: 400, share: 0.4, band: "bottom" }
+        ],
         regionSummary: { top: 0, middle: 0.25, bottom: 0.75 },
         overflowPx: 42,
         brokenImages: 1,
@@ -65,6 +69,8 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   assert.match(koLovable.prompt, /h1\.hero-title/);
   assert.match(koLovable.prompt, /16,520 358×140/);
   assert.match(koLovable.prompt, /하단 75%/);
+  assert.match(koLovable.prompt, /16,24 220×32/);
+  assert.match(koLovable.prompt, /24,740 342×48/);
 
   const enCursor = buildFixPrompt(failingManifest, { lang: "en", targetTool: "cursor" });
   assert.equal(enCursor.targetTool, "cursor");
@@ -73,6 +79,7 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   assert.match(enCursor.prompt, /Horizontal overflow \+42px/);
   assert.match(enCursor.prompt, /button#pay-cta/);
   assert.match(enCursor.prompt, /bottom 75%/);
+  assert.match(enCursor.prompt, /top 16,24 220×32/);
   assert.match(enCursor.prompt, /proofrun compare/);
 });
 

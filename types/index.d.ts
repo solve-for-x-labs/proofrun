@@ -12,6 +12,12 @@ export interface Rect {
   height: number;
 }
 
+export interface DiffRegion extends Rect {
+  diffPixels: number;
+  share: number;
+  band: "top" | "middle" | "bottom";
+}
+
 export interface RegionSummary {
   top: number;
   middle: number;
@@ -67,10 +73,12 @@ export interface ProofSurface {
   viewport?: { width: number; height: number };
   ok: boolean;
   diffPixels: number;
+  aaPixels?: number;
   totalPixels: number;
   diffRatio: number;
   diffPercent: number;
   diffBounds?: Rect | null;
+  diffRegions?: DiffRegion[];
   regionSummary?: RegionSummary | null;
   sameDimensions?: boolean;
   afterBlank?: boolean;
@@ -178,6 +186,7 @@ export interface CompareOptions {
   fullPage?: boolean;
   maxDiffRatio?: number | null;
   channelTolerance?: number;
+  ignoreAntialiasing?: boolean;
   lang?: Lang;
   timeoutMs?: number;
   waitMs?: number;
@@ -211,6 +220,7 @@ export interface SiteAuditOptions {
   fullPage?: boolean;
   channelTolerance?: number;
   maxDiffRatio?: number | null;
+  ignoreAntialiasing?: boolean;
   lang?: Lang;
   timeoutMs?: number;
   waitMs?: number;
@@ -248,10 +258,13 @@ export interface PixelDiffResult {
   width: number;
   height: number;
   diffPixels: number;
+  aaPixels: number;
   totalPixels: number;
   diffRatio: number;
   diffPercent: number;
+  ignoreAntialiasing?: boolean;
   diffBounds: Rect | null;
+  diffRegions: DiffRegion[];
   regionSummary: RegionSummary;
 }
 
@@ -270,5 +283,5 @@ export function captureBaseline(url: string, options?: Omit<CompareOptions, "bef
 export function auditSite(options: SiteAuditOptions): Promise<SiteAuditResult>;
 export function buildPrCommentMarkdown(manifest: ProofCompareManifest, options?: { lang?: Lang; imageUrls?: Record<string, { beforeUrl?: string; afterUrl?: string; diffUrl?: string }> | null }): string;
 export function inspectPng(bytes: Uint8Array): PixelCheckResult;
-export function diffPng(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number }): PixelDiffResult;
-export function renderDiffHeatmap(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number }): PixelDiffResult & { pngBuffer: Uint8Array };
+export function diffPng(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult;
+export function renderDiffHeatmap(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult & { pngBuffer: Uint8Array };

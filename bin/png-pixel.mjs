@@ -312,10 +312,11 @@ export function analyzePngPixels(buffer, options = {}) {
   };
 }
 
-function finalizeSpatialTelemetry({ minX, minY, maxX, maxY, diffPixels, topDiff, middleDiff, bottomDiff }) {
+function finalizeSpatialTelemetry({ minX, minY, maxX, maxY, diffPixels, topDiff, middleDiff, bottomDiff, regions = [] }) {
   if (diffPixels === 0 || maxX < minX || maxY < minY) {
     return {
       diffBounds: null,
+      diffRegions: [],
       regionSummary: { top: 0, middle: 0, bottom: 0 }
     };
   }
@@ -326,12 +327,199 @@ function finalizeSpatialTelemetry({ minX, minY, maxX, maxY, diffPixels, topDiff,
       width: maxX - minX + 1,
       height: maxY - minY + 1
     },
+    diffRegions: regions,
     regionSummary: {
       top: Number((topDiff / diffPixels).toFixed(4)),
       middle: Number((middleDiff / diffPixels).toFixed(4)),
       bottom: Number((bottomDiff / diffPixels).toFixed(4))
     }
   };
+}
+
+function blendChannel(c, a) {
+  return 255 + ((c - 255) * a) / 255;
+}
+
+function yiqLuminanceDelta(rgbaA, idxA, rgbaB, idxB) {
+  const a1 = rgbaA[idxA + 3];
+  const a2 = rgbaB[idxB + 3];
+  let r1 = rgbaA[idxA], g1 = rgbaA[idxA + 1], b1 = rgbaA[idxA + 2];
+  let r2 = rgbaB[idxB], g2 = rgbaB[idxB + 1], b2 = rgbaB[idxB + 2];
+  if (r1 === r2 && g1 === g2 && b1 === b2 && a1 === a2) return 0;
+  if (a1 < 255) {
+    r1 = blendChannel(r1, a1);
+    g1 = blendChannel(g1, a1);
+    b1 = blendChannel(b1, a1);
+  }
+  if (a2 < 255) {
+    r2 = blendChannel(r2, a2);
+    g2 = blendChannel(g2, a2);
+    b2 = blendChannel(b2, a2);
+  }
+  return (r1 - r2) * 0.29889531 + (g1 - g2) * 0.58662247 + (b1 - b2) * 0.11448223;
+}
+
+function hasManySiblings(rgba, x1, y1, width, height) {
+  const x0 = Math.max(x1 - 1, 0);
+  const y0 = Math.max(y1 - 1, 0);
+  const x2 = Math.min(x1 + 1, width - 1);
+  const y2 = Math.min(y1 + 1, height - 1);
+  const pos = (y1 * width + x1) * 4;
+  const r = rgba[pos], g = rgba[pos + 1], b = rgba[pos + 2], a = rgba[pos + 3];
+  let zeroes = x1 === x0 || x1 === x2 || y1 === y0 || y1 === y2 ? 1 : 0;
+
+  for (let y = y0; y <= y2; y += 1) {
+    for (let x = x0; x <= x2; x += 1) {
+      if (x === x1 && y === y1) continue;
+      const p = (y * width + x) * 4;
+      if (rgba[p] === r && rgba[p + 1] === g && rgba[p + 2] === b && rgba[p + 3] === a) {
+        zeroes += 1;
+        if (zeroes > 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isAntialiasedPixel(img1, x1, y1, width, height, img2) {
+  const x0 = Math.max(x1 - 1, 0);
+  const y0 = Math.max(y1 - 1, 0);
+  const x2 = Math.min(x1 + 1, width - 1);
+  const y2 = Math.min(y1 + 1, height - 1);
+  const centerIdx = (y1 * width + x1) * 4;
+  let zeroes = x1 === x0 || x1 === x2 || y1 === y0 || y1 === y2 ? 1 : 0;
+  let min = 0;
+  let max = 0;
+  let minX = 0;
+  let minY = 0;
+  let maxX = 0;
+  let maxY = 0;
+
+  for (let y = y0; y <= y2; y += 1) {
+    for (let x = x0; x <= x2; x += 1) {
+      if (x === x1 && y === y1) continue;
+      const delta = yiqLuminanceDelta(img1, centerIdx, img1, (y * width + x) * 4);
+      if (delta === 0) {
+        zeroes += 1;
+        if (zeroes > 2) return false;
+      } else if (delta < min) {
+        min = delta;
+        minX = x;
+        minY = y;
+      } else if (delta > max) {
+        max = delta;
+        maxX = x;
+        maxY = y;
+      }
+    }
+  }
+
+  if (min === 0 || max === 0) return false;
+
+  return (
+    (hasManySiblings(img1, minX, minY, width, height) && hasManySiblings(img2, minX, minY, width, height)) ||
+    (hasManySiblings(img1, maxX, maxY, width, height) && hasManySiblings(img2, maxX, maxY, width, height))
+  );
+}
+
+function createRegionTracker(width, height) {
+  const cols = Math.max(1, Math.ceil(width / 16));
+  const rows = Math.max(1, Math.ceil(height / 16));
+  const size = cols * rows;
+  const counts = new Uint32Array(size);
+  const minX = new Int32Array(size);
+  const minY = new Int32Array(size);
+  const maxX = new Int32Array(size);
+  const maxY = new Int32Array(size);
+  return {
+    cols,
+    rows,
+    counts,
+    minX,
+    minY,
+    maxX,
+    maxY,
+    record(x, y) {
+      const ci = (y >> 4) * cols + (x >> 4);
+      if (counts[ci] === 0) {
+        counts[ci] = 1;
+        minX[ci] = x;
+        maxX[ci] = x;
+        minY[ci] = y;
+        maxY[ci] = y;
+      } else {
+        counts[ci] += 1;
+        if (x < minX[ci]) minX[ci] = x;
+        if (x > maxX[ci]) maxX[ci] = x;
+        if (y < minY[ci]) minY[ci] = y;
+        if (y > maxY[ci]) maxY[ci] = y;
+      }
+    }
+  };
+}
+
+function extractDiffRegions(tracker, totalDiffPixels, height, maxRegions = 5) {
+  if (totalDiffPixels <= 0) return [];
+  const { cols, rows, counts, minX, minY, maxX, maxY } = tracker;
+  const visited = new Uint8Array(cols * rows);
+  const clusters = [];
+  const queue = [];
+
+  for (let cy = 0; cy < rows; cy += 1) {
+    for (let cx = 0; cx < cols; cx += 1) {
+      const start = cy * cols + cx;
+      if (counts[start] === 0 || visited[start]) continue;
+      visited[start] = 1;
+      queue.length = 0;
+      queue.push(start);
+      let head = 0;
+      let cMinX = minX[start];
+      let cMinY = minY[start];
+      let cMaxX = maxX[start];
+      let cMaxY = maxY[start];
+      let cPixels = 0;
+
+      while (head < queue.length) {
+        const idx = queue[head++];
+        cPixels += counts[idx];
+        if (minX[idx] < cMinX) cMinX = minX[idx];
+        if (maxX[idx] > cMaxX) cMaxX = maxX[idx];
+        if (minY[idx] < cMinY) cMinY = minY[idx];
+        if (maxY[idx] > cMaxY) cMaxY = maxY[idx];
+        const ix = idx % cols;
+        const iy = (idx - ix) / cols;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          const ny = iy + dy;
+          if (ny < 0 || ny >= rows) continue;
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = ix + dx;
+            if (nx < 0 || nx >= cols) continue;
+            const ni = ny * cols + nx;
+            if (counts[ni] > 0 && !visited[ni]) {
+              visited[ni] = 1;
+              queue.push(ni);
+            }
+          }
+        }
+      }
+
+      const centerY = (cMinY + cMaxY) / 2;
+      const band = centerY * 3 < height ? "top" : (centerY * 3 < height * 2 ? "middle" : "bottom");
+      clusters.push({
+        x: cMinX,
+        y: cMinY,
+        width: cMaxX - cMinX + 1,
+        height: cMaxY - cMinY + 1,
+        diffPixels: cPixels,
+        share: Number((cPixels / totalDiffPixels).toFixed(4)),
+        band
+      });
+    }
+  }
+
+  clusters.sort((a, b) => (b.diffPixels - a.diffPixels) || (a.y - b.y) || (a.x - b.x));
+  return clusters.slice(0, maxRegions);
 }
 
 function computeFullCanvasRegionSummary(height) {
@@ -353,7 +541,9 @@ function computeFullCanvasRegionSummary(height) {
 export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   const {
     channelTolerance = 8,
-    maxDiffRatio = 0.01
+    maxDiffRatio = 0.01,
+    ignoreAntialiasing = false,
+    maxRegions = 5
   } = options;
 
   const before = decodePng(beforeBuf);
@@ -364,15 +554,18 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   if (before.width !== after.width || before.height !== after.height) {
     const maxWidth = Math.max(before.width, after.width);
     const maxHeight = Math.max(before.height, after.height);
+    const total = Math.max(before.width * before.height, after.width * after.height);
     return {
       sameDimensions: false,
       before: { width: before.width, height: before.height, isBlank: beforeAnalysis.isBlank },
       after: { width: after.width, height: after.height, isBlank: afterAnalysis.isBlank },
-      totalPixels: Math.max(before.width * before.height, after.width * after.height),
-      diffPixels: Math.max(before.width * before.height, after.width * after.height),
+      totalPixels: total,
+      diffPixels: total,
+      aaPixels: 0,
       diffRatio: 1,
       maxChannelDelta: 255,
       diffBounds: { x: 0, y: 0, width: maxWidth, height: maxHeight },
+      diffRegions: [{ x: 0, y: 0, width: maxWidth, height: maxHeight, diffPixels: total, share: 1, band: "middle" }],
       regionSummary: computeFullCanvasRegionSummary(maxHeight),
       verdict: "DIMENSION_MISMATCH"
     };
@@ -380,7 +573,9 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
 
   const { width, height } = before;
   const totalPixels = width * height;
+  const tracker = createRegionTracker(width, height);
   let diffPixels = 0;
+  let aaPixels = 0;
   let maxChannelDelta = 0;
   let minX = width;
   let minY = height;
@@ -402,7 +597,16 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
       const delta = Math.max(dr, dg, db, da);
       if (delta > maxChannelDelta) maxChannelDelta = delta;
       if (delta > channelTolerance) {
+        if (
+          ignoreAntialiasing &&
+          (isAntialiasedPixel(before.rgba, x, y, width, height, after.rgba) ||
+            isAntialiasedPixel(after.rgba, x, y, width, height, before.rgba))
+        ) {
+          aaPixels += 1;
+          continue;
+        }
         diffPixels += 1;
+        tracker.record(x, y);
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -419,7 +623,8 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
   if (diffPixels === 0) verdict = "IDENTICAL";
   else if (diffRatio <= maxDiffRatio) verdict = "WITHIN_THRESHOLD";
 
-  const { diffBounds, regionSummary } = finalizeSpatialTelemetry({
+  const regions = extractDiffRegions(tracker, diffPixels, height, maxRegions);
+  const { diffBounds, diffRegions, regionSummary } = finalizeSpatialTelemetry({
     minX,
     minY,
     maxX,
@@ -427,7 +632,8 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
     diffPixels,
     topDiff,
     middleDiff,
-    bottomDiff
+    bottomDiff,
+    regions
   });
 
   return {
@@ -438,11 +644,14 @@ export function diffPngBuffers(beforeBuf, afterBuf, options = {}) {
     after: { width: after.width, height: after.height, isBlank: afterAnalysis.isBlank },
     totalPixels,
     diffPixels,
+    aaPixels,
     diffRatio: Number(diffRatio.toFixed(6)),
     maxChannelDelta,
     channelTolerance,
     maxDiffRatio,
+    ignoreAntialiasing: Boolean(ignoreAntialiasing),
     diffBounds,
+    diffRegions,
     regionSummary,
     verdict
   };
@@ -468,7 +677,9 @@ export async function diffPngFiles(beforePath, afterPath, options = {}) {
 export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
   const {
     channelTolerance = 10,
-    maxDiffRatio = 0.01
+    maxDiffRatio = 0.01,
+    ignoreAntialiasing = false,
+    maxRegions = 5
   } = options;
 
   const before = decodePng(beforeBuf);
@@ -478,7 +689,9 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
   const sameDimensions = before.width === after.width && before.height === after.height;
   const out = Buffer.alloc(width * height * 4);
   const totalPixels = width * height;
+  const tracker = createRegionTracker(width, height);
   let diffPixels = 0;
+  let aaPixels = 0;
   let maxChannelDelta = 0;
   let minX = width;
   let minY = height;
@@ -497,6 +710,7 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
 
       if (!inB || !inA) {
         diffPixels += 1;
+        tracker.record(x, y);
         maxChannelDelta = 255;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -523,7 +737,21 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
       if (delta > maxChannelDelta) maxChannelDelta = delta;
 
       if (delta > channelTolerance) {
+        if (
+          ignoreAntialiasing &&
+          sameDimensions &&
+          (isAntialiasedPixel(before.rgba, x, y, width, height, after.rgba) ||
+            isAntialiasedPixel(after.rgba, x, y, width, height, before.rgba))
+        ) {
+          aaPixels += 1;
+          out[dst] = 226;
+          out[dst + 1] = 232;
+          out[dst + 2] = 240;
+          out[dst + 3] = 255;
+          continue;
+        }
         diffPixels += 1;
+        tracker.record(x, y);
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -552,7 +780,8 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
   if (diffPixels === 0 && sameDimensions) verdict = "IDENTICAL";
   else if (diffRatio <= maxDiffRatio && sameDimensions) verdict = "WITHIN_THRESHOLD";
 
-  const { diffBounds, regionSummary } = finalizeSpatialTelemetry({
+  const regions = extractDiffRegions(tracker, diffPixels, height, maxRegions);
+  const { diffBounds, diffRegions, regionSummary } = finalizeSpatialTelemetry({
     minX,
     minY,
     maxX,
@@ -560,7 +789,8 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
     diffPixels,
     topDiff,
     middleDiff,
-    bottomDiff
+    bottomDiff,
+    regions
   });
 
   return {
@@ -570,10 +800,13 @@ export function renderDiffHeatmapPng(beforeBuf, afterBuf, options = {}) {
     sameDimensions,
     totalPixels,
     diffPixels,
+    aaPixels,
     diffRatio: Number(diffRatio.toFixed(6)),
     diffPercent: Number((diffRatio * 100).toFixed(2)),
     maxChannelDelta,
+    ignoreAntialiasing: Boolean(ignoreAntialiasing),
     diffBounds,
+    diffRegions,
     regionSummary,
     verdict
   };
