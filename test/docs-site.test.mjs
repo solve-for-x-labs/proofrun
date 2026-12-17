@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { runSiteAudit } from "../bin/audit.mjs";
 import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
+import { createUiServer } from "../bin/ui.mjs";
 
 test("docs/index.html and viewer/index.html are self-contained OSS pages without internal URLs", async () => {
   for (const rel of ["docs/index.html", "viewer/index.html"]) {
@@ -192,6 +195,19 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     page2.on("pageerror", (e) => errs2.push(e?.message || String(e)));
 
     await page2.goto(`http://127.0.0.1:${port}/docs`, { waitUntil: "networkidle" });
+    const demoClick = await page2.evaluate(async () => {
+      document.getElementById("tryAuditDemoBtn").click();
+      await new Promise((r) => setTimeout(r, 80));
+      const panel = document.getElementById("bundlePanel");
+      return {
+        panelVisible: panel ? !panel.hidden : false,
+        panelText: panel ? panel.innerText : ""
+      };
+    });
+    assert.equal(demoClick.panelVisible, true, "1-click Try Bug Audit Demo must open bundle panel");
+    assert.match(demoClick.panelText, /62\/100/);
+    assert.match(demoClick.panelText, /NaN/);
+
     const docsCheck = await page2.evaluate(async (payload) => {
       const toggle = document.getElementById("ignoreAaToggle");
       toggle.checked = true;
@@ -222,5 +238,97 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
   } finally {
     await browser.close();
     server.close();
+  }
+});
+
+test("ProofRun self-dogfooding: docs, viewer, and local Studio score 100/100 Grade A on Desktop and Mobile", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const [viewerHtml, docsHtml] = await Promise.all([
+    readFile(resolve("viewer/index.html"), "utf8"),
+    readFile(resolve("docs/index.html"), "utf8")
+  ]);
+
+  const staticServer = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(req.url === "/viewer" ? viewerHtml : docsHtml);
+  });
+  await new Promise((r) => staticServer.listen(0, "127.0.0.1", r));
+  const staticPort = staticServer.address().port;
+
+  const tmpDir = await mkdtemp(join(tmpdir(), "proofrun-dogfood-"));
+  const studio = await createUiServer({ repo: tmpDir, port: 0, lang: "ko" });
+
+  try {
+    // 1) Dogfood docs/index.html + viewer/index.html on Desktop (1280x800) & Mobile (390x844)
+    const pagesAudit = await runSiteAudit({
+      afterUrl: `http://127.0.0.1:${staticPort}/`,
+      routes: ["/", "/viewer"],
+      repo: tmpDir,
+      outDir: join(tmpDir, "audit-pages"),
+      mobile: true,
+      lang: "en"
+    });
+    const pageIssues = pagesAudit.manifest.routes.flatMap((r) =>
+      r.surfaces.flatMap((s) => s.issues.map((i) => `[${r.route} ${s.id}] ${i.kind}: ${i.raw}`))
+    );
+    assert.deepEqual(pageIssues, [], `docs/index.html & viewer/index.html dogfood issues:\n${pageIssues.join("\n")}`);
+    assert.equal(pagesAudit.healthScore, 100);
+    assert.equal(pagesAudit.grade, "A");
+
+    // 1b) Also dogfood docs/index.html + viewer/index.html in Dark mode (via #themeBtn click)
+    const pagesDarkAudit = await runSiteAudit({
+      afterUrl: `http://127.0.0.1:${staticPort}/`,
+      routes: ["/", "/viewer"],
+      repo: tmpDir,
+      outDir: join(tmpDir, "audit-pages-dark"),
+      mobile: true,
+      clickSelectors: ["#themeBtn"],
+      lang: "en"
+    });
+    const pageDarkIssues = pagesDarkAudit.manifest.routes.flatMap((r) =>
+      r.surfaces.flatMap((s) => s.issues.map((i) => `[${r.route} dark ${s.id}] ${i.kind}: ${i.raw}`))
+    );
+    assert.deepEqual(pageDarkIssues, [], `docs/index.html & viewer/index.html dark mode dogfood issues:\n${pageDarkIssues.join("\n")}`);
+    assert.equal(pagesDarkAudit.healthScore, 100);
+    assert.equal(pagesDarkAudit.grade, "A");
+
+    // 2) Dogfood Local Studio (bin/ui.mjs) in Light mode and Dark mode (via theme toggle click)
+    const studioLight = await runSiteAudit({
+      afterUrl: studio.url,
+      routes: ["/"],
+      repo: tmpDir,
+      outDir: join(tmpDir, "audit-studio-light"),
+      mobile: true,
+      lang: "en"
+    });
+    const studioLightIssues = studioLight.manifest.routes.flatMap((r) =>
+      r.surfaces.flatMap((s) => s.issues.map((i) => `[studio-light ${s.id}] ${i.kind}: ${i.raw}`))
+    );
+    assert.deepEqual(studioLightIssues, [], `Local Studio light mode dogfood issues:\n${studioLightIssues.join("\n")}`);
+    assert.equal(studioLight.healthScore, 100);
+
+    const studioDark = await runSiteAudit({
+      afterUrl: studio.url,
+      routes: ["/"],
+      repo: tmpDir,
+      outDir: join(tmpDir, "audit-studio-dark"),
+      mobile: true,
+      clickSelectors: ["#themeBtn"],
+      lang: "en"
+    });
+    const studioDarkIssues = studioDark.manifest.routes.flatMap((r) =>
+      r.surfaces.flatMap((s) => s.issues.map((i) => `[studio-dark ${s.id}] ${i.kind}: ${i.raw}`))
+    );
+    assert.deepEqual(studioDarkIssues, [], `Local Studio dark mode dogfood issues:\n${studioDarkIssues.join("\n")}`);
+    assert.equal(studioDark.healthScore, 100);
+  } finally {
+    await studio.close();
+    staticServer.close();
+    await rm(tmpDir, { recursive: true, force: true });
   }
 });

@@ -9,7 +9,39 @@ import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
+import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
+
+const FIX_PROMPT_TOOLS = ["universal", "lovable", "v0", "cursor", "claude-code"];
+
+function buildToolPrompts(manifest) {
+  const out = {};
+  for (const tool of FIX_PROMPT_TOOLS) {
+    out[tool] = {
+      ko: buildFixPrompt(manifest, { lang: "ko", targetTool: tool }).prompt,
+      en: buildFixPrompt(manifest, { lang: "en", targetTool: tool }).prompt
+    };
+  }
+  return out;
+}
+
+function defaultDomAudit(raw) {
+  const d = raw && typeof raw === "object" ? raw : {};
+  return {
+    clippedCount: d.clippedCount ?? 0,
+    occludedCount: d.occludedCount ?? 0,
+    lowContrastCount: d.lowContrastCount ?? 0,
+    brokenCopyCount: d.brokenCopyCount ?? 0,
+    smallTargetCount: d.smallTargetCount ?? 0,
+    unlabeledControlCount: d.unlabeledControlCount ?? 0,
+    clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
+    occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
+    lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
+    brokenCopyElements: Array.isArray(d.brokenCopyElements) ? d.brokenCopyElements : [],
+    smallTargets: Array.isArray(d.smallTargets) ? d.smallTargets : [],
+    unlabeledControls: Array.isArray(d.unlabeledControls) ? d.unlabeledControls : []
+  };
+}
 
 const MAX_BODY_BYTES = 256 * 1024;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
@@ -107,6 +139,7 @@ async function listRuns(runsDir) {
       if (!entry.isDirectory() || !RUN_ID_RE.test(entry.name)) continue;
       const runDir = join(runsDir, entry.name);
       const cmpPath = join(runDir, "compare.json");
+      const auditPath = join(runDir, "audit.json");
       const evPath = join(runDir, "evidence.json");
       try {
         const cmp = JSON.parse(await readFile(cmpPath, "utf8"));
@@ -122,6 +155,24 @@ async function listRuns(runsDir) {
           demoSample: false,
           stepsCount: Array.isArray(cmp.surfaces) ? cmp.surfaces.length : 0,
           capturedAt: cmp.capturedAt ?? info.mtime.toISOString(),
+          mtimeMs: info.mtimeMs
+        });
+        continue;
+      } catch {}
+      try {
+        const audit = JSON.parse(await readFile(auditPath, "utf8"));
+        const info = await stat(auditPath);
+        items.push({
+          runId: entry.name,
+          name: audit.afterOrigin ?? entry.name,
+          kind: "proofrun-site-audit",
+          status: audit.status ?? "PASSED",
+          verdict: audit.verdict ?? "PASS",
+          healthScore: audit.healthScore ?? 100,
+          grade: audit.grade ?? "A",
+          demoSample: false,
+          stepsCount: Array.isArray(audit.routes) ? audit.routes.length : 0,
+          capturedAt: audit.capturedAt ?? info.mtime.toISOString(),
           mtimeMs: info.mtimeMs
         });
         continue;
@@ -166,17 +217,20 @@ async function loadComparePayload(runDir, runId) {
       labelEn: s.labelEn,
       ok: s.ok,
       diffPercent: s.diffPercent,
+      aaPixels: s.aaPixels ?? 0,
       diffBounds: s.diffBounds ?? null,
+      diffRegions: Array.isArray(s.diffRegions) ? s.diffRegions : [],
       regionSummary: s.regionSummary ?? null,
       afterBlank: s.afterBlank,
       overflowPx: s.overflowPx,
-      domAudit: s.domAudit ?? { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] },
+      domAudit: defaultDomAudit(s.domAudit),
       issues: s.issues ?? [],
       beforeSrc: bBuf ? `data:image/png;base64,${bBuf.toString("base64")}` : null,
       afterSrc: aBuf ? `data:image/png;base64,${aBuf.toString("base64")}` : null,
       diffSrc: dBuf ? `data:image/png;base64,${dBuf.toString("base64")}` : null
     });
   }
+  const fixPrompts = buildToolPrompts(manifest);
   return {
     runId,
     verdict: manifest.verdict,
@@ -184,8 +238,9 @@ async function loadComparePayload(runDir, runId) {
     afterUrl: manifest.afterUrl,
     prMarkdownKo: prKo,
     prMarkdownEn: prKo,
-    fixPromptKo: manifest.fixPrompt?.ko ?? null,
-    fixPromptEn: manifest.fixPrompt?.en ?? null,
+    fixPromptKo: manifest.fixPrompt?.ko ?? fixPrompts.universal.ko,
+    fixPromptEn: manifest.fixPrompt?.en ?? fixPrompts.universal.en,
+    fixPrompts,
     surfaces
   };
 }
@@ -251,6 +306,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     } catch (e) {}
   </script>
   <title>ProofRun Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <style>
     :root {
       color-scheme: light;
@@ -258,15 +314,16 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       --stage: #f7f8fa;
       --track: #f2f4f6;
       --line: #e5e8eb;
-      --line-strong: #d1d6db;
+      --line-strong: #9ca3af;
       --ink: #191f28;
-      --ink-2: #4e5968;
-      --ink-3: #8b95a1;
-      --accent: #3182f6;
-      --accent-hover: #1b64da;
-      --pass: #00a86b;
-      --warn: #d97706;
-      --fail: #e53935;
+      --ink-2: #4b5563;
+      --ink-3: #596574;
+      --accent: #1b64da;
+      --accent-ink: #1b64da;
+      --accent-hover: #154eb0;
+      --pass: #047857;
+      --warn: #b45309;
+      --fail: #c62828;
       --fail-bg: #fff5f5;
       --shadow-bar: 0 2px 12px rgba(15, 23, 42, .05);
       --shadow-frame: 0 12px 32px rgba(15, 23, 42, .08);
@@ -278,14 +335,15 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       --stage: #181b1f;
       --track: #22262c;
       --line: #2a2f37;
-      --line-strong: #3a414b;
+      --line-strong: #4b5563;
       --ink: #f2f4f7;
-      --ink-2: #b4bcc8;
-      --ink-3: #7d8694;
-      --accent: #4c94ff;
-      --accent-hover: #3182f6;
-      --pass: #22c58b;
-      --warn: #f5b041;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --accent: #2563eb;
+      --accent-ink: #60a5fa;
+      --accent-hover: #1d4ed8;
+      --pass: #34d399;
+      --warn: #fbbf24;
       --fail: #f87171;
       --fail-bg: #2a181a;
       --shadow-bar: 0 4px 16px rgba(0, 0, 0, .3);
@@ -337,17 +395,24 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent;
       color: var(--ink-2); border-radius: 8px; padding: 6px 10px; cursor: pointer;
       text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      min-inline-size: 32px; min-block-size: 32px;
       transition: background .12s ease, color .12s ease;
     }
     button:hover, .link-btn:hover { background: var(--track); color: var(--ink); }
     button:disabled { opacity: .55; cursor: wait; }
-    button:focus-visible, .link-btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, .link-btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
     button.btn-accent { background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 9px; font-size: 13.5px; }
     button.btn-accent:hover { background: var(--accent-hover); color: #fff; }
     button.btn-ink { background: var(--ink); color: var(--bg); padding: 6px 12px; }
     button.btn-ink:hover { opacity: .88; background: var(--ink); color: var(--bg); }
     button.btn-outline, .link-btn.btn-outline { border: 1px solid var(--line-strong); color: var(--ink); background: var(--bg); }
-    .icon-btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+    .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+    .tool-select {
+      font: inherit; font-size: 12.5px; font-weight: 600;
+      min-block-size: 32px; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+      cursor: pointer;
+    }
 
     /* Empty full-height pure-white launch state */
     .empty-view {
@@ -368,24 +433,41 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       background: var(--bg); box-shadow: var(--shadow-bar);
     }
     .compare-form:focus-within {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+      border-color: var(--accent-ink);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
     }
     .url-field {
-      flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--ink);
+      flex: 1 1 0; min-width: 0; min-block-size: 36px; border: 0; background: transparent; color: var(--ink);
       font: inherit; font-size: 14px; padding: 8px 4px; outline: none;
     }
     .url-field:focus-visible { outline: none; }
     .url-field::placeholder { color: var(--ink-3); }
-    .swap-sep { color: var(--line-strong); font-weight: 600; flex-shrink: 0; user-select: none; }
+    .swap-sep { color: var(--ink-3); font-weight: 600; flex-shrink: 0; user-select: none; }
 
+    .launch-switch { display: flex; justify-content: center; margin-bottom: 16px; }
     .form-meta {
       margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
     }
     .form-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-    .base-pill { color: var(--accent); font-weight: 600; padding: 4px 8px; }
+    .chk { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; cursor: pointer; }
+    .chk input[type="checkbox"] { min-inline-size: 24px; min-block-size: 24px; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    input[type="checkbox"][switch] { width: 38px; height: 24px; min-inline-size: 38px; min-block-size: 24px; }
+    input[type="checkbox"][switch].switch-fallback {
+      appearance: none;
+      width: 38px; height: 24px; border-radius: 999px;
+      background: var(--line-strong); position: relative;
+      transition: background .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback::after {
+      content: ""; position: absolute; top: 4px; left: 4px;
+      width: 16px; height: 16px; border-radius: 999px; background: #fff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+      transition: transform .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback:checked { background: var(--accent); }
+    input[type="checkbox"][switch].switch-fallback:checked::after { transform: translateX(14px); }
+    .base-pill { color: var(--accent-ink); font-weight: 600; padding: 4px 10px; }
     .busy-msg { font-size: 12.5px; color: var(--ink-3); }
 
     .err-bar {
@@ -428,7 +510,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       border: 1px solid var(--line);
       box-shadow: var(--shadow-frame);
       user-select: none;
-      touch-action: none;
+      touch-action: pan-y;
       --split: 50%;
     }
     .compare-frame img {
@@ -498,6 +580,32 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     }
     .issue-item strong { color: var(--fail); font-weight: 700; }
     .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); overflow-wrap: anywhere; }
+    .swatch-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); display: inline-block; }
+    .audit-card {
+      width: 100%; max-width: 1040px;
+      background: var(--bg); border: 1px solid var(--line);
+      border-radius: 14px; padding: 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .audit-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .score-ring {
+      display: inline-flex; align-items: baseline; gap: 8px;
+      padding: 8px 14px; border-radius: 12px; background: var(--track);
+      font-weight: 800; font-size: 24px; letter-spacing: -.03em; color: var(--ink);
+    }
+    .score-ring.pass { color: var(--pass); }
+    .score-ring.fail { color: var(--fail); background: var(--fail-bg); }
+    .route-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .route-box {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+      background: var(--stage); display: flex; flex-direction: column; gap: 8px;
+    }
+    .route-box-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+    .prompt-row {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line);
+    }
 
     dialog.lightbox {
       max-width: min(95vw, 1360px); max-height: 92vh;
@@ -543,44 +651,59 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     <a id="downloadLink" class="link-btn btn-outline" download hidden data-i18n="downloadHtml">HTML 저장</a>
     <button type="button" id="langBtn">EN</button>
     <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
-      <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg id="themeIcon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
     </button>
   </div>
 </header>
 
+<section id="dockBar" class="dock-bar" hidden>
+  <form id="dockForm" class="compare-form">
+    <input id="dockBefore" class="url-field" type="url" placeholder="Before URL" aria-label="Before URL">
+    <span class="swap-sep" aria-hidden="true">→</span>
+    <input id="dockAfter" class="url-field" type="url" placeholder="After URL" aria-label="After URL" required>
+    <button type="submit" id="dockCompareBtn" class="btn-accent" data-i18n="compareBtn">비교</button>
+  </form>
+  <button type="button" id="dockAuditBtn" class="btn-outline" data-i18n="runAuditShort">사이트 진단</button>
+  <button type="button" id="dockBaselineBtn" data-i18n="saveBaselineShort">기준 저장</button>
+</section>
+
+<main id="mainCanvas" style="flex:1 1 auto;display:flex;flex-direction:column;min-height:0">
 <section id="emptyView" class="empty-view">
   <div class="empty-box">
-    <h1 data-i18n="title">Before / After 화면 비교</h1>
+    <h1 id="heroHeading" data-i18n="title">Before / After 화면 비교</h1>
+    <div class="launch-switch">
+      <div class="segmented" role="tablist" id="launchTabs">
+        <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
+      </div>
+    </div>
     <form id="emptyForm" class="compare-form">
-      <input id="beforeInput" class="url-field" type="url" placeholder="Before URL">
+      <input id="beforeInput" class="url-field" type="url" placeholder="Before URL" aria-label="Before URL">
       <span class="swap-sep" aria-hidden="true">→</span>
-      <input id="afterInput" class="url-field" type="url" placeholder="After URL" required>
+      <input id="afterInput" class="url-field" type="url" placeholder="After URL" aria-label="After URL" required>
       <button type="submit" id="compareBtn" class="btn-accent" data-i18n="compareBtn">비교</button>
+    </form>
+    <form id="auditForm" class="compare-form" hidden>
+      <input id="auditUrlInput" class="url-field" type="url" placeholder="https://your-app.example.com" aria-label="Site URL" required>
+      <input id="auditRoutesInput" class="url-field" type="text" placeholder="/, /pricing" aria-label="Routes" style="max-width:210px">
+      <button type="submit" id="auditBtn" class="btn-accent" data-i18n="runAuditBtn">진단 실행</button>
     </form>
     <div class="form-meta">
       <div class="form-left">
-        <label class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
+        <label for="mobileOpt" class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
+        <label for="ignoreAaOpt" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
       </div>
-      <span id="statusMsg" class="busy-msg"></span>
+      <span id="statusMsg" class="busy-msg" role="status" aria-live="polite"></span>
     </div>
     <div id="errorBox" class="err-bar" hidden></div>
   </div>
 </section>
 
-<section id="dockBar" class="dock-bar" hidden>
-  <form id="dockForm" class="compare-form">
-    <input id="dockBefore" class="url-field" type="url" placeholder="Before URL">
-    <span class="swap-sep" aria-hidden="true">→</span>
-    <input id="dockAfter" class="url-field" type="url" placeholder="After URL" required>
-    <button type="submit" id="dockCompareBtn" class="btn-accent" data-i18n="compareBtn">비교</button>
-  </form>
-  <button type="button" id="dockBaselineBtn" data-i18n="saveBaselineShort">기준 저장</button>
-</section>
-
-<main id="workspace" class="workspace" hidden>
+<section id="workspace" class="workspace" hidden>
   <div id="stageMount" style="width:100%;display:flex;justify-content:center"></div>
   <section id="issuesBar" class="issues-bar" hidden></section>
+</section>
 </main>
 
 <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
@@ -598,8 +721,13 @@ const BOOT = ${boot};
 const COPY = {
   ko: {
     title: "Before / After 화면 비교",
+    tabCompare: "Before / After 비교",
+    tabAudit: "사이트 0~100 진단",
     compareBtn: "비교",
+    runAuditBtn: "진단 실행",
+    runAuditShort: "사이트 진단",
     mobileOpt: "모바일 포함",
+    ignoreAa: "안티앨리어싱 제외",
     saveBaseline: "현재 화면 기준 저장",
     saveBaselineShort: "기준 저장",
     noBrowser: "Chrome 미감지",
@@ -608,27 +736,40 @@ const COPY = {
     mDiff: "차이 강조",
     copyPr: "PR 복사",
     copyFix: "AI 수정 프롬프트 복사",
+    saveReceipt: "승인 영수증 저장",
+    receiptSaved: "승인 영수증 저장됨",
     fixCopied: "AI 수정 프롬프트 복사됨",
     copyFailed: "복사 실패",
     downloadHtml: "HTML 저장",
     closeBtn: "닫기",
     capturing: "캡처 중...",
+    auditing: "사이트 진단 중...",
     savingBase: "기준 저장 중...",
     baseSaved: "기준 화면 저장됨",
     baseReadyPh: "저장된 기준 사용",
     copied: "PR 마크다운 복사됨",
     unchanged: "변경 없음",
     changed: "변경",
+    aaFiltered: "AA 제외",
+    regions: "구역",
     blank: "빈 화면",
     overflow: "가로 넘침",
     errors: "오류",
+    auditScore: "건강 점수",
+    noIssues: "차단할 UI 결함이 없습니다",
+    aiToolLabel: "AI 도구",
     before: "Before",
     after: "After"
   },
   en: {
     title: "Before / After Visual Diff",
+    tabCompare: "Before / After Diff",
+    tabAudit: "Site Audit (0–100)",
     compareBtn: "Compare",
+    runAuditBtn: "Run Audit",
+    runAuditShort: "Site Audit",
     mobileOpt: "Include mobile",
+    ignoreAa: "Ignore anti-aliasing",
     saveBaseline: "Save baseline",
     saveBaselineShort: "Baseline",
     noBrowser: "Chrome not found",
@@ -637,30 +778,41 @@ const COPY = {
     mDiff: "Diff",
     copyPr: "Copy PR",
     copyFix: "Copy AI Fix Prompt",
+    saveReceipt: "Save Sign-Off Receipt",
+    receiptSaved: "Sign-off receipt saved",
     fixCopied: "AI Fix Prompt copied",
     copyFailed: "Copy failed",
     downloadHtml: "Save HTML",
     closeBtn: "Close",
     capturing: "Capturing...",
+    auditing: "Running site audit...",
     savingBase: "Saving baseline...",
     baseSaved: "Baseline saved",
     baseReadyPh: "Using saved baseline",
     copied: "PR markdown copied",
     unchanged: "No visual change",
     changed: "changed",
+    aaFiltered: "AA filtered",
+    regions: "regions",
     blank: "Blank screen",
     overflow: "Overflow",
     errors: "errors",
+    auditScore: "Health Score",
+    noIssues: "No blocking UI issues found",
+    aiToolLabel: "AI tool",
     before: "Before",
     after: "After"
   }
 };
 
 let lang = BOOT.initialLang || "ko";
+let launchTab = "compare";
 let mode = "slider";
 let activeIdx = 0;
 let splitPct = 50;
+let activeTool = "universal";
 let activeCompare = null;
+let activeAudit = null;
 let baselineInfo = null;
 
 const themeMeta = document.querySelector('meta[name="color-scheme"]');
@@ -722,7 +874,9 @@ function showError(msg) {
 
 function setBusy(busy, msg) {
   document.getElementById("compareBtn").disabled = busy;
+  document.getElementById("auditBtn").disabled = busy;
   document.getElementById("dockCompareBtn").disabled = busy;
+  document.getElementById("dockAuditBtn").disabled = busy;
   document.getElementById("baselineBtn").disabled = busy;
   document.getElementById("dockBaselineBtn").disabled = busy;
   document.getElementById("statusMsg").textContent = msg || "";
@@ -784,7 +938,14 @@ function renderStatusPill(surface) {
   } else if (surface.diffPercent === 0) {
     text.textContent = t.unchanged;
   } else {
-    text.textContent = surface.diffPercent + "% " + t.changed;
+    const parts = [surface.diffPercent + "% " + t.changed];
+    if (Array.isArray(surface.diffRegions) && surface.diffRegions.length > 0) {
+      parts.push(surface.diffRegions.length + " " + t.regions);
+    }
+    if (surface.aaPixels > 0) {
+      parts.push(surface.aaPixels + " " + t.aaFiltered);
+    }
+    text.textContent = parts.join(" · ");
   }
 }
 
@@ -813,7 +974,7 @@ function renderStage(surface) {
     divider.className = "divider";
     const handle = document.createElement("div");
     handle.className = "handle";
-    handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
+    handle.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
 
     const tagL = document.createElement("span");
     tagL.className = "corner-tag left";
@@ -877,17 +1038,101 @@ function renderStage(surface) {
   }
 }
 
-function renderIssues(surface) {
-  const bar = document.getElementById("issuesBar");
-  const issues = surface.issues || [];
-  const promptText = activeCompare ? (lang === "ko" ? activeCompare.fixPromptKo : activeCompare.fixPromptEn) : null;
-  if (!issues.length && !promptText) {
-    bar.hidden = true;
-    bar.innerHTML = "";
-    return;
+function getPromptForPayload(payload) {
+  if (!payload) return null;
+  const byTool = payload.fixPrompts?.[activeTool];
+  if (byTool) return lang === "ko" ? byTool.ko : byTool.en;
+  if (payload.fixPrompt) return lang === "ko" ? payload.fixPrompt.ko : payload.fixPrompt.en;
+  return lang === "ko" ? payload.fixPromptKo : payload.fixPromptEn;
+}
+
+function buildPromptActionRow(payload, onSaveReceipt) {
+  const t = COPY[lang];
+  const row = document.createElement("div");
+  row.className = "prompt-row";
+
+  const select = document.createElement("select");
+  select.id = "fixToolSelect";
+  select.className = "tool-select";
+  select.setAttribute("aria-label", t.aiToolLabel);
+  for (const [val, label] of [
+    ["universal", "Universal"],
+    ["lovable", "Lovable"],
+    ["v0", "v0"],
+    ["cursor", "Cursor"],
+    ["claude-code", "Claude Code"]
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    if (val === activeTool) opt.selected = true;
+    select.appendChild(opt);
   }
-  bar.hidden = false;
-  bar.innerHTML = "";
+  select.addEventListener("change", () => { activeTool = select.value; });
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "copyFixPromptBtn";
+  btn.className = "btn-accent";
+  btn.textContent = t.copyFix;
+
+  const receiptBtn = document.createElement("button");
+  receiptBtn.type = "button";
+  receiptBtn.id = "saveReceiptBtn";
+  receiptBtn.className = "btn-outline";
+  receiptBtn.textContent = t.saveReceipt;
+  receiptBtn.addEventListener("click", () => onSaveReceipt());
+
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
+
+  btn.addEventListener("click", async () => {
+    const promptText = getPromptForPayload(payload);
+    if (!promptText) return;
+    const ok = await copyTextSafe(promptText);
+    status.textContent = ok ? t.fixCopied : t.copyFailed;
+    showToast(ok ? t.fixCopied : t.copyFailed);
+    setTimeout(() => { status.textContent = ""; }, 2000);
+  });
+
+  row.append(select, btn, receiptBtn, status);
+  return row;
+}
+
+async function saveSignOffReceipt(payload) {
+  const t = COPY[lang];
+  try {
+    await fetch("/api/decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        runId: payload.runId || null,
+        decision: payload.verdict === "PASS" ? "APPROVED" : "REQUEST_CHANGES",
+        reportName: payload.afterUrl || payload.afterOrigin || "ProofRun Studio",
+        reportVerdict: payload.verdict || "PASS"
+      })
+    });
+  } catch {}
+  const receipt = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: payload.verdict || "PASS",
+    status: payload.verdict === "PASS" ? "PASSED" : "FAILED",
+    runId: payload.runId || null,
+    target: payload.afterUrl || payload.afterOrigin || null,
+    signedAt: new Date().toISOString()
+  };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (payload.runId || "proofrun") + "-signoff.json";
+  a.click();
+  showToast(t.receiptSaved);
+}
+
+function appendIssueRows(container, issues, domAudit) {
   for (const item of issues) {
     const row = document.createElement("div");
     row.className = "issue-item";
@@ -896,33 +1141,132 @@ function renderIssues(surface) {
     const code = document.createElement("code");
     code.textContent = item.raw || "";
     row.append(strong, code);
-    bar.appendChild(row);
+    if (item.kind === "low-contrast" && Array.isArray(domAudit?.lowContrastElements) && domAudit.lowContrastElements[0]) {
+      const c = domAudit.lowContrastElements[0];
+      const sw = document.createElement("span");
+      sw.className = "swatch-row";
+      const fg = document.createElement("span");
+      fg.className = "swatch";
+      fg.style.background = c.foreground || "#000";
+      const bg = document.createElement("span");
+      bg.className = "swatch";
+      bg.style.background = c.background || "#fff";
+      sw.append(fg, bg, document.createTextNode((c.contrastRatio ?? "") + ":1 < " + (c.requiredRatio ?? 4.5) + ":1"));
+      row.appendChild(sw);
+    }
+    container.appendChild(row);
   }
+}
+
+function renderIssues(surface) {
+  const bar = document.getElementById("issuesBar");
+  const issues = surface.issues || [];
+  const promptText = getPromptForPayload(activeCompare);
+  if (!issues.length && !promptText) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = "";
+  appendIssueRows(bar, issues, surface.domAudit);
   if (promptText) {
-    const t = COPY[lang];
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:10px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = "copyFixPromptBtn";
-    btn.className = "btn-accent";
-    btn.textContent = t.copyFix;
-    const status = document.createElement("span");
-    status.setAttribute("role", "status");
-    status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
-    btn.addEventListener("click", async () => {
-      const ok = await copyTextSafe(promptText);
-      status.textContent = ok ? t.fixCopied : t.copyFailed;
-      showToast(ok ? t.fixCopied : t.copyFailed);
-      setTimeout(() => { status.textContent = ""; }, 2000);
-    });
-    row.append(btn, status);
-    bar.appendChild(row);
+    bar.appendChild(buildPromptActionRow(activeCompare, () => saveSignOffReceipt(activeCompare)));
   }
+}
+
+function renderAuditView() {
+  if (!activeAudit) return;
+  const t = COPY[lang];
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("compareControls").hidden = true;
+  document.getElementById("copyPrBtn").hidden = true;
+  const dl = document.getElementById("downloadLink");
+  dl.hidden = false;
+  dl.href = "/runs/" + encodeURIComponent(activeAudit.runId) + "/download";
+  dl.download = activeAudit.runId + "-scorecard.html";
+
+  const pill = document.getElementById("statPill");
+  const dot = document.getElementById("statDot");
+  const text = document.getElementById("statText");
+  pill.hidden = false;
+  const ok = activeAudit.verdict === "PASS";
+  pill.className = "stat-pill" + (ok ? "" : " fail");
+  dot.className = "dot" + (ok ? "" : " fail");
+  text.textContent = activeAudit.healthScore + "/100 · " + activeAudit.grade;
+
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+  const bar = document.getElementById("issuesBar");
+  bar.hidden = true;
+  bar.innerHTML = "";
+
+  const card = document.createElement("section");
+  card.className = "audit-card";
+
+  const head = document.createElement("div");
+  head.className = "audit-head";
+  const titleWrap = document.createElement("div");
+  const h2 = document.createElement("h2");
+  h2.style.cssText = "margin:0;font-size:18px;font-weight:700";
+  h2.textContent = activeAudit.afterOrigin || "Site Audit";
+  const sub = document.createElement("div");
+  sub.style.cssText = "font-size:13px;color:var(--ink-3);margin-top:2px";
+  sub.textContent = (activeAudit.routes || []).length + " route(s) · " + t.auditScore;
+  titleWrap.append(h2, sub);
+
+  const ring = document.createElement("div");
+  ring.className = "score-ring " + (ok ? "pass" : "fail");
+  ring.textContent = activeAudit.healthScore + "/100 · " + activeAudit.grade;
+  head.append(titleWrap, ring);
+  card.appendChild(head);
+
+  const routeGrid = document.createElement("div");
+  routeGrid.className = "route-list";
+  const allIssues = [];
+  let firstDomAudit = null;
+  for (const r of activeAudit.routes || []) {
+    const box = document.createElement("div");
+    box.className = "route-box";
+    const rHead = document.createElement("div");
+    rHead.className = "route-box-head";
+    const rName = document.createElement("span");
+    rName.textContent = r.route;
+    const rBadge = document.createElement("span");
+    rBadge.className = "stat-pill" + (r.verdict === "PASS" ? "" : " fail");
+    rBadge.textContent = r.verdict;
+    rHead.append(rName, rBadge);
+    box.appendChild(rHead);
+    for (const s of r.surfaces || []) {
+      const sLine = document.createElement("div");
+      sLine.style.cssText = "font-size:12.5px;color:var(--ink-2)";
+      const cnt = (s.issues || []).length;
+      sLine.textContent = (lang === "ko" ? s.labelKo : s.labelEn) + ": " + (cnt === 0 ? "PASS" : cnt + " " + t.errors);
+      box.appendChild(sLine);
+      if (!firstDomAudit && s.domAudit) firstDomAudit = s.domAudit;
+      for (const iss of s.issues || []) allIssues.push(iss);
+    }
+    routeGrid.appendChild(box);
+  }
+  card.appendChild(routeGrid);
+
+  if (allIssues.length === 0) {
+    const okMsg = document.createElement("div");
+    okMsg.style.cssText = "font-size:13.5px;font-weight:600;color:var(--pass)";
+    okMsg.textContent = t.noIssues;
+    card.appendChild(okMsg);
+  } else {
+    appendIssueRows(card, allIssues, firstDomAudit);
+  }
+  card.appendChild(buildPromptActionRow(activeAudit, () => saveSignOffReceipt(activeAudit)));
+  mount.appendChild(card);
 }
 
 function renderCompareView() {
   if (!activeCompare) return;
+  activeAudit = null;
   document.getElementById("emptyView").hidden = true;
   document.getElementById("dockBar").hidden = false;
   document.getElementById("workspace").hidden = false;
@@ -954,7 +1298,8 @@ function applyLang() {
   });
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
   refreshBaseline();
-  if (activeCompare) renderCompareView();
+  if (activeAudit) renderAuditView();
+  else if (activeCompare) renderCompareView();
 }
 
 async function runCompareAction(beforeUrl, afterUrl) {
@@ -968,6 +1313,7 @@ async function runCompareAction(beforeUrl, afterUrl) {
         beforeUrl: beforeUrl || null,
         afterUrl,
         mobile: document.getElementById("mobileOpt").checked,
+        ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
         lang
       })
     });
@@ -977,10 +1323,47 @@ async function runCompareAction(beforeUrl, afterUrl) {
       return;
     }
     activeCompare = data.report;
+    activeAudit = null;
     activeIdx = 0;
     document.getElementById("dockBefore").value = beforeUrl || "";
     document.getElementById("dockAfter").value = afterUrl || "";
     renderCompareView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
+}
+
+async function runAuditAction(siteUrl, routesRaw) {
+  if (!siteUrl) {
+    showError(lang === "ko" ? "URL을 입력하세요" : "Enter a site URL");
+    return;
+  }
+  showError("");
+  setBusy(true, COPY[lang].auditing);
+  try {
+    const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : null;
+    const res = await fetch("/api/audit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        afterUrl: siteUrl,
+        routes,
+        mobile: document.getElementById("mobileOpt").checked,
+        ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Site audit failed");
+      return;
+    }
+    activeAudit = data;
+    activeCompare = null;
+    document.getElementById("dockAfter").value = siteUrl;
+    renderAuditView();
   } catch (err) {
     showError(String(err));
   } finally {
@@ -1033,13 +1416,34 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
 }
 
+const aaOptEl = document.getElementById("ignoreAaOpt");
+if (!("switch" in HTMLInputElement.prototype)) {
+  aaOptEl.setAttribute("role", "switch");
+  aaOptEl.classList.add("switch-fallback");
+}
+document.querySelectorAll("[data-launch]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    launchTab = btn.dataset.launch;
+    document.querySelectorAll("[data-launch]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.launch === launchTab)));
+    document.getElementById("emptyForm").hidden = launchTab !== "compare";
+    document.getElementById("auditForm").hidden = launchTab !== "audit";
+  });
+});
 document.getElementById("emptyForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runCompareAction(document.getElementById("beforeInput").value.trim(), document.getElementById("afterInput").value.trim());
 });
+document.getElementById("auditForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runAuditAction(document.getElementById("auditUrlInput").value.trim(), document.getElementById("auditRoutesInput").value.trim());
+});
 document.getElementById("dockForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runCompareAction(document.getElementById("dockBefore").value.trim(), document.getElementById("dockAfter").value.trim());
+});
+document.getElementById("dockAuditBtn").addEventListener("click", () => {
+  const url = document.getElementById("dockAfter").value.trim() || document.getElementById("dockBefore").value.trim();
+  runAuditAction(url, "");
 });
 document.getElementById("baselineBtn").addEventListener("click", () => {
   const url = document.getElementById("beforeInput").value.trim() || document.getElementById("afterInput").value.trim();
@@ -1119,6 +1523,12 @@ export async function createUiServer({
         }
       }
 
+      if (req.method === "GET" && pathname === "/favicon.ico") {
+        res.writeHead(204, { "Cache-Control": "public, max-age=86400" });
+        res.end();
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/") {
         const html = renderStudioHtml({ token, repoPath: absRepo, initialLang: lang });
         res.writeHead(200, {
@@ -1173,10 +1583,14 @@ export async function createUiServer({
             repo: absRepo,
             outDir,
             mobile: body.mobile !== false,
+            ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            colorScheme: body.colorScheme ?? null,
+            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
             lang: runLang,
             launcher,
             writeRepoEvidence: false
           });
+          const fixPrompts = buildToolPrompts(result.manifest);
           const report = {
             runId,
             verdict: result.verdict,
@@ -1184,19 +1598,22 @@ export async function createUiServer({
             afterUrl: result.manifest.afterUrl,
             prMarkdownKo: result.prMarkdownKo,
             prMarkdownEn: result.prMarkdownEn,
-            fixPromptKo: result.manifest.fixPrompt?.ko ?? null,
-            fixPromptEn: result.manifest.fixPrompt?.en ?? null,
+            fixPromptKo: result.manifest.fixPrompt?.ko ?? fixPrompts.universal.ko,
+            fixPromptEn: result.manifest.fixPrompt?.en ?? fixPrompts.universal.en,
+            fixPrompts,
             surfaces: result.surfaces.map((s) => ({
               id: s.id,
               labelKo: s.labelKo,
               labelEn: s.labelEn,
               ok: s.ok,
               diffPercent: s.diffPercent,
+              aaPixels: s.aaPixels ?? 0,
               diffBounds: s.diffBounds ?? null,
+              diffRegions: Array.isArray(s.diffRegions) ? s.diffRegions : [],
               regionSummary: s.regionSummary ?? null,
               afterBlank: s.afterBlank,
               overflowPx: s.overflowPx,
-              domAudit: s.domAudit,
+              domAudit: defaultDomAudit(s.domAudit),
               issues: s.issues,
               beforeSrc: s._inline.beforeSrc,
               afterSrc: s._inline.afterSrc,
@@ -1224,18 +1641,36 @@ export async function createUiServer({
             repo: absRepo,
             outDir,
             mobile: body.mobile !== false,
+            ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            colorScheme: body.colorScheme ?? null,
             lang: runLang,
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
+            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
             launcher
+          });
+          const mergedSurfaces = (result.manifest.routes ?? []).flatMap((r) =>
+            (r.surfaces ?? []).map((s) => ({
+              ...s,
+              labelKo: `${r.route} · ${s.labelKo}`,
+              labelEn: `${r.route} · ${s.labelEn}`
+            }))
+          );
+          const fixPrompts = buildToolPrompts({
+            verdict: result.verdict,
+            afterUrl: result.manifest.afterOrigin,
+            afterLabel: result.manifest.afterOrigin,
+            surfaces: mergedSurfaces
           });
           return sendJson(res, 200, {
             runId,
             verdict: result.verdict,
             healthScore: result.healthScore,
             grade: result.grade,
+            afterOrigin: result.manifest.afterOrigin,
             auditPath: result.auditPath,
             scorecardPath: result.scorecardPath,
-            fixPrompt: result.manifest.fixPrompt ?? null,
+            fixPrompt: result.manifest.fixPrompt ?? fixPrompts.universal,
+            fixPrompts,
             routes: result.manifest.routes
           });
         } catch (err) {
@@ -1352,10 +1787,17 @@ export async function createUiServer({
         const reportPath = join(runDir, "report.html");
         try {
           if (mode === "download") {
-            const cleanHtml = await readFile(reportPath, "utf8");
+            let cleanHtml;
+            let fileSuffix = "report.html";
+            try {
+              cleanHtml = await readFile(reportPath, "utf8");
+            } catch {
+              cleanHtml = await readFile(join(runDir, "scorecard.html"), "utf8");
+              fileSuffix = "scorecard.html";
+            }
             res.writeHead(200, {
               "Content-Type": "text/html; charset=utf-8",
-              "Content-Disposition": `attachment; filename="${basename(runId)}-report.html"`,
+              "Content-Disposition": `attachment; filename="${basename(runId)}-${fileSuffix}"`,
               "Cache-Control": "no-store",
               "X-Content-Type-Options": "nosniff"
             });

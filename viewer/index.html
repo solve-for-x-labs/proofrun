@@ -11,6 +11,7 @@
     } catch (e) {}
   </script>
   <title>ProofRun Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <style>
     :root {
       color-scheme: light;
@@ -18,15 +19,16 @@
       --surface: #f7f8fa;
       --track: #f2f4f6;
       --line: #e5e8eb;
-      --line-strong: #d1d6db;
+      --line-strong: #9ca3af;
       --ink: #191f28;
-      --ink-2: #4e5968;
-      --ink-3: #8b95a1;
-      --accent: #3182f6;
-      --accent-hover: #1b64da;
-      --pass: #00a86b;
-      --warn: #d97706;
-      --fail: #e53935;
+      --ink-2: #4b5563;
+      --ink-3: #596574;
+      --accent: #1b64da;
+      --accent-ink: #1b64da;
+      --accent-hover: #154eb0;
+      --pass: #047857;
+      --warn: #b45309;
+      --fail: #c62828;
       --fail-bg: #fff5f5;
       --shadow-frame: 0 10px 30px rgba(15, 23, 42, .07);
       --shadow-pill: 0 1px 3px rgba(15, 23, 42, .08);
@@ -37,14 +39,15 @@
       --surface: #181b1f;
       --track: #22262c;
       --line: #2a2f37;
-      --line-strong: #3a414b;
+      --line-strong: #4b5563;
       --ink: #f2f4f7;
-      --ink-2: #b4bcc8;
-      --ink-3: #7d8694;
-      --accent: #4c94ff;
-      --accent-hover: #3182f6;
-      --pass: #22c58b;
-      --warn: #f5b041;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --accent: #2563eb;
+      --accent-ink: #60a5fa;
+      --accent-hover: #1d4ed8;
+      --pass: #34d399;
+      --warn: #fbbf24;
       --fail: #f87171;
       --fail-bg: #2a181a;
       --shadow-frame: 0 12px 32px rgba(0, 0, 0, .42);
@@ -138,20 +141,24 @@
     input[type="checkbox"][switch] {
       accent-color: var(--accent);
       margin: 0;
+      width: 38px;
+      height: 24px;
+      min-inline-size: 38px;
+      min-block-size: 24px;
       cursor: pointer;
     }
     input[type="checkbox"][switch]:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--accent-ink);
       outline-offset: 3px;
     }
     input[type="checkbox"][switch].switch-fallback {
       appearance: none;
-      width: 34px; height: 20px; border-radius: 999px;
+      width: 38px; height: 24px; border-radius: 999px;
       background: var(--line-strong); position: relative;
       transition: background .15s ease;
     }
     input[type="checkbox"][switch].switch-fallback::after {
-      content: ""; position: absolute; top: 2px; left: 2px;
+      content: ""; position: absolute; top: 4px; left: 4px;
       width: 16px; height: 16px; border-radius: 999px; background: #fff;
       box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
       transition: transform .15s ease;
@@ -190,7 +197,7 @@
       position: relative; width: 100%; max-width: 880px;
       border-radius: 12px; overflow: hidden;
       background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
-      user-select: none; touch-action: none;
+      user-select: none; touch-action: pan-y;
       --split: 50%;
     }
     .compare-frame img { display: block; width: 100%; height: auto; pointer-events: none; }
@@ -297,7 +304,7 @@
       <button type="button" id="sampleBtn" class="btn-primary" data-i18n="sampleBtn">샘플 보기</button>
       <button type="button" id="langBtn">EN</button>
       <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
-        <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="themeIcon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
     </div>
   </header>
@@ -382,6 +389,7 @@
           <span data-i18n="pickFolder">폴더 열기</span>
           <input id="folderInput" type="file" webkitdirectory multiple class="sr-only">
         </label>
+        <button type="button" id="tryAuditDemoBtn" class="btn-primary" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
       </div>
     </section>
 
@@ -466,6 +474,7 @@ const TEXT = {
     dropSub: "서버 업로드 없이 브라우저 안에서만 열립니다",
     pickFiles: "파일 선택",
     pickFolder: "폴더 열기",
+    tryAuditDemo: "깨진 UI 진단 체험",
     noShot: "이미지 파일 미포함 · JSON 텔레메트리만 표시",
     closeBtn: "닫기",
     pass: "확인 완료",
@@ -506,6 +515,7 @@ const TEXT = {
     dropSub: "Opens strictly inside your browser",
     pickFiles: "Choose files",
     pickFolder: "Open folder",
+    tryAuditDemo: "Try Bug Audit Demo",
     noShot: "No PNG files dropped · showing JSON telemetry",
     closeBtn: "Close",
     pass: "Verified",
@@ -1543,6 +1553,55 @@ document.querySelectorAll("[data-ws]").forEach((btn) => {
 });
 document.querySelectorAll("[data-mode]").forEach((btn) => {
   btn.addEventListener("click", () => { studioMode = btn.dataset.mode; renderStudio(); });
+});
+
+const DEMO_BROKEN_AUDIT_BUNDLE = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-site-audit",
+  verdict: "FAIL",
+  status: "FAILED",
+  healthScore: 62,
+  grade: "C",
+  afterOrigin: "https://demo-checkout.example.com",
+  capturedAt: new Date().toISOString(),
+  fingerprint: { gitHead: "demo-sample", dirty: false },
+  fixPrompt: {
+    ko: "아래 ProofRun 사이트 진단(62/100 · C)에서 감지된 결함을 수정해 주세요:\n1. [low-contrast] p.vat-hint 텍스트 대비 2.1:1 -> 4.5:1 이상으로 개선\n2. [broken-copy] span.total-price의 \"$NaN\" 노출 수정\n3. [small-target] button.close-modal 크기 18×18px -> 32×32px로 확대",
+    en: "Fix the verified UI defects from ProofRun Site Audit (62/100 · C):\n1. [low-contrast] Raise p.vat-hint contrast from 2.1:1 to >= 4.5:1\n2. [broken-copy] Fix leaked \"$NaN\" in span.total-price\n3. [small-target] Resize button.close-modal from 18×18px to >= 32×32px"
+  },
+  routes: [
+    {
+      route: "/checkout",
+      verdict: "FAIL",
+      surfaces: [
+        {
+          id: "mobile",
+          labelKo: "모바일",
+          labelEn: "Mobile",
+          viewport: { width: 390, height: 844 },
+          ok: false,
+          domAudit: {
+            lowContrastCount: 1,
+            brokenCopyCount: 1,
+            smallTargetCount: 1,
+            lowContrastElements: [{ selector: "p.vat-hint", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }],
+            brokenCopyElements: [{ selector: "span.total-price", token: "NaN", text: "Total: $NaN" }],
+            smallTargets: [{ selector: "button.close-modal", width: 18, height: 18, minPx: 24 }]
+          },
+          issues: [
+            { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.vat-hint ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)" },
+            { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"Total: $NaN\"" },
+            { kind: "small-target", titleKo: "터치 타깃 크기 부족 1개", titleEn: "1 undersized touch target", raw: "small-target: button.close-modal size 18×18px < 24×24px" }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+document.getElementById("tryAuditDemoBtn").addEventListener("click", () => {
+  renderBundle(DEMO_BROKEN_AUDIT_BUNDLE, new Map());
 });
 
 document.getElementById("sampleBtn").addEventListener("click", async () => {

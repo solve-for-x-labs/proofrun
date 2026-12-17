@@ -41,8 +41,20 @@ inputs:
     description: "Pause CSS/Web animations and transitions before screenshots for deterministic diffs."
     required: false
     default: "true"
+  ignore-aa:
+    description: "Ignore 1px anti-aliasing font/border subpixel fringes using YIQ perceptual filtering."
+    required: false
+    default: "false"
   mask:
     description: "Optional newline-separated CSS selectors to mask with solid boxes before capture."
+    required: false
+    default: ""
+  click:
+    description: "Optional newline-separated CSS selectors to click sequentially before capture."
+    required: false
+    default: ""
+  steps:
+    description: "Optional newline-separated declarative E2E steps before capture (fill:<sel>=<val>, click:<sel>, wait:<ms>, assert-text:<sel>=<text>)."
     required: false
     default: ""
   color-scheme:
@@ -113,7 +125,10 @@ runs:
         INPUT_FULL_PAGE: ${{ inputs.full-page }}
         INPUT_MAX_DIFF: ${{ inputs.max-diff }}
         INPUT_FREEZE_ANIMATIONS: ${{ inputs.freeze-animations }}
+        INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
         INPUT_MASK: ${{ inputs.mask }}
+        INPUT_CLICK: ${{ inputs.click }}
+        INPUT_STEPS: ${{ inputs.steps }}
         INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
         INPUT_LANG: ${{ inputs.lang }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
@@ -157,6 +172,9 @@ runs:
         if [[ "${INPUT_FREEZE_ANIMATIONS:-true}" == "true" ]]; then
           compare_args+=(--freeze-animations)
         fi
+        if [[ "${INPUT_IGNORE_AA:-false}" == "true" ]]; then
+          compare_args+=(--ignore-aa)
+        fi
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
           compare_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
         fi
@@ -168,6 +186,24 @@ runs:
               compare_args+=(--mask "$selector")
             fi
           done <<< "$INPUT_MASK"
+        fi
+        if [[ -n "${INPUT_CLICK:-}" ]]; then
+          while IFS= read -r selector || [[ -n "$selector" ]]; do
+            selector="${selector#"${selector%%[![:space:]]*}"}"
+            selector="${selector%"${selector##*[![:space:]]}"}"
+            if [[ -n "$selector" ]]; then
+              compare_args+=(--click "$selector")
+            fi
+          done <<< "$INPUT_CLICK"
+        fi
+        if [[ -n "${INPUT_STEPS:-}" ]]; then
+          while IFS= read -r step_spec || [[ -n "$step_spec" ]]; do
+            step_spec="${step_spec#"${step_spec%%[![:space:]]*}"}"
+            step_spec="${step_spec%"${step_spec##*[![:space:]]}"}"
+            if [[ -n "$step_spec" ]]; then
+              compare_args+=(--step "$step_spec")
+            fi
+          done <<< "$INPUT_STEPS"
         fi
 
         set +e

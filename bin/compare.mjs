@@ -374,7 +374,14 @@ export async function capturePageSurface(browser, {
         };
 
         const imgs = [...document.querySelectorAll("img")];
-        const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
+        const broken = imgs.filter((img) => {
+          const hasSrc = Boolean(img.getAttribute("src") || img.getAttribute("srcset"));
+          if (!hasSrc) return false;
+          if (img.closest("dialog:not([open]), [hidden]")) return false;
+          const style = window.getComputedStyle(img);
+          if (style.display === "none" || style.visibility === "hidden") return false;
+          return img.complete && img.naturalWidth === 0;
+        }).length;
         const overflow = Math.max(0, Math.round((document.documentElement?.scrollWidth ?? 0) - window.innerWidth));
 
         const clippedElements = [];

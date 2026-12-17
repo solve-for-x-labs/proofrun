@@ -124,7 +124,10 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "asset-tag:",
     "post-comment:",
     "freeze-animations:",
+    "ignore-aa:",
     "mask:",
+    "click:",
+    "steps:",
     "color-scheme:",
     "max-diff:",
     "fail-on-diff:",
@@ -209,7 +212,10 @@ if (argv[0] === "compare") {
           INPUT_FULL_PAGE: "false",
           INPUT_MAX_DIFF: "0.02",
           INPUT_FREEZE_ANIMATIONS: "true",
+          INPUT_IGNORE_AA: "true",
           INPUT_MASK: `.clock\n[data-ts="$(touch ${pwnMarker})"]\n`,
+          INPUT_CLICK: `#open-menu\n`,
+          INPUT_STEPS: `fill:#email=demo@example.com\nassert-text:h1=Checkout\n`,
           INPUT_COLOR_SCHEME: "dark",
           INPUT_LANG: "en",
           INPUT_POST_COMMENT: "true",
@@ -236,13 +242,20 @@ if (argv[0] === "compare") {
     assert.equal(compareCall[1], "https://prod.example.com");
     assert.equal(compareCall[2], "https://preview.example.com");
     assert.ok(compareCall.includes("--freeze-animations"));
+    assert.ok(compareCall.includes("--ignore-aa"));
     assert.equal(compareCall[compareCall.indexOf("--color-scheme") + 1], "dark");
     assert.equal(compareCall[compareCall.indexOf("--max-diff") + 1], "0.02");
     const masks = [];
+    const clicks = [];
+    const steps = [];
     for (let i = 0; i < compareCall.length; i += 1) {
       if (compareCall[i] === "--mask") masks.push(compareCall[i + 1]);
+      if (compareCall[i] === "--click") clicks.push(compareCall[i + 1]);
+      if (compareCall[i] === "--step") steps.push(compareCall[i + 1]);
     }
     assert.deepEqual(masks, [".clock", `[data-ts="$(touch ${pwnMarker})"]`]);
+    assert.deepEqual(clicks, ["#open-menu"]);
+    assert.deepEqual(steps, ["fill:#email=demo@example.com", "assert-text:h1=Checkout"]);
 
     assert.equal(prCall[0], "pr");
     assert.equal(prCall[1], resolve(outDir, "compare.json"));
