@@ -15,6 +15,7 @@ import {
   compositeRgba,
   findBrokenCopyTokens,
   normalizeColorScheme,
+  normalizeFlowSteps,
   normalizeMaskSelectors,
   parseCssRgba,
   postPrComment,
@@ -658,6 +659,122 @@ test("live Chrome CDP DOM audit detects low-contrast text (with ancestor alpha) 
     assert.match(broken.manifest.fixPrompt.ko, /4\.5:1/);
     assert.match(broken.manifest.fixPrompt.en, /p\.price/);
     assert.equal(validateProofBundle(broken.manifest).valid, true);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("normalizeFlowSteps parses shorthand and structured steps and rejects invalid specs", () => {
+  assert.deepEqual(
+    normalizeFlowSteps([
+      "fill:#email=user@example.com",
+      "click:#submit",
+      "wait:150",
+      "assert-text:#status=Saved",
+      "assert-text:Welcome",
+      { action: "fill", selector: "input[name=code]", value: "42" }
+    ]),
+    [
+      { action: "fill", selector: "#email", value: "user@example.com" },
+      { action: "click", selector: "#submit" },
+      { action: "wait", ms: 150 },
+      { action: "assert-text", selector: "#status", text: "Saved" },
+      { action: "assert-text", selector: "body", text: "Welcome" },
+      { action: "fill", selector: "input[name=code]", value: "42" }
+    ]
+  );
+  assert.throws(() => normalizeFlowSteps(["hover:#btn"]), /Unsupported flow step action/i);
+  assert.throws(() => normalizeFlowSteps([{ action: "click" }]), /requires a CSS selector/i);
+  assert.throws(() => normalizeFlowSteps(["wait:-5"]), /non-negative/i);
+});
+
+test("live Chrome CDP executes declarative E2E flowSteps and detects small touch targets and unlabeled controls", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const server = createServer((req, res) => {
+    const isBroken = req.url.includes("broken");
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html>
+      <html><head><style>
+        body { margin: 0; padding: 24px; background: #ffffff; color: #191f28; font: 16px/1.5 sans-serif; }
+        input { padding: 8px 12px; font-size: 15px; border: 1px solid #9ca3af; color: #191f28; background: #fff; min-height: 36px; }
+        #submit-btn { padding: 10px 18px; min-height: 40px; background: #191f28; color: #ffffff; border: 0; border-radius: 8px; }
+        #good-menu { width: 36px; height: 36px; background: #191f28; color: #ffffff; border: 0; border-radius: 8px; }
+        #tiny-close { width: 14px; height: 14px; padding: 0; background: #191f28; color: #ffffff; border: 0; display: ${isBroken ? "inline-block" : "none"}; }
+      </style></head>
+      <body>
+        <label for="email">Email</label>
+        <input id="email" type="email" value="" />
+        <button id="submit-btn" type="button" onclick="document.getElementById('result').textContent = 'Subscribed: ' + document.getElementById('email').value">Subscribe</button>
+        <button id="good-menu" type="button" aria-label="Open menu"><svg width="16" height="16"></svg></button>
+        <button id="tiny-close" type="button"><svg width="10" height="10"></svg></button>
+        <p id="result">Waiting</p>
+      </body></html>`);
+  });
+
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-flow-a11y-"));
+  try {
+    const steps = [
+      "fill:#email=founder@soluni.io",
+      "click:#submit-btn",
+      "wait:30",
+      "assert-text:#result=Subscribed: founder@soluni.io"
+    ];
+    const clean = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/clean`,
+      repo: repoDir,
+      outDir: join(repoDir, "clean"),
+      mobile: false,
+      waitMs: 50,
+      flowSteps: steps
+    });
+    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces[0].issues));
+    assert.equal(clean.manifest.captureOptions.flowSteps.length, 4);
+    assert.equal(clean.manifest.surfaces[0].domAudit.smallTargetCount, 0);
+    assert.equal(clean.manifest.surfaces[0].domAudit.unlabeledControlCount, 0);
+
+    const broken = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/broken`,
+      repo: repoDir,
+      outDir: join(repoDir, "broken"),
+      mobile: false,
+      waitMs: 50,
+      flowSteps: steps
+    });
+    assert.equal(broken.verdict, "FAIL");
+    const surf = broken.manifest.surfaces[0];
+    assert.ok(surf.domAudit.smallTargetCount >= 1, JSON.stringify(surf.domAudit));
+    assert.ok(surf.domAudit.smallTargets.some((el) => el.selector.includes("tiny-close")));
+    assert.equal(surf.domAudit.smallTargets.some((el) => el.selector.includes("good-menu")), false);
+    assert.ok(surf.domAudit.unlabeledControlCount >= 1, JSON.stringify(surf.domAudit));
+    assert.ok(surf.domAudit.unlabeledControls.some((el) => el.selector.includes("tiny-close")));
+    assert.equal(surf.domAudit.unlabeledControls.some((el) => el.selector.includes("good-menu")), false);
+    assert.ok(surf.issues.some((i) => i.kind === "small-target"));
+    assert.ok(surf.issues.some((i) => i.kind === "unlabeled-control"));
+    assert.match(broken.manifest.fixPrompt.ko, /button#tiny-close/);
+    assert.match(broken.manifest.fixPrompt.en, /aria-label/);
+    assert.equal(validateProofBundle(broken.manifest).valid, true);
+
+    const badAssert = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/clean`,
+      repo: repoDir,
+      outDir: join(repoDir, "bad-assert"),
+      mobile: false,
+      waitMs: 50,
+      flowSteps: ["assert-text:#result=NeverAppears"]
+    });
+    assert.equal(badAssert.verdict, "FAIL");
+    assert.ok(badAssert.manifest.surfaces[0].issues.some((i) => i.kind === "step-error" && i.raw.includes("NeverAppears")));
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });

@@ -46,6 +46,82 @@ export function normalizeClickSelectors(value) {
   return normalizeMaskSelectors(value);
 }
 
+const VALID_FLOW_ACTIONS = new Set(["click", "fill", "wait", "assert-text"]);
+
+export function normalizeFlowSteps(value) {
+  if (!value) return [];
+  const rawList = Array.isArray(value) ? value : [value];
+  const out = [];
+  for (const item of rawList) {
+    if (item === null || item === undefined || item === "") continue;
+    let step;
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx <= 0) {
+        throw new Error(`Invalid flow step "${trimmed}". Expected "<action>:<arg>" (e.g. click:#btn, fill:#email=hi@x.io, wait:200, assert-text:#msg=OK).`);
+      }
+      const action = trimmed.slice(0, colonIdx).trim().toLowerCase();
+      const rest = trimmed.slice(colonIdx + 1).trim();
+      if (!VALID_FLOW_ACTIONS.has(action)) {
+        throw new Error(`Unsupported flow step action "${action}". Expected one of: click, fill, wait, assert-text.`);
+      }
+      if (action === "click") {
+        step = { action: "click", selector: rest };
+      } else if (action === "wait") {
+        step = { action: "wait", ms: Number(rest) };
+      } else if (action === "fill") {
+        const eqIdx = rest.indexOf("=");
+        if (eqIdx <= 0) {
+          throw new Error(`Flow step "fill" requires "<selector>=<value>", got "${trimmed}".`);
+        }
+        step = { action: "fill", selector: rest.slice(0, eqIdx).trim(), value: rest.slice(eqIdx + 1) };
+      } else {
+        const eqIdx = rest.indexOf("=");
+        step = eqIdx > 0
+          ? { action: "assert-text", selector: rest.slice(0, eqIdx).trim(), text: rest.slice(eqIdx + 1) }
+          : { action: "assert-text", selector: "body", text: rest };
+      }
+    } else if (typeof item === "object") {
+      const action = String(item.action ?? "").trim().toLowerCase();
+      if (!VALID_FLOW_ACTIONS.has(action)) {
+        throw new Error(`Unsupported flow step action "${action}". Expected one of: click, fill, wait, assert-text.`);
+      }
+      if (action === "click") {
+        step = { action: "click", selector: String(item.selector ?? "").trim() };
+      } else if (action === "fill") {
+        step = { action: "fill", selector: String(item.selector ?? "").trim(), value: String(item.value ?? "") };
+      } else if (action === "wait") {
+        step = { action: "wait", ms: Number(item.ms ?? 0) };
+      } else {
+        step = {
+          action: "assert-text",
+          selector: String(item.selector ?? "body").trim() || "body",
+          text: String(item.text ?? "")
+        };
+      }
+    } else {
+      throw new Error(`Invalid flow step entry: ${String(item)}`);
+    }
+
+    if ((step.action === "click" || step.action === "fill") && !step.selector) {
+      throw new Error(`Flow step "${step.action}" requires a CSS selector.`);
+    }
+    if (step.action === "wait") {
+      if (!Number.isFinite(step.ms) || step.ms < 0) {
+        throw new Error(`Flow step "wait" requires a non-negative millisecond value, got "${step.ms}".`);
+      }
+      step.ms = Math.min(10_000, Math.round(step.ms));
+    }
+    if (step.action === "assert-text" && !step.text) {
+      throw new Error('Flow step "assert-text" requires non-empty expected text.');
+    }
+    out.push(step);
+  }
+  return out;
+}
+
 export function parseCssRgba(value) {
   const raw = String(value ?? "").trim().toLowerCase();
   if (!raw || raw === "transparent") return null;
@@ -140,6 +216,7 @@ export async function capturePageSurface(browser, {
   freezeAnimations = false,
   maskSelectors = [],
   clickSelectors = [],
+  flowSteps = [],
   colorScheme = null
 }) {
   const started = Date.now();
@@ -181,10 +258,14 @@ export async function capturePageSurface(browser, {
     occludedCount: 0,
     lowContrastCount: 0,
     brokenCopyCount: 0,
+    smallTargetCount: 0,
+    unlabeledControlCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
-    brokenCopyElements: []
+    brokenCopyElements: [],
+    smallTargets: [],
+    unlabeledControls: []
   };
 
   try {
@@ -229,6 +310,49 @@ export async function capturePageSurface(browser, {
             : `Click selector not found: ${clickOutcome.missing}`;
         } else if (waitMs > 0) {
           await page.waitForTimeout(Math.min(waitMs, 250));
+        }
+      }
+
+      if (Array.isArray(flowSteps) && flowSteps.length > 0 && status === "PASSED") {
+        for (let stepIdx = 0; stepIdx < flowSteps.length; stepIdx += 1) {
+          const step = flowSteps[stepIdx];
+          if (step.action === "wait") {
+            if (step.ms > 0) await page.waitForTimeout(step.ms);
+            continue;
+          }
+          const outcome = await page.evaluate(async ({ step: current }) => {
+            let target = null;
+            try {
+              target = document.querySelector(current.selector);
+            } catch {
+              return { ok: false, reason: `invalid selector "${current.selector}"` };
+            }
+            if (!target) return { ok: false, reason: `selector "${current.selector}" not found` };
+            if (current.action === "click") {
+              if (typeof target.click === "function") target.click();
+            } else if (current.action === "fill") {
+              const proto = target.tagName === "TEXTAREA"
+                ? window.HTMLTextAreaElement?.prototype
+                : (target.tagName === "SELECT" ? window.HTMLSelectElement?.prototype : window.HTMLInputElement?.prototype);
+              const setter = proto && Object.getOwnPropertyDescriptor(proto, "value")?.set;
+              if (typeof setter === "function") setter.call(target, current.value);
+              else target.value = current.value;
+              target.dispatchEvent(new Event("input", { bubbles: true }));
+              target.dispatchEvent(new Event("change", { bubbles: true }));
+            } else if (current.action === "assert-text") {
+              const actual = String(target.innerText ?? target.textContent ?? "");
+              if (!actual.includes(current.text)) {
+                return { ok: false, reason: `assert-text "${current.selector}" missing "${current.text}"` };
+              }
+            }
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return { ok: true };
+          }, { step }).catch((err) => ({ ok: false, reason: err?.message ?? String(err) }));
+          if (!outcome || outcome.ok === false) {
+            status = "FAILED";
+            error = `Flow step #${stepIdx + 1} (${step.action}) failed: ${outcome?.reason ?? "unknown error"}`;
+            break;
+          }
         }
       }
 
@@ -484,14 +608,91 @@ export async function capturePageSurface(browser, {
         lowContrastCandidates.sort((a, b) => b._deficit - a._deficit);
         const lowContrastElements = lowContrastCandidates.slice(0, 10).map(({ _deficit, ...item }) => item);
 
-        return { broken, overflow, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements };
+        const smallTargetCandidates = [];
+        const unlabeledControls = [];
+        const interactiveNodes = [...document.querySelectorAll('button, a[href], [role="button"], input:not([type="hidden"]), select, textarea')];
+        const hasAccessibleName = (el) => {
+          const ariaLabel = String(el.getAttribute("aria-label") ?? "").trim();
+          if (ariaLabel) return true;
+          const labelledBy = String(el.getAttribute("aria-labelledby") ?? "").trim();
+          if (labelledBy) {
+            const joined = labelledBy
+              .split(/\s+/)
+              .map((id) => String(document.getElementById(id)?.innerText ?? document.getElementById(id)?.textContent ?? "").trim())
+              .filter(Boolean)
+              .join(" ");
+            if (joined) return true;
+          }
+          if (String(el.getAttribute("title") ?? "").trim()) return true;
+          const tag = el.tagName.toLowerCase();
+          if (tag === "input" || tag === "select" || tag === "textarea") {
+            if (tag === "input" && (el.type === "submit" || el.type === "button" || el.type === "reset")) {
+              if (String(el.value ?? "").trim()) return true;
+            }
+            if (el.id) {
+              const labels = [...document.querySelectorAll("label")];
+              const matchLabel = labels.find((lb) => lb.htmlFor === el.id && String(lb.innerText ?? lb.textContent ?? "").trim());
+              if (matchLabel) return true;
+            }
+            const parentLabel = el.closest("label");
+            if (parentLabel && String(parentLabel.innerText ?? parentLabel.textContent ?? "").trim()) return true;
+            if (String(el.getAttribute("placeholder") ?? "").trim()) return true;
+            return false;
+          }
+          if (String(el.innerText ?? el.textContent ?? "").trim()) return true;
+          const imgAlt = el.querySelector("img[alt]");
+          if (imgAlt && String(imgAlt.getAttribute("alt") ?? "").trim()) return true;
+          const svgTitle = el.querySelector("svg title");
+          if (svgTitle && String(svgTitle.textContent ?? "").trim()) return true;
+          return false;
+        };
+
+        for (const el of interactiveNodes) {
+          if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width < 4 || rect.height < 4) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity || "1") === 0) continue;
+          if (hasHiddenAncestor(el)) continue;
+
+          const tag = el.tagName.toLowerCase();
+          const selector = describeEl(el);
+          const isInlineProseLink = tag === "a" && Boolean(el.closest("p, li, dd, blockquote")) && style.display === "inline";
+          if (!isInlineProseLink && tag !== "textarea" && (rect.width < 24 || rect.height < 24)) {
+            smallTargetCandidates.push({
+              tag,
+              selector,
+              text: String(el.innerText ?? el.value ?? el.getAttribute("aria-label") ?? "").trim().replace(/\s+/g, " ").slice(0, 60),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              minPx: 24,
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) },
+              _area: rect.width * rect.height
+            });
+          }
+
+          if (unlabeledControls.length < 10 && !hasAccessibleName(el)) {
+            unlabeledControls.push({
+              tag,
+              selector,
+              role: el.getAttribute("role") || (tag === "a" ? "link" : tag),
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+          }
+        }
+        smallTargetCandidates.sort((a, b) => a._area - b._area);
+        const smallTargets = smallTargetCandidates.slice(0, 10).map(({ _area, ...item }) => item);
+
+        return { broken, overflow, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
         clippedElements: [],
         occludedCtas: [],
         lowContrastElements: [],
-        brokenCopyElements: []
+        brokenCopyElements: [],
+        smallTargets: [],
+        unlabeledControls: []
       }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
@@ -502,15 +703,21 @@ export async function capturePageSurface(browser, {
         const occludedCtas = Array.isArray(domStats.occludedCtas) ? domStats.occludedCtas : [];
         const lowContrastElements = Array.isArray(domStats.lowContrastElements) ? domStats.lowContrastElements : [];
         const brokenCopyElements = Array.isArray(domStats.brokenCopyElements) ? domStats.brokenCopyElements : [];
+        const smallTargets = Array.isArray(domStats.smallTargets) ? domStats.smallTargets : [];
+        const unlabeledControls = Array.isArray(domStats.unlabeledControls) ? domStats.unlabeledControls : [];
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
           lowContrastCount: lowContrastElements.length,
           brokenCopyCount: brokenCopyElements.length,
+          smallTargetCount: smallTargets.length,
+          unlabeledControlCount: unlabeledControls.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
-          brokenCopyElements
+          brokenCopyElements,
+          smallTargets,
+          unlabeledControls
         };
       }
 
@@ -618,6 +825,7 @@ export async function captureVisualBaseline(rawUrl, {
   freezeAnimations = false,
   maskSelectors = [],
   clickSelectors = [],
+  flowSteps = [],
   colorScheme = null,
   launcher = null,
   browserPath = null
@@ -626,6 +834,7 @@ export async function captureVisualBaseline(rawUrl, {
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
+  const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
@@ -657,6 +866,7 @@ export async function captureVisualBaseline(rawUrl, {
         freezeAnimations: resolvedFreeze,
         maskSelectors: resolvedMaskSelectors,
         clickSelectors: resolvedClickSelectors,
+        flowSteps: resolvedFlowSteps,
         colorScheme: resolvedColorScheme
       });
       surfaces.push({
@@ -695,7 +905,8 @@ export async function captureVisualBaseline(rawUrl, {
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
-      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
+      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {})
     },
     surfaces
   };
@@ -770,6 +981,26 @@ export function collectSurfaceIssues(after) {
       titleKo: `깨진 텍스트 토큰 노출 ${brokenCopyElements.length}개`,
       titleEn: `${brokenCopyElements.length} broken text token leak${brokenCopyElements.length === 1 ? "" : "s"}`,
       raw: `broken-copy: ${first.selector} leaked "${first.token}" in "${first.text}"`
+    });
+  }
+  const smallTargets = after.domAudit?.smallTargets ?? [];
+  if (smallTargets.length > 0) {
+    const first = smallTargets[0];
+    issues.push({
+      kind: "small-target",
+      titleKo: `터치 타깃 크기 부족 ${smallTargets.length}개`,
+      titleEn: `${smallTargets.length} undersized touch target${smallTargets.length === 1 ? "" : "s"}`,
+      raw: `small-target: ${first.selector}${first.text ? ` ("${first.text}")` : ""} size ${first.width}×${first.height}px < ${first.minPx ?? 24}×${first.minPx ?? 24}px`
+    });
+  }
+  const unlabeledControls = after.domAudit?.unlabeledControls ?? [];
+  if (unlabeledControls.length > 0) {
+    const first = unlabeledControls[0];
+    issues.push({
+      kind: "unlabeled-control",
+      titleKo: `접근성 라벨 누락 ${unlabeledControls.length}개`,
+      titleEn: `${unlabeledControls.length} unlabeled interactive control${unlabeledControls.length === 1 ? "" : "s"}`,
+      raw: `unlabeled-control: ${first.selector} (${first.role}) missing accessible name`
     });
   }
   if (after.error && !after.pixelCheck?.isBlank) {
@@ -929,6 +1160,7 @@ export async function runVisualCompare({
   freezeAnimations = false,
   maskSelectors = [],
   clickSelectors = [],
+  flowSteps = [],
   colorScheme = null,
   launcher = null,
   browserPath = null,
@@ -939,6 +1171,7 @@ export async function runVisualCompare({
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
+  const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
@@ -986,6 +1219,7 @@ export async function runVisualCompare({
           freezeAnimations: resolvedFreeze,
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: resolvedClickSelectors,
+          flowSteps: resolvedFlowSteps,
           colorScheme: resolvedColorScheme
         });
         beforeBytes = capB.pngBytes;
@@ -1019,6 +1253,7 @@ export async function runVisualCompare({
         freezeAnimations: resolvedFreeze,
         maskSelectors: resolvedMaskSelectors,
         clickSelectors: resolvedClickSelectors,
+        flowSteps: resolvedFlowSteps,
         colorScheme: resolvedColorScheme
       });
 
@@ -1114,6 +1349,7 @@ export async function runVisualCompare({
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
       ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
+      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {}),
       ...(ignoreAntialiasing ? { ignoreAntialiasing: true } : {})
     },
     surfaces: cleanSurfaces

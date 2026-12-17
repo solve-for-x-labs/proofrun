@@ -88,6 +88,20 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.brokenCopyCount: must match brokenCopyElements.length`);
         }
       }
+      if (d.smallTargets !== undefined) {
+        if (!Array.isArray(d.smallTargets)) {
+          errors.push(`${prefix}.domAudit.smallTargets: expected array`);
+        } else if (d.smallTargetCount !== undefined && d.smallTargetCount !== d.smallTargets.length) {
+          errors.push(`${prefix}.domAudit.smallTargetCount: must match smallTargets.length`);
+        }
+      }
+      if (d.unlabeledControls !== undefined) {
+        if (!Array.isArray(d.unlabeledControls)) {
+          errors.push(`${prefix}.domAudit.unlabeledControls: expected array`);
+        } else if (d.unlabeledControlCount !== undefined && d.unlabeledControlCount !== d.unlabeledControls.length) {
+          errors.push(`${prefix}.domAudit.unlabeledControlCount: must match unlabeledControls.length`);
+        }
+      }
     }
   }
   if (!Array.isArray(surface.issues)) {

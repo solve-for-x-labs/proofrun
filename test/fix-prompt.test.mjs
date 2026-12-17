@@ -71,6 +71,14 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
               text: "총액: NaN원",
               rect: { x: 24, y: 660, width: 140, height: 24 }
             }
+          ],
+          smallTargetCount: 1,
+          smallTargets: [
+            { tag: "button", selector: "button#tiny-x", text: "", width: 16, height: 16, minPx: 24, rect: { x: 350, y: 12, width: 16, height: 16 } }
+          ],
+          unlabeledControlCount: 1,
+          unlabeledControls: [
+            { tag: "button", selector: "button#tiny-x", role: "button", rect: { x: 350, y: 12, width: 16, height: 16 } }
           ]
         },
         issues: [
@@ -78,7 +86,9 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
           { kind: "cta-occluded", titleKo: "클릭 버튼 가려짐 1개", titleEn: "1 occluded CTA button", raw: "cta-occluded: button#pay-cta (\"결제하기\") covered by div.cookie-banner at 195,764" },
           { kind: "text-clipped", titleKo: "텍스트 잘림 감지 1개", titleEn: "1 clipped text element", raw: "text-clipped: h1.hero-title (\"팀 요금제 업그레이드\") overflow +28px (x)" },
           { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.muted-hint (\"부가세 별도\") ratio 2.12:1 < 4.5:1 (#c0c4cc on #ffffff)" },
-          { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"총액: NaN원\"" }
+          { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"총액: NaN원\"" },
+          { kind: "small-target", titleKo: "터치 타깃 크기 부족 1개", titleEn: "1 undersized touch target", raw: "small-target: button#tiny-x size 16×16px < 24×24px" },
+          { kind: "unlabeled-control", titleKo: "접근성 라벨 누락 1개", titleEn: "1 unlabeled interactive control", raw: "unlabeled-control: button#tiny-x missing accessible name" }
         ]
       }
     ]
@@ -87,7 +97,7 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   const koLovable = buildFixPrompt(failingManifest, { lang: "ko", targetTool: "lovable" });
   assert.equal(koLovable.verdict, "FAIL");
   assert.equal(koLovable.hasIssues, true);
-  assert.equal(koLovable.issueCount, 5);
+  assert.equal(koLovable.issueCount, 7);
   assert.equal(koLovable.targetTool, "lovable");
   assert.match(koLovable.prompt, /Lovable/);
   assert.match(koLovable.prompt, /390×844/);
@@ -97,6 +107,8 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   assert.match(koLovable.prompt, /저대비 텍스트 수정: `p\.muted-hint`/);
   assert.match(koLovable.prompt, /2\.12:1/);
   assert.match(koLovable.prompt, /깨진 문구 누출 수정: `span\.total-price`/);
+  assert.match(koLovable.prompt, /터치 타깃 확대: `button#tiny-x`/);
+  assert.match(koLovable.prompt, /접근성 라벨 추가: `button#tiny-x`/);
   assert.match(koLovable.prompt, /16,520 358×140/);
   assert.match(koLovable.prompt, /하단 75%/);
   assert.match(koLovable.prompt, /16,24 220×32/);
@@ -111,6 +123,8 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   assert.match(enCursor.prompt, /Fix low-contrast text: `p\.muted-hint`/);
   assert.match(enCursor.prompt, /#c0c4cc/);
   assert.match(enCursor.prompt, /Fix leaked placeholder text: `span\.total-price`/);
+  assert.match(enCursor.prompt, /Enlarge touch target: `button#tiny-x`/);
+  assert.match(enCursor.prompt, /Add accessible label: `button#tiny-x`/);
   assert.match(enCursor.prompt, /bottom 75%/);
   assert.match(enCursor.prompt, /top 16,24 220×32/);
   assert.match(enCursor.prompt, /proofrun compare/);
@@ -148,8 +162,10 @@ test("schemas/pbp-v1.schema.json is a valid Draft 2020-12 JSON Schema covering P
   const issueKinds = schema.$defs.issue.properties.kind.enum;
   assert.ok(issueKinds.includes("low-contrast"), "PBP v1 issue enum missing low-contrast");
   assert.ok(issueKinds.includes("broken-copy"), "PBP v1 issue enum missing broken-copy");
+  assert.ok(issueKinds.includes("small-target"), "PBP v1 issue enum missing small-target");
+  assert.ok(issueKinds.includes("unlabeled-control"), "PBP v1 issue enum missing unlabeled-control");
   const domProps = schema.$defs.domAudit.properties;
-  for (const prop of ["lowContrastCount", "brokenCopyCount", "lowContrastElements", "brokenCopyElements"]) {
+  for (const prop of ["lowContrastCount", "brokenCopyCount", "lowContrastElements", "brokenCopyElements", "smallTargetCount", "unlabeledControlCount", "smallTargets", "unlabeledControls"]) {
     assert.ok(domProps[prop], `PBP v1 domAudit schema missing property: ${prop}`);
   }
   const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));

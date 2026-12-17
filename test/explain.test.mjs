@@ -16,7 +16,9 @@ test("translateDiagnostic converts common web, network, JS, pixel, and Git error
     ["cta-occluded: button#pay covered by div.modal at 200,400", "cta-occluded"],
     ["text-clipped: h1.title overflow +24px (x)", "text-clipped"],
     ["low-contrast: p.muted ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)", "low-contrast"],
-    ["broken-copy: span.price leaked \"NaN\" in \"Total: $NaN\"", "broken-copy"]
+    ["broken-copy: span.price leaked \"NaN\" in \"Total: $NaN\"", "broken-copy"],
+    ["small-target: button#close size 14x14px < 24x24px", "small-target"],
+    ["unlabeled-control: button#icon-only missing accessible name", "unlabeled-control"]
   ];
 
   for (const [raw, expectedId] of cases) {
@@ -49,6 +51,8 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
           occludedCount: 0,
           lowContrastCount: 1,
           brokenCopyCount: 1,
+          smallTargetCount: 1,
+          unlabeledControlCount: 1,
           clippedElements: [],
           occludedCtas: [],
           lowContrastElements: [
@@ -56,6 +60,12 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
           ],
           brokenCopyElements: [
             { selector: "span.price", token: "NaN", text: "Total: $NaN" }
+          ],
+          smallTargets: [
+            { selector: "button#close", width: 14, height: 14, minPx: 24 }
+          ],
+          unlabeledControls: [
+            { selector: "button#close", tag: "button", role: "button" }
           ]
         },
         media: { pixelCheck: { isBlank: true, dominantColorRatio: 1, luminanceStdDev: 0 } }
@@ -66,10 +76,10 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
   });
 
   const ids = findings.map((f) => f.id);
-  assert.deepEqual(ids, ["git-stale", "blank-screen", "broken-images", "low-contrast", "broken-copy", "http-500", "js-typeerror"]);
+  assert.deepEqual(ids, ["git-stale", "blank-screen", "broken-images", "low-contrast", "broken-copy", "small-target", "unlabeled-control", "http-500", "js-typeerror"]);
   const koText = formatExplanationsText(findings, { lang: "ko" });
   const enText = formatExplanationsText(findings, { lang: "en" });
-  assert.match(koText, /ProofRun 쉬운 말 해설 \(7건\)/);
+  assert.match(koText, /ProofRun 쉬운 말 해설 \(9건\)/);
   assert.match(koText, /기술 원문/);
-  assert.match(enText, /Plain-Language Explanations \(7\)/);
+  assert.match(enText, /Plain-Language Explanations \(9\)/);
 });

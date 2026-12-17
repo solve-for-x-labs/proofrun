@@ -62,15 +62,43 @@ export interface BrokenCopyElement {
   rect: Rect;
 }
 
+export interface SmallTargetElement {
+  tag: string;
+  selector: string;
+  text: string;
+  width: number;
+  height: number;
+  minPx: number;
+  rect: Rect;
+}
+
+export interface UnlabeledControlElement {
+  tag: string;
+  selector: string;
+  role: string;
+  rect: Rect;
+}
+
+export type FlowStep =
+  | string
+  | { action: "click"; selector: string }
+  | { action: "fill"; selector: string; value: string }
+  | { action: "wait"; ms: number }
+  | { action: "assert-text"; selector?: string; text: string };
+
 export interface DomAudit {
   clippedCount: number;
   occludedCount: number;
   lowContrastCount?: number;
   brokenCopyCount?: number;
+  smallTargetCount?: number;
+  unlabeledControlCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
   lowContrastElements?: LowContrastElement[];
   brokenCopyElements?: BrokenCopyElement[];
+  smallTargets?: SmallTargetElement[];
+  unlabeledControls?: UnlabeledControlElement[];
 }
 
 export type SurfaceIssueKind =
@@ -81,6 +109,8 @@ export type SurfaceIssueKind =
   | "text-clipped"
   | "low-contrast"
   | "broken-copy"
+  | "small-target"
+  | "unlabeled-control"
   | "step-error"
   | "network"
   | "console"
@@ -220,6 +250,7 @@ export interface CompareOptions {
   freezeAnimations?: boolean;
   maskSelectors?: string[];
   clickSelectors?: string[];
+  flowSteps?: FlowStep[];
   colorScheme?: ColorScheme | null;
   writeRepoEvidence?: boolean;
 }
@@ -254,6 +285,7 @@ export interface SiteAuditOptions {
   freezeAnimations?: boolean;
   maskSelectors?: string[];
   clickSelectors?: string[];
+  flowSteps?: FlowStep[];
   colorScheme?: ColorScheme | null;
 }
 

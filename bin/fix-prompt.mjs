@@ -176,6 +176,24 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : `  - Fix leaked placeholder text: \`${item.selector}\` rendered raw "${item.token}" ("${item.text}"). Add null/NaN guards or proper string formatting.`
       );
     }
+
+    const smallTargets = surface.domAudit?.smallTargets ?? [];
+    for (const item of smallTargets) {
+      lines.push(
+        isKo
+          ? `  - 터치 타깃 확대: \`${item.selector}\` 크기가 ${item.width}×${item.height}px로 WCAG 최소 기준(${item.minPx ?? 24}×${item.minPx ?? 24}px)보다 작습니다. 최소 폭·높이 또는 패딩을 24×24px 이상으로 키우세요.`
+          : `  - Enlarge touch target: \`${item.selector}\` is ${item.width}×${item.height}px, below the WCAG ${item.minPx ?? 24}×${item.minPx ?? 24}px minimum. Increase min-width/min-height or padding to >= 24×24px.`
+      );
+    }
+
+    const unlabeledControls = surface.domAudit?.unlabeledControls ?? [];
+    for (const item of unlabeledControls) {
+      lines.push(
+        isKo
+          ? `  - 접근성 라벨 추가: \`${item.selector}\` (${item.role || item.tag})에 보이는 텍스트나 \`aria-label\`이 없습니다. 명확한 \`aria-label\` 또는 \`<label>\`을 연결하세요.`
+          : `  - Add accessible label: \`${item.selector}\` (${item.role || item.tag}) has no visible text or \`aria-label\`. Add an explicit \`aria-label\` or associated \`<label>\`.`
+      );
+    }
     lines.push("");
   }
 
