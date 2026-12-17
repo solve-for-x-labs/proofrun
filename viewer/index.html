@@ -130,6 +130,55 @@
       display: inline-flex; align-items: center; gap: 8px;
       font-size: 13px; font-weight: 700; color: var(--ink-2);
     }
+    .bar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .aa-switch {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+    }
+    input[type="checkbox"][switch] {
+      accent-color: var(--accent);
+      margin: 0;
+      cursor: pointer;
+    }
+    input[type="checkbox"][switch]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    input[type="checkbox"][switch].switch-fallback {
+      appearance: none;
+      width: 34px; height: 20px; border-radius: 999px;
+      background: var(--line-strong); position: relative;
+      transition: background .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback::after {
+      content: ""; position: absolute; top: 2px; left: 2px;
+      width: 16px; height: 16px; border-radius: 999px; background: #fff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+      transition: transform .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback:checked { background: var(--accent); }
+    input[type="checkbox"][switch].switch-fallback:checked::after { transform: translateX(14px); }
+    .issues-list { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .issue-card {
+      padding: 10px 12px; border-radius: 10px; background: var(--bg);
+      border: 1px solid var(--line); border-left: 3px solid var(--fail);
+      display: flex; flex-direction: column; gap: 4px; font-size: 13px;
+    }
+    .issue-card.warn { border-left-color: var(--warn); }
+    .issue-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .issue-kind { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); }
+    .issue-raw { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); word-break: break-all; }
+    .swatch-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); display: inline-block; }
+    .signoff-row {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .signoff-input {
+      font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+      min-width: 150px;
+    }
     .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; background: var(--pass); }
     .dot.warn { background: var(--warn); }
     .dot.fail { background: var(--fail); }
@@ -297,7 +346,13 @@
           <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="side" data-i18n="mSide">나란히</button>
           <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
         </div>
-        <span class="stat-chip"><span class="dot" id="studioDot"></span><span id="studioStat"></span></span>
+        <div class="bar-right">
+          <label class="aa-switch">
+            <input id="ignoreAaToggle" type="checkbox" switch>
+            <span data-i18n="ignoreAa">안티앨리어싱 제외</span>
+          </label>
+          <span class="stat-chip"><span class="dot" id="studioDot"></span><span id="studioStat"></span></span>
+        </div>
       </div>
 
       <div class="stage">
@@ -340,6 +395,7 @@
 
       <section class="stage-wrap">
         <div class="stage-top">
+          <div class="segmented" role="tablist" id="routeTabs" hidden></div>
           <div class="segmented" role="tablist" id="stepTabs"></div>
         </div>
         <div class="stage">
@@ -349,6 +405,18 @@
             <span id="stageRight" style="color:var(--ink-3)"></span>
           </div>
           <div id="stageError" class="err-strip" hidden></div>
+          <div id="bundleIssues" class="issues-list" hidden></div>
+          <div id="bundleActions" class="signoff-row" hidden>
+            <div class="action-group">
+              <input id="bundleReviewer" class="signoff-input" type="text" placeholder="Reviewer" aria-label="Reviewer">
+              <button type="button" id="bundleSignApproveBtn" class="btn-outline" data-i18n="approveReceipt">승인 영수증 저장</button>
+              <button type="button" id="bundleSignChangesBtn" class="btn-outline" data-i18n="changesReceipt">수정 요청 저장</button>
+            </div>
+            <div class="action-group">
+              <button type="button" id="bundleCopyFixBtn" class="btn-primary" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+              <span id="bundleStatus" class="status-bubble" role="status"></span>
+            </div>
+          </div>
         </div>
       </section>
     </article>
@@ -378,8 +446,13 @@ const TEXT = {
     mSlider: "슬라이더",
     mSide: "나란히",
     mDiff: "차이 강조",
+    ignoreAa: "안티앨리어싱 제외",
+    aaFiltered: "AA 제외",
+    regionsLabel: "변경 구역",
     copyFix: "AI 수정 프롬프트 복사",
     saveReceipt: "승인 영수증 저장",
+    approveReceipt: "승인 영수증 저장",
+    changesReceipt: "수정 요청 저장",
     copied: "복사됨",
     copyFailed: "복사 실패",
     receiptSaved: "영수증 저장됨",
@@ -389,17 +462,17 @@ const TEXT = {
     middle: "중단",
     bottom: "하단",
     sampleBtn: "샘플 보기",
-    dropTitle: "결과 폴더나 이미지 2장을 끌어다 놓으세요",
-    dropSub: "브라우저 안에서만 열립니다",
+    dropTitle: "PBP v1 번들(compare.json · audit.json) 또는 폴더를 끌어다 놓으세요",
+    dropSub: "서버 업로드 없이 브라우저 안에서만 열립니다",
     pickFiles: "파일 선택",
     pickFolder: "폴더 열기",
-    noShot: "이미지 없음",
+    noShot: "이미지 파일 미포함 · JSON 텔레메트리만 표시",
     closeBtn: "닫기",
     pass: "확인 완료",
     warn: "확인 필요",
     fail: "수정 필요",
     sample: "샘플",
-    noJson: "evidence.json 파일을 찾을 수 없습니다."
+    noJson: "JSON 번들(compare.json · audit.json · evidence.json)을 찾을 수 없습니다."
   },
   en: {
     title: "Compare screens and sign off locally",
@@ -413,8 +486,13 @@ const TEXT = {
     mSlider: "Slider",
     mSide: "Side by side",
     mDiff: "Diff",
+    ignoreAa: "Ignore anti-aliasing",
+    aaFiltered: "AA filtered",
+    regionsLabel: "Regions",
     copyFix: "Copy AI Fix Prompt",
     saveReceipt: "Save Sign-Off Receipt",
+    approveReceipt: "Approve & Save Receipt",
+    changesReceipt: "Request Changes",
     copied: "Copied",
     copyFailed: "Copy failed",
     receiptSaved: "Receipt saved",
@@ -424,17 +502,17 @@ const TEXT = {
     middle: "middle",
     bottom: "bottom",
     sampleBtn: "Sample",
-    dropTitle: "Drop an output folder or 2 screenshots",
+    dropTitle: "Drop a PBP v1 bundle (compare.json · audit.json) or folder",
     dropSub: "Opens strictly inside your browser",
     pickFiles: "Choose files",
     pickFolder: "Open folder",
-    noShot: "No image",
+    noShot: "No PNG files dropped · showing JSON telemetry",
     closeBtn: "Close",
     pass: "Verified",
     warn: "Review",
     fail: "Action needed",
     sample: "Sample",
-    noJson: "No evidence.json found."
+    noJson: "No JSON bundle (compare.json · audit.json · evidence.json) found."
   }
 };
 
@@ -444,9 +522,11 @@ let studioMode = "slider";
 let splitPct = 50;
 let beforeFile = null;
 let afterFile = null;
+let ignoreAntialiasing = false;
 let studioDiff = null;
 let currentBundle = null;
 let currentAssets = new Map();
+let activeRoute = 0;
 let activeStep = 0;
 
 const themeMeta = document.querySelector('meta[name="color-scheme"]');
@@ -465,8 +545,9 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 
 let statusTimer = null;
 let lastAnnouncement = "";
-function announceStatus(msg, ok = true) {
-  const el = document.getElementById("studioStatus");
+function announceStatus(msg, ok = true, targetId = "studioStatus") {
+  const el = document.getElementById(targetId);
+  if (!el) return;
   clearTimeout(statusTimer);
   let out = msg;
   if (out === lastAnnouncement) out += "\u00A0";
@@ -522,7 +603,115 @@ function loadImage(src) {
   });
 }
 
-function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
+function yiqDelta(data1, i1, data2, i2, yOnly = false) {
+  const r = data1[i1] - data2[i2];
+  const g = data1[i1 + 1] - data2[i2 + 1];
+  const b = data1[i1 + 2] - data2[i2 + 2];
+  const y = r * 0.29889531 + g * 0.58662247 + b * 0.11448223;
+  if (yOnly) return y;
+  const i = r * 0.59597799 - g * 0.2741761 - b * 0.32180189;
+  const q = r * 0.21147017 - g * 0.52261711 + b * 0.31114694;
+  return 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q;
+}
+
+function hasManySiblings(data, x, y, width, height) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const npos = (ny * width + nx) * 4;
+      if (data[pos] === data[npos] && data[pos + 1] === data[npos + 1] && data[pos + 2] === data[npos + 2] && data[pos + 3] === data[npos + 3]) {
+        zeroes += 1;
+        if (zeroes > 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isAntialiasedPixel(data1, x, y, width, height, data2) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  let min = 0, max = 0, minX = 0, minY = 0, maxX = 0, maxY = 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const d = yiqDelta(data1, pos, data1, (ny * width + nx) * 4, true);
+      if (d === 0) {
+        zeroes += 1;
+        if (zeroes > 2) return false;
+      } else if (d < min) {
+        min = d; minX = nx; minY = ny;
+      } else if (d > max) {
+        max = d; maxX = nx; maxY = ny;
+      }
+    }
+  }
+  if (min === 0 || max === 0) return false;
+  return (hasManySiblings(data1, minX, minY, width, height) && hasManySiblings(data2, minX, minY, width, height)) ||
+    (hasManySiblings(data1, maxX, maxY, width, height) && hasManySiblings(data2, maxX, maxY, width, height));
+}
+
+function clusterDiffCells(cells, cols, rows, width, height, totalDiffPixels, maxRegions = 5) {
+  if (!totalDiffPixels) return [];
+  const visited = new Uint8Array(cols * rows);
+  const rawClusters = [];
+  const thirdH = height / 3;
+  for (let cy = 0; cy < rows; cy += 1) {
+    for (let cx = 0; cx < cols; cx += 1) {
+      const idx = cy * cols + cx;
+      if (!cells[idx] || visited[idx]) continue;
+      const queue = [idx];
+      visited[idx] = 1;
+      let minX = width, minY = height, maxX = -1, maxY = -1, count = 0;
+      while (queue.length > 0) {
+        const cur = queue.pop();
+        const c = cells[cur];
+        count += c.count;
+        if (c.minX < minX) minX = c.minX;
+        if (c.minY < minY) minY = c.minY;
+        if (c.maxX > maxX) maxX = c.maxX;
+        if (c.maxY > maxY) maxY = c.maxY;
+        const ux = cur % cols;
+        const uy = (cur - ux) / cols;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (!dx && !dy) continue;
+            const nx = ux + dx, ny = uy + dy;
+            if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+            const nidx = ny * cols + nx;
+            if (cells[nidx] && !visited[nidx]) {
+              visited[nidx] = 1;
+              queue.push(nidx);
+            }
+          }
+        }
+      }
+      const centerY = (minY + maxY) / 2;
+      const band = centerY < thirdH ? "top" : (centerY < thirdH * 2 ? "middle" : "bottom");
+      rawClusters.push({
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+        diffPixels: count,
+        share: Number((count / totalDiffPixels).toFixed(4)),
+        band
+      });
+    }
+  }
+  rawClusters.sort((a, b) => b.diffPixels - a.diffPixels);
+  return rawClusters.slice(0, maxRegions);
+}
+
+function computeCanvasDiff(beforeImg, afterImg, opts = {}) {
+  const channelTolerance = typeof opts === "number" ? opts : (opts.channelTolerance ?? 10);
+  const useAaFilter = typeof opts === "object" && Boolean(opts.ignoreAntialiasing);
   const width = Math.max(beforeImg.naturalWidth || beforeImg.width, afterImg.naturalWidth || afterImg.width);
   const height = Math.max(beforeImg.naturalHeight || beforeImg.height, afterImg.naturalHeight || afterImg.height);
   const sameDimensions = (beforeImg.naturalWidth === afterImg.naturalWidth) && (beforeImg.naturalHeight === afterImg.naturalHeight);
@@ -548,7 +737,13 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
   const outImg = ctxOut.createImageData(width, height);
   const out = outImg.data;
 
+  const cellSize = 16;
+  const cols = Math.max(1, Math.ceil(width / cellSize));
+  const rows = Math.max(1, Math.ceil(height / cellSize));
+  const cells = new Array(cols * rows).fill(null);
+
   let diffPixels = 0;
+  let aaPixels = 0;
   let minX = width, minY = height, maxX = -1, maxY = -1;
   let topCount = 0, midCount = 0, botCount = 0;
   const thirdH = height / 3;
@@ -560,7 +755,17 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
       const dg = Math.abs(dataA[i + 1] - dataB[i + 1]);
       const db = Math.abs(dataA[i + 2] - dataB[i + 2]);
       const da = Math.abs(dataA[i + 3] - dataB[i + 3]);
-      if (Math.max(dr, dg, db, da) > channelTolerance) {
+      const rawDiff = Math.max(dr, dg, db, da) > channelTolerance;
+      let isDiff = rawDiff;
+      if (rawDiff && useAaFilter) {
+        const aa = isAntialiasedPixel(dataA, x, y, width, height, dataB) ||
+          isAntialiasedPixel(dataB, x, y, width, height, dataA);
+        if (aa) {
+          aaPixels += 1;
+          isDiff = false;
+        }
+      }
+      if (isDiff) {
         diffPixels += 1;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -569,21 +774,51 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
         if (y < thirdH) topCount += 1;
         else if (y < thirdH * 2) midCount += 1;
         else botCount += 1;
-        out[i] = 239;
-        out[i + 1] = 68;
-        out[i + 2] = 68;
-        out[i + 3] = 235;
+        const cIdx = Math.floor(y / cellSize) * cols + Math.floor(x / cellSize);
+        let cell = cells[cIdx];
+        if (!cell) {
+          cell = { minX: x, minY: y, maxX: x, maxY: y, count: 0 };
+          cells[cIdx] = cell;
+        }
+        cell.count += 1;
+        if (x < cell.minX) cell.minX = x;
+        if (x > cell.maxX) cell.maxX = x;
+        if (y < cell.minY) cell.minY = y;
+        if (y > cell.maxY) cell.maxY = y;
+        out[i] = 239; out[i + 1] = 68; out[i + 2] = 68; out[i + 3] = 235;
       } else {
         const lum = Math.round(0.299 * dataB[i] + 0.587 * dataB[i + 1] + 0.114 * dataB[i + 2]);
         const soft = Math.round(lum * 0.35 + 255 * 0.65);
-        out[i] = soft;
-        out[i + 1] = soft;
-        out[i + 2] = soft;
-        out[i + 3] = 255;
+        out[i] = soft; out[i + 1] = soft; out[i + 2] = soft; out[i + 3] = 255;
       }
     }
   }
   ctxOut.putImageData(outImg, 0, 0);
+
+  const diffRegions = clusterDiffCells(cells, cols, rows, width, height, diffPixels, 5);
+  if (diffRegions.length > 0) {
+    ctxOut.save();
+    ctxOut.strokeStyle = "#dc2626";
+    ctxOut.lineWidth = Math.max(1.5, Math.min(3, width / 400));
+    ctxOut.setLineDash([6, 4]);
+    ctxOut.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    diffRegions.forEach((reg, idx) => {
+      const pad = 2;
+      const rx = Math.max(1, reg.x - pad);
+      const ry = Math.max(1, reg.y - pad);
+      const rw = Math.min(width - rx - 1, reg.width + pad * 2);
+      const rh = Math.min(height - ry - 1, reg.height + pad * 2);
+      ctxOut.strokeRect(rx, ry, rw, rh);
+      const tag = `#${idx + 1}`;
+      const tw = ctxOut.measureText(tag).width + 8;
+      const ty = Math.max(16, ry);
+      ctxOut.fillStyle = "#dc2626";
+      ctxOut.fillRect(rx, ty - 15, tw, 15);
+      ctxOut.fillStyle = "#ffffff";
+      ctxOut.fillText(tag, rx + 4, ty - 3);
+    });
+    ctxOut.restore();
+  }
 
   const totalPixels = width * height;
   const diffRatio = totalPixels > 0 ? Number((diffPixels / totalPixels).toFixed(6)) : 0;
@@ -604,10 +839,13 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
     height,
     sameDimensions,
     diffPixels,
+    aaPixels,
+    ignoreAntialiasing: useAaFilter,
     totalPixels,
     diffRatio,
     diffPercent,
     diffBounds,
+    diffRegions,
     regionSummary,
     diffSrc: cOut.toDataURL("image/png")
   };
@@ -622,6 +860,10 @@ function buildBrowserFixPrompt(diff, isKo) {
     [isKo ? "중단" : "middle", Math.round(r.middle * 100)],
     [isKo ? "하단" : "bottom", Math.round(r.bottom * 100)]
   ].filter(([, pct]) => pct > 0).map(([label, pct]) => `${label} ${pct}%`).join(", ");
+  const bandLabels = isKo ? { top: "상단", middle: "중단", bottom: "하단" } : { top: "top", middle: "middle", bottom: "bottom" };
+  const regionsLine = Array.isArray(diff.diffRegions) && diff.diffRegions.length > 0
+    ? diff.diffRegions.map((c, idx) => `#${idx + 1} ${bandLabels[c.band] || c.band} ${c.x},${c.y} ${c.width}×${c.height} (${Math.round(c.share * 100)}%)`).join(", ")
+    : "";
 
   if (isKo) {
     return [
@@ -629,8 +871,9 @@ function buildBrowserFixPrompt(diff, isKo) {
       "",
       `- 비교 이미지: ${diff.beforeName} → ${diff.afterName}`,
       `- 해상도: ${diff.width}×${diff.height}`,
-      `- 픽셀 변화: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px)`,
+      `- 픽셀 변화: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px${diff.aaPixels ? `, AA 제외 ${diff.aaPixels}px` : ""})`,
       `- 변경 영역: ${area}${bands ? ` (${bands})` : ""}`,
+      ...(regionsLine ? [`- 분리된 변경 구역 (${diff.diffRegions.length}개): ${regionsLine}`] : []),
       "",
       "완료 기준:",
       "1. 의도한 스타일 변경만 유지하고 레이아웃 밀림·텍스트 잘림·버튼 가려짐을 제거하세요.",
@@ -642,8 +885,9 @@ function buildBrowserFixPrompt(diff, isKo) {
     "",
     `- Images: ${diff.beforeName} -> ${diff.afterName}`,
     `- Resolution: ${diff.width}×${diff.height}`,
-    `- Pixel diff: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px)`,
+    `- Pixel diff: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px${diff.aaPixels ? `, ${diff.aaPixels} AA filtered` : ""})`,
     `- Changed area: ${area}${bands ? ` (${bands})` : ""}`,
+    ...(regionsLine ? [`- Separated diff regions (${diff.diffRegions.length}): ${regionsLine}`] : []),
     "",
     "Acceptance criteria:",
     "1. Preserve only intended design changes and resolve any layout shift, clipped text, or occluded CTA.",
@@ -661,13 +905,17 @@ function renderStudio() {
   const t = TEXT[lang];
   const isKo = lang !== "en";
   document.getElementById("studioDot").className = "dot" + (studioDiff.diffPixels > 0 ? " warn" : "");
+  const aaPart = studioDiff.aaPixels > 0 ? ` · ${t.aaFiltered} ${studioDiff.aaPixels}px` : "";
   document.getElementById("studioStat").textContent = studioDiff.diffPixels === 0
-    ? t.unchanged
-    : `${studioDiff.diffPercent}% ${t.changed}`;
+    ? `${t.unchanged}${aaPart}`
+    : `${studioDiff.diffPercent}% ${t.changed}${aaPart}`;
 
   const b = studioDiff.diffBounds;
   const r = studioDiff.regionSummary;
   const parts = [];
+  if (Array.isArray(studioDiff.diffRegions) && studioDiff.diffRegions.length > 0) {
+    parts.push(`${t.regionsLabel} ${studioDiff.diffRegions.length}`);
+  }
   if (b) parts.push(`${b.x},${b.y} ${b.width}×${b.height}`);
   for (const [k, label] of [["top", t.top], ["middle", t.middle], ["bottom", t.bottom]]) {
     const pct = Math.round((r[k] || 0) * 100);
@@ -760,7 +1008,7 @@ function renderStudio() {
 
 async function runStudioPair(beforeSrc, afterSrc, beforeName, afterName) {
   const [imgB, imgA] = await Promise.all([loadImage(beforeSrc), loadImage(afterSrc)]);
-  const diff = computeCanvasDiff(imgB, imgA);
+  const diff = computeCanvasDiff(imgB, imgA, { ignoreAntialiasing });
   studioDiff = { ...diff, beforeSrc, afterSrc, beforeName, afterName };
   document.getElementById("beforeFileName").textContent = beforeName;
   document.getElementById("afterFileName").textContent = afterName;
@@ -813,11 +1061,170 @@ function findAssetUrl(shotPath, assets) {
   return null;
 }
 
+function isPbpBundle(bundle) {
+  return bundle && (
+    bundle.kind === "proofrun-visual-compare" ||
+    bundle.kind === "proofrun-site-audit" ||
+    bundle.kind === "proofrun-signoff-receipt" ||
+    bundle.protocol === "pbp/1.0"
+  );
+}
+
+function getBundleFixPrompt(bundle, isKo) {
+  if (bundle?.fixPrompt?.[isKo ? "ko" : "en"]) return bundle.fixPrompt[isKo ? "ko" : "en"];
+  const surfaces = bundle?.kind === "proofrun-site-audit"
+    ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
+    : (bundle?.surfaces || []);
+  const lines = [isKo ? "ProofRun 번들에서 감지된 문제를 수정해 주세요." : "Fix the issues detected in this ProofRun bundle.", ""];
+  for (const s of surfaces) {
+    for (const issue of s.issues || []) {
+      const prefix = s._route ? `${s._route} · ${s.id}` : s.id;
+      lines.push(`- [${prefix} · ${issue.kind}] ${isKo ? (issue.titleKo || issue.titleEn) : (issue.titleEn || issue.titleKo)} — ${issue.raw || ""}`);
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+function renderPbpIssues(surface, container, isKo) {
+  container.innerHTML = "";
+  const issues = Array.isArray(surface?.issues) ? surface.issues : [];
+  const lowContrast = surface?.domAudit?.lowContrastElements || [];
+  const brokenCopy = surface?.domAudit?.brokenCopyElements || [];
+  if (issues.length === 0 && lowContrast.length === 0 && brokenCopy.length === 0) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  for (const item of issues) {
+    const card = document.createElement("div");
+    card.className = "issue-card" + (item.kind === "low-contrast" || item.kind === "text-clipped" ? " warn" : "");
+    const head = document.createElement("div");
+    head.className = "issue-head";
+    const strong = document.createElement("strong");
+    strong.textContent = isKo ? (item.titleKo || item.titleEn || item.kind) : (item.titleEn || item.titleKo || item.kind);
+    const kind = document.createElement("span");
+    kind.className = "issue-kind";
+    kind.textContent = item.kind;
+    head.append(strong, kind);
+    const raw = document.createElement("div");
+    raw.className = "issue-raw";
+    raw.textContent = item.raw || "";
+    card.append(head, raw);
+    container.appendChild(card);
+  }
+  for (const lc of lowContrast.slice(0, 5)) {
+    const card = document.createElement("div");
+    card.className = "issue-card warn";
+    const row = document.createElement("div");
+    row.className = "swatch-row";
+    const swFg = document.createElement("span");
+    swFg.className = "swatch";
+    swFg.style.background = lc.foreground || "#888";
+    const swBg = document.createElement("span");
+    swBg.className = "swatch";
+    swBg.style.background = lc.background || "#fff";
+    const txt = document.createElement("span");
+    txt.textContent = `${lc.selector} · ${lc.contrastRatio}:1 / ${lc.requiredRatio}:1 (${lc.foreground} on ${lc.background})`;
+    row.append(swFg, swBg, txt);
+    card.appendChild(row);
+    container.appendChild(card);
+  }
+  for (const bc of brokenCopy.slice(0, 5)) {
+    const card = document.createElement("div");
+    card.className = "issue-card";
+    const raw = document.createElement("div");
+    raw.className = "issue-raw";
+    raw.textContent = `${bc.selector} → "${bc.token}" · ${bc.text}`;
+    card.appendChild(raw);
+    container.appendChild(card);
+  }
+}
+
 function renderStage() {
   if (!currentBundle) return;
-  const steps = Array.isArray(currentBundle.steps) ? currentBundle.steps : [];
+  const isKo = lang !== "en";
+  const routeTabs = document.getElementById("routeTabs");
   const tabs = document.getElementById("stepTabs");
+  const media = document.getElementById("stageMedia");
+  const issuesBox = document.getElementById("bundleIssues");
+  const actionsBox = document.getElementById("bundleActions");
   tabs.innerHTML = "";
+  media.innerHTML = "";
+
+  if (isPbpBundle(currentBundle)) {
+    actionsBox.hidden = false;
+    const isAudit = currentBundle.kind === "proofrun-site-audit";
+    const routes = isAudit ? (currentBundle.routes || []) : [{ route: "/", surfaces: currentBundle.surfaces || [] }];
+    if (isAudit && routes.length > 0) {
+      routeTabs.hidden = false;
+      routeTabs.innerHTML = "";
+      routes.forEach((r, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "seg-btn";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", String(idx === activeRoute));
+        const dot = document.createElement("span");
+        dot.className = "dot" + (r.verdict === "PASS" ? "" : " fail");
+        btn.append(dot, document.createTextNode(r.route));
+        btn.addEventListener("click", () => { activeRoute = idx; activeStep = 0; renderStage(); });
+        routeTabs.appendChild(btn);
+      });
+    } else {
+      routeTabs.hidden = true;
+    }
+
+    const routeObj = routes[activeRoute] || routes[0];
+    const surfaces = routeObj?.surfaces || [];
+    surfaces.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "seg-btn";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(idx === activeStep));
+      const dot = document.createElement("span");
+      dot.className = "dot" + (s.ok ? "" : " fail");
+      btn.append(dot, document.createTextNode(isKo ? (s.labelKo || s.id) : (s.labelEn || s.id)));
+      btn.addEventListener("click", () => { activeStep = idx; renderStage(); });
+      tabs.appendChild(btn);
+    });
+
+    const surf = surfaces[activeStep] || surfaces[0];
+    if (!surf) return;
+    const shotPath = surf.diffScreenshot || surf.after?.screenshot || surf.before?.screenshot;
+    const url = findAssetUrl(shotPath, currentAssets);
+    if (url) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-trigger";
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = surf.id || "Surface";
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(surf.id || "Surface", url, `${surf.diffPercent ?? 0}%`));
+      media.appendChild(btn);
+    } else {
+      const d = document.createElement("div");
+      d.className = "no-shot";
+      d.textContent = TEXT[lang].noShot;
+      media.appendChild(d);
+    }
+    const statParts = [];
+    if (typeof surf.diffPercent === "number") statParts.push(`${surf.diffPercent}% ${TEXT[lang].changed}`);
+    if (surf.aaPixels > 0) statParts.push(`${TEXT[lang].aaFiltered} ${surf.aaPixels}px`);
+    if (Array.isArray(surf.diffRegions) && surf.diffRegions.length > 0) statParts.push(`${TEXT[lang].regionsLabel} ${surf.diffRegions.length}`);
+    if (surf.overflowPx > 2) statParts.push(`+${surf.overflowPx}px overflow`);
+    document.getElementById("stageLeft").textContent = statParts.join(" · ");
+    document.getElementById("stageRight").textContent = surf.after?.url || currentBundle.afterUrl || currentBundle.afterOrigin || "";
+    document.getElementById("stageError").hidden = true;
+    renderPbpIssues(surf, issuesBox, isKo);
+    return;
+  }
+
+  routeTabs.hidden = true;
+  issuesBox.hidden = true;
+  actionsBox.hidden = true;
+  const steps = Array.isArray(currentBundle.steps) ? currentBundle.steps : [];
   steps.forEach((step, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -833,8 +1240,6 @@ function renderStage() {
   });
 
   const step = steps[activeStep];
-  const media = document.getElementById("stageMedia");
-  media.innerHTML = "";
   if (!step) return;
   const url = findAssetUrl(step.screenshot, currentAssets);
   if (url) {
@@ -853,7 +1258,7 @@ function renderStage() {
     d.textContent = TEXT[lang].noShot;
     media.appendChild(d);
   }
-  document.getElementById("stageLeft").textContent = step.pixelCheck?.isBlank ? (lang === "ko" ? "빈 화면 감지" : "Blank screen") : "";
+  document.getElementById("stageLeft").textContent = step.pixelCheck?.isBlank ? (isKo ? "빈 화면 감지" : "Blank screen") : "";
   document.getElementById("stageRight").textContent = step.url || "";
   const errEl = document.getElementById("stageError");
   if (step.error) {
@@ -867,8 +1272,27 @@ function renderStage() {
 function renderBundle(bundle, assets) {
   currentBundle = bundle;
   currentAssets = assets;
+  activeRoute = 0;
   activeStep = 0;
   const t = TEXT[lang];
+  const isKo = lang !== "en";
+
+  if (isPbpBundle(bundle)) {
+    const failed = bundle.verdict === "FAIL" || bundle.status === "FAILED";
+    const level = failed ? "fail" : "pass";
+    document.getElementById("statusLine").className = "status-line " + level;
+    document.getElementById("statusDot").className = "dot" + (level === "pass" ? "" : " " + level);
+    const scoreBadge = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
+    document.getElementById("statusText").textContent = `${bundle.verdict || t[level]}${scoreBadge}`;
+    document.getElementById("headline").textContent = bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "ProofRun PBP v1";
+    const metaParts = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt || ""];
+    if (bundle.fingerprint?.gitHead) metaParts.push("git " + String(bundle.fingerprint.gitHead).slice(0, 12));
+    document.getElementById("metaSub").textContent = metaParts.filter(Boolean).join(" · ");
+    renderStage();
+    document.getElementById("result").hidden = false;
+    return;
+  }
+
   const steps = Array.isArray(bundle.steps) ? bundle.steps : [];
   const passed = steps.filter((s) => s.status === "PASSED").length;
   const netCount = (bundle.networkFailures || []).length;
@@ -883,7 +1307,7 @@ function renderBundle(bundle, assets) {
   document.getElementById("headline").textContent = bundle.name || "ProofRun";
   const errs = netCount + conCount;
   const metaParts = [bundle.fingerprint?.capturedAt || ""];
-  if (errs > 0) metaParts.push(lang === "ko" ? "오류 " + errs + "건" : errs + " issues");
+  if (errs > 0) metaParts.push(isKo ? "오류 " + errs + "건" : errs + " issues");
   document.getElementById("metaSub").textContent = metaParts.filter(Boolean).join(" · ");
 
   renderStage();
@@ -928,7 +1352,10 @@ async function handleSlotFile(slot, file) {
 
 async function handleFiles(fileList) {
   const files = [...fileList];
-  const jsonFile = files.find((f) => f.name === "evidence.json") || files.find((f) => f.name.endsWith(".json"));
+  const jsonFile = files.find((f) => f.name === "audit.json")
+    || files.find((f) => f.name === "compare.json")
+    || files.find((f) => f.name === "evidence.json")
+    || files.find((f) => f.name.endsWith(".json"));
   const imageFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
   if (!jsonFile && imageFiles.length >= 2) {
     setWorkspace("studio");
@@ -938,7 +1365,7 @@ async function handleFiles(fileList) {
     return;
   }
   if (!jsonFile) {
-    alert(TEXT[lang].noJson);
+    announceStatus(TEXT[lang].noJson, false, "bundleStatus");
     return;
   }
   const bundle = JSON.parse(await jsonFile.text());
@@ -1019,10 +1446,12 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
       viewport: { width: studioDiff.width, height: studioDiff.height },
       ok: true,
       diffPixels: studioDiff.diffPixels,
+      aaPixels: studioDiff.aaPixels,
       totalPixels: studioDiff.totalPixels,
       diffRatio: studioDiff.diffRatio,
       diffPercent: studioDiff.diffPercent,
       diffBounds: studioDiff.diffBounds,
+      diffRegions: studioDiff.diffRegions,
       regionSummary: studioDiff.regionSummary,
       sameDimensions: studioDiff.sameDimensions,
       issues: []
@@ -1044,6 +1473,58 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
   a.download = "proofrun-signoff.json";
   a.click();
   announceStatus(TEXT[lang].receiptSaved, true);
+});
+
+async function exportBundleSignOff(decision) {
+  if (!currentBundle) return;
+  const reviewer = (document.getElementById("bundleReviewer")?.value || "").trim() || "Reviewer";
+  const surfaces = currentBundle.kind === "proofrun-site-audit"
+    ? (currentBundle.routes || []).flatMap((r) => r.surfaces || [])
+    : (currentBundle.surfaces || []);
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: decision === "APPROVED" ? (currentBundle.verdict || "PASS") : "FAIL",
+    status: decision === "APPROVED" ? "PASSED" : "FAILED",
+    afterLabel: currentBundle.afterLabel || currentBundle.afterOrigin || currentBundle.afterUrl || "bundle",
+    capturedAt: new Date().toISOString(),
+    fingerprint: currentBundle.fingerprint || { gitHead: null, dirty: false },
+    surfaces: surfaces.length ? surfaces : [{ id: "bundle", ok: decision === "APPROVED", diffPixels: 0, totalPixels: 0, diffRatio: 0, diffPercent: 0, issues: [] }],
+    signOff: {
+      decision,
+      reviewer,
+      signedAt: new Date().toISOString(),
+      bundleSha256: currentBundle.artifactSha256 || await sha256Text(JSON.stringify(currentBundle))
+    }
+  };
+  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  announceStatus(TEXT[lang].receiptSaved, true, "bundleStatus");
+}
+
+document.getElementById("bundleCopyFixBtn").addEventListener("click", async () => {
+  if (!currentBundle) return;
+  const ok = await copyTextSafe(getBundleFixPrompt(currentBundle, lang !== "en"));
+  announceStatus(ok ? TEXT[lang].copied : TEXT[lang].copyFailed, ok, "bundleStatus");
+});
+document.getElementById("bundleSignApproveBtn").addEventListener("click", () => exportBundleSignOff("APPROVED"));
+document.getElementById("bundleSignChangesBtn").addEventListener("click", () => exportBundleSignOff("CHANGES_REQUESTED"));
+
+const aaToggle = document.getElementById("ignoreAaToggle");
+if (!("switch" in HTMLInputElement.prototype)) {
+  aaToggle.setAttribute("role", "switch");
+  aaToggle.classList.add("switch-fallback");
+}
+aaToggle.addEventListener("change", async () => {
+  ignoreAntialiasing = aaToggle.checked;
+  if (studioDiff?.beforeSrc && studioDiff?.afterSrc) {
+    await runStudioPair(studioDiff.beforeSrc, studioDiff.afterSrc, studioDiff.beforeName, studioDiff.afterName);
+  }
 });
 
 const dropzone = document.getElementById("dropzone");

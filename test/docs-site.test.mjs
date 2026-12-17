@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
 
 test("docs/index.html and viewer/index.html are self-contained OSS pages without internal URLs", async () => {
   for (const rel of ["docs/index.html", "viewer/index.html"]) {
@@ -18,5 +20,207 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
     assert.match(html, /id="downloadReceiptBtn"/, `${rel} must expose Human Sign-Off Receipt download`);
     assert.match(html, /role="status"/, `${rel} must include an accessible status live region for clipboard feedback`);
     assert.match(html, /computeCanvasDiff/, `${rel} must compute pixel diff strictly client-side via Canvas`);
+    assert.match(html, /id="ignoreAaToggle"[^>]*type="checkbox"[^>]*switch/, `${rel} must provide accessible switch toggle for YIQ anti-aliasing filter`);
+    assert.match(html, /"switch" in HTMLInputElement\.prototype|'switch' in HTMLInputElement\.prototype/, `${rel} must feature-detect native switch support with fallback`);
+    assert.match(html, /diffRegions/, `${rel} must compute and render multi-region diffRegions clusters`);
+    assert.match(html, /aaPixels/, `${rel} must track filtered anti-aliasing pixels`);
+    assert.match(html, /proofrun-site-audit/, `${rel} must support inspecting PBP v1 site-audit bundles`);
+    assert.match(html, /proofrun-visual-compare/, `${rel} must support inspecting PBP v1 visual-compare bundles`);
+    assert.match(html, /proofrun-signoff-receipt/, `${rel} must export PBP v1 signoff receipts`);
+  }
+});
+
+test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA diff, diffRegions, and PBP v1 bundle inspection with zero errors", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const viewerHtml = await readFile(resolve("viewer/index.html"), "utf8");
+  const docsHtml = await readFile(resolve("docs/index.html"), "utf8");
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(req.url === "/docs" ? docsHtml : viewerHtml);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  const resolvedBrowser = await resolveBrowserLauncher();
+  const chromium = await resolvedBrowser.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  const sampleAuditBundle = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    status: "FAILED",
+    healthScore: 62,
+    grade: "C",
+    afterOrigin: "http://localhost:3000",
+    capturedAt: "2026-12-17T03:00:00.000Z",
+    fingerprint: { gitHead: "47224afa6569", dirty: false },
+    fixPrompt: {
+      ko: "저대비 텍스트와 깨진 문구를 수정하세요.",
+      en: "Fix low-contrast text and leaked NaN tokens."
+    },
+    routes: [
+      {
+        route: "/pricing",
+        verdict: "FAIL",
+        surfaces: [
+          {
+            id: "desktop",
+            labelKo: "데스크톱",
+            labelEn: "Desktop",
+            viewport: { width: 1280, height: 800 },
+            ok: false,
+            diffPixels: 240,
+            aaPixels: 18,
+            totalPixels: 10000,
+            diffRatio: 0.024,
+            diffPercent: 2.4,
+            diffBounds: { x: 20, y: 40, width: 200, height: 60 },
+            diffRegions: [{ x: 20, y: 40, width: 200, height: 60, diffPixels: 240, share: 1, band: "top" }],
+            domAudit: {
+              clippedCount: 0,
+              occludedCount: 0,
+              lowContrastCount: 1,
+              brokenCopyCount: 1,
+              clippedElements: [],
+              occludedCtas: [],
+              lowContrastElements: [
+                {
+                  tag: "p",
+                  selector: "p.muted-hint",
+                  text: "VAT excluded",
+                  contrastRatio: 2.1,
+                  requiredRatio: 4.5,
+                  isLargeText: false,
+                  fontSizePx: 14,
+                  foreground: "#c0c4cc",
+                  background: "#ffffff"
+                }
+              ],
+              brokenCopyElements: [
+                {
+                  tag: "span",
+                  selector: "span.price",
+                  token: "NaN",
+                  text: "Total: $NaN"
+                }
+              ]
+            },
+            issues: [
+              { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.muted-hint ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)" },
+              { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.price leaked \"NaN\" in \"Total: $NaN\"" }
+            ]
+          }
+        ]
+      }
+    ],
+    artifactSha256: "a".repeat(64)
+  };
+
+  try {
+    // 1) Verify viewer/index.html
+    const ctx1 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page1 = await ctx1.newPage();
+    const errs1 = [];
+    page1.on("console", (m) => { if (String(m.type?.()).toLowerCase() === "error") errs1.push(m.text?.()); });
+    page1.on("pageerror", (e) => errs1.push(e?.message || String(e)));
+
+    await page1.goto(`http://127.0.0.1:${port}/viewer`, { waitUntil: "networkidle" });
+    await page1.evaluate(() => {
+      document.getElementById("sampleBtn").click();
+    });
+    await page1.waitForTimeout(250);
+
+    const studioCheck = await page1.evaluate(async () => {
+      const toggle = document.getElementById("ignoreAaToggle");
+      const beforeStat = document.getElementById("studioStat")?.textContent || "";
+      const beforeRegion = document.getElementById("studioRegion")?.textContent || "";
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+      const afterStat = document.getElementById("studioStat")?.textContent || "";
+      const afterRegion = document.getElementById("studioRegion")?.textContent || "";
+      return {
+        beforeStat,
+        beforeRegion,
+        afterStat,
+        afterRegion,
+        hasSwitchRole: toggle.hasAttribute("switch") || toggle.getAttribute("role") === "switch"
+      };
+    });
+    assert.ok(studioCheck.beforeStat.length > 0, "sample comparison should render diff stat");
+    assert.ok(studioCheck.beforeRegion.length > 0, "sample comparison should render diffRegions telemetry");
+    assert.equal(studioCheck.hasSwitchRole, true);
+
+    const bundleCheck = await page1.evaluate(async (payload) => {
+      const file = new File([JSON.stringify(payload)], "audit.json", { type: "application/json" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const input = document.getElementById("fileInput");
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+      return {
+        visible: !document.getElementById("result").hidden,
+        text: document.getElementById("result").innerText,
+        hasBundleCopyBtn: Boolean(document.getElementById("bundleCopyFixBtn")),
+        hasBundleSignBtn: Boolean(document.getElementById("bundleSignApproveBtn"))
+      };
+    }, sampleAuditBundle);
+
+    assert.equal(bundleCheck.visible, true);
+    assert.match(bundleCheck.text, /62\/100/);
+    assert.match(bundleCheck.text, /p\.muted-hint/);
+    assert.match(bundleCheck.text, /NaN/);
+    assert.equal(bundleCheck.hasBundleCopyBtn, true);
+    assert.equal(bundleCheck.hasBundleSignBtn, true);
+    assert.deepEqual(errs1, [], `viewer/index.html must have 0 console/page errors: ${errs1.join("; ")}`);
+    await ctx1.close();
+
+    // 2) Verify docs/index.html
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page2 = await ctx2.newPage();
+    const errs2 = [];
+    page2.on("console", (m) => { if (String(m.type?.()).toLowerCase() === "error") errs2.push(m.text?.()); });
+    page2.on("pageerror", (e) => errs2.push(e?.message || String(e)));
+
+    await page2.goto(`http://127.0.0.1:${port}/docs`, { waitUntil: "networkidle" });
+    const docsCheck = await page2.evaluate(async (payload) => {
+      const toggle = document.getElementById("ignoreAaToggle");
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+
+      const file = new File([JSON.stringify(payload)], "audit.json", { type: "application/json" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const input = document.getElementById("bundleFileInput");
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+
+      const panel = document.getElementById("bundlePanel");
+      return {
+        panelVisible: panel ? !panel.hidden : false,
+        panelText: panel ? panel.innerText : ""
+      };
+    }, sampleAuditBundle);
+
+    assert.equal(docsCheck.panelVisible, true);
+    assert.match(docsCheck.panelText, /62\/100/);
+    assert.match(docsCheck.panelText, /p\.muted-hint/);
+    assert.match(docsCheck.panelText, /NaN/);
+    assert.deepEqual(errs2, [], `docs/index.html must have 0 console/page errors: ${errs2.join("; ")}`);
+    await ctx2.close();
+  } finally {
+    await browser.close();
+    server.close();
   }
 });
