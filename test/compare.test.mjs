@@ -11,12 +11,17 @@ import { findSystemBrowser } from "../bin/cdp.mjs";
 import {
   buildPrCommentMarkdown,
   captureVisualBaseline,
+  computeWcagContrast,
+  compositeRgba,
+  findBrokenCopyTokens,
   normalizeColorScheme,
   normalizeMaskSelectors,
+  parseCssRgba,
   postPrComment,
   runVisualCompare,
   uploadPrVisualAssets
 } from "../bin/compare.mjs";
+import { validateProofBundle } from "../bin/sdk.mjs";
 
 const exec = promisify(execFile);
 
@@ -543,6 +548,116 @@ test("DOM geometry audit catches occluded CTAs and clipped text, embedding AI fi
     assert.match(html, /copyFixPromptBtn/);
     assert.match(html, /role="status"/);
     assert.match(html, /#checkout-btn/);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("WCAG sRGB contrast helpers and broken-copy token scanner evaluate alpha compositing and template leaks accurately", () => {
+  assert.deepEqual(parseCssRgba("rgb(255, 255, 255)"), { r: 255, g: 255, b: 255, a: 1 });
+  assert.deepEqual(parseCssRgba("rgba(17, 24, 39, 0.5)"), { r: 17, g: 24, b: 39, a: 0.5 });
+  assert.deepEqual(parseCssRgba("rgb(49 130 246 / 0.8)"), { r: 49, g: 130, b: 246, a: 0.8 });
+  assert.equal(parseCssRgba("transparent"), null);
+
+  const halfBlackOnWhite = compositeRgba({ r: 0, g: 0, b: 0, a: 0.5 }, { r: 255, g: 255, b: 255, a: 1 });
+  assert.equal(halfBlackOnWhite.r, 128);
+  assert.equal(halfBlackOnWhite.g, 128);
+  assert.equal(halfBlackOnWhite.b, 128);
+
+  const blackOnWhite = computeWcagContrast({ r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 });
+  assert.equal(Number(blackOnWhite.toFixed(1)), 21.0);
+
+  const grayOnWhite = computeWcagContrast({ r: 161, g: 161, b: 170, a: 1 }, { r: 255, g: 255, b: 255, a: 1 });
+  assert.ok(grayOnWhite < 3.0, `Expected #a1a1aa on #fff < 3.0, got ${grayOnWhite}`);
+
+  const aaNormal = computeWcagContrast({ r: 118, g: 118, b: 118, a: 1 }, { r: 255, g: 255, b: 255, a: 1 });
+  assert.ok(aaNormal >= 4.5, `Expected #767676 on #fff >= 4.5, got ${aaNormal}`);
+
+  assert.deepEqual(findBrokenCopyTokens("Welcome, undefined!"), ["undefined"]);
+  assert.deepEqual(findBrokenCopyTokens("Value: $undefined"), ["$undefined"]);
+  assert.deepEqual(findBrokenCopyTokens("Total: $NaN (NaN%)"), ["NaN"]);
+  assert.deepEqual(findBrokenCopyTokens("User: [object Object]"), ["[object Object]"]);
+  assert.deepEqual(findBrokenCopyTokens("Banana smoothies are redefined today"), []);
+});
+
+test("live Chrome CDP DOM audit detects low-contrast text (with ancestor alpha) and broken copy leaks while ignoring code blocks", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const server = createServer((req, res) => {
+    const isAfter = req.url.includes("after");
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html>
+      <html><head><style>
+        body { margin: 0; padding: 24px; background: #ffffff; color: #191f28; font: 16px/1.5 sans-serif; }
+        .good-large { font-size: 24px; color: #888888; background: #ffffff; }
+        .muted-copy { color: ${isAfter ? "#c7c7cc" : "#4e5968"}; font-size: 14px; }
+        .dark-shell { background: #111827; padding: 16px; margin-top: 12px; }
+        .translucent-card { background: rgba(255, 255, 255, 0.9); padding: 12px; }
+        .card-sub { color: ${isAfter ? "#b8b8c2" : "#1f2937"}; font-size: 14px; }
+        .dark-good { color: #f9fafb; font-size: 15px; margin-top: 8px; }
+        .price { color: #191f28; font-size: 16px; margin-top: 12px; }
+      </style></head>
+      <body>
+        <h1 class="good-large">Readable Large Heading</h1>
+        <p class="muted-copy">Faint secondary description</p>
+        <div class="dark-shell">
+          <div class="translucent-card">
+            <span class="card-sub">Blended low contrast text</span>
+          </div>
+          <p class="dark-good">Readable dark mode paragraph</p>
+        </div>
+        <p class="price">${isAfter ? "Total: $NaN for undefined ([object Object])" : "Total: $49 / mo"}</p>
+        <pre><code>const x = undefined; // NaN [object Object]</code></pre>
+      </body></html>`);
+  });
+
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-wcag-audit-"));
+  try {
+    const clean = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/before`,
+      afterUrl: `http://127.0.0.1:${port}/before`,
+      repo: repoDir,
+      outDir: join(repoDir, "clean"),
+      mobile: false,
+      waitMs: 50
+    });
+    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces[0].issues));
+    assert.equal(clean.manifest.surfaces[0].domAudit.lowContrastCount, 0);
+    assert.equal(clean.manifest.surfaces[0].domAudit.brokenCopyCount, 0);
+
+    const broken = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/before`,
+      afterUrl: `http://127.0.0.1:${port}/after`,
+      repo: repoDir,
+      outDir: join(repoDir, "broken"),
+      mobile: false,
+      waitMs: 50
+    });
+    assert.equal(broken.verdict, "FAIL");
+    const surf = broken.manifest.surfaces[0];
+    assert.ok(surf.domAudit.lowContrastCount >= 2, `Expected >=2 low-contrast elements, got ${JSON.stringify(surf.domAudit)}`);
+    assert.ok(surf.domAudit.lowContrastElements.some((el) => el.selector.includes("muted-copy")));
+    assert.ok(surf.domAudit.lowContrastElements.some((el) => el.selector.includes("card-sub")));
+    assert.equal(surf.domAudit.lowContrastElements.some((el) => el.selector.includes("good-large")), false);
+    assert.equal(surf.domAudit.lowContrastElements.some((el) => el.selector.includes("dark-good")), false);
+
+    assert.ok(surf.domAudit.brokenCopyCount >= 1, `Expected broken-copy leaks, got ${JSON.stringify(surf.domAudit)}`);
+    assert.ok(surf.domAudit.brokenCopyElements.some((el) => el.selector.includes("price")));
+    assert.equal(surf.domAudit.brokenCopyElements.some((el) => el.tag === "code" || el.tag === "pre"), false);
+
+    assert.ok(surf.issues.some((i) => i.kind === "low-contrast"));
+    assert.ok(surf.issues.some((i) => i.kind === "broken-copy"));
+    assert.match(broken.manifest.fixPrompt.ko, /p\.muted-copy/);
+    assert.match(broken.manifest.fixPrompt.ko, /4\.5:1/);
+    assert.match(broken.manifest.fixPrompt.en, /p\.price/);
+    assert.equal(validateProofBundle(broken.manifest).valid, true);
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });

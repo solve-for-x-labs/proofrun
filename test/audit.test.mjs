@@ -47,14 +47,16 @@ test("computeHealthScore grades clean vs broken multi-route surfaces determinist
             { kind: "cta-occluded" },
             { kind: "overflow" },
             { kind: "text-clipped" },
-            { kind: "console" }
+            { kind: "console" },
+            { kind: "low-contrast" },
+            { kind: "broken-copy" }
           ]
         }
       ]
     }
   ]);
-  assert.ok(broken.score < 70 && broken.score >= 0);
-  assert.ok(["C", "F"].includes(broken.grade));
+  assert.equal(broken.score, 30);
+  assert.equal(broken.grade, "F");
 });
 
 test("runSiteAudit audits multiple routes with auto-discovery, Health Score, Scorecard HTML, and Master AI Fix Prompt", async () => {

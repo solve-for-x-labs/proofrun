@@ -14,7 +14,9 @@ test("translateDiagnostic converts common web, network, JS, pixel, and Git error
     ["Blank or single-color screen detected (100.0% uniform)", "blank-screen"],
     ["STALE_REVERIFY_REQUIRED", "git-stale"],
     ["cta-occluded: button#pay covered by div.modal at 200,400", "cta-occluded"],
-    ["text-clipped: h1.title overflow +24px (x)", "text-clipped"]
+    ["text-clipped: h1.title overflow +24px (x)", "text-clipped"],
+    ["low-contrast: p.muted ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)", "low-contrast"],
+    ["broken-copy: span.price leaked \"NaN\" in \"Total: $NaN\"", "broken-copy"]
   ];
 
   for (const [raw, expectedId] of cases) {
@@ -42,6 +44,20 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
         label: "Mobile",
         url: "https://example.local/",
         brokenImages: 2,
+        domAudit: {
+          clippedCount: 0,
+          occludedCount: 0,
+          lowContrastCount: 1,
+          brokenCopyCount: 1,
+          clippedElements: [],
+          occludedCtas: [],
+          lowContrastElements: [
+            { selector: "p.muted", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }
+          ],
+          brokenCopyElements: [
+            { selector: "span.price", token: "NaN", text: "Total: $NaN" }
+          ]
+        },
         media: { pixelCheck: { isBlank: true, dominantColorRatio: 1, luminanceStdDev: 0 } }
       }
     ],
@@ -50,10 +66,10 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
   });
 
   const ids = findings.map((f) => f.id);
-  assert.deepEqual(ids, ["git-stale", "blank-screen", "broken-images", "http-500", "js-typeerror"]);
+  assert.deepEqual(ids, ["git-stale", "blank-screen", "broken-images", "low-contrast", "broken-copy", "http-500", "js-typeerror"]);
   const koText = formatExplanationsText(findings, { lang: "ko" });
   const enText = formatExplanationsText(findings, { lang: "en" });
-  assert.match(koText, /ProofRun 쉬운 말 해설 \(5건\)/);
+  assert.match(koText, /ProofRun 쉬운 말 해설 \(7건\)/);
   assert.match(koText, /기술 원문/);
-  assert.match(enText, /Plain-Language Explanations \(5\)/);
+  assert.match(enText, /Plain-Language Explanations \(7\)/);
 });

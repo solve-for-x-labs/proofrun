@@ -158,14 +158,32 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : `  - Fix clipped text: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} overflows by +${item.overflowPx}px on the ${item.axis}-axis. Allow wrapping or adjust container width/font size.`
       );
     }
+
+    const lowContrast = surface.domAudit?.lowContrastElements ?? [];
+    for (const item of lowContrast) {
+      lines.push(
+        isKo
+          ? `  - 저대비 텍스트 수정: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}의 대비비가 ${item.contrastRatio}:1 (${item.foreground} / 배경 ${item.background})로 기준(${item.requiredRatio}:1) 미만입니다. 글자색 또는 배경색 대비를 ${item.requiredRatio}:1 이상으로 높이세요.`
+          : `  - Fix low-contrast text: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} has contrast ${item.contrastRatio}:1 (${item.foreground} on ${item.background}), below WCAG ${item.requiredRatio}:1. Increase text/background color contrast to >= ${item.requiredRatio}:1.`
+      );
+    }
+
+    const brokenCopy = surface.domAudit?.brokenCopyElements ?? [];
+    for (const item of brokenCopy) {
+      lines.push(
+        isKo
+          ? `  - 깨진 문구 누출 수정: \`${item.selector}\`에 "${item.token}" 토큰이 그대로 노출되었습니다 ("${item.text}"). 데이터 기본값(fallback)과 포맷팅을 추가하세요.`
+          : `  - Fix leaked placeholder text: \`${item.selector}\` rendered raw "${item.token}" ("${item.text}"). Add null/NaN guards or proper string formatting.`
+      );
+    }
     lines.push("");
   }
 
   lines.push(isKo ? "완료 기준:" : "Acceptance criteria:");
   lines.push(
     isKo
-      ? "1. 데스크톱 및 모바일 뷰포트에서 가로 넘침(0px), 가려진 클릭 버튼(0개), 잘린 텍스트(0개)를 보장하세요."
-      : "1. Ensure 0px horizontal overflow, 0 occluded CTA buttons, and 0 clipped text elements across desktop and mobile viewports."
+      ? "1. 데스크톱 및 모바일 뷰포트에서 가로 넘침(0px), 가려진 클릭 버튼(0개), 잘린 텍스트(0개), WCAG 저대비 텍스트(0개), 깨진 텍스트 토큰(0개)을 보장하세요."
+      : "1. Ensure 0px horizontal overflow, 0 occluded CTA buttons, 0 clipped text elements, 0 WCAG low-contrast violations, and 0 leaked undefined/NaN tokens across desktop and mobile viewports."
   );
   lines.push(
     isKo

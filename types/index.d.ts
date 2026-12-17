@@ -41,11 +41,36 @@ export interface OccludedCta {
   rect: Rect;
 }
 
+export interface LowContrastElement {
+  tag: string;
+  selector: string;
+  text: string;
+  contrastRatio: number;
+  requiredRatio: number;
+  isLargeText: boolean;
+  fontSizePx: number;
+  foreground: string;
+  background: string;
+  rect: Rect;
+}
+
+export interface BrokenCopyElement {
+  tag: string;
+  selector: string;
+  token: string;
+  text: string;
+  rect: Rect;
+}
+
 export interface DomAudit {
   clippedCount: number;
   occludedCount: number;
+  lowContrastCount?: number;
+  brokenCopyCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
+  lowContrastElements?: LowContrastElement[];
+  brokenCopyElements?: BrokenCopyElement[];
 }
 
 export type SurfaceIssueKind =
@@ -54,6 +79,8 @@ export type SurfaceIssueKind =
   | "broken-image"
   | "cta-occluded"
   | "text-clipped"
+  | "low-contrast"
+  | "broken-copy"
   | "step-error"
   | "network"
   | "console"

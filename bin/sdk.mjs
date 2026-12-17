@@ -74,6 +74,20 @@ function validateSurface(surface, prefix, errors) {
       if (d.occludedCount !== d.occludedCtas.length) {
         errors.push(`${prefix}.domAudit.occludedCount: must match occludedCtas.length`);
       }
+      if (d.lowContrastElements !== undefined) {
+        if (!Array.isArray(d.lowContrastElements)) {
+          errors.push(`${prefix}.domAudit.lowContrastElements: expected array`);
+        } else if (d.lowContrastCount !== undefined && d.lowContrastCount !== d.lowContrastElements.length) {
+          errors.push(`${prefix}.domAudit.lowContrastCount: must match lowContrastElements.length`);
+        }
+      }
+      if (d.brokenCopyElements !== undefined) {
+        if (!Array.isArray(d.brokenCopyElements)) {
+          errors.push(`${prefix}.domAudit.brokenCopyElements: expected array`);
+        } else if (d.brokenCopyCount !== undefined && d.brokenCopyCount !== d.brokenCopyElements.length) {
+          errors.push(`${prefix}.domAudit.brokenCopyCount: must match brokenCopyElements.length`);
+        }
+      }
     }
   }
   if (!Array.isArray(surface.issues)) {
