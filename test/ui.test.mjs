@@ -109,7 +109,10 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /<meta name="color-scheme" content="light">/);
     assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
     assert.match(homeHtml, /id="themeBtn"/);
+    assert.match(homeHtml, /id="auditForm"/);
+    assert.match(homeHtml, /id="ignoreAaOpt"[^>]*switch/);
     assert.match(homeHtml, /copyFixPromptBtn/);
+    assert.match(homeHtml, /fixToolSelect/);
     assert.match(homeHtml, /role="status"/);
     assert.ok(!homeHtml.includes("<iframe"), "proofrun ui should render directly on a single canvas without iframe nesting");
 
@@ -194,21 +197,30 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     const cmpRes = await (await fetch(`${base}/api/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
-      body: JSON.stringify({ afterUrl: "https://example.local/after", mobile: true, lang: "ko" })
+      body: JSON.stringify({ afterUrl: "https://example.local/after", mobile: true, ignoreAntialiasing: true, lang: "ko" })
     })).json();
     assert.equal(cmpRes.verdict, "PASS");
     assert.equal(cmpRes.report.surfaces.length, 2);
     assert.match(cmpRes.report.surfaces[0].diffSrc, /^data:image\/png;base64,/);
     assert.ok(cmpRes.report.surfaces[0].domAudit, "Studio compare API must surface domAudit");
+    assert.ok(Array.isArray(cmpRes.report.surfaces[0].diffRegions), "Studio compare API must surface diffRegions");
+    assert.equal(typeof cmpRes.report.surfaces[0].aaPixels, "number");
+    assert.ok(cmpRes.report.fixPrompts?.lovable?.ko, "Studio compare API must include per-tool AI fix prompts");
+    assert.ok(cmpRes.report.fixPrompts?.cursor?.en, "Studio compare API must include per-tool English AI fix prompts");
 
     const auditRes = await (await fetch(`${base}/api/audit`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
-      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/", "/pricing"], mobile: false, lang: "ko" })
+      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/", "/pricing"], mobile: false, ignoreAntialiasing: true, lang: "ko" })
     })).json();
     assert.equal(auditRes.verdict, "PASS");
     assert.equal(auditRes.healthScore, 100);
     assert.equal(auditRes.routes.length, 2);
+    assert.ok(auditRes.fixPrompts?.lovable?.en, "Studio audit API must include per-tool AI fix prompts");
+
+    const auditDownload = await (await fetch(`${base}/runs/${auditRes.runId}/download`)).text();
+    assert.ok(!auditDownload.includes(studio.token), "downloaded audit scorecard must NEVER leak local CSRF token");
+    assert.match(auditDownload, /ProofRun Site Audit/);
 
     const cmpDownload = await (await fetch(`${base}/runs/${cmpRes.runId}/download`)).text();
     assert.ok(!cmpDownload.includes(studio.token), "downloaded compare HTML must NEVER leak local CSRF token");

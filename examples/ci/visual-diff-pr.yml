@@ -29,6 +29,12 @@ jobs:
           before-url: https://your-prod.example.com
           after-url: https://your-preview.example.com
           freeze-animations: "true"
+          ignore-aa: "true"
+          # Optional: run declarative E2E steps or dark-mode check before capture
+          # color-scheme: dark
+          # steps: |
+          #   click:button[data-tab="billing"]
+          #   assert-text:h1=Billing
           post-comment: "true"
           attach: "true"
           pr: ${{ github.event.pull_request.number }}

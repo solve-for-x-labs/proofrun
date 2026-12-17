@@ -11,6 +11,7 @@
     } catch (e) {}
   </script>
   <title>ProofRun — Before / After UI Visual Diff</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <meta name="description" content="Zero-install Before/After visual diff, DOM geometry audit, and 1-click AI fix prompt verifier.">
   <style>
     :root {
@@ -19,14 +20,15 @@
       --stage: #f7f8fa;
       --track: #f2f4f6;
       --line: #e5e8eb;
-      --line-strong: #d1d6db;
+      --line-strong: #9ca3af;
       --ink: #191f28;
-      --ink-2: #4e5968;
-      --ink-3: #8b95a1;
-      --accent: #3182f6;
-      --accent-hover: #1b64da;
-      --pass: #00a86b;
-      --fail: #e53935;
+      --ink-2: #4b5563;
+      --ink-3: #596574;
+      --accent: #1b64da;
+      --accent-ink: #1b64da;
+      --accent-hover: #154eb0;
+      --pass: #047857;
+      --fail: #c62828;
       --shadow-frame: 0 12px 34px rgba(15, 23, 42, .08);
       --shadow-pill: 0 1px 2px rgba(15, 23, 42, .08);
     }
@@ -36,13 +38,14 @@
       --stage: #181b1f;
       --track: #22262c;
       --line: #2a2f37;
-      --line-strong: #3a414b;
+      --line-strong: #4b5563;
       --ink: #f2f4f7;
-      --ink-2: #b4bcc8;
-      --ink-3: #7d8694;
-      --accent: #4c94ff;
-      --accent-hover: #3182f6;
-      --pass: #22c58b;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --accent: #2563eb;
+      --accent-ink: #60a5fa;
+      --accent-hover: #1d4ed8;
+      --pass: #34d399;
       --fail: #f87171;
       --shadow-frame: 0 14px 36px rgba(0, 0, 0, .45);
       --shadow-pill: 0 1px 2px rgba(0, 0, 0, .4);
@@ -72,10 +75,10 @@
       border: 0; background: transparent; color: var(--ink-2);
       border-radius: 8px; padding: 6px 11px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
-      min-inline-size: 24px; min-block-size: 30px;
+      min-inline-size: 32px; min-block-size: 32px;
     }
     button:hover, .link-btn:hover, .file-btn:hover { background: var(--track); color: var(--ink); }
-    button:focus-visible, .link-btn:focus-visible, .file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, .link-btn:focus-visible, .file-btn:focus-within, select:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
     .link-btn.primary { background: var(--ink); color: var(--bg); padding: 6px 13px; }
     .link-btn.primary:hover { opacity: .88; background: var(--ink); color: var(--bg); }
     button.btn-accent { background: var(--accent); color: #ffffff; padding: 6px 12px; }
@@ -83,7 +86,13 @@
     button.btn-outline, .file-btn.outline {
       background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink);
     }
-    .icon-btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+    .tool-select {
+      font: inherit; font-size: 12.5px; font-weight: 600;
+      min-block-size: 32px; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+      cursor: pointer;
+    }
+    .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     .shell { max-width: 1020px; margin: 0 auto; padding: 48px 24px 80px; }
@@ -100,7 +109,7 @@
       border-radius: 10px; padding: 8px 10px 8px 14px;
     }
     .cmd-pill code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
-    .copy-btn { color: var(--accent); font-size: 12.5px; padding: 4px 8px; }
+    .copy-btn { color: var(--accent-ink); font-size: 12.5px; padding: 4px 8px; }
 
     .showcase-wrap { margin-top: 32px; }
     .bar {
@@ -125,26 +134,32 @@
     input[type="checkbox"][switch] {
       accent-color: var(--accent);
       margin: 0;
+      width: 38px;
+      height: 24px;
+      min-inline-size: 38px;
+      min-block-size: 24px;
       cursor: pointer;
     }
     input[type="checkbox"][switch]:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--accent-ink);
       outline-offset: 3px;
     }
     input[type="checkbox"][switch].switch-fallback {
       appearance: none;
-      width: 34px; height: 20px; border-radius: 999px;
+      width: 38px; height: 24px; border-radius: 999px;
       background: var(--line-strong); position: relative;
       transition: background .15s ease;
     }
     input[type="checkbox"][switch].switch-fallback::after {
-      content: ""; position: absolute; top: 2px; left: 2px;
+      content: ""; position: absolute; top: 4px; left: 4px;
       width: 16px; height: 16px; border-radius: 999px; background: #fff;
       box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
       transition: transform .15s ease;
     }
     input[type="checkbox"][switch].switch-fallback:checked { background: var(--accent); }
     input[type="checkbox"][switch].switch-fallback:checked::after { transform: translateX(14px); }
+    .swatch-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); display: inline-block; }
     .bundle-panel {
       margin-top: 18px; background: var(--stage); border: 1px solid var(--line);
       border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
@@ -170,7 +185,7 @@
       position: relative; width: 100%; max-width: 880px;
       border-radius: 12px; overflow: hidden;
       background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
-      user-select: none; touch-action: none;
+      user-select: none; touch-action: pan-y;
       --split: 52%;
     }
     .compare-frame img { display: block; width: 100%; height: auto; pointer-events: none; }
@@ -226,8 +241,14 @@
 
     footer {
       margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line);
-      display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      font-size: 13px; color: var(--ink-3);
     }
+    footer a {
+      display: inline-flex; align-items: center; min-block-size: 32px; padding: 0 4px;
+      color: var(--ink-2); font-weight: 600;
+    }
+    footer a:hover { color: var(--ink); text-decoration: underline; }
 
     dialog.lightbox {
       max-width: min(94vw, 1200px); max-height: 92vh;
@@ -263,7 +284,7 @@
     <div class="nav-actions">
       <button type="button" id="langBtn">EN</button>
       <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
-        <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="themeIcon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
       <a class="link-btn primary" href="https://github.com/solve-for-x-labs/proofrun" target="_blank" rel="noreferrer">GitHub</a>
     </div>
@@ -313,9 +334,17 @@
             <span data-i18n="pickBundle">PBP v1 열기</span>
             <input id="bundleFileInput" type="file" accept=".json,application/json" class="sr-only">
           </label>
+          <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
           <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
         </div>
         <div class="studio-group">
+          <select id="fixToolSelect" class="tool-select" aria-label="AI Builder">
+            <option value="universal">Universal</option>
+            <option value="lovable">Lovable</option>
+            <option value="v0">v0</option>
+            <option value="cursor">Cursor</option>
+            <option value="claude-code">Claude Code</option>
+          </select>
           <button type="button" id="copyFixPromptBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
           <button type="button" id="downloadReceiptBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
         </div>
@@ -338,16 +367,16 @@
 
   <section class="cmds">
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c1">URL 대 URL 비교</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
-      <code>proofrun compare &lt;before&gt; &lt;after&gt;</code>
+      <div class="cmd-top"><span data-i18n="c1">사이트 0~100 QA 진단</span><button type="button" class="copy-btn" data-copy="npx proofrun audit http://localhost:3000" data-i18n="copy">복사</button></div>
+      <code>npx proofrun audit http://localhost:3000</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c2">수정 프롬프트 생성</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs fix-prompt --tool cursor" data-i18n="copy">복사</button></div>
-      <code>proofrun fix-prompt --tool cursor</code>
+      <div class="cmd-top"><span data-i18n="c2">Before / After 비교</span><button type="button" class="copy-btn" data-copy="npx proofrun compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
+      <code>npx proofrun compare &lt;before&gt; &lt;after&gt;</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 출력</span><button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs pr --post --attach" data-i18n="copy">복사</button></div>
-      <code>proofrun pr --post --attach</code>
+      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 등록</span><button type="button" class="copy-btn" data-copy="npx proofrun pr --post --attach" data-i18n="copy">복사</button></div>
+      <code>npx proofrun pr --post --attach</code>
     </div>
   </section>
 
@@ -383,6 +412,7 @@ const COPY = {
     pickBefore: "Before 선택",
     pickAfter: "After 선택",
     pickBundle: "PBP v1 열기",
+    tryAuditDemo: "깨진 UI 진단 체험",
     resetSample: "샘플 복원",
     copyFix: "AI 수정 프롬프트 복사",
     saveReceipt: "승인 영수증 저장",
@@ -391,9 +421,9 @@ const COPY = {
     top: "상단",
     middle: "중단",
     bottom: "하단",
-    c1: "URL 대 URL 비교",
-    c2: "수정 프롬프트 생성",
-    c3: "PR 코멘트 출력",
+    c1: "사이트 0~100 QA 진단",
+    c2: "Before / After 비교",
+    c3: "PR 코멘트 등록",
     closeBtn: "닫기",
     copied: "복사됨",
     copyFailed: "복사 실패",
@@ -413,6 +443,7 @@ const COPY = {
     pickBefore: "Choose Before",
     pickAfter: "Choose After",
     pickBundle: "Open PBP v1",
+    tryAuditDemo: "Try Bug Audit Demo",
     resetSample: "Reset sample",
     copyFix: "Copy AI Fix Prompt",
     saveReceipt: "Save Sign-Off Receipt",
@@ -421,8 +452,8 @@ const COPY = {
     top: "top",
     middle: "middle",
     bottom: "bottom",
-    c1: "URL vs URL diff",
-    c2: "Compile AI fix prompt",
+    c1: "Site 0–100 QA Audit",
+    c2: "Before / After Diff",
     c3: "Post to GitHub PR",
     closeBtn: "Close",
     copied: "Copied",
@@ -815,7 +846,15 @@ function computeCanvasDiff(beforeImg, afterImg, opts = {}) {
   };
 }
 
-function buildFixPromptText(state, isKo) {
+function toolPrefixLine(tool, isKo) {
+  if (tool === "lovable") return isKo ? "Lovable에서 최소한의 컴포넌트·CSS 수정으로 아래 UI 문제를 해결해 주세요." : "In Lovable, fix the verified UI issues below with minimal component and CSS edits.";
+  if (tool === "v0") return isKo ? "v0 컴포넌트 코드에서 아래 UI 문제를 수정해 주세요." : "In the v0 component code, fix the verified UI issues below.";
+  if (tool === "cursor") return isKo ? "Cursor에서 관련 프론트엔드 파일과 스타일을 찾아 아래 UI 결함을 수정해 주세요." : "In Cursor, locate the relevant frontend components and styles and fix the verified UI defects below.";
+  if (tool === "claude-code") return isKo ? "Claude Code로 아래 UI 결함을 수정하고 `npx proofrun audit`으로 PASS를 확인해 주세요." : "In Claude Code, fix the verified UI defects below and re-run `npx proofrun audit` until PASS.";
+  return isKo ? "ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요." : "Review the ProofRun visual diff and fix any unintended UI regressions.";
+}
+
+function buildFixPromptText(state, isKo, tool = "universal") {
   const b = state.diffBounds;
   const r = state.regionSummary;
   const area = b ? `${b.x},${b.y} ${b.width}×${b.height}` : "-";
@@ -828,11 +867,60 @@ function buildFixPromptText(state, isKo) {
     ? `\n- ${isKo ? "분리된 변경 구역" : "Separated diff regions"} (${state.diffRegions.length}): ` +
       state.diffRegions.map((c, idx) => `#${idx + 1} ${c.x},${c.y} ${c.width}×${c.height}`).join(", ")
     : "";
+  const head = toolPrefixLine(tool, isKo);
 
   return isKo
-    ? `ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요.\n\n- 비교: ${state.beforeName} → ${state.afterName} (${state.width}×${state.height})\n- 픽셀 변화: ${state.diffPercent}% · 변경 영역 ${area}${bands ? ` (${bands})` : ""}${regions}\n- 완료 기준: 레이아웃 넘침·텍스트 잘림·가려진 클릭 버튼 0건 유지`
-    : `Review the ProofRun visual diff and fix any unintended UI regressions.\n\n- Compare: ${state.beforeName} -> ${state.afterName} (${state.width}×${state.height})\n- Pixel diff: ${state.diffPercent}% · area ${area}${bands ? ` (${bands})` : ""}${regions}\n- Acceptance: 0 overflow, 0 clipped text, 0 occluded CTA buttons`;
+    ? `${head}\n\n- 비교: ${state.beforeName} → ${state.afterName} (${state.width}×${state.height})\n- 픽셀 변화: ${state.diffPercent}% · 변경 영역 ${area}${bands ? ` (${bands})` : ""}${regions}\n- 완료 기준: 레이아웃 넘침·WCAG 대비 부족·깨진 토큰·가려진 클릭 버튼 0건 유지`
+    : `${head}\n\n- Compare: ${state.beforeName} -> ${state.afterName} (${state.width}×${state.height})\n- Pixel diff: ${state.diffPercent}% · area ${area}${bands ? ` (${bands})` : ""}${regions}\n- Acceptance: 0 overflow, 0 low-contrast text, 0 leaked tokens, 0 occluded CTA buttons`;
 }
+
+const DEMO_BROKEN_AUDIT = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-site-audit",
+  verdict: "FAIL",
+  status: "FAILED",
+  healthScore: 62,
+  grade: "C",
+  afterOrigin: "https://demo-checkout.example.com",
+  capturedAt: new Date().toISOString(),
+  fingerprint: { gitHead: "demo-sample", dirty: false },
+  fixPrompt: {
+    ko: "아래 ProofRun 사이트 진단(62/100 · C)에서 감지된 4개 결함을 수정해 주세요:\n1. [low-contrast] p.vat-hint 텍스트 대비 2.1:1 -> 4.5:1 이상(#596574)으로 어둡게 변경\n2. [broken-copy] span.total-price의 \"$NaN\" 노출 수정 (가격 합계 기본값 처리)\n3. [small-target] button.close-modal 크기 18×18px -> 최소 32×32px로 확대 (WCAG 2.5.8)\n4. [cta-occluded] button#payNow가 div.cookie-banner에 가려지지 않도록 하단 여백 및 z-index 조정",
+    en: "Fix the 4 verified UI defects from ProofRun Site Audit (62/100 · C):\n1. [low-contrast] Darken p.vat-hint from 2.1:1 to >= 4.5:1 (#596574 on #ffffff)\n2. [broken-copy] Fix leaked \"$NaN\" in span.total-price with a safe numeric fallback\n3. [small-target] Enlarge button.close-modal from 18×18px to >= 32×32px (WCAG 2.5.8)\n4. [cta-occluded] Prevent div.cookie-banner from covering button#payNow"
+  },
+  routes: [
+    {
+      route: "/checkout",
+      verdict: "FAIL",
+      surfaces: [
+        {
+          id: "mobile",
+          labelKo: "모바일",
+          labelEn: "Mobile",
+          viewport: { width: 390, height: 844 },
+          ok: false,
+          domAudit: {
+            lowContrastCount: 1,
+            brokenCopyCount: 1,
+            smallTargetCount: 1,
+            occludedCount: 1,
+            lowContrastElements: [{ selector: "p.vat-hint", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }],
+            brokenCopyElements: [{ selector: "span.total-price", token: "NaN", text: "Total: $NaN" }],
+            smallTargets: [{ selector: "button.close-modal", width: 18, height: 18, minPx: 24 }],
+            occludedCtas: [{ selector: "button#payNow", coveredBy: "div.cookie-banner" }]
+          },
+          issues: [
+            { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개 (WCAG 2.1)", titleEn: "1 low-contrast text element (WCAG 2.1)", raw: "low-contrast: p.vat-hint (\"VAT excluded\") ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)" },
+            { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"Total: $NaN\"" },
+            { kind: "small-target", titleKo: "터치 타깃 크기 부족 1개 (WCAG 2.5.8)", titleEn: "1 undersized touch target (WCAG 2.5.8)", raw: "small-target: button.close-modal size 18×18px < 24×24px" },
+            { kind: "cta-occluded", titleKo: "가려진 클릭 버튼 1개", titleEn: "1 occluded CTA button", raw: "cta-occluded: button#payNow covered by div.cookie-banner" }
+          ]
+        }
+      ]
+    }
+  ]
+};
 
 function syncStatText() {
   const t = COPY[lang];
@@ -878,7 +966,7 @@ function renderStage() {
     divider.className = "divider";
     const handle = document.createElement("div");
     handle.className = "handle";
-    handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
+    handle.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
 
     const tagL = document.createElement("span");
     tagL.className = "corner-tag left";
@@ -985,6 +1073,19 @@ function renderBundlePanel(bundle) {
       const code = document.createElement("code");
       code.textContent = issue.raw || "";
       row.append(strong, code);
+      if (issue.kind === "low-contrast" && Array.isArray(s.domAudit?.lowContrastElements) && s.domAudit.lowContrastElements[0]) {
+        const c = s.domAudit.lowContrastElements[0];
+        const sw = document.createElement("span");
+        sw.className = "swatch-row";
+        const fg = document.createElement("span");
+        fg.className = "swatch";
+        fg.style.background = c.foreground || "#000";
+        const bg = document.createElement("span");
+        bg.className = "swatch";
+        bg.style.background = c.background || "#fff";
+        sw.append(fg, bg, document.createTextNode(`${c.contrastRatio}:1 < ${c.requiredRatio}:1 (${c.foreground} / ${c.background})`));
+        row.appendChild(sw);
+      }
       box.appendChild(row);
     }
   }
@@ -1082,9 +1183,17 @@ stageDrop.addEventListener("drop", async (e) => {
   }
 });
 
+document.getElementById("tryAuditDemoBtn").addEventListener("click", () => {
+  renderBundlePanel(DEMO_BROKEN_AUDIT);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
 document.getElementById("bundleCopyFixBtn").addEventListener("click", async () => {
   if (!loadedBundle) return;
-  const text = loadedBundle.fixPrompt?.[lang !== "en" ? "ko" : "en"] || JSON.stringify(loadedBundle.issues || loadedBundle.routes || [], null, 2);
+  const tool = document.getElementById("fixToolSelect")?.value || "universal";
+  const isKo = lang !== "en";
+  const base = loadedBundle.fixPrompt?.[isKo ? "ko" : "en"] || JSON.stringify(loadedBundle.issues || loadedBundle.routes || [], null, 2);
+  const text = tool === "universal" ? base : `${toolPrefixLine(tool, isKo)}\n\n${base}`;
   const ok = await copyTextSafe(text);
   showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
 });
@@ -1125,7 +1234,8 @@ document.getElementById("resetSampleBtn").addEventListener("click", () => {
 });
 
 document.getElementById("copyFixPromptBtn").addEventListener("click", async () => {
-  const ok = await copyTextSafe(buildFixPromptText(activeDiff, lang !== "en"));
+  const tool = document.getElementById("fixToolSelect")?.value || "universal";
+  const ok = await copyTextSafe(buildFixPromptText(activeDiff, lang !== "en", tool));
   showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
 });
 

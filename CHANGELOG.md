@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0
+
+- **Zero-Install Local Chrome CDP Engine (`bin/cdp.mjs`)**: Connects directly to system-installed Chrome, Brave, Edge, or Arc over native Node 22 WebSocket + Chrome DevTools Protocol with zero runtime dependencies and automatic Playwright fallback in CI.
+- **Perceptual Anti-Aliasing Diff & Multi-Region Clustering (`bin/png-pixel.mjs`)**: Added YIQ perceptual color distance with 3×3 neighborhood anti-aliasing detection (`--ignore-aa`, `aaPixels`) and 16×16 connected-component `diffRegions` bounding boxes with numbered heatmap overlays.
+- **Zero-Dependency Accessibility & Broken-Copy DOM Audit (`bin/compare.mjs`)**: Automatically detects WCAG 2.1 AA text contrast failures with ancestor alpha compositing (`low-contrast`), leaked runtime placeholder tokens (`broken-copy`: `undefined`, `$undefined`, `NaN`, `[object Object]`), WCAG 2.5.8 undersized touch targets `< 24×24px` (`small-target`), unlabeled interactive controls (`unlabeled-control`), occluded CTAs (`cta-occluded`), clipped text (`text-clipped`), mobile horizontal overflow, blank screens, broken images, and console/HTTP errors.
+- **Declarative E2E Interaction Steps (`--step` / `flowSteps`)**: Supports `fill:<sel>=<val>`, `click:<sel>`, `wait:<ms>`, and `assert-text:<sel>=<text>` across CLI (`compare`, `audit`), MCP (`proofrun_compare`, `proofrun_audit`), TypeScript SDK (`types/index.d.ts`), and GitHub Composite Action (`action.yml`).
+- **Multi-Route Site Audit & 0–100 Health Scorecard (`proofrun audit`)**: Audits multiple routes or auto-discovers same-origin links, computes a deterministic 0–100 Health Score (`A`–`F`), generates single-file `scorecard.html` + `audit.json` (PBP v1), and compiles a master AI fix prompt.
+- **1-Click AI Fix Prompt Compiler (`proofrun fix-prompt`)**: Deterministic, zero-LLM prompt compiler targeting `universal`, `lovable`, `v0`, `cursor`, and `claude-code`.
+- **Serverless Web Studio 2.0 (`docs/index.html`, `viewer/index.html`) & Upgraded Local Studio (`proofrun ui`)**:
+  - Client-side Canvas YIQ AA toggle (`<input type="checkbox" switch>`), multi-region heatmap boxes, 1-click Broken-UI Audit Demo, AI Builder selector, PBP v1 `compare.json`/`audit.json` inspector, and SHA-256 Sign-Off Receipt export.
+  - Local Studio (`proofrun ui`) adds integrated Site Audit (0–100 Health Score) mode, YIQ AA toggle, per-tool AI Fix Prompt copy, and WCAG AA 100/100 verified light/dark UI.
+- **GitHub Composite Action (`action.yml`) & TypeScript SDK (`proofrun/sdk`)**: Zero-install PR visual proof action supporting `ignore-aa`, `click`, `steps`, `mask`, `freeze-animations`, `color-scheme`, and Release asset attachment, plus strict TypeScript definitions (`types/index.d.ts`) and Open Proof Bundle Protocol v1 (`schemas/pbp-v1.schema.json`).
+
 ## 0.9.0
 
 - Added `proofrun ui` (`bin/ui.mjs`, `proofrun/ui`): zero-dependency local one-click web studio

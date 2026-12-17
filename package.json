@@ -1,7 +1,7 @@
 {
   "name": "proofrun",
   "version": "1.0.0",
-  "description": "Zero-install Before/After visual diff & PR proof verifier for AI coding agents and developers",
+  "description": "Zero-install Before/After visual diff, WCAG accessibility audit, 0-100 site health scorecard, and 1-click AI fix prompts for non-developers, vibe-coders, and AI coding agents",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "bin": {
@@ -51,18 +51,26 @@
     "type": "git",
     "url": "git+https://github.com/solve-for-x-labs/proofrun.git"
   },
-  "homepage": "https://github.com/solve-for-x-labs/proofrun#readme",
+  "homepage": "https://solve-for-x-labs.github.io/proofrun/",
   "bugs": {
     "url": "https://github.com/solve-for-x-labs/proofrun/issues"
   },
   "keywords": [
     "visual-testing",
-    "playwright",
-    "mcp",
+    "visual-regression",
+    "vibe-coding",
+    "wcag",
+    "accessibility",
+    "zero-install",
+    "chrome-cdp",
     "screenshot-diff",
+    "site-audit",
     "qa-automation",
-    "agent",
-    "agentic",
+    "mcp",
+    "cursor",
+    "lovable",
+    "ai-agents",
+    "playwright",
     "provenance",
     "human-in-the-loop",
     "developer-tools"

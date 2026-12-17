@@ -1,43 +1,84 @@
 # ProofRun
 
-**Zero-install Before/After visual diff and PR proof verifier for AI coding agents and developers.**
+**Zero-install visual QA, WCAG accessibility audit, 0–100 site health scorecard, and 1-click AI fix prompts — built for non-developers, vibe-coders, and AI coding agents.**
 
-[한국어](README.ko.md) · [Live Slider Preview](https://solve-for-x-labs.github.io/proofrun/)
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
+[![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
+[![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
+[![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-ProofRun drives the **Chrome, Brave, Edge, or Arc already installed on your machine** over pure Node 22 WebSocket + Chrome DevTools Protocol — **no `npm install playwright`, no 400MB browser download, zero runtime dependencies**.
-
-Compare two URLs or snapshot a local baseline before an AI agent edits your UI, inspect changes with a clean **Before / After slider and pixel-diff heatmap**, automatically block **blank screens, mobile horizontal overflow, broken images, HTTP 5xx, and console errors**, and paste or post proof straight into GitHub PRs.
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
-## Quickstart
+<p align="center">
+  <img src="docs/assets/studio-slider.png" alt="ProofRun live Before / After visual diff slider studio" width="100%">
+</p>
 
-### 1. Visual Studio in your browser
+**ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your computer via native Node 22 WebSocket + Chrome DevTools Protocol — **no Playwright download, no 400MB browser install, no SaaS login, and zero runtime dependencies**.
+
+Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review agency deliverables as a PM, or guard pull requests in CI, ProofRun catches real visual and accessibility bugs and compiles an exact **1-click AI Fix Prompt** you can paste right back into your builder.
+
+---
+
+## Choose Your Path (10 Seconds to Value)
+
+### Track A — Non-Developers, Vibe-Coders & PMs (Zero Install)
+
+1. **Browser-only (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
+   - Drop any 2 screenshots (**Before / After**) or a PBP v1 bundle (`compare.json` / `audit.json`) — computed 100% locally in Canvas, zero server uploads.
+   - Click **Try Bug Audit Demo** to inspect a real `62/100 (Grade C)` QA audit right away.
+   - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
+   - Export a SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) for client/team approval.
+2. **One-command Local Studio** (live URL diff + 0–100 Site Audit in your own Chrome):
+   ```bash
+   npx proofrun ui
+   ```
+   Opens `http://127.0.0.1:4318` with **Before / After Diff** and **Site Audit (0–100)** tabs, YIQ anti-aliasing toggle, downloadable single-file HTML reports, and 1-click AI Fix Prompts.
+
+👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
+
+---
+
+### Track B — Developers, CI & AI Coding Agents
+
+#### 1. Multi-Route Site Audit & 0–100 Health Scorecard
 ```bash
-node bin/proofrun.mjs ui
-```
-Opens a clean white single-canvas Before / After comparator at `http://127.0.0.1:4318`. Paste any two URLs (or save a local baseline first) and drag the slider.
+# Audit multiple routes (or auto-discover same-origin links) on Desktop + Mobile
+npx proofrun audit http://localhost:3000 --discover
+npx proofrun audit http://localhost:3000 --routes /,/pricing,/checkout
 
-### 2. Compare two live URLs (e.g. production vs localhost)
+# Compile a tailored AI fix prompt from any audit.json or compare.json
+npx proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
+```
+
+<p align="center">
+  <img src="docs/assets/audit-scorecard.png" alt="ProofRun Site Audit 0-100 Scorecard catching WCAG low contrast, leaked NaN copy, small touch targets, and occluded CTAs" width="100%">
+</p>
+
+#### 2. Before / After Visual Diff with YIQ Anti-Aliasing & Multi-Region Clustering
 ```bash
-node bin/proofrun.mjs compare https://your-prod.app http://localhost:3000
+# Compare production vs local preview, filtering 1px font smoothing noise
+npx proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
+
+# Or save a baseline before editing, then compare after changes
+npx proofrun baseline http://localhost:3000
+npx proofrun compare http://localhost:3000 --ignore-aa
+
+# Run declarative E2E steps before capturing & auditing
+npx proofrun compare http://localhost:3000 \
+  --step "fill:#email=demo@example.com" \
+  --step "click:button[type=submit]" \
+  --step "wait:300" \
+  --step "assert-text:h1=Order Summary"
 ```
 
-### 3. Snapshot before edits, verify after edits
-```bash
-# Before you or an AI agent touches UI code
-node bin/proofrun.mjs baseline http://localhost:3000
+<p align="center">
+  <img src="docs/assets/diff-regions.png" alt="ProofRun Diff Regions heatmap with YIQ anti-aliasing filter enabled" width="100%">
+</p>
 
-# After editing — diffs desktop & mobile, blocks broken layouts
-node bin/proofrun.mjs compare http://localhost:3000
-
-# Print or post clean Markdown summary to your GitHub PR
-node bin/proofrun.mjs pr
-node bin/proofrun.mjs pr --post --attach
-```
-
-### 4. GitHub Actions (Zero-Install CI)
-Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bucket, no SaaS keys. See [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml) for a full workflow.
+#### 3. Zero-Install GitHub Actions PR Visual Proof
+Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. See [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml).
 
 ```yaml
 - uses: solve-for-x-labs/proofrun@v1
@@ -46,61 +87,75 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright download, no S3 bu
   with:
     before-url: https://your-prod.example.com
     after-url: https://your-preview.example.com
+    freeze-animations: "true"
+    ignore-aa: "true"
     post-comment: "true"
     attach: "true"
 ```
 
+#### 4. MCP Server (Cursor · Claude Code · Windsurf)
+Add ProofRun to your MCP config so your AI coding agent verifies its own UI changes before declaring victory:
+
+```json
+{
+  "mcpServers": {
+    "proofrun": {
+      "command": "npx",
+      "args": ["-y", "proofrun", "mcp"]
+    }
+  }
+}
+```
+Exposes `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`.
+
+#### 5. Programmatic TypeScript / ESM SDK
+```ts
+import { runVisualCompare, runSiteAudit, buildFixPrompt } from "proofrun/sdk";
+
+const audit = await runSiteAudit({
+  afterUrl: "http://localhost:3000",
+  routes: ["/", "/pricing"],
+  ignoreAntialiasing: true,
+  flowSteps: [{ action: "click", selector: "button[data-plan=pro]" }]
+});
+
+console.log(audit.healthScore, audit.grade, audit.verdict);
+const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang: "en" });
+```
+
 ---
 
-## Why ProofRun
+## What ProofRun Verifies Automatically
 
-- **Zero Browser Setup**: Automatically finds Chrome, Brave, Edge, or Arc on macOS, Windows, and Linux using built-in Node 22+ `WebSocket` + CDP (falls back to Playwright if installed in CI).
-- **Real Visual Truth, Not Mocked Unit Tests**:
-  - Interactive **Slider / Side-by-Side / Pixel Diff Heatmap** HTML report (`report.html`, self-contained with embedded PNGs)
-  - Pure-Node PNG **blank-screen detection** (catches white/black crash screens even on HTTP 200)
-  - **Mobile horizontal overflow & DOM geometry audit** (`scrollWidth > innerWidth`, occluded CTA buttons via hit-testing, and clipped headings/labels)
-  - **1-Click AI Fix Prompt Compiler** (`proofrun fix-prompt`) turning failures + spatial `diffBounds` into copy-pasteable prompts for Lovable, v0, Cursor, or Claude Code
-  - **Serverless Browser Studio** (`viewer/index.html` & live GitHub Pages preview): drag & drop 2 screenshots for instant client-side Canvas diff, slider/heatmap, AI fix prompt copy, and PBP v1 Sign-Off Receipt
-  - **Open Proof Bundle Protocol v1** (`schemas/pbp-v1.schema.json`, Draft 2020-12 JSON Schema)
-  - Broken `<img>`, HTTP 4xx/5xx, and JS console/page error capture
-- **Git-Freshness & AI Agent Guard**:
-  - Binds every comparison to your exact Git `HEAD` + working-tree + untracked-file SHA-256 hash — editing a file after verification automatically invalidates stale proof.
-  - Built-in stdio **MCP server** (`proofrun mcp`) exposing `proofrun_baseline`, `proofrun_compare`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`.
-  - Built-in **Claude Code Stop / PreToolUse hook** (`proofrun hook claude`) to block finishing or pushing broken/unverified UI.
+| Category | Checks Included |
+| --- | --- |
+| **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
+| **Accessibility (WCAG 2.1 & 2.5.8)** | **Low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls** |
+| **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
+| **Runtime & E2E Integrity** | Declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
+| **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
 
 ---
 
 ## CLI Reference
 
-| Command | Purpose |
+| Command | Description |
 | --- | --- |
-| `proofrun ui` | Launch clean local Before / After visual comparator (`127.0.0.1` only) |
-| `proofrun compare <before> <after>` | Capture desktop + mobile diff, heatmap PNG, `report.html`, and `pr-comment.md` (supports `--click <selector>`) |
-| `proofrun audit <url> [--routes /,/pricing]` | Multi-route full-site QA audit with 0-100 Health Score, `scorecard.html`, and Master AI Fix Prompt |
-| `proofrun baseline <url>` | Save a Before visual snapshot to `.proofrun/baseline/` |
-| `proofrun compare <after>` | Diff `<after>` against the saved baseline |
-| `proofrun pr [--post]` | Output or post Before / After Markdown table to the current GitHub PR |
-| `proofrun fix-prompt [compare.json]` | Compile a copy-pasteable AI fix prompt (`--tool universal\|cursor\|lovable\|v0\|claude-code`) |
-| `proofrun check <url>` | Single-URL desktop + mobile visual verification |
-| `proofrun doctor` | Verify Node 22+, Git, and detected local Chrome/Edge/Brave |
-| `proofrun mcp` | Start zero-dependency stdio MCP server for AI coding agents |
-| `proofrun hook claude` | Claude Code `Stop` / `PreToolUse` freshness & visual proof gate |
-| `proofrun record -- <cmd>` | Bind any test/build command to live Git working-tree fingerprint |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`) with Before/After Diff & 0–100 Site Audit |
+| `proofrun audit <url>` | Multi-route Site QA Audit (`--routes`, `--discover`, `--step`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG audit, `report.html`, `pr-comment.md` |
+| `proofrun baseline <url>` | Save a local Before baseline before editing UI |
+| `proofrun compare <after>` | Compare current URL against the saved baseline |
+| `proofrun fix-prompt [file]` | Compile 1-click AI fix prompt (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
+| `proofrun pr [--post --attach]` | Output or post GitHub PR visual proof comment with attached screenshots |
+| `proofrun doctor` | Check Node 22+, Git, and detected system Chrome/Brave/Edge/Arc |
+| `proofrun mcp` | Start stdio JSON-RPC 2.0 MCP server for AI coding agents |
+| `proofrun hook claude` | Fail-closed Stop / PreToolUse guard blocking unverified or stale commits/pushes |
 
 ---
 
-## Programmatic TypeScript SDK
+## Requirements & License
 
-```ts
-import { auditSite, compareUrls, compileFixPrompt, validateProofBundle } from "proofrun/sdk";
-```
-
-Ships strict TypeScript definitions (`types/index.d.ts`) and a zero-dependency PBP v1 bundle validator (`validateProofBundle`).
-
-## Development
-
-```bash
-npm test
-```
-
-MIT License.
+- **Node.js 22+** (uses built-in WebSocket, `node:test`, `node:zlib`, `node:crypto` — 0 runtime dependencies)
+- **Chrome, Brave, Edge, or Arc** installed locally (or optional Playwright fallback in CI)
+- **MIT License** · [CHANGELOG](CHANGELOG.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)
