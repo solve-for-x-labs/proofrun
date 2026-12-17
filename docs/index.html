@@ -118,6 +118,45 @@
       display: inline-flex; align-items: center; gap: 6px;
       font-size: 12.5px; font-weight: 700; color: var(--ink-2);
     }
+    .aa-switch {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+    }
+    input[type="checkbox"][switch] {
+      accent-color: var(--accent);
+      margin: 0;
+      cursor: pointer;
+    }
+    input[type="checkbox"][switch]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    input[type="checkbox"][switch].switch-fallback {
+      appearance: none;
+      width: 34px; height: 20px; border-radius: 999px;
+      background: var(--line-strong); position: relative;
+      transition: background .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback::after {
+      content: ""; position: absolute; top: 2px; left: 2px;
+      width: 16px; height: 16px; border-radius: 999px; background: #fff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+      transition: transform .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback:checked { background: var(--accent); }
+    input[type="checkbox"][switch].switch-fallback:checked::after { transform: translateX(14px); }
+    .bundle-panel {
+      margin-top: 18px; background: var(--stage); border: 1px solid var(--line);
+      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .bundle-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .bundle-issues { display: flex; flex-direction: column; gap: 8px; }
+    .issue-row {
+      background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--fail);
+      border-radius: 9px; padding: 9px 11px; font-size: 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .issue-row code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); word-break: break-all; }
     .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
 
     .stage {
@@ -251,6 +290,10 @@
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
       </div>
       <div class="bar-right">
+        <label class="aa-switch">
+          <input id="ignoreAaToggle" type="checkbox" switch>
+          <span data-i18n="ignoreAa">안티앨리어싱 제외</span>
+        </label>
         <span class="stat-chip"><span class="dot"></span><span id="diffStatText" data-i18n="diffStat">4.8% 변경 · 오류 0</span></span>
       </div>
     </div>
@@ -266,6 +309,10 @@
             <span data-i18n="pickAfter">After 선택</span>
             <input id="afterFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
           </label>
+          <label class="file-btn outline">
+            <span data-i18n="pickBundle">PBP v1 열기</span>
+            <input id="bundleFileInput" type="file" accept=".json,application/json" class="sr-only">
+          </label>
           <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
         </div>
         <div class="studio-group">
@@ -274,6 +321,19 @@
         </div>
       </div>
     </div>
+    <section id="bundlePanel" class="bundle-panel" hidden>
+      <div class="bundle-head">
+        <div>
+          <strong id="bundleTitle"></strong>
+          <div id="bundleMeta" style="font-size:12.5px;color:var(--ink-3)"></div>
+        </div>
+        <div class="studio-group">
+          <button type="button" id="bundleCopyFixBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+          <button type="button" id="bundleSignOffBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
+        </div>
+      </div>
+      <div id="bundleIssues" class="bundle-issues"></div>
+    </section>
   </section>
 
   <section class="cmds">
@@ -316,9 +376,13 @@ const COPY = {
     mSlider: "슬라이더",
     mSide: "나란히",
     mDiff: "차이 강조",
-    diffStat: "4.8% 변경 · 오류 0",
+    ignoreAa: "안티앨리어싱 제외",
+    aaFiltered: "AA 제외",
+    regionsLabel: "구역",
+    diffStat: "4.8% 변경 · 3개 구역 · 오류 0",
     pickBefore: "Before 선택",
     pickAfter: "After 선택",
+    pickBundle: "PBP v1 열기",
     resetSample: "샘플 복원",
     copyFix: "AI 수정 프롬프트 복사",
     saveReceipt: "승인 영수증 저장",
@@ -342,9 +406,13 @@ const COPY = {
     mSlider: "Slider",
     mSide: "Side by side",
     mDiff: "Diff",
-    diffStat: "4.8% changed · 0 errors",
+    ignoreAa: "Ignore anti-aliasing",
+    aaFiltered: "AA filtered",
+    regionsLabel: "regions",
+    diffStat: "4.8% changed · 3 regions · 0 errors",
     pickBefore: "Choose Before",
     pickAfter: "Choose After",
+    pickBundle: "Open PBP v1",
     resetSample: "Reset sample",
     copyFix: "Copy AI Fix Prompt",
     saveReceipt: "Save Sign-Off Receipt",
@@ -409,16 +477,24 @@ const SAMPLE_STATE = {
   height: 470,
   sameDimensions: true,
   diffPixels: 19852,
+  aaPixels: 0,
   totalPixels: 413600,
   diffRatio: 0.048,
   diffPercent: 4.8,
   diffBounds: { x: 56, y: 138, width: 768, height: 256 },
+  diffRegions: [
+    { x: 618, y: 346, width: 206, height: 46, diffPixels: 9528, share: 0.48, band: "bottom" },
+    { x: 56, y: 252, width: 180, height: 28, diffPixels: 6750, share: 0.34, band: "middle" },
+    { x: 56, y: 138, width: 230, height: 36, diffPixels: 3574, share: 0.18, band: "top" }
+  ],
   regionSummary: { top: 0.18, middle: 0.34, bottom: 0.48 }
 };
 
 let activeDiff = { ...SAMPLE_STATE };
+let loadedBundle = null;
 let customBefore = null;
 let customAfter = null;
+let ignoreAntialiasing = false;
 let lang = "ko";
 let mode = "slider";
 let splitPct = 52;
@@ -495,7 +571,115 @@ function loadImage(src) {
   });
 }
 
-function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
+function yiqDelta(data1, i1, data2, i2, yOnly = false) {
+  const r = data1[i1] - data2[i2];
+  const g = data1[i1 + 1] - data2[i2 + 1];
+  const b = data1[i1 + 2] - data2[i2 + 2];
+  const y = r * 0.29889531 + g * 0.58662247 + b * 0.11448223;
+  if (yOnly) return y;
+  const i = r * 0.59597799 - g * 0.2741761 - b * 0.32180189;
+  const q = r * 0.21147017 - g * 0.52261711 + b * 0.31114694;
+  return 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q;
+}
+
+function hasManySiblings(data, x, y, width, height) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const npos = (ny * width + nx) * 4;
+      if (data[pos] === data[npos] && data[pos + 1] === data[npos + 1] && data[pos + 2] === data[npos + 2] && data[pos + 3] === data[npos + 3]) {
+        zeroes += 1;
+        if (zeroes > 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isAntialiasedPixel(data1, x, y, width, height, data2) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  let min = 0, max = 0, minX = 0, minY = 0, maxX = 0, maxY = 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const d = yiqDelta(data1, pos, data1, (ny * width + nx) * 4, true);
+      if (d === 0) {
+        zeroes += 1;
+        if (zeroes > 2) return false;
+      } else if (d < min) {
+        min = d; minX = nx; minY = ny;
+      } else if (d > max) {
+        max = d; maxX = nx; maxY = ny;
+      }
+    }
+  }
+  if (min === 0 || max === 0) return false;
+  return (hasManySiblings(data1, minX, minY, width, height) && hasManySiblings(data2, minX, minY, width, height)) ||
+    (hasManySiblings(data1, maxX, maxY, width, height) && hasManySiblings(data2, maxX, maxY, width, height));
+}
+
+function clusterDiffCells(cells, cols, rows, width, height, totalDiffPixels, maxRegions = 5) {
+  if (!totalDiffPixels) return [];
+  const visited = new Uint8Array(cols * rows);
+  const rawClusters = [];
+  const thirdH = height / 3;
+  for (let cy = 0; cy < rows; cy += 1) {
+    for (let cx = 0; cx < cols; cx += 1) {
+      const idx = cy * cols + cx;
+      if (!cells[idx] || visited[idx]) continue;
+      const queue = [idx];
+      visited[idx] = 1;
+      let minX = width, minY = height, maxX = -1, maxY = -1, count = 0;
+      while (queue.length > 0) {
+        const cur = queue.pop();
+        const c = cells[cur];
+        count += c.count;
+        if (c.minX < minX) minX = c.minX;
+        if (c.minY < minY) minY = c.minY;
+        if (c.maxX > maxX) maxX = c.maxX;
+        if (c.maxY > maxY) maxY = c.maxY;
+        const ux = cur % cols;
+        const uy = (cur - ux) / cols;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (!dx && !dy) continue;
+            const nx = ux + dx, ny = uy + dy;
+            if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+            const nidx = ny * cols + nx;
+            if (cells[nidx] && !visited[nidx]) {
+              visited[nidx] = 1;
+              queue.push(nidx);
+            }
+          }
+        }
+      }
+      const centerY = (minY + maxY) / 2;
+      const band = centerY < thirdH ? "top" : (centerY < thirdH * 2 ? "middle" : "bottom");
+      rawClusters.push({
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+        diffPixels: count,
+        share: Number((count / totalDiffPixels).toFixed(4)),
+        band
+      });
+    }
+  }
+  rawClusters.sort((a, b) => b.diffPixels - a.diffPixels);
+  return rawClusters.slice(0, maxRegions);
+}
+
+function computeCanvasDiff(beforeImg, afterImg, opts = {}) {
+  const channelTolerance = typeof opts === "number" ? opts : (opts.channelTolerance ?? 10);
+  const useAaFilter = typeof opts === "object" && Boolean(opts.ignoreAntialiasing);
   const width = Math.max(beforeImg.naturalWidth || beforeImg.width, afterImg.naturalWidth || afterImg.width);
   const height = Math.max(beforeImg.naturalHeight || beforeImg.height, afterImg.naturalHeight || afterImg.height);
   const sameDimensions = (beforeImg.naturalWidth === afterImg.naturalWidth) && (beforeImg.naturalHeight === afterImg.naturalHeight);
@@ -521,7 +705,13 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
   const outImg = ctxOut.createImageData(width, height);
   const out = outImg.data;
 
+  const cellSize = 16;
+  const cols = Math.max(1, Math.ceil(width / cellSize));
+  const rows = Math.max(1, Math.ceil(height / cellSize));
+  const cells = new Array(cols * rows).fill(null);
+
   let diffPixels = 0;
+  let aaPixels = 0;
   let minX = width, minY = height, maxX = -1, maxY = -1;
   let topCount = 0, midCount = 0, botCount = 0;
   const thirdH = height / 3;
@@ -535,7 +725,16 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
         Math.abs(dataA[i + 2] - dataB[i + 2]),
         Math.abs(dataA[i + 3] - dataB[i + 3])
       );
-      if (delta > channelTolerance) {
+      let isDiff = delta > channelTolerance;
+      if (isDiff && useAaFilter) {
+        const aa = isAntialiasedPixel(dataA, x, y, width, height, dataB) ||
+          isAntialiasedPixel(dataB, x, y, width, height, dataA);
+        if (aa) {
+          aaPixels += 1;
+          isDiff = false;
+        }
+      }
+      if (isDiff) {
         diffPixels += 1;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -544,6 +743,17 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
         if (y < thirdH) topCount += 1;
         else if (y < thirdH * 2) midCount += 1;
         else botCount += 1;
+        const cIdx = Math.floor(y / cellSize) * cols + Math.floor(x / cellSize);
+        let cell = cells[cIdx];
+        if (!cell) {
+          cell = { minX: x, minY: y, maxX: x, maxY: y, count: 0 };
+          cells[cIdx] = cell;
+        }
+        cell.count += 1;
+        if (x < cell.minX) cell.minX = x;
+        if (x > cell.maxX) cell.maxX = x;
+        if (y < cell.minY) cell.minY = y;
+        if (y > cell.maxY) cell.maxY = y;
         out[i] = 239; out[i + 1] = 68; out[i + 2] = 68; out[i + 3] = 235;
       } else {
         const lum = Math.round(0.299 * dataB[i] + 0.587 * dataB[i + 1] + 0.114 * dataB[i + 2]);
@@ -554,6 +764,31 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
   }
   ctxOut.putImageData(outImg, 0, 0);
 
+  const diffRegions = clusterDiffCells(cells, cols, rows, width, height, diffPixels, 5);
+  if (diffRegions.length > 0) {
+    ctxOut.save();
+    ctxOut.strokeStyle = "#dc2626";
+    ctxOut.lineWidth = Math.max(1.5, Math.min(3, width / 400));
+    ctxOut.setLineDash([6, 4]);
+    ctxOut.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    diffRegions.forEach((reg, idx) => {
+      const pad = 2;
+      const rx = Math.max(1, reg.x - pad);
+      const ry = Math.max(1, reg.y - pad);
+      const rw = Math.min(width - rx - 1, reg.width + pad * 2);
+      const rh = Math.min(height - ry - 1, reg.height + pad * 2);
+      ctxOut.strokeRect(rx, ry, rw, rh);
+      const tag = `#${idx + 1}`;
+      const tw = ctxOut.measureText(tag).width + 8;
+      const ty = Math.max(16, ry);
+      ctxOut.fillStyle = "#dc2626";
+      ctxOut.fillRect(rx, ty - 15, tw, 15);
+      ctxOut.fillStyle = "#ffffff";
+      ctxOut.fillText(tag, rx + 4, ty - 3);
+    });
+    ctxOut.restore();
+  }
+
   const totalPixels = width * height;
   const diffRatio = totalPixels > 0 ? Number((diffPixels / totalPixels).toFixed(6)) : 0;
   const diffPercent = Number((diffRatio * 100).toFixed(2));
@@ -562,10 +797,13 @@ function computeCanvasDiff(beforeImg, afterImg, channelTolerance = 10) {
     height,
     sameDimensions,
     diffPixels,
+    aaPixels,
+    ignoreAntialiasing: useAaFilter,
     totalPixels,
     diffRatio,
     diffPercent,
     diffBounds: diffPixels > 0 ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null,
+    diffRegions,
     regionSummary: diffPixels > 0
       ? {
           top: Number((topCount / diffPixels).toFixed(4)),
@@ -586,22 +824,32 @@ function buildFixPromptText(state, isKo) {
     [isKo ? "중단" : "middle", Math.round(r.middle * 100)],
     [isKo ? "하단" : "bottom", Math.round(r.bottom * 100)]
   ].filter(([, pct]) => pct > 0).map(([label, pct]) => `${label} ${pct}%`).join(", ");
+  const regions = Array.isArray(state.diffRegions) && state.diffRegions.length > 0
+    ? `\n- ${isKo ? "분리된 변경 구역" : "Separated diff regions"} (${state.diffRegions.length}): ` +
+      state.diffRegions.map((c, idx) => `#${idx + 1} ${c.x},${c.y} ${c.width}×${c.height}`).join(", ")
+    : "";
 
   return isKo
-    ? `ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요.\n\n- 비교: ${state.beforeName} → ${state.afterName} (${state.width}×${state.height})\n- 픽셀 변화: ${state.diffPercent}% · 변경 영역 ${area}${bands ? ` (${bands})` : ""}\n- 완료 기준: 레이아웃 넘침·텍스트 잘림·가려진 클릭 버튼 0건 유지`
-    : `Review the ProofRun visual diff and fix any unintended UI regressions.\n\n- Compare: ${state.beforeName} -> ${state.afterName} (${state.width}×${state.height})\n- Pixel diff: ${state.diffPercent}% · area ${area}${bands ? ` (${bands})` : ""}\n- Acceptance: 0 overflow, 0 clipped text, 0 occluded CTA buttons`;
+    ? `ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요.\n\n- 비교: ${state.beforeName} → ${state.afterName} (${state.width}×${state.height})\n- 픽셀 변화: ${state.diffPercent}% · 변경 영역 ${area}${bands ? ` (${bands})` : ""}${regions}\n- 완료 기준: 레이아웃 넘침·텍스트 잘림·가려진 클릭 버튼 0건 유지`
+    : `Review the ProofRun visual diff and fix any unintended UI regressions.\n\n- Compare: ${state.beforeName} -> ${state.afterName} (${state.width}×${state.height})\n- Pixel diff: ${state.diffPercent}% · area ${area}${bands ? ` (${bands})` : ""}${regions}\n- Acceptance: 0 overflow, 0 clipped text, 0 occluded CTA buttons`;
 }
 
 function syncStatText() {
   const t = COPY[lang];
   const stat = document.getElementById("diffStatText");
-  if (!activeDiff.isCustom) {
+  if (!activeDiff.isCustom && !ignoreAntialiasing) {
     stat.textContent = t.diffStat;
     return;
   }
   const b = activeDiff.diffBounds;
+  const regPart = Array.isArray(activeDiff.diffRegions) && activeDiff.diffRegions.length > 0
+    ? ` · ${activeDiff.diffRegions.length} ${t.regionsLabel}`
+    : "";
+  const aaPart = activeDiff.aaPixels > 0 ? ` · ${t.aaFiltered} ${activeDiff.aaPixels}px` : "";
   const box = b ? ` · ${b.x},${b.y} ${b.width}×${b.height}` : "";
-  stat.textContent = activeDiff.diffPixels === 0 ? t.unchanged : `${activeDiff.diffPercent}% ${t.changed}${box}`;
+  stat.textContent = activeDiff.diffPixels === 0
+    ? `${t.unchanged}${aaPart}`
+    : `${activeDiff.diffPercent}% ${t.changed}${regPart}${aaPart}${box}`;
 }
 
 function renderStage() {
@@ -689,18 +937,64 @@ function renderStage() {
 }
 
 async function applyCustomPair() {
-  if (!customBefore || !customAfter) return;
-  const [imgB, imgA] = await Promise.all([loadImage(customBefore.url), loadImage(customAfter.url)]);
-  const diff = computeCanvasDiff(imgB, imgA);
+  const srcB = customBefore ? customBefore.url : SAMPLE_STATE.beforeSrc;
+  const srcA = customAfter ? customAfter.url : SAMPLE_STATE.afterSrc;
+  if (!srcB || !srcA) return;
+  const [imgB, imgA] = await Promise.all([loadImage(srcB), loadImage(srcA)]);
+  const diff = computeCanvasDiff(imgB, imgA, { ignoreAntialiasing });
   activeDiff = {
-    isCustom: true,
-    beforeName: customBefore.name,
-    afterName: customAfter.name,
-    beforeSrc: customBefore.url,
-    afterSrc: customAfter.url,
+    isCustom: Boolean(customBefore && customAfter),
+    beforeName: customBefore ? customBefore.name : SAMPLE_STATE.beforeName,
+    afterName: customAfter ? customAfter.name : SAMPLE_STATE.afterName,
+    beforeSrc: srcB,
+    afterSrc: srcA,
     ...diff
   };
   renderStage();
+}
+
+function renderBundlePanel(bundle) {
+  loadedBundle = bundle;
+  const panel = document.getElementById("bundlePanel");
+  if (!bundle) {
+    panel.hidden = true;
+    return;
+  }
+  const isKo = lang !== "en";
+  panel.hidden = false;
+  const isAudit = bundle.kind === "proofrun-site-audit";
+  const isCompare = bundle.kind === "proofrun-visual-compare" || bundle.kind === "proofrun-signoff-receipt";
+  const scorePart = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
+  document.getElementById("bundleTitle").textContent = `${bundle.verdict || "PASS"}${scorePart} — ${bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1"}`;
+  document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt || ""].filter(Boolean).join(" · ");
+
+  const surfaces = isAudit
+    ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
+    : (isCompare ? (bundle.surfaces || []) : []);
+  const box = document.getElementById("bundleIssues");
+  box.innerHTML = "";
+  let totalRendered = 0;
+  for (const s of surfaces) {
+    for (const issue of s.issues || []) {
+      totalRendered += 1;
+      const row = document.createElement("div");
+      row.className = "issue-row";
+      const strong = document.createElement("strong");
+      const prefix = s._route ? `${s._route} · ${s.id}` : s.id;
+      strong.textContent = `[${prefix}] ${isKo ? (issue.titleKo || issue.titleEn || issue.kind) : (issue.titleEn || issue.titleKo || issue.kind)}`;
+      const code = document.createElement("code");
+      code.textContent = issue.raw || "";
+      row.append(strong, code);
+      box.appendChild(row);
+    }
+  }
+  if (totalRendered === 0) {
+    const row = document.createElement("div");
+    row.className = "issue-row";
+    row.style.borderLeftColor = "var(--pass)";
+    row.textContent = isKo ? "감지된 차단 문제가 없습니다." : "No blocking issues detected.";
+    box.appendChild(row);
+  }
 }
 
 function applyLang() {
@@ -746,18 +1040,81 @@ document.getElementById("afterFileInput").addEventListener("change", (e) => {
   applyCustomPair();
 });
 
+document.getElementById("bundleFileInput").addEventListener("change", async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try {
+    renderBundlePanel(JSON.parse(await f.text()));
+  } catch {
+    showToast("Invalid JSON");
+  }
+});
+
+const aaToggle = document.getElementById("ignoreAaToggle");
+if (!("switch" in HTMLInputElement.prototype)) {
+  aaToggle.setAttribute("role", "switch");
+  aaToggle.classList.add("switch-fallback");
+}
+aaToggle.addEventListener("change", async () => {
+  ignoreAntialiasing = aaToggle.checked;
+  await applyCustomPair();
+});
+
 const stageDrop = document.getElementById("stageDrop");
 stageDrop.addEventListener("dragover", (e) => { e.preventDefault(); stageDrop.classList.add("dragover"); });
 stageDrop.addEventListener("dragleave", () => stageDrop.classList.remove("dragover"));
-stageDrop.addEventListener("drop", (e) => {
+stageDrop.addEventListener("drop", async (e) => {
   e.preventDefault();
   stageDrop.classList.remove("dragover");
-  const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  const all = [...(e.dataTransfer?.files || [])];
+  const jsonFile = all.find((f) => f.name.endsWith(".json"));
+  if (jsonFile) {
+    try {
+      renderBundlePanel(JSON.parse(await jsonFile.text()));
+      return;
+    } catch {}
+  }
+  const files = all.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
   if (files.length >= 2) {
     customBefore = { name: files[0].name, url: URL.createObjectURL(files[0]) };
     customAfter = { name: files[1].name, url: URL.createObjectURL(files[1]) };
     applyCustomPair();
   }
+});
+
+document.getElementById("bundleCopyFixBtn").addEventListener("click", async () => {
+  if (!loadedBundle) return;
+  const text = loadedBundle.fixPrompt?.[lang !== "en" ? "ko" : "en"] || JSON.stringify(loadedBundle.issues || loadedBundle.routes || [], null, 2);
+  const ok = await copyTextSafe(text);
+  showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
+});
+document.getElementById("bundleSignOffBtn").addEventListener("click", async () => {
+  if (!loadedBundle) return;
+  const surfaces = loadedBundle.kind === "proofrun-site-audit"
+    ? (loadedBundle.routes || []).flatMap((r) => r.surfaces || [])
+    : (loadedBundle.surfaces || []);
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: loadedBundle.verdict || "PASS",
+    status: loadedBundle.status || "PASSED",
+    capturedAt: new Date().toISOString(),
+    fingerprint: loadedBundle.fingerprint || { gitHead: null, dirty: false },
+    surfaces: surfaces.length ? surfaces : [{ id: "bundle", ok: true, diffPixels: 0, totalPixels: 0, diffRatio: 0, diffPercent: 0, issues: [] }],
+    signOff: {
+      decision: "APPROVED",
+      signedAt: new Date().toISOString(),
+      bundleSha256: loadedBundle.artifactSha256 || await sha256Text(JSON.stringify(loadedBundle))
+    }
+  };
+  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  showToast(COPY[lang].receiptSaved);
 });
 
 document.getElementById("resetSampleBtn").addEventListener("click", () => {
@@ -791,10 +1148,12 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
       viewport: { width: activeDiff.width, height: activeDiff.height },
       ok: true,
       diffPixels: activeDiff.diffPixels,
+      aaPixels: activeDiff.aaPixels || 0,
       totalPixels: activeDiff.totalPixels,
       diffRatio: activeDiff.diffRatio,
       diffPercent: activeDiff.diffPercent,
       diffBounds: activeDiff.diffBounds,
+      diffRegions: activeDiff.diffRegions || [],
       regionSummary: activeDiff.regionSummary,
       sameDimensions: activeDiff.sameDimensions,
       issues: []
