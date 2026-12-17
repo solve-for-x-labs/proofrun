@@ -279,6 +279,32 @@ const RULES = [
     actionEn: "Add null/undefined/NaN guards and format objects before rendering text in this component."
   },
   {
+    id: "small-target",
+    severity: "medium",
+    match: /small-target|undersized touch target|터치 타깃 크기 부족/i,
+    titleKo: "클릭·터치 영역이 너무 작아 모바일에서 누르기 어렵습니다 (WCAG 2.5.8)",
+    titleEn: "Interactive target is smaller than the WCAG 2.5.8 24×24px minimum",
+    meaningKo: "버튼이나 링크의 폭 또는 높이가 24px 미만이라 손가락으로 정확히 누르기 어렵습니다.",
+    meaningEn: "A button, link, or control is smaller than 24×24 CSS pixels.",
+    impactKo: "모바일 사용자가 닫기·메뉴·필터 버튼을 여러 번 헛누르게 되어 이탈합니다.",
+    impactEn: "Mobile visitors mis-tap tiny icons and controls, creating frustration.",
+    actionKo: "해당 요소에 최소 `min-width: 24px; min-height: 24px` (권장 36–44px) 또는 패딩을 추가하세요.",
+    actionEn: "Increase the target size or padding to at least 24×24px (44×44px recommended on mobile)."
+  },
+  {
+    id: "unlabeled-control",
+    severity: "medium",
+    match: /unlabeled-control|unlabeled interactive control|접근성 라벨 누락/i,
+    titleKo: "아이콘 버튼이나 입력창에 접근성 라벨(aria-label)이 빠져 있습니다",
+    titleEn: "Interactive control is missing an accessible name (aria-label / label)",
+    meaningKo: "텍스트가 없는 아이콘 버튼이나 입력 필드에 `aria-label`, `<label>`, `title`이 전혀 없습니다.",
+    meaningEn: "An icon-only button, link, or form input exposes no accessible name to assistive technologies or tests.",
+    impactKo: "스크린 리더 사용자와 자동화 테스트가 버튼의 역할을 식별할 수 없습니다.",
+    impactEn: "Screen readers and keyboard/assistive tools cannot announce what the control does.",
+    actionKo: "아이콘 버튼에는 `aria-label`을, 입력창에는 `<label for=\"...\">`를 추가하세요.",
+    actionEn: "Add `aria-label` to icon-only buttons or associate a `<label>` with form inputs."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
@@ -421,6 +447,20 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `broken-copy: ${first.selector} leaked "${first.token}" in "${first.text}"`
         : `broken-copy: ${step.domAudit.brokenCopyCount} broken text token leak(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.smallTargetCount > 0) {
+      const first = step.domAudit.smallTargets?.[0];
+      const detail = first
+        ? `small-target: ${first.selector} size ${first.width}x${first.height}px < ${first.minPx ?? 24}x${first.minPx ?? 24}px`
+        : `small-target: ${step.domAudit.smallTargetCount} undersized touch target(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.unlabeledControlCount > 0) {
+      const first = step.domAudit.unlabeledControls?.[0];
+      const detail = first
+        ? `unlabeled-control: ${first.selector} (${first.role}) missing accessible name`
+        : `unlabeled-control: ${step.domAudit.unlabeledControlCount} unlabeled interactive control(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {

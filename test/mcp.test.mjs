@@ -248,10 +248,14 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       occludedCount: 0,
       lowContrastCount: 0,
       brokenCopyCount: 0,
+      smallTargetCount: 0,
+      unlabeledControlCount: 0,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
-      brokenCopyElements: []
+      brokenCopyElements: [],
+      smallTargets: [],
+      unlabeledControls: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {

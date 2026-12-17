@@ -117,6 +117,7 @@ export const MCP_TOOLS = Object.freeze([
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (shorthand strings like 'fill:#email=a@b.com', 'click:#go', 'wait:100', 'assert-text:#msg=OK' or step objects)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -138,6 +139,7 @@ export const MCP_TOOLS = Object.freeze([
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before DOM audit and capture" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
@@ -162,6 +164,7 @@ export const MCP_TOOLS = Object.freeze([
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before capture" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
@@ -322,6 +325,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -348,6 +352,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
@@ -389,6 +394,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: Boolean(args.freezeAnimations),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null

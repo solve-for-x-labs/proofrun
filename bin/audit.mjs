@@ -9,6 +9,7 @@ import {
   collectSurfaceIssues,
   normalizeClickSelectors,
   normalizeColorScheme,
+  normalizeFlowSteps,
   normalizeMaskSelectors
 } from "./compare.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
@@ -30,8 +31,10 @@ const ISSUE_PENALTY = {
   console: 10,
   "diff-threshold": 10,
   "low-contrast": 8,
+  "unlabeled-control": 8,
   "text-clipped": 8,
-  "broken-image": 8
+  "broken-image": 8,
+  "small-target": 6
 };
 
 function safeJsonForScript(value) {
@@ -518,6 +521,7 @@ export async function runSiteAudit({
   freezeAnimations = false,
   maskSelectors = [],
   clickSelectors = [],
+  flowSteps = [],
   colorScheme = null,
   launcher = null,
   browserPath = null
@@ -529,6 +533,7 @@ export async function runSiteAudit({
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
+  const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
@@ -584,6 +589,7 @@ export async function runSiteAudit({
             freezeAnimations: resolvedFreeze,
             maskSelectors: resolvedMaskSelectors,
             clickSelectors: resolvedClickSelectors,
+            flowSteps: resolvedFlowSteps,
             colorScheme: resolvedColorScheme
           });
           beforeBytes = capB.pngBytes;
@@ -606,6 +612,7 @@ export async function runSiteAudit({
           freezeAnimations: resolvedFreeze,
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: resolvedClickSelectors,
+          flowSteps: resolvedFlowSteps,
           colorScheme: resolvedColorScheme
         });
 
@@ -732,7 +739,8 @@ export async function runSiteAudit({
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
-      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {})
+      ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
+      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {})
     },
     routes: cleanRoutes
   };
