@@ -87,7 +87,16 @@ test("validateProofBundle validates compare, audit, and browser signoff PBP v1 b
         diffRatio: 2,
         diffPercent: 200,
         regionSummary: { top: 1.5, middle: 0, bottom: 0 },
-        domAudit: { clippedCount: 2, occludedCount: 0, clippedElements: [], occludedCtas: [] },
+        domAudit: {
+          clippedCount: 2,
+          occludedCount: 0,
+          lowContrastCount: 1,
+          brokenCopyCount: 1,
+          clippedElements: [],
+          occludedCtas: [],
+          lowContrastElements: [],
+          brokenCopyElements: []
+        },
         issues: []
       }
     ],
@@ -98,6 +107,8 @@ test("validateProofBundle validates compare, audit, and browser signoff PBP v1 b
   assert.ok(invalid.errors.some((e) => e.includes("artifactSha256")));
   assert.ok(invalid.errors.some((e) => e.includes("diffRatio")));
   assert.ok(invalid.errors.some((e) => e.includes("domAudit.clippedCount")));
+  assert.ok(invalid.errors.some((e) => e.includes("domAudit.lowContrastCount")));
+  assert.ok(invalid.errors.some((e) => e.includes("domAudit.brokenCopyCount")));
 });
 
 test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with strict TypeScript declarations", async () => {

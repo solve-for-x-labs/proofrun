@@ -177,6 +177,8 @@
       "properties": {
         "clippedCount": { "type": "integer", "minimum": 0 },
         "occludedCount": { "type": "integer", "minimum": 0 },
+        "lowContrastCount": { "type": "integer", "minimum": 0 },
+        "brokenCopyCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -205,6 +207,39 @@
               "rect": { "$ref": "#/$defs/rect" }
             }
           }
+        },
+        "lowContrastElements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "contrastRatio", "requiredRatio", "foreground", "background"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "contrastRatio": { "type": "number", "minimum": 1 },
+              "requiredRatio": { "type": "number", "minimum": 1 },
+              "isLargeText": { "type": "boolean" },
+              "fontSizePx": { "type": "number", "minimum": 0 },
+              "foreground": { "type": "string" },
+              "background": { "type": "string" },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
+        },
+        "brokenCopyElements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "token", "text"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "token": { "type": "string" },
+              "text": { "type": "string" },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
         }
       }
     },
@@ -220,6 +255,8 @@
             "broken-image",
             "cta-occluded",
             "text-clipped",
+            "low-contrast",
+            "broken-copy",
             "step-error",
             "network",
             "console",
@@ -258,20 +295,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/diffRegion" }
         },
-        "diffRegion": {
-      "type": "object",
-      "required": ["x", "y", "width", "height", "diffPixels", "share", "band"],
-      "properties": {
-        "x": { "type": "number" },
-        "y": { "type": "number" },
-        "width": { "type": "number", "minimum": 0 },
-        "height": { "type": "number", "minimum": 0 },
-        "diffPixels": { "type": "integer", "minimum": 0 },
-        "share": { "type": "number", "minimum": 0, "maximum": 1 },
-        "band": { "type": "string", "enum": ["top", "middle", "bottom"] }
-      }
-    },
-    "regionSummary": {
+        "regionSummary": {
           "oneOf": [{ "$ref": "#/$defs/regionSummary" }, { "type": "null" }]
         },
         "sameDimensions": { "type": "boolean" },

@@ -46,12 +46,39 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
           ],
           occludedCtas: [
             { tag: "button", selector: "button#pay-cta", text: "결제하기", occludedBy: "div.cookie-banner", rect: { x: 24, y: 740, width: 342, height: 48 } }
+          ],
+          lowContrastCount: 1,
+          lowContrastElements: [
+            {
+              tag: "p",
+              selector: "p.muted-hint",
+              text: "부가세 별도",
+              contrastRatio: 2.12,
+              requiredRatio: 4.5,
+              isLargeText: false,
+              fontSizePx: 14,
+              foreground: "#c0c4cc",
+              background: "#ffffff",
+              rect: { x: 24, y: 700, width: 120, height: 20 }
+            }
+          ],
+          brokenCopyCount: 1,
+          brokenCopyElements: [
+            {
+              tag: "span",
+              selector: "span.total-price",
+              token: "NaN",
+              text: "총액: NaN원",
+              rect: { x: 24, y: 660, width: 140, height: 24 }
+            }
           ]
         },
         issues: [
           { kind: "overflow", titleKo: "가로 레이아웃 넘침 +42px", titleEn: "Horizontal overflow +42px", raw: "scrollWidth exceeds viewport 390px by 42px" },
           { kind: "cta-occluded", titleKo: "클릭 버튼 가려짐 1개", titleEn: "1 occluded CTA button", raw: "cta-occluded: button#pay-cta (\"결제하기\") covered by div.cookie-banner at 195,764" },
-          { kind: "text-clipped", titleKo: "텍스트 잘림 감지 1개", titleEn: "1 clipped text element", raw: "text-clipped: h1.hero-title (\"팀 요금제 업그레이드\") overflow +28px (x)" }
+          { kind: "text-clipped", titleKo: "텍스트 잘림 감지 1개", titleEn: "1 clipped text element", raw: "text-clipped: h1.hero-title (\"팀 요금제 업그레이드\") overflow +28px (x)" },
+          { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.muted-hint (\"부가세 별도\") ratio 2.12:1 < 4.5:1 (#c0c4cc on #ffffff)" },
+          { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"총액: NaN원\"" }
         ]
       }
     ]
@@ -60,13 +87,16 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   const koLovable = buildFixPrompt(failingManifest, { lang: "ko", targetTool: "lovable" });
   assert.equal(koLovable.verdict, "FAIL");
   assert.equal(koLovable.hasIssues, true);
-  assert.equal(koLovable.issueCount, 3);
+  assert.equal(koLovable.issueCount, 5);
   assert.equal(koLovable.targetTool, "lovable");
   assert.match(koLovable.prompt, /Lovable/);
   assert.match(koLovable.prompt, /390×844/);
   assert.match(koLovable.prompt, /button#pay-cta/);
   assert.match(koLovable.prompt, /div\.cookie-banner/);
   assert.match(koLovable.prompt, /h1\.hero-title/);
+  assert.match(koLovable.prompt, /저대비 텍스트 수정: `p\.muted-hint`/);
+  assert.match(koLovable.prompt, /2\.12:1/);
+  assert.match(koLovable.prompt, /깨진 문구 누출 수정: `span\.total-price`/);
   assert.match(koLovable.prompt, /16,520 358×140/);
   assert.match(koLovable.prompt, /하단 75%/);
   assert.match(koLovable.prompt, /16,24 220×32/);
@@ -78,6 +108,9 @@ test("buildFixPrompt compiles structured Korean & English fix prompts with DOM a
   assert.match(enCursor.prompt, /Mobile \(390×844\)/);
   assert.match(enCursor.prompt, /Horizontal overflow \+42px/);
   assert.match(enCursor.prompt, /button#pay-cta/);
+  assert.match(enCursor.prompt, /Fix low-contrast text: `p\.muted-hint`/);
+  assert.match(enCursor.prompt, /#c0c4cc/);
+  assert.match(enCursor.prompt, /Fix leaked placeholder text: `span\.total-price`/);
   assert.match(enCursor.prompt, /bottom 75%/);
   assert.match(enCursor.prompt, /top 16,24 220×32/);
   assert.match(enCursor.prompt, /proofrun compare/);
@@ -108,8 +141,16 @@ test("schemas/pbp-v1.schema.json is a valid Draft 2020-12 JSON Schema covering P
     assert.ok(schema.properties[prop], `PBP v1 schema missing property: ${prop}`);
   }
   const surfaceProps = schema.$defs.surface.properties;
-  for (const prop of ["diffBounds", "regionSummary", "domAudit", "issues"]) {
+  for (const prop of ["diffBounds", "diffRegions", "regionSummary", "domAudit", "issues"]) {
     assert.ok(surfaceProps[prop], `PBP v1 surface schema missing property: ${prop}`);
+  }
+  assert.equal(surfaceProps.diffRegion, undefined, "stray duplicate diffRegion key should not exist on surface");
+  const issueKinds = schema.$defs.issue.properties.kind.enum;
+  assert.ok(issueKinds.includes("low-contrast"), "PBP v1 issue enum missing low-contrast");
+  assert.ok(issueKinds.includes("broken-copy"), "PBP v1 issue enum missing broken-copy");
+  const domProps = schema.$defs.domAudit.properties;
+  for (const prop of ["lowContrastCount", "brokenCopyCount", "lowContrastElements", "brokenCopyElements"]) {
+    assert.ok(domProps[prop], `PBP v1 domAudit schema missing property: ${prop}`);
   }
   const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   assert.equal(pkg.exports["./fix-prompt"], "./bin/fix-prompt.mjs");

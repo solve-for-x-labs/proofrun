@@ -46,6 +46,87 @@ export function normalizeClickSelectors(value) {
   return normalizeMaskSelectors(value);
 }
 
+export function parseCssRgba(value) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (!raw || raw === "transparent") return null;
+  const comma = raw.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?|\.\d+))?\s*\)$/
+  );
+  if (comma) {
+    return {
+      r: Math.max(0, Math.min(255, Math.round(Number(comma[1])))),
+      g: Math.max(0, Math.min(255, Math.round(Number(comma[2])))),
+      b: Math.max(0, Math.min(255, Math.round(Number(comma[3])))),
+      a: comma[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(comma[4])))
+    };
+  }
+  const space = raw.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?|\.\d+)(%)?)?\s*\)$/
+  );
+  if (space) {
+    let alpha = 1;
+    if (space[4] !== undefined) {
+      alpha = Number(space[4]);
+      if (space[5] === "%") alpha /= 100;
+    }
+    return {
+      r: Math.max(0, Math.min(255, Math.round(Number(space[1])))),
+      g: Math.max(0, Math.min(255, Math.round(Number(space[2])))),
+      b: Math.max(0, Math.min(255, Math.round(Number(space[3])))),
+      a: Math.max(0, Math.min(1, alpha))
+    };
+  }
+  return null;
+}
+
+export function compositeRgba(fg, bg) {
+  const aF = Math.max(0, Math.min(1, fg?.a ?? 1));
+  const aB = Math.max(0, Math.min(1, bg?.a ?? 1));
+  const outA = aF + aB * (1 - aF);
+  if (outA <= 0) return { r: 255, g: 255, b: 255, a: 0 };
+  return {
+    r: Math.round((fg.r * aF + bg.r * aB * (1 - aF)) / outA),
+    g: Math.round((fg.g * aF + bg.g * aB * (1 - aF)) / outA),
+    b: Math.round((fg.b * aF + bg.b * aB * (1 - aF)) / outA),
+    a: outA
+  };
+}
+
+function relativeLuminance({ r, g, b }) {
+  const toLin = (v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+export function computeWcagContrast(fg, bg) {
+  const bgOpaque = bg.a < 1 ? compositeRgba(bg, { r: 255, g: 255, b: 255, a: 1 }) : bg;
+  const fgResolved = fg.a < 1 ? compositeRgba(fg, bgOpaque) : fg;
+  const l1 = relativeLuminance(fgResolved);
+  const l2 = relativeLuminance(bgOpaque);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const BROKEN_COPY_PATTERNS = [
+  { token: "[object Object]", re: /\[object Object\]/ },
+  { token: "$undefined", re: /\$undefined\b/ },
+  { token: "NaN", re: /\bNaN\b/ },
+  { token: "undefined", re: /(?<!\$)\bundefined\b/ }
+];
+
+export function findBrokenCopyTokens(text) {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return [];
+  const found = [];
+  for (const entry of BROKEN_COPY_PATTERNS) {
+    if (entry.re.test(raw)) found.push(entry.token);
+  }
+  return found;
+}
+
 export async function capturePageSurface(browser, {
   id,
   labelKo,
@@ -95,7 +176,16 @@ export async function capturePageSurface(browser, {
   let finalUrl = url;
   let brokenImages = 0;
   let overflowPx = 0;
-  let domAudit = { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] };
+  let domAudit = {
+    clippedCount: 0,
+    occludedCount: 0,
+    lowContrastCount: 0,
+    brokenCopyCount: 0,
+    clippedElements: [],
+    occludedCtas: [],
+    lowContrastElements: [],
+    brokenCopyElements: []
+  };
 
   try {
     const resp = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
@@ -214,8 +304,195 @@ export async function capturePageSurface(browser, {
           }
         }
 
-        return { broken, overflow, clippedElements, occludedCtas };
-      }).catch(() => ({ broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }));
+        const parseColor = (raw) => {
+          const s = String(raw ?? "").trim().toLowerCase();
+          if (!s || s === "transparent") return null;
+          const m1 = s.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?|\.\d+))?\s*\)$/);
+          if (m1) {
+            return {
+              r: Math.max(0, Math.min(255, Math.round(Number(m1[1])))),
+              g: Math.max(0, Math.min(255, Math.round(Number(m1[2])))),
+              b: Math.max(0, Math.min(255, Math.round(Number(m1[3])))),
+              a: m1[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(m1[4])))
+            };
+          }
+          const m2 = s.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?|\.\d+)(%)?)?\s*\)$/);
+          if (m2) {
+            let a = m2[4] === undefined ? 1 : Number(m2[4]);
+            if (m2[5] === "%") a /= 100;
+            return {
+              r: Math.max(0, Math.min(255, Math.round(Number(m2[1])))),
+              g: Math.max(0, Math.min(255, Math.round(Number(m2[2])))),
+              b: Math.max(0, Math.min(255, Math.round(Number(m2[3])))),
+              a: Math.max(0, Math.min(1, a))
+            };
+          }
+          return null;
+        };
+        const blendOver = (fg, bg) => {
+          const aF = Math.max(0, Math.min(1, fg.a));
+          const aB = Math.max(0, Math.min(1, bg.a));
+          const outA = aF + aB * (1 - aF);
+          if (outA <= 0) return { r: 255, g: 255, b: 255, a: 1 };
+          return {
+            r: Math.round((fg.r * aF + bg.r * aB * (1 - aF)) / outA),
+            g: Math.round((fg.g * aF + bg.g * aB * (1 - aF)) / outA),
+            b: Math.round((fg.b * aF + bg.b * aB * (1 - aF)) / outA),
+            a: outA
+          };
+        };
+        const toHex = ({ r, g, b }) =>
+          "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+        const luminance = ({ r, g, b }) => {
+          const lin = (v) => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        };
+        const hasHiddenAncestor = (el) => {
+          let cur = el;
+          while (cur && cur.nodeType === 1) {
+            if (cur.getAttribute("aria-hidden") === "true" || cur.hasAttribute("hidden")) return true;
+            const st = window.getComputedStyle(cur);
+            if (st.display === "none" || st.visibility === "hidden" || Number.parseFloat(st.opacity || "1") === 0) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        };
+
+        const lowContrastCandidates = [];
+        const brokenCopyElements = [];
+        const seenContrast = new Set();
+        const seenBroken = new Set();
+        const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD", "TITLE"]);
+        const SKIP_COPY_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "CODE", "PRE", "TEXTAREA", "SVG"]);
+        const LEAK_RULES = [
+          { token: "[object Object]", re: /\[object Object\]/ },
+          { token: "$undefined", re: /\$undefined\b/ },
+          { token: "NaN", re: /\bNaN\b/ },
+          { token: "undefined", re: /(?<!\$)\bundefined\b/ }
+        ];
+
+        const rootBody = document.body;
+        if (rootBody && typeof document.createTreeWalker === "function") {
+          const walker = document.createTreeWalker(rootBody, NodeFilter.SHOW_TEXT);
+          let visited = 0;
+          let node;
+          while ((node = walker.nextNode()) && visited < 1500) {
+            visited += 1;
+            const rawText = String(node.nodeValue ?? "").trim().replace(/\s+/g, " ");
+            if (!rawText) continue;
+            const el = node.parentElement;
+            if (!el || SKIP_TAGS.has(el.tagName)) continue;
+            if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+            const rect = el.getBoundingClientRect();
+            const style = window.getComputedStyle(el);
+            if (!isVisible(el, style, rect) || hasHiddenAncestor(el)) continue;
+
+            // 1) Broken placeholder/template copy leak check (skip code/pre/textarea)
+            if (brokenCopyElements.length < 10) {
+              let inCodeBlock = false;
+              let anc = el;
+              while (anc && anc.nodeType === 1) {
+                if (SKIP_COPY_TAGS.has(anc.tagName)) {
+                  inCodeBlock = true;
+                  break;
+                }
+                anc = anc.parentElement;
+              }
+              if (!inCodeBlock) {
+                for (const rule of LEAK_RULES) {
+                  if (!rule.re.test(rawText)) continue;
+                  const selector = describeEl(el);
+                  const key = `${selector}|${rule.token}|${rawText.slice(0, 60)}`;
+                  if (seenBroken.has(key)) continue;
+                  seenBroken.add(key);
+                  brokenCopyElements.push({
+                    tag: el.tagName.toLowerCase(),
+                    selector,
+                    token: rule.token,
+                    text: rawText.slice(0, 80),
+                    rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+                  });
+                  if (brokenCopyElements.length >= 10) break;
+                }
+              }
+            }
+
+            // 2) Zero-dependency WCAG 2.1 contrast check with ancestor alpha resolution
+            if (!seenContrast.has(el)) {
+              seenContrast.add(el);
+              let hasBgImage = false;
+              let effectiveOpacity = 1;
+              const bgLayers = [];
+              let cur = el;
+              while (cur && cur.nodeType === 1) {
+                const st = cur === el ? style : window.getComputedStyle(cur);
+                const op = Number.parseFloat(st.opacity || "1");
+                if (Number.isFinite(op)) effectiveOpacity *= Math.max(0, Math.min(1, op));
+                if (st.backgroundImage && st.backgroundImage !== "none") {
+                  hasBgImage = true;
+                  break;
+                }
+                const bg = parseColor(st.backgroundColor);
+                if (bg && bg.a > 0) {
+                  bgLayers.push(bg);
+                  if (bg.a >= 0.999) break;
+                }
+                cur = cur.parentElement;
+              }
+              if (!hasBgImage && effectiveOpacity > 0) {
+                const fg = parseColor(style.color);
+                if (fg && fg.a > 0) {
+                  let resolvedBg = { r: 255, g: 255, b: 255, a: 1 };
+                  for (let i = bgLayers.length - 1; i >= 0; i -= 1) {
+                    resolvedBg = blendOver(bgLayers[i], resolvedBg);
+                  }
+                  const fgEffective = blendOver(
+                    { r: fg.r, g: fg.g, b: fg.b, a: fg.a * effectiveOpacity },
+                    resolvedBg
+                  );
+                  const l1 = luminance(fgEffective);
+                  const l2 = luminance(resolvedBg);
+                  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                  const fontSizePx = Number.parseFloat(style.fontSize || "16") || 16;
+                  const weightNum = Number.parseInt(style.fontWeight || "400", 10);
+                  const isBold = style.fontWeight === "bold" || style.fontWeight === "bolder" || (Number.isFinite(weightNum) && weightNum >= 700);
+                  const isLargeText = fontSizePx >= 24 || (isBold && fontSizePx >= 18.66);
+                  const requiredRatio = isLargeText ? 3.0 : 4.5;
+                  if (ratio + 0.01 < requiredRatio) {
+                    lowContrastCandidates.push({
+                      tag: el.tagName.toLowerCase(),
+                      selector: describeEl(el),
+                      text: rawText.slice(0, 60),
+                      contrastRatio: Number(ratio.toFixed(2)),
+                      requiredRatio,
+                      isLargeText,
+                      fontSizePx: Number(fontSizePx.toFixed(1)),
+                      foreground: toHex(fgEffective),
+                      background: toHex(resolvedBg),
+                      rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) },
+                      _deficit: requiredRatio - ratio
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+        lowContrastCandidates.sort((a, b) => b._deficit - a._deficit);
+        const lowContrastElements = lowContrastCandidates.slice(0, 10).map(({ _deficit, ...item }) => item);
+
+        return { broken, overflow, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements };
+      }).catch(() => ({
+        broken: 0,
+        overflow: 0,
+        clippedElements: [],
+        occludedCtas: [],
+        lowContrastElements: [],
+        brokenCopyElements: []
+      }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
       } else if (domStats && typeof domStats === "object") {
@@ -223,11 +500,17 @@ export async function capturePageSurface(browser, {
         overflowPx = Number(domStats.overflow ?? 0);
         const clippedElements = Array.isArray(domStats.clippedElements) ? domStats.clippedElements : [];
         const occludedCtas = Array.isArray(domStats.occludedCtas) ? domStats.occludedCtas : [];
+        const lowContrastElements = Array.isArray(domStats.lowContrastElements) ? domStats.lowContrastElements : [];
+        const brokenCopyElements = Array.isArray(domStats.brokenCopyElements) ? domStats.brokenCopyElements : [];
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
+          lowContrastCount: lowContrastElements.length,
+          brokenCopyCount: brokenCopyElements.length,
           clippedElements,
-          occludedCtas
+          occludedCtas,
+          lowContrastElements,
+          brokenCopyElements
         };
       }
 
@@ -467,6 +750,26 @@ export function collectSurfaceIssues(after) {
       titleKo: `텍스트 잘림 감지 ${clippedElements.length}개`,
       titleEn: `${clippedElements.length} clipped text element${clippedElements.length === 1 ? "" : "s"}`,
       raw: `text-clipped: ${first.selector}${first.text ? ` ("${first.text}")` : ""} overflow +${first.overflowPx}px (${first.axis})`
+    });
+  }
+  const lowContrastElements = after.domAudit?.lowContrastElements ?? [];
+  if (lowContrastElements.length > 0) {
+    const first = lowContrastElements[0];
+    issues.push({
+      kind: "low-contrast",
+      titleKo: `텍스트 대비 부족 ${lowContrastElements.length}개`,
+      titleEn: `${lowContrastElements.length} low-contrast text element${lowContrastElements.length === 1 ? "" : "s"}`,
+      raw: `low-contrast: ${first.selector}${first.text ? ` ("${first.text}")` : ""} ratio ${first.contrastRatio}:1 < ${first.requiredRatio}:1 (${first.foreground} on ${first.background})`
+    });
+  }
+  const brokenCopyElements = after.domAudit?.brokenCopyElements ?? [];
+  if (brokenCopyElements.length > 0) {
+    const first = brokenCopyElements[0];
+    issues.push({
+      kind: "broken-copy",
+      titleKo: `깨진 텍스트 토큰 노출 ${brokenCopyElements.length}개`,
+      titleEn: `${brokenCopyElements.length} broken text token leak${brokenCopyElements.length === 1 ? "" : "s"}`,
+      raw: `broken-copy: ${first.selector} leaked "${first.token}" in "${first.text}"`
     });
   }
   if (after.error && !after.pixelCheck?.isBlank) {

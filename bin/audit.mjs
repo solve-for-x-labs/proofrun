@@ -24,10 +24,12 @@ const ISSUE_PENALTY = {
   blank: 25,
   "step-error": 25,
   "cta-occluded": 18,
+  "broken-copy": 14,
   network: 12,
   overflow: 12,
   console: 10,
   "diff-threshold": 10,
+  "low-contrast": 8,
   "text-clipped": 8,
   "broken-image": 8
 };

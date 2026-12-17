@@ -253,6 +253,32 @@ const RULES = [
     actionEn: "Allow text wrapping, adjust responsive widths, or tune typography size."
   },
   {
+    id: "low-contrast",
+    severity: "medium",
+    match: /low-contrast|저대비|텍스트 대비 부족/i,
+    titleKo: "글자색과 배경색의 대비가 낮아 읽기 어렵습니다 (WCAG 미달)",
+    titleEn: "Text contrast against its background is too low to read (WCAG)",
+    meaningKo: "배경색(반투명 상위 레이어 포함) 대비 글자색 명도 차이가 WCAG AA 기준(일반 4.5:1, 대형 3.0:1)보다 낮습니다.",
+    meaningEn: "Text foreground vs effective background luminance ratio falls below WCAG AA minimums (4.5:1 normal, 3.0:1 large).",
+    impactKo: "라이트/다크 모드나 모바일 야외 환경에서 안내 문구와 버튼 글자가 흐려져 읽히지 않습니다.",
+    impactEn: "Labels, hints, and buttons become hard or impossible to read in light/dark themes.",
+    actionKo: "글자색을 더 진하게 하거나 배경과의 명도 대비를 최소 4.5:1(큰 제목은 3.0:1) 이상으로 조정하세요.",
+    actionEn: "Darken or lighten the text/background color tokens to reach at least 4.5:1 (3.0:1 for large text)."
+  },
+  {
+    id: "broken-copy",
+    severity: "high",
+    match: /broken-copy|깨진 텍스트 토큰|token leak/i,
+    titleKo: "화면에 깨진 데이터 문자열(undefined / NaN / [object Object])이 그대로 노출되었습니다",
+    titleEn: "Raw runtime placeholder text (undefined / NaN / [object Object]) leaked onto screen",
+    meaningKo: "데이터 바인딩이나 숫자 계산이 실패한 값이 방어 처리 없이 사용자 화면 텍스트에 그대로 찍혔습니다.",
+    meaningEn: "Unchecked runtime values (`undefined`, `$undefined`, `NaN`, or `[object Object]`) rendered directly into visible UI text.",
+    impactKo: "가격·사용자명·요약 정보가 망가져 서비스 신뢰도와 결제 전환율이 즉시 떨어집니다.",
+    impactEn: "Broken prices, labels, or names immediately undermine user trust and break flows.",
+    actionKo: "해당 셀렉터의 데이터 소스에서 null/undefined/NaN 기본값 처리 및 문자열 직렬화를 수정하세요.",
+    actionEn: "Add null/undefined/NaN guards and format objects before rendering text in this component."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
@@ -381,6 +407,20 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `text-clipped: ${first.selector} overflow +${first.overflowPx}px (${first.axis})`
         : `text-clipped: ${step.domAudit.clippedCount} clipped text element(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.lowContrastCount > 0) {
+      const first = step.domAudit.lowContrastElements?.[0];
+      const detail = first
+        ? `low-contrast: ${first.selector} ratio ${first.contrastRatio}:1 < ${first.requiredRatio}:1 (${first.foreground} on ${first.background})`
+        : `low-contrast: ${step.domAudit.lowContrastCount} low-contrast text element(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.brokenCopyCount > 0) {
+      const first = step.domAudit.brokenCopyElements?.[0];
+      const detail = first
+        ? `broken-copy: ${first.selector} leaked "${first.token}" in "${first.text}"`
+        : `broken-copy: ${step.domAudit.brokenCopyCount} broken text token leak(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {
