@@ -104,6 +104,9 @@ function validateSurface(surface, prefix, errors) {
       }
     }
   }
+  if (surface.cls !== undefined && (typeof surface.cls !== "number" || surface.cls < 0)) {
+    errors.push(`${prefix}.cls: expected number >= 0`);
+  }
   if (!Array.isArray(surface.issues)) {
     errors.push(`${prefix}.issues: expected array`);
   }

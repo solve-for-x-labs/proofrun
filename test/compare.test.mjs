@@ -11,9 +11,12 @@ import { findSystemBrowser } from "../bin/cdp.mjs";
 import {
   buildPrCommentMarkdown,
   captureVisualBaseline,
+  collectSurfaceIssues,
+  computeClsFromEntries,
   computeWcagContrast,
   compositeRgba,
   findBrokenCopyTokens,
+  isHydrationMismatchMessage,
   normalizeColorScheme,
   normalizeFlowSteps,
   normalizeMaskSelectors,
@@ -22,6 +25,7 @@ import {
   runVisualCompare,
   uploadPrVisualAssets
 } from "../bin/compare.mjs";
+import { translateDiagnostic } from "../bin/explain.mjs";
 import { validateProofBundle } from "../bin/sdk.mjs";
 
 const exec = promisify(execFile);
@@ -775,6 +779,116 @@ test("live Chrome CDP executes declarative E2E flowSteps and detects small touch
     });
     assert.equal(badAssert.verdict, "FAIL");
     assert.ok(badAssert.manifest.surfaces[0].issues.some((i) => i.kind === "step-error" && i.raw.includes("NeverAppears")));
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("CLS session-window calculator and SSR hydration mismatch classifier handle edge cases", () => {
+  assert.equal(computeClsFromEntries([]), 0);
+  // Ignores hadRecentInput shifts and picks max 1s/5s session window
+  assert.equal(
+    computeClsFromEntries([
+      { startTime: 100, value: 0.08, hadRecentInput: false },
+      { startTime: 500, value: 0.07, hadRecentInput: false },
+      { startTime: 600, value: 0.5, hadRecentInput: true },
+      { startTime: 2500, value: 0.05, hadRecentInput: false }
+    ]),
+    0.15
+  );
+
+  assert.equal(isHydrationMismatchMessage("Hydration failed because the server rendered HTML didn't match the client."), true);
+  assert.equal(isHydrationMismatchMessage("Warning: Text content did not match. Server: \"A\" Client: \"B\""), true);
+  assert.equal(isHydrationMismatchMessage("Uncaught Error: Minified React error #418"), true);
+  assert.equal(isHydrationMismatchMessage("[Vue warn]: Hydration node mismatch"), true);
+  assert.equal(isHydrationMismatchMessage("TypeError: Cannot read properties of undefined"), false);
+
+  const issues = collectSurfaceIssues({
+    viewport: { width: 1280, height: 800 },
+    overflowPx: 0,
+    brokenImages: 0,
+    cls: 0.245,
+    clsSources: ["main#content"],
+    consoleErrors: [
+      { type: "error", text: "Hydration failed because the initial UI does not match what was rendered on the server." },
+      { type: "error", text: "Ordinary JS error" }
+    ],
+    networkFailures: []
+  });
+  assert.equal(issues.some((i) => i.kind === "cls-shift" && i.raw.includes("0.245") && i.raw.includes("main#content")), true);
+  assert.equal(issues.some((i) => i.kind === "hydration-mismatch"), true);
+  assert.equal(issues.some((i) => i.kind === "console" && i.raw === "Ordinary JS error"), true);
+
+  assert.equal(translateDiagnostic("cls-shift: CLS 0.245 > 0.1").id, "cls-shift");
+  assert.equal(translateDiagnostic("hydration-mismatch: Minified React error #418").id, "hydration");
+});
+
+test("live Chrome CDP detects real Cumulative Layout Shift (CLS > 0.1) and SSR hydration mismatch", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const stableHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stable</title>
+    <style>body{margin:0;background:#fff;color:#191f28;font:16px/1.5 sans-serif;padding:24px}</style></head>
+    <body><main id="content"><h1>Stable Page</h1><p>Zero layout shifts and clean hydration.</p></main></body></html>`;
+
+  const jankyHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Janky SSR</title>
+    <style>body{margin:0;background:#fff;color:#191f28;font:16px/1.5 sans-serif}#content{padding:24px;height:420px;background:#f7f8fa}</style></head>
+    <body>
+      <div id="banner-slot"></div>
+      <main id="content"><h1>Checkout</h1><p>This whole block jumps down when the late ad banner injects.</p></main>
+      <script>
+        console.error("Hydration failed because the server rendered HTML didn't match the client.");
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            const slot = document.getElementById("banner-slot");
+            slot.style.height = "320px";
+            slot.style.background = "#e5e8eb";
+            slot.textContent = "Late promo banner";
+          }, 60);
+        });
+      </script>
+    </body></html>`;
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(req.url === "/janky" ? jankyHtml : stableHtml);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cls-"));
+
+  try {
+    const clean = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/stable`,
+      afterUrl: `http://127.0.0.1:${port}/stable`,
+      repo: repoDir,
+      outDir: join(repoDir, "clean"),
+      mobile: false,
+      waitMs: 120
+    });
+    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces[0].issues));
+    assert.equal(clean.manifest.surfaces[0].cls, 0);
+
+    const broken = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/stable`,
+      afterUrl: `http://127.0.0.1:${port}/janky`,
+      repo: repoDir,
+      outDir: join(repoDir, "broken"),
+      mobile: false,
+      waitMs: 260
+    });
+    assert.equal(broken.verdict, "FAIL");
+    const surf = broken.manifest.surfaces[0];
+    assert.ok(surf.cls > 0.1, `Expected real CLS > 0.1, got ${surf.cls}`);
+    assert.ok(surf.issues.some((i) => i.kind === "cls-shift"), JSON.stringify(surf.issues));
+    assert.ok(surf.issues.some((i) => i.kind === "hydration-mismatch"), JSON.stringify(surf.issues));
+    assert.match(broken.manifest.fixPrompt.en, /CLS|aspect-ratio|min-height/i);
+    assert.match(broken.manifest.fixPrompt.en, /hydration|useEffect/i);
+    assert.equal(validateProofBundle(broken.manifest).valid, true);
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });

@@ -290,6 +290,8 @@
             "broken-copy",
             "small-target",
             "unlabeled-control",
+            "cls-shift",
+            "hydration-mismatch",
             "step-error",
             "network",
             "console",
@@ -335,6 +337,7 @@
         "afterBlank": { "type": "boolean" },
         "overflowPx": { "type": "number", "minimum": 0 },
         "brokenImages": { "type": "integer", "minimum": 0 },
+        "cls": { "type": "number", "minimum": 0 },
         "domAudit": { "$ref": "#/$defs/domAudit" },
         "issues": {
           "type": "array",
