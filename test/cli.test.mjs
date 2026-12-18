@@ -131,6 +131,7 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "color-scheme:",
     "max-diff:",
     "fail-on-diff:",
+    "step-summary:",
     "lang:"
   ]) {
     assert.ok(actionYaml.includes(input), `action.yml missing input ${input}`);
@@ -164,11 +165,13 @@ test("GitHub Composite Action shell step builds safe argv, writes outputs, posts
     const outDir = join(repoDir, ".proofrun", "compare");
     const callsLog = join(workDir, "calls.json");
     const ghOutput = join(workDir, "github_output.txt");
+    const ghSummary = join(workDir, "github_step_summary.md");
     const pwnMarker = join(workDir, "pwned");
 
     await mkdir(fakeBinDir, { recursive: true });
     await mkdir(repoDir, { recursive: true });
     await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
 
     // Stub CLI recording exact argv without executing a real browser or gh
     await writeFile(
@@ -202,6 +205,7 @@ if (argv[0] === "compare") {
           ...process.env,
           GITHUB_ACTION_PATH: fakeActionDir,
           GITHUB_OUTPUT: ghOutput,
+          GITHUB_STEP_SUMMARY: ghSummary,
           STUB_VERDICT: "FAIL",
           INPUT_BEFORE_URL: "https://prod.example.com",
           INPUT_AFTER_URL: "https://preview.example.com",
@@ -222,7 +226,8 @@ if (argv[0] === "compare") {
           INPUT_ATTACH: "true",
           INPUT_ASSET_TAG: "proofrun-ci-assets",
           INPUT_PR: "42",
-          INPUT_FAIL_ON_DIFF: "true"
+          INPUT_FAIL_ON_DIFF: "true",
+          INPUT_STEP_SUMMARY: "true"
         }
       });
     } catch (err) {
@@ -269,6 +274,9 @@ if (argv[0] === "compare") {
     assert.match(outputs, /^compare-path=.*compare\.json$/m);
     assert.match(outputs, /^report-path=.*report\.html$/m);
     assert.match(outputs, /^pr-comment-path=.*pr-comment\.md$/m);
+
+    const summaryMd = await readFile(ghSummary, "utf8");
+    assert.match(summaryMd, /### ProofRun/, "action.yml must append pr-comment.md to GITHUB_STEP_SUMMARY");
 
     await assert.rejects(() => readFile(pwnMarker), "shell metacharacters in mask input must never execute");
   } finally {

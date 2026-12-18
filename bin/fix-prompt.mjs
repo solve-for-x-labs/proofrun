@@ -194,6 +194,24 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : `  - Add accessible label: \`${item.selector}\` (${item.role || item.tag}) has no visible text or \`aria-label\`. Add an explicit \`aria-label\` or associated \`<label>\`.`
       );
     }
+
+    const clsIssues = (surface.issues ?? []).filter((i) => i.kind === "cls-shift");
+    if (clsIssues.length > 0) {
+      lines.push(
+        isKo
+          ? "  - 레이아웃 시프트(CLS) 수정: 늦게 로드되는 이미지·배너·스켈레톤에 명시적 `width`/`height`, `aspect-ratio`, 또는 `min-height`를 지정해 로딩 중 CLS를 0.1 이하로 낮추세요."
+          : "  - Fix layout shift (CLS): Reserve explicit `width`/`height`, `aspect-ratio`, or `min-height` on late-loading images, banners, and async containers so CLS stays <= 0.1."
+      );
+    }
+
+    const hydrationIssues = (surface.issues ?? []).filter((i) => i.kind === "hydration-mismatch");
+    if (hydrationIssues.length > 0) {
+      lines.push(
+        isKo
+          ? "  - SSR 하이드레이션 수정: 초기 서버/클라이언트 렌더링이 일치하도록 `Date.now()`·`Math.random()`·`window` 접근을 `useEffect` 또는 클라이언트 전용 경계로 분리하세요."
+          : "  - Fix SSR hydration mismatch: Keep initial server and client markup identical by moving `Date.now()`, `Math.random()`, and `window`/`localStorage` reads into `useEffect` or client-only boundaries."
+      );
+    }
     lines.push("");
   }
 

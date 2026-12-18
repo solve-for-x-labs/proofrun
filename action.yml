@@ -85,6 +85,10 @@ inputs:
     description: "Fail the workflow step when ProofRun verdict is FAIL (exit 3)."
     required: false
     default: "true"
+  step-summary:
+    description: "Append the visual diff Markdown summary to $GITHUB_STEP_SUMMARY when available."
+    required: false
+    default: "true"
   node-version:
     description: "Node.js version to run ProofRun (22+ required)."
     required: false
@@ -136,6 +140,7 @@ runs:
         INPUT_ASSET_TAG: ${{ inputs.asset-tag }}
         INPUT_PR: ${{ inputs.pr }}
         INPUT_FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+        INPUT_STEP_SUMMARY: ${{ inputs.step-summary }}
       run: |
         set -euo pipefail
 
@@ -233,6 +238,11 @@ runs:
             echo "report-path=${report_html}"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
+        fi
+
+        if [[ "${INPUT_STEP_SUMMARY:-true}" == "true" && -n "${GITHUB_STEP_SUMMARY:-}" && -f "$pr_comment_md" ]]; then
+          cat "$pr_comment_md" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
         fi
 
         if [[ "${INPUT_POST_COMMENT:-false}" == "true" && -f "$compare_json" ]]; then

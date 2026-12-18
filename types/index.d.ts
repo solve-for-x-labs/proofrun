@@ -111,6 +111,8 @@ export type SurfaceIssueKind =
   | "broken-copy"
   | "small-target"
   | "unlabeled-control"
+  | "cls-shift"
+  | "hydration-mismatch"
   | "step-error"
   | "network"
   | "console"
@@ -141,6 +143,7 @@ export interface ProofSurface {
   afterBlank?: boolean;
   overflowPx?: number;
   brokenImages?: number;
+  cls?: number;
   domAudit?: DomAudit;
   issues: SurfaceIssue[];
   diffScreenshot?: string | null;

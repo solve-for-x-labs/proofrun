@@ -189,16 +189,29 @@ const RULES = [
   },
   {
     id: "hydration",
-    severity: "medium",
-    match: /Hydration failed|did not match|hydration mismatch/i,
-    titleKo: "서버 화면과 브라우저 화면이 서로 다르게 그려졌습니다 (Hydration 오류)",
-    titleEn: "Server HTML did not match browser render (Hydration mismatch)",
+    severity: "high",
+    match: /hydration-mismatch|Hydration failed|did not match|didn['’]?t match the (?:server|client)|hydration mismatch|while hydrating|hydration completed but contains mismatches|react error #(?:418|423|425)\b/i,
+    titleKo: "서버 화면과 브라우저 화면이 서로 다르게 그려졌습니다 (SSR Hydration 불일치)",
+    titleEn: "Server HTML did not match browser render (SSR Hydration mismatch)",
     meaningKo: "서버가 처음 보낸 HTML과 브라우저가 자바스크립트로 다시 그린 내용이 어긋났습니다.",
     meaningEn: "Initial server-rendered markup differed from client-side rendering.",
     impactKo: "화면이 깜빡이거나 클릭 이벤트가 엉뚱하게 동작할 수 있습니다.",
     impactEn: "Visual flicker, broken layout, or unresponsive controls.",
-    actionKo: "날짜·랜덤값·브라우저 전용 분기가 초기 렌더링에 섞였는지 확인해 달라고 요청하세요.",
-    actionEn: "Check for time-dependent, random, or client-only logic during SSR."
+    actionKo: "날짜·랜덤값·브라우저 전용 분기(`window`/`localStorage`)가 초기 렌더링에 섞였는지 확인해 `useEffect` 안으로 옮기세요.",
+    actionEn: "Remove time-dependent, random, or client-only (`window`/`localStorage`) branches from initial render and guard them inside `useEffect`."
+  },
+  {
+    id: "cls-shift",
+    severity: "medium",
+    match: /cls-shift|Cumulative Layout Shift|누적 레이아웃 시프트/i,
+    titleKo: "로딩 중 화면 요소가 크게 밀렸습니다 (CLS > 0.1)",
+    titleEn: "Page elements shifted noticeably during load (CLS > 0.1)",
+    meaningKo: "이미지·배너·폰트·비동기 컴포넌트가 늦게 로드되면서 아래 콘텐츠 위치를 밀어냈습니다.",
+    meaningEn: "Late-loading images, banners, web fonts, or dynamic blocks pushed surrounding content after first paint.",
+    impactKo: "사용자가 버튼을 누르려던 순간 위치가 바뀌어 잘못 클릭하거나 화면이 불안정해 보입니다.",
+    impactEn: "Users mis-tap moving buttons and perceive the page as janky or unstable.",
+    actionKo: "이미지와 비동기 배너에 명시적 `width`/`height`, `aspect-ratio`, 또는 `min-height` 공간을 미리 예약하세요.",
+    actionEn: "Reserve explicit `width`/`height`, `aspect-ratio`, or `min-height` placeholders on images, fonts, and async banners."
   },
   {
     id: "blank-screen",

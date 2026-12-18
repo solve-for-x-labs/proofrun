@@ -20,6 +20,38 @@ export const DEFAULT_SURFACES = [
   { id: "mobile", labelKo: "모바일", labelEn: "Mobile", viewport: { width: 390, height: 844 } }
 ];
 
+export const CLS_THRESHOLD = 0.1;
+
+const HYDRATION_MISMATCH_RE =
+  /hydration failed|didn['’]?t match the (?:server|client)|text content (?:did|does) not match|there was an error while hydrating|hydration completed but contains mismatches|hydration node mismatch|hydration mismatch|react error #(?:418|423|425)\b|minified react error #(?:418|423|425)\b/i;
+
+export function isHydrationMismatchMessage(text) {
+  return HYDRATION_MISMATCH_RE.test(String(text ?? ""));
+}
+
+export function computeClsFromEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+  let maxSession = 0;
+  let sessionValue = 0;
+  let firstTs = null;
+  let prevTs = null;
+  for (const entry of entries) {
+    if (!entry || entry.hadRecentInput) continue;
+    const val = Number(entry.value ?? 0);
+    if (!Number.isFinite(val) || val <= 0) continue;
+    const ts = Number(entry.startTime ?? 0);
+    if (firstTs !== null && prevTs !== null && ts - prevTs < 1000 && ts - firstTs < 5000) {
+      sessionValue += val;
+    } else {
+      firstTs = ts;
+      sessionValue = val;
+    }
+    prevTs = ts;
+    if (sessionValue > maxSession) maxSession = sessionValue;
+  }
+  return Number(maxSession.toFixed(4));
+}
+
 const VALID_COLOR_SCHEMES = new Set(["light", "dark"]);
 
 export function normalizeColorScheme(value) {
@@ -232,7 +264,10 @@ export async function capturePageSurface(browser, {
   const networkFailures = [];
   page.on("console", (msg) => {
     const type = String(msg.type?.() ?? "").toLowerCase();
-    if (type === "error") consoleErrors.push({ type, text: String(msg.text?.() ?? "") });
+    const text = String(msg.text?.() ?? "");
+    if (type === "error" || ((type === "warning" || type === "warn") && isHydrationMismatchMessage(text))) {
+      consoleErrors.push({ type, text });
+    }
   });
   page.on("pageerror", (err) => {
     consoleErrors.push({ type: "pageerror", text: err?.message ?? String(err) });
@@ -253,6 +288,8 @@ export async function capturePageSurface(browser, {
   let finalUrl = url;
   let brokenImages = 0;
   let overflowPx = 0;
+  let cls = 0;
+  let clsSources = [];
   let domAudit = {
     clippedCount: 0,
     occludedCount: 0,
@@ -356,7 +393,7 @@ export async function capturePageSurface(browser, {
         }
       }
 
-      const domStats = await page.evaluate(() => {
+      const domStats = await page.evaluate(async () => {
         const describeEl = (el) => {
           if (!el || !el.tagName) return "unknown";
           const tag = el.tagName.toLowerCase();
@@ -690,10 +727,82 @@ export async function capturePageSurface(browser, {
         smallTargetCandidates.sort((a, b) => a._area - b._area);
         const smallTargets = smallTargetCandidates.slice(0, 10).map(({ _area, ...item }) => item);
 
-        return { broken, overflow, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls };
+        let cls = 0;
+        const clsSources = [];
+        try {
+          if (
+            typeof PerformanceObserver === "function" &&
+            Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+            PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+          ) {
+            const rawShifts = await new Promise((resolveShifts) => {
+              const collected = [];
+              let settled = false;
+              let obs = null;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                try { obs?.disconnect(); } catch {}
+                resolveShifts(collected);
+              };
+              try {
+                obs = new PerformanceObserver((list) => {
+                  for (const entry of list.getEntries()) collected.push(entry);
+                });
+                obs.observe({ type: "layout-shift", buffered: true });
+                setTimeout(() => {
+                  try {
+                    const extra = obs?.takeRecords?.() ?? [];
+                    for (const entry of extra) collected.push(entry);
+                  } catch {}
+                  finish();
+                }, 40);
+              } catch {
+                finish();
+              }
+            });
+            let maxSession = 0;
+            let sessionValue = 0;
+            let firstTs = null;
+            let prevTs = null;
+            const seenSrc = new Set();
+            for (const entry of rawShifts) {
+              if (!entry || entry.hadRecentInput) continue;
+              const val = Number(entry.value ?? 0);
+              if (!Number.isFinite(val) || val <= 0) continue;
+              const ts = Number(entry.startTime ?? 0);
+              if (firstTs !== null && prevTs !== null && ts - prevTs < 1000 && ts - firstTs < 5000) {
+                sessionValue += val;
+              } else {
+                firstTs = ts;
+                sessionValue = val;
+              }
+              prevTs = ts;
+              if (sessionValue > maxSession) maxSession = sessionValue;
+              if (Array.isArray(entry.sources)) {
+                for (const src of entry.sources) {
+                  if (clsSources.length >= 3) break;
+                  const node = src?.node;
+                  if (node && node.nodeType === 1) {
+                    const sel = describeEl(node);
+                    if (!seenSrc.has(sel)) {
+                      seenSrc.add(sel);
+                      clsSources.push(sel);
+                    }
+                  }
+                }
+              }
+            }
+            cls = Number(maxSession.toFixed(4));
+          }
+        } catch {}
+
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
+        cls: 0,
+        clsSources: [],
         clippedElements: [],
         occludedCtas: [],
         lowContrastElements: [],
@@ -706,6 +815,8 @@ export async function capturePageSurface(browser, {
       } else if (domStats && typeof domStats === "object") {
         brokenImages = Number(domStats.broken ?? 0);
         overflowPx = Number(domStats.overflow ?? 0);
+        cls = Number.isFinite(Number(domStats.cls)) ? Number(Number(domStats.cls).toFixed(4)) : 0;
+        clsSources = Array.isArray(domStats.clsSources) ? domStats.clsSources.slice(0, 3) : [];
         const clippedElements = Array.isArray(domStats.clippedElements) ? domStats.clippedElements : [];
         const occludedCtas = Array.isArray(domStats.occludedCtas) ? domStats.occludedCtas : [];
         const lowContrastElements = Array.isArray(domStats.lowContrastElements) ? domStats.lowContrastElements : [];
@@ -812,6 +923,8 @@ export async function capturePageSurface(browser, {
     httpStatus,
     brokenImages,
     overflowPx,
+    cls,
+    clsSources,
     domAudit,
     consoleErrors,
     networkFailures,
@@ -1010,6 +1123,18 @@ export function collectSurfaceIssues(after) {
       raw: `unlabeled-control: ${first.selector} (${first.role}) missing accessible name`
     });
   }
+  if (Number(after.cls ?? 0) > CLS_THRESHOLD) {
+    const clsVal = Number(after.cls).toFixed(3);
+    const shifted = Array.isArray(after.clsSources) && after.clsSources.length > 0
+      ? ` (shifted: ${after.clsSources.join(", ")})`
+      : "";
+    issues.push({
+      kind: "cls-shift",
+      titleKo: `누적 레이아웃 시프트(CLS) 초과 ${clsVal}`,
+      titleEn: `Cumulative Layout Shift (CLS) ${clsVal} > ${CLS_THRESHOLD}`,
+      raw: `cls-shift: CLS ${clsVal} > ${CLS_THRESHOLD}${shifted}`
+    });
+  }
   if (after.error && !after.pixelCheck?.isBlank) {
     issues.push({
       kind: "step-error",
@@ -1027,12 +1152,21 @@ export function collectSurfaceIssues(after) {
     });
   }
   for (const ce of (after.consoleErrors ?? []).slice(0, 8)) {
-    issues.push({
-      kind: "console",
-      titleKo: "브라우저 콘솔 오류",
-      titleEn: "Console error",
-      raw: ce.text
-    });
+    if (isHydrationMismatchMessage(ce.text)) {
+      issues.push({
+        kind: "hydration-mismatch",
+        titleKo: "SSR 하이드레이션 불일치 감지",
+        titleEn: "SSR hydration mismatch detected",
+        raw: `hydration-mismatch: ${ce.text}`
+      });
+    } else {
+      issues.push({
+        kind: "console",
+        titleKo: "브라우저 콘솔 오류",
+        titleEn: "Console error",
+        raw: ce.text
+      });
+    }
   }
   return issues;
 }
@@ -1300,6 +1434,7 @@ export async function runVisualCompare({
         afterBlank: capA.pixelCheck.isBlank,
         overflowPx: capA.overflowPx,
         brokenImages: capA.brokenImages,
+        cls: capA.cls ?? 0,
         domAudit: capA.domAudit,
         httpStatus: capA.httpStatus,
         consoleErrors: capA.consoleErrors,
