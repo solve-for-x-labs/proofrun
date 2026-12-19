@@ -1,0 +1,114 @@
+/**
+ * Zero-dependency SVG Health Score & Verdict Badge generator (`proofrun badge`).
+ *
+ * Generates crisp, self-contained, shields-compatible SVG badges from any
+ * ProofRun `audit.json` or `compare.json` manifest so teams, indie makers, and
+ * agencies can embed live verified UI health scores directly into READMEs,
+ * Notion pages, or client delivery reports.
+ */
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+function escapeXml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[ch]);
+}
+
+function estimateTextWidth(text) {
+  let px = 0;
+  for (const ch of String(text ?? "")) {
+    if (ch === "i" || ch === "l" || ch === "1" || ch === "." || ch === ":" || ch === " ") px += 4.2;
+    else if (/[A-ZWM@]/.test(ch)) px += 7.6;
+    else if (/[^\x00-\x7f]/.test(ch)) px += 11;
+    else px += 6.4;
+  }
+  return Math.ceil(px);
+}
+
+export function resolveBadgeMetrics(manifest) {
+  if (!manifest || typeof manifest !== "object") {
+    throw new Error("Badge generator requires a ProofRun audit.json or compare.json manifest object.");
+  }
+
+  if (manifest.kind === "proofrun-site-audit" || typeof manifest.healthScore === "number") {
+    const score = Math.max(0, Math.min(100, Math.round(Number(manifest.healthScore ?? 0))));
+    const grade = String(manifest.grade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
+    const color = score >= 85 ? "#047857" : score >= 70 ? "#b45309" : "#c62828";
+    return {
+      value: `${score}/100 ${grade}`,
+      color,
+      verdict: manifest.verdict ?? (score >= 70 ? "PASS" : "FAIL")
+    };
+  }
+
+  const verdict = String(manifest.verdict ?? (manifest.status === "PASSED" ? "PASS" : "FAIL")).toUpperCase();
+  const surfaces = Array.isArray(manifest.surfaces) ? manifest.surfaces : [];
+  const maxDiff = surfaces.reduce((acc, s) => Math.max(acc, Number(s?.diffPercent ?? 0)), 0);
+  const color = verdict === "PASS" ? "#047857" : "#c62828";
+  const value = verdict === "PASS"
+    ? (surfaces.length > 0 ? `PASS · ${maxDiff}% diff` : "PASS")
+    : "FAIL";
+  return { value, color, verdict };
+}
+
+export function renderProofBadgeSvg(manifest, {
+  label = "ProofRun",
+  style = "flat"
+} = {}) {
+  if (style !== "flat" && style !== "flat-square") {
+    throw new Error('Badge style must be "flat" or "flat-square".');
+  }
+  const { value, color } = resolveBadgeMetrics(manifest);
+  const safeLabel = String(label || "ProofRun").trim() || "ProofRun";
+  const leftW = Math.max(58, estimateTextWidth(safeLabel) + 18);
+  const rightW = Math.max(54, estimateTextWidth(value) + 18);
+  const totalW = leftW + rightW;
+  const radius = style === "flat-square" ? 0 : 4;
+  const leftCenter = (leftW / 2).toFixed(1);
+  const rightCenter = (leftW + rightW / 2).toFixed(1);
+  const aria = `${safeLabel}: ${value}`;
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="20" role="img" aria-label="${escapeXml(aria)}">`,
+    `  <title>${escapeXml(aria)}</title>`,
+    radius > 0
+      ? `  <clipPath id="r"><rect width="${totalW}" height="20" rx="${radius}" fill="#fff"/></clipPath>`
+      : "",
+    `  <g${radius > 0 ? ' clip-path="url(#r)"' : ""}>`,
+    `    <rect width="${leftW}" height="20" fill="#191f28"/>`,
+    `    <rect x="${leftW}" width="${rightW}" height="20" fill="${color}"/>`,
+    "  </g>",
+    '  <g fill="#ffffff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" font-weight="600">',
+    `    <text x="${leftCenter}" y="14">${escapeXml(safeLabel)}</text>`,
+    `    <text x="${rightCenter}" y="14">${escapeXml(value)}</text>`,
+    "  </g>",
+    "</svg>",
+    ""
+  ].filter(Boolean).join("\n");
+}
+
+export async function generateBadgeFromFile(manifestPath, {
+  outPath = null,
+  label = "ProofRun",
+  style = "flat"
+} = {}) {
+  const absInput = resolve(manifestPath);
+  const manifest = JSON.parse(await readFile(absInput, "utf8"));
+  const svg = renderProofBadgeSvg(manifest, { label, style });
+  let savedPath = null;
+  if (outPath) {
+    savedPath = resolve(outPath);
+    await mkdir(dirname(savedPath), { recursive: true });
+    await writeFile(savedPath, svg, "utf8");
+  }
+  return {
+    svg,
+    outPath: savedPath,
+    metrics: resolveBadgeMetrics(manifest)
+  };
+}

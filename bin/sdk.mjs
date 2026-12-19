@@ -2,6 +2,7 @@
  * Official zero-dependency programmatic SDK for ProofRun & Open Proof Bundle Protocol (PBP v1).
  */
 import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
+import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
@@ -208,6 +209,9 @@ export {
   SETUP_AI_TARGETS,
   normalizeSetupTargets,
   setupAiIntegrations,
+  renderProofBadgeSvg,
+  resolveBadgeMetrics,
+  generateBadgeFromFile,
   startWatchLoop,
   shouldIgnoreWatchPath,
   formatWatchSummary,

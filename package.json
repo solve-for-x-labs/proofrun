@@ -13,6 +13,7 @@
     "./compare": "./bin/compare.mjs",
     "./config": "./bin/config.mjs",
     "./setup-ai": "./bin/setup-ai.mjs",
+    "./badge": "./bin/badge.mjs",
     "./watch": "./bin/watch.mjs",
     "./audit": "./bin/audit.mjs",
     "./sdk": {
