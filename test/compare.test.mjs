@@ -11,6 +11,7 @@ import { findSystemBrowser } from "../bin/cdp.mjs";
 import {
   buildPrCommentMarkdown,
   captureVisualBaseline,
+  classifyDeadLinkHref,
   collectSurfaceIssues,
   computeClsFromEntries,
   computeWcagContrast,
@@ -888,6 +889,97 @@ test("live Chrome CDP detects real Cumulative Layout Shift (CLS > 0.1) and SSR h
     assert.ok(surf.issues.some((i) => i.kind === "hydration-mismatch"), JSON.stringify(surf.issues));
     assert.match(broken.manifest.fixPrompt.en, /CLS|aspect-ratio|min-height/i);
     assert.match(broken.manifest.fixPrompt.en, /hydration|useEffect/i);
+    assert.equal(validateProofBundle(broken.manifest).valid, true);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("dead-link classifier catches placeholder hrefs while ignoring real routes and anchors", () => {
+  assert.equal(classifyDeadLinkHref("#"), "hash-placeholder");
+  assert.equal(classifyDeadLinkHref("  "), "empty-href");
+  assert.equal(classifyDeadLinkHref(""), "empty-href");
+  assert.equal(classifyDeadLinkHref("javascript:void(0)"), "javascript-void");
+  assert.equal(classifyDeadLinkHref("javascript:;"), "javascript-void");
+  assert.equal(classifyDeadLinkHref("JAVASCRIPT: return false;"), "javascript-void");
+  assert.equal(classifyDeadLinkHref("/pricing"), null);
+  assert.equal(classifyDeadLinkHref("#features"), null);
+  assert.equal(classifyDeadLinkHref("https://example.com"), null);
+  assert.equal(classifyDeadLinkHref(null), null);
+
+  assert.equal(translateDiagnostic('dead-link: a#cta ("Pricing") has placeholder href="#" (hash-placeholder)').id, "dead-link");
+});
+
+test("live Chrome CDP detects visible dead placeholder links while ignoring interactive tab/widget links", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const cleanHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean Links</title>
+    <style>body{margin:0;padding:24px;background:#fff;color:#191f28;font:16px/1.5 sans-serif}a{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;color:#1b64da}</style></head>
+    <body>
+      <nav>
+        <a id="real-route" href="/pricing">Pricing</a>
+        <a id="real-anchor" href="#features">Features</a>
+        <a id="tab-widget" href="#" role="tab" aria-controls="panel-1">Tab</a>
+        <a id="dl-widget" href="" download="report.html">Download</a>
+      </nav>
+      <section id="features"><h1>Clean Navigation</h1></section>
+    </body></html>`;
+
+  const brokenHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dead Links</title>
+    <style>body{margin:0;padding:24px;background:#fff;color:#191f28;font:16px/1.5 sans-serif}a{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;color:#1b64da}</style></head>
+    <body>
+      <nav>
+        <a id="dead-hash" href="#">Pricing</a>
+        <a id="dead-js" href="javascript:void(0)">Start Free Trial</a>
+        <a id="dead-empty" href="">Docs</a>
+        <a id="tab-ok" href="#" role="tab" aria-controls="panel-1">Valid Tab</a>
+      </nav>
+      <h1>Vibe-Coded Landing</h1>
+    </body></html>`;
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(req.url === "/broken" ? brokenHtml : cleanHtml);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-deadlink-"));
+
+  try {
+    const clean = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/clean`,
+      repo: repoDir,
+      outDir: join(repoDir, "clean"),
+      mobile: false,
+      waitMs: 50
+    });
+    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces[0].issues));
+    assert.equal(clean.manifest.surfaces[0].domAudit.deadLinkCount, 0);
+
+    const broken = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/broken`,
+      repo: repoDir,
+      outDir: join(repoDir, "broken"),
+      mobile: false,
+      waitMs: 50
+    });
+    assert.equal(broken.verdict, "FAIL");
+    const surf = broken.manifest.surfaces[0];
+    assert.equal(surf.domAudit.deadLinkCount, 3, JSON.stringify(surf.domAudit.deadLinks));
+    assert.ok(surf.domAudit.deadLinks.some((d) => d.selector.includes("dead-hash") && d.reason === "hash-placeholder"));
+    assert.ok(surf.domAudit.deadLinks.some((d) => d.selector.includes("dead-js") && d.reason === "javascript-void"));
+    assert.ok(surf.domAudit.deadLinks.some((d) => d.selector.includes("dead-empty") && d.reason === "empty-href"));
+    assert.equal(surf.domAudit.deadLinks.some((d) => d.selector.includes("tab-ok")), false);
+    assert.ok(surf.issues.some((i) => i.kind === "dead-link"));
+    assert.match(broken.manifest.fixPrompt.en, /a#dead-hash/);
+    assert.match(broken.manifest.fixPrompt.ko, /죽은 링크 복구/);
     assert.equal(validateProofBundle(broken.manifest).valid, true);
   } finally {
     server.close();

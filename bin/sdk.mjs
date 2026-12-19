@@ -102,6 +102,13 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.unlabeledControlCount: must match unlabeledControls.length`);
         }
       }
+      if (d.deadLinks !== undefined) {
+        if (!Array.isArray(d.deadLinks)) {
+          errors.push(`${prefix}.domAudit.deadLinks: expected array`);
+        } else if (d.deadLinkCount !== undefined && d.deadLinkCount !== d.deadLinks.length) {
+          errors.push(`${prefix}.domAudit.deadLinkCount: must match deadLinks.length`);
+        }
+      }
     }
   }
   if (surface.cls !== undefined && (typeof surface.cls !== "number" || surface.cls < 0)) {

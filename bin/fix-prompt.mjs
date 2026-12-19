@@ -195,6 +195,15 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const deadLinks = surface.domAudit?.deadLinks ?? [];
+    for (const item of deadLinks) {
+      lines.push(
+        isKo
+          ? `  - 죽은 링크 복구: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}가 플레이스홀더 \`href="${item.href}"\` (${item.reason}) 상태입니다. 실제 라우트로 연결하거나 동작 버튼이라면 \`<button type="button">\`으로 변경하세요.`
+          : `  - Fix dead placeholder link: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} uses placeholder \`href="${item.href}"\` (${item.reason}). Point it to a real route or convert non-navigational actions into \`<button type="button">\`.`
+      );
+    }
+
     const clsIssues = (surface.issues ?? []).filter((i) => i.kind === "cls-shift");
     if (clsIssues.length > 0) {
       lines.push(

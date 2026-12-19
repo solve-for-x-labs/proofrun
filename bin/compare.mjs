@@ -29,6 +29,17 @@ export function isHydrationMismatchMessage(text) {
   return HYDRATION_MISMATCH_RE.test(String(text ?? ""));
 }
 
+const DEAD_LINK_JS_RE = /^javascript\s*:\s*(?:void\s*\(\s*0?\s*\)|;|false|null|undefined|return\s+false|\s)*;?$/i;
+
+export function classifyDeadLinkHref(rawHref) {
+  if (rawHref === null || rawHref === undefined) return null;
+  const trimmed = String(rawHref).trim();
+  if (trimmed === "") return "empty-href";
+  if (trimmed === "#") return "hash-placeholder";
+  if (DEAD_LINK_JS_RE.test(trimmed)) return "javascript-void";
+  return null;
+}
+
 export function computeClsFromEntries(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   let maxSession = 0;
@@ -297,12 +308,14 @@ export async function capturePageSurface(browser, {
     brokenCopyCount: 0,
     smallTargetCount: 0,
     unlabeledControlCount: 0,
+    deadLinkCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
     brokenCopyElements: [],
     smallTargets: [],
-    unlabeledControls: []
+    unlabeledControls: [],
+    deadLinks: []
   };
 
   try {
@@ -727,6 +740,48 @@ export async function capturePageSurface(browser, {
         smallTargetCandidates.sort((a, b) => a._area - b._area);
         const smallTargets = smallTargetCandidates.slice(0, 10).map(({ _area, ...item }) => item);
 
+        const deadLinks = [];
+        const deadJsRe = /^javascript\s*:\s*(?:void\s*\(\s*0?\s*\)|;|false|null|undefined|return\s+false|\s)*;?$/i;
+        const anchorNodes = [...document.querySelectorAll("a")].filter((node) => node.hasAttribute("href"));
+        for (const el of anchorNodes) {
+          if (deadLinks.length >= 10) break;
+          if (el.hasAttribute("download") || el.getAttribute("aria-disabled") === "true") continue;
+          const role = String(el.getAttribute("role") ?? "").trim().toLowerCase();
+          if (role === "tab" || role === "button" || role === "menuitem" || role === "switch") continue;
+          if (
+            el.hasAttribute("aria-controls") ||
+            el.hasAttribute("aria-expanded") ||
+            el.hasAttribute("aria-haspopup") ||
+            el.hasAttribute("aria-selected") ||
+            el.hasAttribute("data-bs-toggle") ||
+            el.hasAttribute("data-toggle")
+          ) {
+            continue;
+          }
+          const rawHref = el.getAttribute("href");
+          const trimmedHref = String(rawHref ?? "").trim();
+          let reason = null;
+          if (trimmedHref === "") reason = "empty-href";
+          else if (trimmedHref === "#") reason = "hash-placeholder";
+          else if (deadJsRe.test(trimmedHref)) reason = "javascript-void";
+          if (!reason) continue;
+
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width < 4 || rect.height < 4) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity || "1") === 0) continue;
+          if (hasHiddenAncestor(el)) continue;
+
+          deadLinks.push({
+            tag: "a",
+            selector: describeEl(el),
+            text: String(el.innerText ?? el.getAttribute("aria-label") ?? "").trim().replace(/\s+/g, " ").slice(0, 60),
+            href: trimmedHref,
+            reason,
+            rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+          });
+        }
+
         let cls = 0;
         const clsSources = [];
         try {
@@ -797,7 +852,7 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls };
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -808,7 +863,8 @@ export async function capturePageSurface(browser, {
         lowContrastElements: [],
         brokenCopyElements: [],
         smallTargets: [],
-        unlabeledControls: []
+        unlabeledControls: [],
+        deadLinks: []
       }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
@@ -823,6 +879,7 @@ export async function capturePageSurface(browser, {
         const brokenCopyElements = Array.isArray(domStats.brokenCopyElements) ? domStats.brokenCopyElements : [];
         const smallTargets = Array.isArray(domStats.smallTargets) ? domStats.smallTargets : [];
         const unlabeledControls = Array.isArray(domStats.unlabeledControls) ? domStats.unlabeledControls : [];
+        const deadLinks = Array.isArray(domStats.deadLinks) ? domStats.deadLinks : [];
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -830,12 +887,14 @@ export async function capturePageSurface(browser, {
           brokenCopyCount: brokenCopyElements.length,
           smallTargetCount: smallTargets.length,
           unlabeledControlCount: unlabeledControls.length,
+          deadLinkCount: deadLinks.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
           brokenCopyElements,
           smallTargets,
-          unlabeledControls
+          unlabeledControls,
+          deadLinks
         };
       }
 
@@ -1121,6 +1180,16 @@ export function collectSurfaceIssues(after) {
       titleKo: `접근성 라벨 누락 ${unlabeledControls.length}개`,
       titleEn: `${unlabeledControls.length} unlabeled interactive control${unlabeledControls.length === 1 ? "" : "s"}`,
       raw: `unlabeled-control: ${first.selector} (${first.role}) missing accessible name`
+    });
+  }
+  const deadLinks = after.domAudit?.deadLinks ?? [];
+  if (deadLinks.length > 0) {
+    const first = deadLinks[0];
+    issues.push({
+      kind: "dead-link",
+      titleKo: `죽은 플레이스홀더 링크 ${deadLinks.length}개`,
+      titleEn: `${deadLinks.length} dead placeholder link${deadLinks.length === 1 ? "" : "s"}`,
+      raw: `dead-link: ${first.selector}${first.text ? ` ("${first.text}")` : ""} has placeholder href="${first.href}" (${first.reason})`
     });
   }
   if (Number(after.cls ?? 0) > CLS_THRESHOLD) {
