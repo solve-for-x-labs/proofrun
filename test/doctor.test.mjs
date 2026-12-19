@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { resolve } from "node:path";
+import { initProofRunConfig } from "../bin/config.mjs";
 import { formatDoctorReport, runDoctor } from "../bin/doctor.mjs";
 
 const exec = promisify(execFile);
@@ -17,10 +21,61 @@ test("runDoctor passes on Node 22+ and gives friendly Playwright guidance when a
   });
   assert.equal(report.status, "PASS");
   assert.equal(report.checks.find((c) => c.id === "node")?.status, "PASS");
+  assert.equal(report.checks.find((c) => c.id === "config")?.status, "INFO");
   assert.equal(report.checks.find((c) => c.id === "playwright")?.status, "INFO");
   const text = formatDoctorReport(report);
   assert.match(text, /ProofRun 환경 점검 \(PASS\)/);
   assert.match(text, /npx playwright install chromium/);
+});
+
+test("runDoctor validates proofrun.config.json, detects framework defaults, and probes --check-url reachability", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-cfg-"));
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end("<html><body>OK</body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  try {
+    // 1. Missing config detects Vite defaults and suggests `proofrun init`
+    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "demo-vite", devDependencies: { vite: "^6.0.0" } }), "utf8");
+    const missingReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const missingCfg = missingReport.checks.find((c) => c.id === "config");
+    assert.equal(missingCfg?.status, "INFO");
+    assert.equal(missingCfg?.framework, "vite");
+    assert.match(missingCfg?.remedy ?? "", /npx proofrun init --url http:\/\/localhost:5173/);
+
+    // 2. Valid config + live reachable URL via --check-url -> PASS
+    await initProofRunConfig({ repo: dir, url: `http://127.0.0.1:${port}/`, routes: ["/", "/pricing"], targetTool: "lovable" });
+    const validReport = await runDoctor({ repo: dir, lang: "en", checkUrl: true, playwrightProbe: async () => false });
+    assert.equal(validReport.checks.find((c) => c.id === "config")?.status, "PASS");
+    const urlCheck = validReport.checks.find((c) => c.id === "target-url");
+    assert.equal(urlCheck?.status, "PASS");
+    assert.equal(urlCheck?.httpStatus, 200);
+
+    // 3. Unreachable URL reports WARN with dev-server guidance
+    const downReport = await runDoctor({
+      repo: dir,
+      lang: "ko",
+      checkUrl: true,
+      urlProbe: async () => ({ ok: false, status: null, error: "ECONNREFUSED" }),
+      playwrightProbe: async () => false
+    });
+    assert.equal(downReport.status, "WARN");
+    assert.equal(downReport.checks.find((c) => c.id === "target-url")?.status, "WARN");
+    assert.match(downReport.checks.find((c) => c.id === "target-url")?.remedy ?? "", /npm run dev/);
+
+    // 4. Corrupt proofrun.config.json fails doctor check cleanly
+    await writeFile(join(dir, "proofrun.config.json"), "{ invalid json", "utf8");
+    const invalidReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    assert.equal(invalidReport.status, "FAIL");
+    assert.equal(invalidReport.checks.find((c) => c.id === "config")?.status, "FAIL");
+    assert.match(invalidReport.checks.find((c) => c.id === "config")?.remedy ?? "", /proofrun init --force/);
+  } finally {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("runDoctor fails when Node major version is below 22", async () => {
@@ -39,4 +94,5 @@ test("CLI `proofrun doctor --json` outputs valid JSON", async () => {
   const parsed = JSON.parse(stdout);
   assert.equal(parsed.kind, "proofrun-doctor");
   assert.ok(Array.isArray(parsed.checks));
+  assert.ok(parsed.checks.some((c) => c.id === "config"));
 });

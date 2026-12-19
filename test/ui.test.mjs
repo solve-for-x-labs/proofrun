@@ -225,6 +225,47 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     const cmpDownload = await (await fetch(`${base}/runs/${cmpRes.runId}/download`)).text();
     assert.ok(!cmpDownload.includes(studio.token), "downloaded compare HTML must NEVER leak local CSRF token");
     assert.match(cmpDownload, /compare-frame/);
+
+    // 8. Studio config API reads defaults, enforces validation/CSRF, and persists proofrun.config.json
+    const cfgInitial = await (await fetch(`${base}/api/config`)).json();
+    assert.equal(cfgInitial.exists, false);
+    assert.equal(cfgInitial.valid, true);
+    assert.equal(cfgInitial.detectedUrl, "http://localhost:3000");
+
+    const cfgNoToken = await rawHttp({
+      port: studio.port,
+      method: "POST",
+      path: "/api/config",
+      headers: { Host: `127.0.0.1:${studio.port}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "http://localhost:5173" })
+    });
+    assert.equal(cfgNoToken.status, 403);
+
+    const cfgInvalid = await fetch(`${base}/api/config`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ maxRoutes: 99 })
+    });
+    assert.equal(cfgInvalid.status, 400);
+
+    const cfgSaved = await (await fetch(`${base}/api/config`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({
+        url: "http://localhost:5173",
+        routes: ["/", "/checkout"],
+        ignoreAntialiasing: true,
+        targetTool: "lovable"
+      })
+    })).json();
+    assert.equal(cfgSaved.ok, true);
+    assert.equal(cfgSaved.config.url, "http://localhost:5173");
+
+    const cfgReloaded = await (await fetch(`${base}/api/config`)).json();
+    assert.equal(cfgReloaded.exists, true);
+    assert.equal(cfgReloaded.valid, true);
+    assert.deepEqual(cfgReloaded.config.routes, ["/", "/checkout"]);
+    assert.equal(cfgReloaded.config.targetTool, "lovable");
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
