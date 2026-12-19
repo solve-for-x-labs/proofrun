@@ -128,6 +128,8 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "mask:",
     "click:",
     "steps:",
+    "headers:",
+    "cookies:",
     "color-scheme:",
     "max-diff:",
     "fail-on-diff:",
@@ -220,6 +222,8 @@ if (argv[0] === "compare") {
           INPUT_MASK: `.clock\n[data-ts="$(touch ${pwnMarker})"]\n`,
           INPUT_CLICK: `#open-menu\n`,
           INPUT_STEPS: `fill:#email=demo@example.com\nassert-text:h1=Checkout\n`,
+          INPUT_HEADERS: `Authorization: Bearer demo-token\n`,
+          INPUT_COOKIES: `session=abc123\n`,
           INPUT_COLOR_SCHEME: "dark",
           INPUT_LANG: "en",
           INPUT_POST_COMMENT: "true",
@@ -253,14 +257,20 @@ if (argv[0] === "compare") {
     const masks = [];
     const clicks = [];
     const steps = [];
+    const headers = [];
+    const cookies = [];
     for (let i = 0; i < compareCall.length; i += 1) {
       if (compareCall[i] === "--mask") masks.push(compareCall[i + 1]);
       if (compareCall[i] === "--click") clicks.push(compareCall[i + 1]);
       if (compareCall[i] === "--step") steps.push(compareCall[i + 1]);
+      if (compareCall[i] === "--header") headers.push(compareCall[i + 1]);
+      if (compareCall[i] === "--cookie") cookies.push(compareCall[i + 1]);
     }
     assert.deepEqual(masks, [".clock", `[data-ts="$(touch ${pwnMarker})"]`]);
     assert.deepEqual(clicks, ["#open-menu"]);
     assert.deepEqual(steps, ["fill:#email=demo@example.com", "assert-text:h1=Checkout"]);
+    assert.deepEqual(headers, ["Authorization: Bearer demo-token"]);
+    assert.deepEqual(cookies, ["session=abc123"]);
 
     assert.equal(prCall[0], "pr");
     assert.equal(prCall[1], resolve(outDir, "compare.json"));

@@ -9,6 +9,8 @@ import {
   collectSurfaceIssues,
   normalizeClickSelectors,
   normalizeColorScheme,
+  normalizeCookies,
+  normalizeExtraHeaders,
   normalizeFlowSteps,
   normalizeMaskSelectors
 } from "./compare.mjs";
@@ -118,9 +120,20 @@ function joinOriginRoute(baseUrl, routePath) {
   return new URL(routePath, origin).toString();
 }
 
-async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, timeoutMs = 20_000 } = {}) {
+async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, timeoutMs = 20_000, extraHeaders = {}, cookies = [] } = {}) {
   const entryOrigin = new URL(entryUrl).origin;
-  const context = await browser.newContext({ viewport: DEFAULT_SURFACES[0].viewport });
+  const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
+  const context = await browser.newContext({
+    viewport: DEFAULT_SURFACES[0].viewport,
+    ...(hasHeaders ? { extraHTTPHeaders: extraHeaders } : {})
+  });
+  if (hasHeaders && typeof context.setExtraHTTPHeaders === "function") {
+    await context.setExtraHTTPHeaders(extraHeaders);
+  }
+  if (Array.isArray(cookies) && cookies.length > 0 && typeof context.addCookies === "function") {
+    const resolvedCookies = cookies.map((c) => (!c.url && !c.domain ? { ...c, url: entryOrigin } : c));
+    await context.addCookies(resolvedCookies);
+  }
   const page = await context.newPage();
   const discovered = [];
   try {
@@ -526,6 +539,9 @@ export async function runSiteAudit({
   clickSelectors = [],
   flowSteps = [],
   colorScheme = null,
+  extraHeaders = null,
+  headers = null,
+  cookies = [],
   launcher = null,
   browserPath = null
 } = {}) {
@@ -537,6 +553,8 @@ export async function runSiteAudit({
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
+  const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
+  const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
@@ -562,7 +580,9 @@ export async function runSiteAudit({
     if (discover) {
       const found = await discoverSameOriginRoutes(browser, validAfterUrl, {
         maxRoutes: Math.max(1, Math.min(20, Number(maxRoutes) || 5)),
-        timeoutMs
+        timeoutMs,
+        extraHeaders: resolvedExtraHeaders,
+        cookies: resolvedCookies
       });
       for (const r of found) {
         if (routeList.length >= Math.max(1, Math.min(20, Number(maxRoutes) || 5))) break;
@@ -593,7 +613,9 @@ export async function runSiteAudit({
             maskSelectors: resolvedMaskSelectors,
             clickSelectors: resolvedClickSelectors,
             flowSteps: resolvedFlowSteps,
-            colorScheme: resolvedColorScheme
+            colorScheme: resolvedColorScheme,
+            extraHeaders: resolvedExtraHeaders,
+            cookies: resolvedCookies
           });
           beforeBytes = capB.pngBytes;
           beforeMeta = {
@@ -616,7 +638,9 @@ export async function runSiteAudit({
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: resolvedClickSelectors,
           flowSteps: resolvedFlowSteps,
-          colorScheme: resolvedColorScheme
+          colorScheme: resolvedColorScheme,
+          extraHeaders: resolvedExtraHeaders,
+          cookies: resolvedCookies
         });
 
         let diffPixels = 0;
@@ -744,7 +768,9 @@ export async function runSiteAudit({
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
       ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
-      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {})
+      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {}),
+      ...(Object.keys(resolvedExtraHeaders).length > 0 ? { extraHeaderNames: Object.keys(resolvedExtraHeaders) } : {}),
+      ...(resolvedCookies.length > 0 ? { cookieNames: resolvedCookies.map((c) => c.name) } : {})
     },
     routes: cleanRoutes
   };

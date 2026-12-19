@@ -77,6 +77,14 @@
         "colorScheme": {
           "type": ["string", "null"],
           "enum": ["light", "dark", null]
+        },
+        "extraHeaderNames": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cookieNames": {
+          "type": "array",
+          "items": { "type": "string" }
         }
       }
     },

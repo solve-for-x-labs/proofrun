@@ -428,7 +428,7 @@ export function createCdpLauncher({ executablePath }) {
       }
 
       return {
-        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null } = {}) {
+        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null, extraHTTPHeaders = null } = {}) {
           const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
           const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
           const setupCalls = [
@@ -450,8 +450,33 @@ export function createCdpLauncher({ executablePath }) {
             );
           }
           await Promise.all(setupCalls);
+          if (extraHTTPHeaders && typeof extraHTTPHeaders === "object" && Object.keys(extraHTTPHeaders).length > 0) {
+            await client.send("Network.setExtraHTTPHeaders", { headers: extraHTTPHeaders }, sessionId);
+          }
           const page = createCdpPage(client, sessionId, viewport);
           return {
+            async setExtraHTTPHeaders(headers) {
+              if (headers && typeof headers === "object" && Object.keys(headers).length > 0) {
+                await client.send("Network.setExtraHTTPHeaders", { headers }, sessionId);
+              }
+            },
+            async addCookies(cookies) {
+              if (!Array.isArray(cookies) || cookies.length === 0) return;
+              for (const cookie of cookies) {
+                if (!cookie || !cookie.name) continue;
+                const params = {
+                  name: String(cookie.name),
+                  value: String(cookie.value ?? "")
+                };
+                if (cookie.url) params.url = String(cookie.url);
+                if (cookie.domain) params.domain = String(cookie.domain);
+                if (cookie.path) params.path = String(cookie.path);
+                if (typeof cookie.secure === "boolean") params.secure = cookie.secure;
+                if (typeof cookie.httpOnly === "boolean") params.httpOnly = cookie.httpOnly;
+                if (cookie.sameSite) params.sameSite = String(cookie.sameSite);
+                await client.send("Network.setCookie", params, sessionId);
+              }
+            },
             async newPage() {
               return page;
             },
