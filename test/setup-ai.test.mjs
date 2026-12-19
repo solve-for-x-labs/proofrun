@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { normalizeSetupTargets, setupAiIntegrations } from "../bin/setup-ai.mjs";
+
+const exec = promisify(execFile);
+const CLI = resolve("bin/proofrun.mjs");
+
+test("normalizeSetupTargets resolves aliases, comma lists, and rejects unknown targets", () => {
+  assert.deepEqual(normalizeSetupTargets("all"), ["cursor", "claude", "windsurf", "vscode"]);
+  assert.deepEqual(normalizeSetupTargets("cursor,claude-code"), ["cursor", "claude"]);
+  assert.deepEqual(normalizeSetupTargets(["vscode", "vscode"]), ["vscode"]);
+  assert.throws(() => normalizeSetupTargets("notepad"), /Unknown setup-ai target/);
+});
+
+test("setupAiIntegrations merges MCP configs non-destructively, updates marked markdown idempotently, and supports --dry-run", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-setup-ai-"));
+  try {
+    // Pre-existing Cursor MCP config and CLAUDE.md user content must be preserved
+    await mkdir(join(dir, ".cursor"), { recursive: true });
+    await writeFile(
+      join(dir, ".cursor", "mcp.json"),
+      JSON.stringify({ mcpServers: { existingServer: { command: "node", args: ["srv.js"] } } }, null, 2) + "\n",
+      "utf8"
+    );
+    await writeFile(join(dir, "CLAUDE.md"), "# Team Guidelines\nKeep PRs focused.\n", "utf8");
+
+    // 1. Dry-run leaves disk untouched
+    const dry = await setupAiIntegrations({ repo: dir, target: "all", dryRun: true });
+    assert.equal(dry.dryRun, true);
+    assert.equal(dry.files.length, 6);
+    assert.equal(dry.files.find((f) => f.relPath === ".cursor/mcp.json")?.action, "update");
+    assert.equal(dry.files.find((f) => f.relPath === ".vscode/mcp.json")?.action, "create");
+    await assert.rejects(() => readFile(join(dir, ".vscode", "mcp.json"), "utf8"));
+
+    // 2. Real run merges existing MCP servers and appends marked section
+    const applied = await setupAiIntegrations({ repo: dir, target: "all" });
+    assert.equal(applied.files.length, 6);
+
+    const cursorMcp = JSON.parse(await readFile(join(dir, ".cursor", "mcp.json"), "utf8"));
+    assert.deepEqual(cursorMcp.mcpServers.existingServer, { command: "node", args: ["srv.js"] });
+    assert.deepEqual(cursorMcp.mcpServers.proofrun, { command: "npx", args: ["-y", "proofrun", "mcp"] });
+
+    const vscodeMcp = JSON.parse(await readFile(join(dir, ".vscode", "mcp.json"), "utf8"));
+    assert.equal(vscodeMcp.servers.proofrun.type, "stdio");
+    assert.deepEqual(vscodeMcp.servers.proofrun.args, ["-y", "proofrun", "mcp"]);
+
+    const claudeMd = await readFile(join(dir, "CLAUDE.md"), "utf8");
+    assert.match(claudeMd, /# Team Guidelines/);
+    assert.match(claudeMd, /<!-- proofrun:start -->/);
+    assert.match(claudeMd, /proofrun_audit/);
+
+    const cursorRule = await readFile(join(dir, ".cursor", "rules", "proofrun.mdc"), "utf8");
+    assert.match(cursorRule, /alwaysApply: true/);
+
+    // 3. Re-running is 100% idempotent
+    const second = await setupAiIntegrations({ repo: dir, target: "all" });
+    assert.ok(second.files.every((f) => f.action === "unchanged"));
+    const claudeMdAfter = await readFile(join(dir, "CLAUDE.md"), "utf8");
+    assert.equal(claudeMdAfter.split("<!-- proofrun:start -->").length, 2);
+
+    // 4. Corrupt existing JSON refuses overwrite cleanly
+    await writeFile(join(dir, ".mcp.json"), "{ invalid json", "utf8");
+    await assert.rejects(() => setupAiIntegrations({ repo: dir, target: "claude" }), /not valid JSON/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI `proofrun setup-ai` runs cleanly with --tool and --json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-setup-cli-"));
+  try {
+    const res = await exec("node", [CLI, "setup-ai", "--repo", dir, "--tool", "cursor,windsurf", "--json"]);
+    const parsed = JSON.parse(res.stdout);
+    assert.deepEqual(parsed.targets, ["cursor", "windsurf"]);
+    assert.deepEqual(
+      parsed.files.map((f) => f.relPath),
+      [".cursor/mcp.json", ".cursor/rules/proofrun.mdc", ".windsurfrules"]
+    );
+    assert.ok(parsed.files.every((f) => f.action === "create"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

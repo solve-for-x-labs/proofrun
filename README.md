@@ -101,8 +101,15 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no extern
     attach: "true"
 ```
 
-#### 4. MCP Server (Cursor · Claude Code · Windsurf)
-Add ProofRun to your MCP config so your AI coding agent verifies its own UI changes before declaring victory:
+#### 4. One-Command AI IDE & MCP Setup (`proofrun setup-ai`)
+Wire ProofRun into **Cursor, Claude Code, Windsurf, and VS Code** in one non-destructive command (merges into existing MCP configs without overwriting other servers):
+
+```bash
+npx proofrun setup-ai --tool all
+# or pick specific IDEs: npx proofrun setup-ai --tool cursor,claude --dry-run
+```
+
+Or add manually to your MCP config:
 
 ```json
 {
@@ -150,8 +157,9 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | Command | Description |
 | --- | --- |
 | `proofrun init` | Auto-detect framework port and create `proofrun.config.json` for zero-flag CLI, Studio & MCP runs |
-| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`, auto-prefills from `proofrun.config.json`) |
-| `proofrun audit [url]` | Multi-route Site QA Audit (`--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun setup-ai` | Non-destructively wire ProofRun MCP & QA rules into Cursor, Claude Code, Windsurf, and VS Code |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`, config auto-prefill, run history, 1-click CSV/JSON/MD exports) |
+| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--watch`, `--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`) |
 | `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG/CLS/dead-link audit, `report.html`, `pr-comment.md` |
 | `proofrun baseline [url]` | Save a local Before baseline before editing UI |
 | `proofrun compare [after]` | Compare current URL against the saved baseline |
