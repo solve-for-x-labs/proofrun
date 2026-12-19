@@ -113,21 +113,28 @@ class CdpClient {
     });
   }
 
-  static connect(wsUrl, timeoutMs = 8000) {
+  static connect(wsUrl, timeoutMs = 20_000) {
     if (typeof globalThis.WebSocket !== "function") {
       return Promise.reject(new Error("Node 22+ built-in WebSocket is required for zero-install Chrome CDP capture."));
     }
     return new Promise((resolvePromise, rejectPromise) => {
+      let settled = false;
       const ws = new globalThis.WebSocket(wsUrl);
       const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
         try { ws.close(); } catch {}
         rejectPromise(new Error("Timed out connecting to Chrome DevTools WebSocket"));
       }, timeoutMs);
       ws.addEventListener("open", () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         resolvePromise(new CdpClient(ws));
       }, { once: true });
       ws.addEventListener("error", () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         rejectPromise(new Error("Failed to connect to Chrome DevTools WebSocket"));
       }, { once: true });

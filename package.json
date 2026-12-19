@@ -11,6 +11,7 @@
     ".": "./bin/proofrun.mjs",
     "./cdp": "./bin/cdp.mjs",
     "./compare": "./bin/compare.mjs",
+    "./config": "./bin/config.mjs",
     "./audit": "./bin/audit.mjs",
     "./sdk": {
       "types": "./types/index.d.ts",

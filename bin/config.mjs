@@ -1,0 +1,228 @@
+/**
+ * Zero-dependency project configuration loader and interactive/auto scaffolder
+ * (`proofrun.config.json` + `proofrun init`) for ProofRun.
+ *
+ * Allows non-developers, vibe-coders, and teams to run `npx proofrun audit`
+ * or `npx proofrun compare` with zero repeated CLI flags while keeping CLI
+ * flags authoritative as overrides.
+ */
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+export const DEFAULT_CONFIG_FILENAME = "proofrun.config.json";
+
+const FRAMEWORK_PRESETS = [
+  { dep: "next", framework: "nextjs", defaultUrl: "http://localhost:3000" },
+  { dep: "nuxt", framework: "nuxt", defaultUrl: "http://localhost:3000" },
+  { dep: "astro", framework: "astro", defaultUrl: "http://localhost:4321" },
+  { dep: "@remix-run/react", framework: "remix", defaultUrl: "http://localhost:5173" },
+  { dep: "@sveltejs/kit", framework: "sveltekit", defaultUrl: "http://localhost:5173" },
+  { dep: "vite", framework: "vite", defaultUrl: "http://localhost:5173" },
+  { dep: "react-scripts", framework: "cra", defaultUrl: "http://localhost:3000" }
+];
+
+async function pathExists(filePath) {
+  try {
+    await stat(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function detectProjectDefaults(repoDir = process.cwd()) {
+  const absRepo = resolve(repoDir);
+  let framework = "web";
+  let url = "http://localhost:3000";
+  let projectName = null;
+
+  try {
+    const pkg = JSON.parse(await readFile(join(absRepo, "package.json"), "utf8"));
+    projectName = typeof pkg.name === "string" ? pkg.name : null;
+    const allDeps = {
+      ...(pkg.dependencies ?? {}),
+      ...(pkg.devDependencies ?? {})
+    };
+    for (const preset of FRAMEWORK_PRESETS) {
+      if (Object.prototype.hasOwnProperty.call(allDeps, preset.dep)) {
+        framework = preset.framework;
+        url = preset.defaultUrl;
+        break;
+      }
+    }
+  } catch {
+    // Non-Node or missing package.json: keep clean universal defaults
+  }
+
+  return { framework, url, projectName };
+}
+
+export function validateProofRunConfig(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("proofrun.config.json must be a JSON object.");
+  }
+  const out = {};
+
+  if (raw.url !== undefined && raw.url !== null) {
+    if (typeof raw.url !== "string" || !raw.url.trim()) {
+      throw new Error("proofrun.config.json: `url` must be a non-empty string.");
+    }
+    out.url = raw.url.trim();
+  }
+  if (raw.beforeUrl !== undefined && raw.beforeUrl !== null) {
+    if (typeof raw.beforeUrl !== "string") {
+      throw new Error("proofrun.config.json: `beforeUrl` must be a string.");
+    }
+    out.beforeUrl = raw.beforeUrl.trim() || null;
+  }
+  if (raw.afterUrl !== undefined && raw.afterUrl !== null) {
+    if (typeof raw.afterUrl !== "string") {
+      throw new Error("proofrun.config.json: `afterUrl` must be a string.");
+    }
+    out.afterUrl = raw.afterUrl.trim() || null;
+  }
+  if (raw.routes !== undefined && raw.routes !== null) {
+    if (!Array.isArray(raw.routes) && typeof raw.routes !== "string") {
+      throw new Error("proofrun.config.json: `routes` must be a string array or comma-separated string.");
+    }
+    out.routes = Array.isArray(raw.routes)
+      ? raw.routes.map((r) => String(r).trim()).filter(Boolean)
+      : raw.routes.split(",").map((r) => r.trim()).filter(Boolean);
+  }
+  if (raw.discover !== undefined) out.discover = Boolean(raw.discover);
+  if (raw.maxRoutes !== undefined) {
+    const n = Number(raw.maxRoutes);
+    if (!Number.isInteger(n) || n < 1 || n > 20) {
+      throw new Error("proofrun.config.json: `maxRoutes` must be an integer between 1 and 20.");
+    }
+    out.maxRoutes = n;
+  }
+  if (raw.mobile !== undefined) out.mobile = Boolean(raw.mobile);
+  if (raw.fullPage !== undefined) out.fullPage = Boolean(raw.fullPage);
+  if (raw.freezeAnimations !== undefined) out.freezeAnimations = Boolean(raw.freezeAnimations);
+  if (raw.ignoreAntialiasing !== undefined) out.ignoreAntialiasing = Boolean(raw.ignoreAntialiasing);
+  if (raw.maxDiffRatio !== undefined && raw.maxDiffRatio !== null) {
+    const n = Number(raw.maxDiffRatio);
+    if (!Number.isFinite(n) || n < 0 || n > 1) {
+      throw new Error("proofrun.config.json: `maxDiffRatio` must be a number between 0 and 1.");
+    }
+    out.maxDiffRatio = n;
+  }
+  if (raw.colorScheme !== undefined && raw.colorScheme !== null) {
+    if (raw.colorScheme !== "light" && raw.colorScheme !== "dark") {
+      throw new Error('proofrun.config.json: `colorScheme` must be "light" or "dark".');
+    }
+    out.colorScheme = raw.colorScheme;
+  }
+  if (raw.lang !== undefined) {
+    if (raw.lang !== "ko" && raw.lang !== "en") {
+      throw new Error('proofrun.config.json: `lang` must be "ko" or "en".');
+    }
+    out.lang = raw.lang;
+  }
+  if (raw.targetTool !== undefined) {
+    const validTools = new Set(["universal", "cursor", "lovable", "v0", "claude-code"]);
+    if (!validTools.has(String(raw.targetTool))) {
+      throw new Error("proofrun.config.json: `targetTool` must be one of universal, cursor, lovable, v0, claude-code.");
+    }
+    out.targetTool = String(raw.targetTool);
+  }
+  if (raw.maskSelectors !== undefined) {
+    if (!Array.isArray(raw.maskSelectors)) {
+      throw new Error("proofrun.config.json: `maskSelectors` must be an array of CSS selectors.");
+    }
+    out.maskSelectors = raw.maskSelectors.map((s) => String(s).trim()).filter(Boolean);
+  }
+  if (raw.clickSelectors !== undefined) {
+    if (!Array.isArray(raw.clickSelectors)) {
+      throw new Error("proofrun.config.json: `clickSelectors` must be an array of CSS selectors.");
+    }
+    out.clickSelectors = raw.clickSelectors.map((s) => String(s).trim()).filter(Boolean);
+  }
+  if (raw.flowSteps !== undefined) {
+    if (!Array.isArray(raw.flowSteps)) {
+      throw new Error("proofrun.config.json: `flowSteps` must be an array of steps.");
+    }
+    out.flowSteps = raw.flowSteps;
+  }
+  if (raw.outDir !== undefined && raw.outDir !== null) {
+    if (typeof raw.outDir !== "string" || !raw.outDir.trim()) {
+      throw new Error("proofrun.config.json: `outDir` must be a non-empty string.");
+    }
+    out.outDir = raw.outDir.trim();
+  }
+
+  return out;
+}
+
+export async function loadProofRunConfig({ repo = process.cwd(), configPath = null } = {}) {
+  const absRepo = resolve(repo);
+  const explicit = Boolean(configPath);
+  const resolvedPath = configPath ? resolve(configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
+
+  if (!(await pathExists(resolvedPath))) {
+    if (explicit) {
+      throw new Error(`Config file not found: ${resolvedPath}`);
+    }
+    return { exists: false, path: resolvedPath, config: {} };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(await readFile(resolvedPath, "utf8"));
+  } catch (err) {
+    throw new Error(`Invalid JSON in ${resolvedPath}: ${err.message}`);
+  }
+  return {
+    exists: true,
+    path: resolvedPath,
+    config: validateProofRunConfig(parsed)
+  };
+}
+
+export async function initProofRunConfig({
+  repo = process.cwd(),
+  configPath = null,
+  url = null,
+  beforeUrl = null,
+  routes = null,
+  lang = "en",
+  targetTool = "universal",
+  force = false
+} = {}) {
+  const absRepo = resolve(repo);
+  const targetPath = configPath ? resolve(configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
+  if (!force && (await pathExists(targetPath))) {
+    throw new Error(`Config already exists at ${targetPath}. Pass --force to overwrite.`);
+  }
+
+  const detected = await detectProjectDefaults(absRepo);
+  const resolvedUrl = url || detected.url;
+  const resolvedRoutes = Array.isArray(routes) && routes.length > 0
+    ? routes
+    : (typeof routes === "string" && routes.trim()
+      ? routes.split(",").map((r) => r.trim()).filter(Boolean)
+      : ["/"]);
+
+  const payload = {
+    url: resolvedUrl,
+    ...(beforeUrl ? { beforeUrl } : {}),
+    routes: resolvedRoutes,
+    discover: false,
+    mobile: true,
+    freezeAnimations: true,
+    ignoreAntialiasing: true,
+    maskSelectors: [],
+    flowSteps: [],
+    lang: lang === "ko" ? "ko" : "en",
+    targetTool
+  };
+
+  validateProofRunConfig(payload);
+  await writeFile(targetPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+  return {
+    configPath: targetPath,
+    framework: detected.framework,
+    config: payload
+  };
+}

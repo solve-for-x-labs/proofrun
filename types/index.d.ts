@@ -360,6 +360,42 @@ export interface PixelDiffResult {
 }
 
 export const PBP_PROTOCOL_VERSION: "pbp/1.0";
+export const DEFAULT_CONFIG_FILENAME: "proofrun.config.json";
+
+export interface ProofRunConfig {
+  url?: string;
+  beforeUrl?: string | null;
+  afterUrl?: string | null;
+  routes?: string[];
+  discover?: boolean;
+  maxRoutes?: number;
+  mobile?: boolean;
+  fullPage?: boolean;
+  freezeAnimations?: boolean;
+  ignoreAntialiasing?: boolean;
+  maxDiffRatio?: number;
+  colorScheme?: ColorScheme;
+  lang?: Lang;
+  targetTool?: TargetAiTool;
+  maskSelectors?: string[];
+  clickSelectors?: string[];
+  flowSteps?: FlowStep[];
+  outDir?: string;
+}
+
+export function detectProjectDefaults(repoDir?: string): Promise<{ framework: string; url: string; projectName: string | null }>;
+export function validateProofRunConfig(raw: unknown): ProofRunConfig;
+export function loadProofRunConfig(options?: { repo?: string; configPath?: string | null }): Promise<{ exists: boolean; path: string; config: ProofRunConfig }>;
+export function initProofRunConfig(options?: {
+  repo?: string;
+  configPath?: string | null;
+  url?: string | null;
+  beforeUrl?: string | null;
+  routes?: string[] | string | null;
+  lang?: Lang;
+  targetTool?: TargetAiTool;
+  force?: boolean;
+}): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
 
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;

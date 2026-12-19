@@ -36,9 +36,11 @@ test("CLI exposes stable version and scoped JSON output", async () => {
 
 test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   const help = await run(process.execPath, ["bin/proofrun.mjs", "--help"]);
+  assert.match(help.stdout, /proofrun init \[--url <url>\]/);
   assert.match(help.stdout, /proofrun pr \[compare\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
   assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\]/);
   assert.match(help.stdout, /proofrun audit <url>/);
+  assert.match(help.stdout, /--config <file>/);
   assert.match(help.stdout, /--click <selector>/);
   assert.match(help.stdout, /--ignore-aa/);
   assert.match(help.stdout, /--freeze-animations/);
