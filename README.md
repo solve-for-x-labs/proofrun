@@ -1,98 +1,161 @@
 # ProofRun
 
-> Code-grounded human decisions for agentic software work.
+**Zero-install visual QA, WCAG accessibility audit, 0–100 site health scorecard, and 1-click AI fix prompts — built for non-developers, vibe-coders, and AI coding agents.**
 
-ProofRun records what an agent changed, why a human was called, what the real code and runtime prove, and how to verify or roll back the result.
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
+[![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
+[![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
+[![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-## First vertical slice
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
-```text
-real Next.js repository
-  -> source-linked baseline map
-  -> model/tool/repository fingerprint
-  -> agent run
-  -> exception forecast and circuit breaker
-  -> visual change surface
-  -> human decision
-  -> verification and reversible evidence package
-```
+---
 
-## Status
+<p align="center">
+  <img src="docs/assets/studio-slider.png" alt="ProofRun live Before / After visual diff slider studio" width="100%">
+</p>
 
-Early public prototype: [github.com/solve-for-x-labs/proofrun](https://github.com/solve-for-x-labs/proofrun).
-The core is dependency-light, read-only, and uses explicit heuristic labels.
+**ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your computer via native Node 22 WebSocket + Chrome DevTools Protocol — **no Playwright download, no 400MB browser install, no SaaS login, and zero runtime dependencies**.
 
-## Run locally
+Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review agency deliverables as a PM, or guard pull requests in CI, ProofRun catches real visual and accessibility bugs and compiles an exact **1-click AI Fix Prompt** you can paste right back into your builder.
 
+---
+
+## Choose Your Path (10 Seconds to Value)
+
+### Track A — Non-Developers, Vibe-Coders & PMs (Zero Install)
+
+1. **Browser-only (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
+   - Drop any 2 screenshots (**Before / After**) or a PBP v1 bundle (`compare.json` / `audit.json`) — computed 100% locally in Canvas, zero server uploads.
+   - Click **Try Bug Audit Demo** to inspect a real `62/100 (Grade C)` QA audit right away.
+   - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
+   - Export a SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) for client/team approval.
+2. **One-command Local Studio** (live URL diff + 0–100 Site Audit in your own Chrome):
+   ```bash
+   npx proofrun ui
+   ```
+   Opens `http://127.0.0.1:4318` with **Before / After Diff** and **Site Audit (0–100)** tabs, YIQ anti-aliasing toggle, downloadable single-file HTML reports, and 1-click AI Fix Prompts.
+
+👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
+
+---
+
+### Track B — Developers, CI & AI Coding Agents
+
+#### 1. Multi-Route Site Audit & 0–100 Health Scorecard
 ```bash
-npm test
-npm run build:baseline
-open artifacts/baseline/index.html
+# Audit multiple routes (or auto-discover same-origin links) on Desktop + Mobile
+npx proofrun audit http://localhost:3000 --discover
+npx proofrun audit http://localhost:3000 --routes /,/pricing,/checkout
+
+# Compile a tailored AI fix prompt from any audit.json or compare.json
+npx proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
 ```
 
-## Run a real user journey
+<p align="center">
+  <img src="docs/assets/audit-scorecard.png" alt="ProofRun Site Audit 0-100 Scorecard catching WCAG low contrast, leaked NaN copy, small touch targets, and occluded CTAs" width="100%">
+</p>
 
-The baseline is only a source map. It is not runtime proof. For runtime proof, define a journey
-with real actions and assertions, then run it with the optional Playwright browser adapter:
-
+#### 2. Before / After Visual Diff with YIQ Anti-Aliasing & Multi-Region Clustering
 ```bash
-npm install -D playwright
-npx playwright install chromium
-node examples/journey-app/server.mjs
-# in another terminal
-node bin/proofrun.mjs journey schemas/journey-spec.example.json \
-  --repo . --out proofrun-journey
-open proofrun-journey/replay.html
+# Compare production vs local preview, filtering 1px font smoothing noise
+npx proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
+
+# Or save a baseline before editing, then compare after changes
+npx proofrun baseline http://localhost:3000
+npx proofrun compare http://localhost:3000 --ignore-aa
+
+# Run declarative E2E steps before capturing & auditing
+npx proofrun compare http://localhost:3000 \
+  --step "fill:#email=demo@example.com" \
+  --step "click:button[type=submit]" \
+  --step "wait:300" \
+  --step "assert-text:h1=Order Summary"
 ```
 
-The replay is the primary artifact: it shows the real screen for every step, the exact failed
-assertion, console/network failures, runtime fingerprint, and the Git state that produced the
-screens. A failed journey stops at the first failed step and still preserves that screen.
+<p align="center">
+  <img src="docs/assets/diff-regions.png" alt="ProofRun Diff Regions heatmap with YIQ anti-aliasing filter enabled" width="100%">
+</p>
 
-Re-check freshness before accepting evidence:
+#### 3. Zero-Install GitHub Actions PR Visual Proof
+Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. See [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml).
 
-```bash
-node bin/proofrun.mjs verify proofrun-journey/evidence.json --repo .
-# FRESH or exit 2 with STALE_REVERIFY_REQUIRED
+```yaml
+- uses: solve-for-x-labs/proofrun@v1
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  with:
+    before-url: https://your-prod.example.com
+    after-url: https://your-preview.example.com
+    freeze-animations: "true"
+    ignore-aa: "true"
+    post-comment: "true"
+    attach: "true"
 ```
 
-The example fixture is deliberately small but real. Replace the example JSON with a journey for
-your web app. Supported actions are `goto`, `fill`, `click`, and `press`; assertions are
-`visible`, `text`, and `url`. When Playwright is not installed, ProofRun fails explicitly rather
-than presenting a synthetic screenshot as runtime evidence.
+#### 4. MCP Server (Cursor · Claude Code · Windsurf)
+Add ProofRun to your MCP config so your AI coding agent verifies its own UI changes before declaring victory:
 
-## Install the CLI
+```json
+{
+  "mcpServers": {
+    "proofrun": {
+      "command": "npx",
+      "args": ["-y", "proofrun", "mcp"]
+    }
+  }
+}
+```
+Exposes `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`.
 
-After the tagged GitHub release is published:
+#### 5. Programmatic TypeScript / ESM SDK
+```ts
+import { runVisualCompare, runSiteAudit, buildFixPrompt } from "proofrun/sdk";
 
-```bash
-npm install -g https://github.com/solve-for-x-labs/proofrun/releases/download/v0.3.0/proofrun-0.3.0.tgz
-proofrun baseline ./your-repository --out ./proofrun-output
+const audit = await runSiteAudit({
+  afterUrl: "http://localhost:3000",
+  routes: ["/", "/pricing"],
+  ignoreAntialiasing: true,
+  flowSteps: [{ action: "click", selector: "button[data-plan=pro]" }]
+});
+
+console.log(audit.healthScore, audit.grade, audit.verdict);
+const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang: "en" });
 ```
 
-The CLI is dependency-free and requires Node 22 or newer. Use `--format json` in CI, `--format
-html` for a reviewer artifact, and `--include`/`--exclude` to scope large repositories.
+---
 
-## What makes it general-purpose
+## What ProofRun Verifies Automatically
 
-- Works on common JavaScript/TypeScript, Python, Go, Rust, JVM, Swift, Vue, Svelte, PHP, and
-  Ruby source trees without assuming one framework.
-- Keeps every displayed node linked to a relative source path and line.
-- Produces a stable JSON schema that future AST/runtime adapters can implement.
-- Does not execute the target project, access credentials, call the network, or modify Git.
-- Keeps human approval, forecast, and irreversible-effect policy separate from the analyzer.
+| Category | Checks Included |
+| --- | --- |
+| **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
+| **Accessibility (WCAG 2.1 & 2.5.8)** | **Low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls** |
+| **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
+| **Runtime & E2E Integrity** | Declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
+| **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
 
-See [docs/ADAPTERS.md](docs/ADAPTERS.md) for the extension contract and [CONTRIBUTING.md](CONTRIBUTING.md)
-for the OSS workflow.
+---
 
-The standalone baseline page is a reviewer surface, not runtime proof. The journey replay is the
-runtime viewer. It shows actual browser pixels first; text is only the decision metadata around
-the captured screen. No screenshot is presented as live evidence unless it was captured during
-the current run.
+## CLI Reference
 
-## Design rules
+| Command | Description |
+| --- | --- |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`) with Before/After Diff & 0–100 Site Audit |
+| `proofrun audit <url>` | Multi-route Site QA Audit (`--routes`, `--discover`, `--step`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG audit, `report.html`, `pr-comment.md` |
+| `proofrun baseline <url>` | Save a local Before baseline before editing UI |
+| `proofrun compare <after>` | Compare current URL against the saved baseline |
+| `proofrun fix-prompt [file]` | Compile 1-click AI fix prompt (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
+| `proofrun pr [--post --attach]` | Output or post GitHub PR visual proof comment with attached screenshots |
+| `proofrun doctor` | Check Node 22+, Git, and detected system Chrome/Brave/Edge/Arc |
+| `proofrun mcp` | Start stdio JSON-RPC 2.0 MCP server for AI coding agents |
+| `proofrun hook claude` | Fail-closed Stop / PreToolUse guard blocking unverified or stale commits/pushes |
 
-- No diagram without provenance.
-- Humans decide at irreversible boundaries; routine recovery stays autonomous.
-- Model self-confidence is not ground truth.
-- Every run records verification and rollback evidence.
+---
+
+## Requirements & License
+
+- **Node.js 22+** (uses built-in WebSocket, `node:test`, `node:zlib`, `node:crypto` — 0 runtime dependencies)
+- **Chrome, Brave, Edge, or Arc** installed locally (or optional Playwright fallback in CI)
+- **MIT License** · [CHANGELOG](CHANGELOG.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)

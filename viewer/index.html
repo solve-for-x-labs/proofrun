@@ -1,0 +1,1620 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var s = localStorage.getItem("proofrun-theme");
+      if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
+    } catch (e) {}
+  </script>
+  <title>ProofRun Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --surface: #f7f8fa;
+      --track: #f2f4f6;
+      --line: #e5e8eb;
+      --line-strong: #9ca3af;
+      --ink: #191f28;
+      --ink-2: #4b5563;
+      --ink-3: #596574;
+      --accent: #1b64da;
+      --accent-ink: #1b64da;
+      --accent-hover: #154eb0;
+      --pass: #047857;
+      --warn: #b45309;
+      --fail: #c62828;
+      --fail-bg: #fff5f5;
+      --shadow-frame: 0 10px 30px rgba(15, 23, 42, .07);
+      --shadow-pill: 0 1px 3px rgba(15, 23, 42, .08);
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --bg: #111315;
+      --surface: #181b1f;
+      --track: #22262c;
+      --line: #2a2f37;
+      --line-strong: #4b5563;
+      --ink: #f2f4f7;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --accent: #2563eb;
+      --accent-ink: #60a5fa;
+      --accent-hover: #1d4ed8;
+      --pass: #34d399;
+      --warn: #fbbf24;
+      --fail: #f87171;
+      --fail-bg: #2a181a;
+      --shadow-frame: 0 12px 32px rgba(0, 0, 0, .42);
+      --shadow-pill: 0 1px 3px rgba(0, 0, 0, .35);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", system-ui, sans-serif;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .nav-wrap { border-bottom: 1px solid var(--line); background: var(--bg); }
+    .nav {
+      max-width: 980px; margin: 0 auto; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; }
+    .brand { font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
+    .crumb-sep { color: var(--line-strong); }
+    .crumb-name { font-size: 14px; color: var(--ink-2); }
+    .nav-actions { display: flex; align-items: center; gap: 6px; }
+
+    button, .file-label {
+      font: inherit; font-size: 13px; font-weight: 600;
+      border: 0; background: transparent; color: var(--ink-2);
+      border-radius: 8px; padding: 7px 12px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      min-inline-size: 24px; min-block-size: 32px;
+      transition: background .12s ease, color .12s ease;
+    }
+    button:hover, .file-label:hover { background: var(--track); color: var(--ink); }
+    button:focus-visible, .file-label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.btn-primary { background: var(--accent); color: #fff; border-radius: 10px; padding: 8px 14px; }
+    button.btn-primary:hover { background: var(--accent-hover); color: #fff; }
+    button.btn-outline, .file-label.outline {
+      background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink);
+      border-radius: 10px; padding: 8px 14px;
+    }
+    .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+
+    .shell { max-width: 980px; margin: 0 auto; padding: 36px 24px 80px; }
+    .head-row {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+    }
+    .intro h1 { margin: 0; font-size: clamp(24px, 3.2vw, 30px); font-weight: 700; letter-spacing: -.025em; }
+    .intro p { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); }
+
+    .segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 10px; }
+    .seg-btn {
+      padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      color: var(--ink-2); background: transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    .drop-pair {
+      margin-top: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+    }
+    .slot-drop {
+      border: 1px dashed var(--line-strong); border-radius: 14px; padding: 20px 18px;
+      background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .slot-drop.dragover { border-color: var(--accent); background: var(--track); }
+    .slot-meta { min-width: 0; }
+    .slot-meta strong { display: block; font-size: 14px; font-weight: 700; }
+    .slot-meta span { display: block; font-size: 12.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .studio-panel { margin-top: 24px; }
+    .bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .stat-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 700; color: var(--ink-2);
+    }
+    .bar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .aa-switch {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+    }
+    input[type="checkbox"][switch] {
+      accent-color: var(--accent);
+      margin: 0;
+      width: 38px;
+      height: 24px;
+      min-inline-size: 38px;
+      min-block-size: 24px;
+      cursor: pointer;
+    }
+    input[type="checkbox"][switch]:focus-visible {
+      outline: 2px solid var(--accent-ink);
+      outline-offset: 3px;
+    }
+    input[type="checkbox"][switch].switch-fallback {
+      appearance: none;
+      width: 38px; height: 24px; border-radius: 999px;
+      background: var(--line-strong); position: relative;
+      transition: background .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback::after {
+      content: ""; position: absolute; top: 4px; left: 4px;
+      width: 16px; height: 16px; border-radius: 999px; background: #fff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+      transition: transform .15s ease;
+    }
+    input[type="checkbox"][switch].switch-fallback:checked { background: var(--accent); }
+    input[type="checkbox"][switch].switch-fallback:checked::after { transform: translateX(14px); }
+    .issues-list { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .issue-card {
+      padding: 10px 12px; border-radius: 10px; background: var(--bg);
+      border: 1px solid var(--line); border-left: 3px solid var(--fail);
+      display: flex; flex-direction: column; gap: 4px; font-size: 13px;
+    }
+    .issue-card.warn { border-left-color: var(--warn); }
+    .issue-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .issue-kind { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); }
+    .issue-raw { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); word-break: break-all; }
+    .swatch-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); display: inline-block; }
+    .signoff-row {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .signoff-input {
+      font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+      min-width: 150px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; background: var(--pass); }
+    .dot.warn { background: var(--warn); }
+    .dot.fail { background: var(--fail); }
+
+    .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+    .stage-center { display: flex; justify-content: center; }
+
+    .compare-frame {
+      position: relative; width: 100%; max-width: 880px;
+      border-radius: 12px; overflow: hidden;
+      background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
+      user-select: none; touch-action: pan-y;
+      --split: 50%;
+    }
+    .compare-frame img { display: block; width: 100%; height: auto; pointer-events: none; }
+    .layer-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+    .layer-before img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+    .divider { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; background: var(--accent); transform: translateX(-1px); pointer-events: none; }
+    .handle {
+      position: absolute; top: 50%; left: var(--split); transform: translate(-50%, -50%);
+      width: 36px; height: 36px; border-radius: 999px; background: #fff; color: #191f28;
+      border: 1px solid rgba(15, 23, 42, .14); box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
+      display: flex; align-items: center; justify-content: center; cursor: ew-resize;
+    }
+    .corner-tag {
+      position: absolute; bottom: 12px; padding: 3px 9px; border-radius: 6px;
+      background: rgba(25, 31, 40, .74); color: #fff; font-size: 11.5px; font-weight: 600;
+      pointer-events: none; transition: opacity .15s ease;
+    }
+    .corner-tag.left { left: 12px; }
+    .corner-tag.right { right: 12px; }
+    .compare-frame.dragging .corner-tag { opacity: 0; }
+    .range-a11y { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+    .compare-frame:has(.range-a11y:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .side-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .shot-trigger {
+      display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0;
+      border-radius: 12px; overflow: hidden;
+      background: #ffffff; border: 1px solid var(--line); box-shadow: var(--shadow-frame);
+      cursor: zoom-in;
+    }
+    .shot-trigger:hover { background: #ffffff; }
+    .shot-trigger img { max-width: 100%; max-height: 540px; width: auto; height: auto; display: block; margin: 0 auto; background: #ffffff; }
+    .no-shot { padding: 56px 20px; text-align: center; color: var(--ink-3); font-size: 14px; }
+
+    .action-bar {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .action-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .region-text { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .status-bubble {
+      font-size: 12.5px; font-weight: 600; color: var(--pass);
+      opacity: 0; transition: opacity .15s ease;
+    }
+    .status-bubble.visible { opacity: 1; }
+    .status-bubble.failed { color: var(--fail); }
+
+    .dropzone {
+      margin-top: 22px; border: 1px dashed var(--line-strong); border-radius: 18px; padding: 36px 24px;
+      text-align: center; background: var(--surface);
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: var(--track); }
+    .dropzone strong { display: block; font-size: 15px; font-weight: 700; }
+    .dropzone p { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
+    .drop-actions { margin-top: 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+    .canvas { margin-top: 28px; }
+    .status-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .status-line.pass { color: var(--pass); }
+    .status-line.warn { color: var(--warn); }
+    .status-line.fail { color: var(--fail); }
+    .headline { margin: 8px 0 6px; font-size: clamp(22px, 3vw, 28px); font-weight: 700; letter-spacing: -.025em; }
+    .meta-sub { margin: 0; font-size: 14px; color: var(--ink-3); }
+    .stage-wrap { margin-top: 22px; }
+    .stage-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .stage-foot {
+      margin-top: 14px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
+    }
+    .err-strip { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--fail-bg); color: var(--fail); font-size: 13px; }
+
+    dialog.lightbox {
+      max-width: min(94vw, 1240px); max-height: 92vh;
+      border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+      background: var(--bg); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.22);
+    }
+    dialog.lightbox:modal { overscroll-behavior: contain; }
+    dialog.lightbox::backdrop { background: rgba(15, 23, 42, .56); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+    .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .lb-head h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    .lb-img { max-width: 100%; max-height: 76vh; display: block; margin: 0 auto; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .status-bubble, .corner-tag, button, .file-label { transition: none; }
+    }
+    @media (max-width: 680px) {
+      .nav { padding: 12px 16px; }
+      .shell { padding: 24px 16px 64px; }
+      .drop-pair, .side-grid { grid-template-columns: 1fr; }
+      .stage { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+<div class="nav-wrap">
+  <header class="nav">
+    <div class="brand-group">
+      <span class="brand">ProofRun</span>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-name">Studio</span>
+    </div>
+    <div class="nav-actions">
+      <button type="button" id="sampleBtn" class="btn-primary" data-i18n="sampleBtn">샘플 보기</button>
+      <button type="button" id="langBtn">EN</button>
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="테마 전환">
+        <svg id="themeIcon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+</div>
+
+<main class="shell">
+  <div class="head-row">
+    <section class="intro">
+      <h1 data-i18n="title">실제 화면을 바로 비교하고 승인하세요</h1>
+      <p data-i18n="sub">서버 업로드 없이 브라우저 안에서 픽셀 차이와 수정 프롬프트를 계산합니다</p>
+    </section>
+    <div class="segmented" role="tablist" id="workspaceTabs">
+      <button type="button" class="seg-btn" role="tab" aria-selected="true" data-ws="studio" data-i18n="wsStudio">화면 비교</button>
+      <button type="button" class="seg-btn" role="tab" aria-selected="false" data-ws="bundle" data-i18n="wsBundle">증거 폴더</button>
+    </div>
+  </div>
+
+  <section id="studioView">
+    <div class="drop-pair">
+      <div class="slot-drop" id="beforeDrop">
+        <div class="slot-meta">
+          <strong data-i18n="beforeLabel">Before 이미지</strong>
+          <span id="beforeFileName" data-i18n="dropHint">PNG · JPG · WebP 끌어다 놓기</span>
+        </div>
+        <label class="file-label outline">
+          <span data-i18n="chooseImg">선택</span>
+          <input id="beforeFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+        </label>
+      </div>
+      <div class="slot-drop" id="afterDrop">
+        <div class="slot-meta">
+          <strong data-i18n="afterLabel">After 이미지</strong>
+          <span id="afterFileName" data-i18n="dropHint">PNG · JPG · WebP 끌어다 놓기</span>
+        </div>
+        <label class="file-label outline">
+          <span data-i18n="chooseImg">선택</span>
+          <input id="afterFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+        </label>
+      </div>
+    </div>
+
+    <div id="studioResult" class="studio-panel" hidden>
+      <div class="bar">
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn" role="tab" aria-selected="true" data-mode="slider" data-i18n="mSlider">슬라이더</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="side" data-i18n="mSide">나란히</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="diff" data-i18n="mDiff">차이 강조</button>
+        </div>
+        <div class="bar-right">
+          <label class="aa-switch">
+            <input id="ignoreAaToggle" type="checkbox" switch>
+            <span data-i18n="ignoreAa">안티앨리어싱 제외</span>
+          </label>
+          <span class="stat-chip"><span class="dot" id="studioDot"></span><span id="studioStat"></span></span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div id="studioStage" class="stage-center"></div>
+        <div class="action-bar">
+          <span class="region-text" id="studioRegion"></span>
+          <div class="action-group">
+            <button type="button" id="copyFixPromptBtn" class="btn-primary" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+            <button type="button" id="downloadReceiptBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
+            <span id="studioStatus" class="status-bubble" role="status"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bundleView" hidden>
+    <section class="dropzone" id="dropzone" aria-label="Evidence file dropzone">
+      <strong data-i18n="dropTitle">결과 폴더나 이미지 2장을 끌어다 놓으세요</strong>
+      <p data-i18n="dropSub">브라우저 안에서만 열립니다</p>
+      <div class="drop-actions">
+        <label class="file-label outline">
+          <span data-i18n="pickFiles">파일 선택</span>
+          <input id="fileInput" type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp,.webm" class="sr-only">
+        </label>
+        <label class="file-label outline">
+          <span data-i18n="pickFolder">폴더 열기</span>
+          <input id="folderInput" type="file" webkitdirectory multiple class="sr-only">
+        </label>
+        <button type="button" id="tryAuditDemoBtn" class="btn-primary" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
+      </div>
+    </section>
+
+    <article id="result" class="canvas" hidden>
+      <div class="status-line pass" id="statusLine">
+        <span class="dot" id="statusDot" aria-hidden="true"></span>
+        <span id="statusText"></span>
+      </div>
+      <h2 class="headline" id="headline"></h2>
+      <p class="meta-sub" id="metaSub"></p>
+
+      <section class="stage-wrap">
+        <div class="stage-top">
+          <div class="segmented" role="tablist" id="routeTabs" hidden></div>
+          <div class="segmented" role="tablist" id="stepTabs"></div>
+        </div>
+        <div class="stage">
+          <div id="stageMedia"></div>
+          <div class="stage-foot">
+            <span id="stageLeft"></span>
+            <span id="stageRight" style="color:var(--ink-3)"></span>
+          </div>
+          <div id="stageError" class="err-strip" hidden></div>
+          <div id="bundleIssues" class="issues-list" hidden></div>
+          <div id="bundleActions" class="signoff-row" hidden>
+            <div class="action-group">
+              <input id="bundleReviewer" class="signoff-input" type="text" placeholder="Reviewer" aria-label="Reviewer">
+              <button type="button" id="bundleSignApproveBtn" class="btn-outline" data-i18n="approveReceipt">승인 영수증 저장</button>
+              <button type="button" id="bundleSignChangesBtn" class="btn-outline" data-i18n="changesReceipt">수정 요청 저장</button>
+            </div>
+            <div class="action-group">
+              <button type="button" id="bundleCopyFixBtn" class="btn-primary" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+              <span id="bundleStatus" class="status-bubble" role="status"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </article>
+  </section>
+</main>
+
+<dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lbTitle">
+  <div class="lb-head">
+    <h1 id="lbTitle">Screenshot</h1>
+    <form method="dialog"><button type="submit" autofocus data-i18n="closeBtn">닫기</button></form>
+  </div>
+  <img id="lbImg" class="lb-img" alt="">
+  <p id="lbMeta" class="meta-sub" style="margin-top:10px"></p>
+</dialog>
+
+<script>
+const TEXT = {
+  ko: {
+    title: "실제 화면을 바로 비교하고 승인하세요",
+    sub: "서버 업로드 없이 브라우저 안에서 픽셀 차이와 수정 프롬프트를 계산합니다",
+    wsStudio: "화면 비교",
+    wsBundle: "증거 폴더",
+    beforeLabel: "Before 이미지",
+    afterLabel: "After 이미지",
+    dropHint: "PNG · JPG · WebP 끌어다 놓기",
+    chooseImg: "선택",
+    mSlider: "슬라이더",
+    mSide: "나란히",
+    mDiff: "차이 강조",
+    ignoreAa: "안티앨리어싱 제외",
+    aaFiltered: "AA 제외",
+    regionsLabel: "변경 구역",
+    copyFix: "AI 수정 프롬프트 복사",
+    saveReceipt: "승인 영수증 저장",
+    approveReceipt: "승인 영수증 저장",
+    changesReceipt: "수정 요청 저장",
+    copied: "복사됨",
+    copyFailed: "복사 실패",
+    receiptSaved: "영수증 저장됨",
+    unchanged: "픽셀 변화 없음",
+    changed: "변경",
+    top: "상단",
+    middle: "중단",
+    bottom: "하단",
+    sampleBtn: "샘플 보기",
+    dropTitle: "PBP v1 번들(compare.json · audit.json) 또는 폴더를 끌어다 놓으세요",
+    dropSub: "서버 업로드 없이 브라우저 안에서만 열립니다",
+    pickFiles: "파일 선택",
+    pickFolder: "폴더 열기",
+    tryAuditDemo: "깨진 UI 진단 체험",
+    noShot: "이미지 파일 미포함 · JSON 텔레메트리만 표시",
+    closeBtn: "닫기",
+    pass: "확인 완료",
+    warn: "확인 필요",
+    fail: "수정 필요",
+    sample: "샘플",
+    noJson: "JSON 번들(compare.json · audit.json · evidence.json)을 찾을 수 없습니다."
+  },
+  en: {
+    title: "Compare screens and sign off locally",
+    sub: "Pixel diff, spatial bounds, and AI fix prompts computed strictly in your browser",
+    wsStudio: "Compare",
+    wsBundle: "Bundle",
+    beforeLabel: "Before image",
+    afterLabel: "After image",
+    dropHint: "Drop PNG · JPG · WebP",
+    chooseImg: "Choose",
+    mSlider: "Slider",
+    mSide: "Side by side",
+    mDiff: "Diff",
+    ignoreAa: "Ignore anti-aliasing",
+    aaFiltered: "AA filtered",
+    regionsLabel: "Regions",
+    copyFix: "Copy AI Fix Prompt",
+    saveReceipt: "Save Sign-Off Receipt",
+    approveReceipt: "Approve & Save Receipt",
+    changesReceipt: "Request Changes",
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    receiptSaved: "Receipt saved",
+    unchanged: "No visual change",
+    changed: "changed",
+    top: "top",
+    middle: "middle",
+    bottom: "bottom",
+    sampleBtn: "Sample",
+    dropTitle: "Drop a PBP v1 bundle (compare.json · audit.json) or folder",
+    dropSub: "Opens strictly inside your browser",
+    pickFiles: "Choose files",
+    pickFolder: "Open folder",
+    tryAuditDemo: "Try Bug Audit Demo",
+    noShot: "No PNG files dropped · showing JSON telemetry",
+    closeBtn: "Close",
+    pass: "Verified",
+    warn: "Review",
+    fail: "Action needed",
+    sample: "Sample",
+    noJson: "No JSON bundle (compare.json · audit.json · evidence.json) found."
+  }
+};
+
+let lang = "ko";
+let workspace = "studio";
+let studioMode = "slider";
+let splitPct = 50;
+let beforeFile = null;
+let afterFile = null;
+let ignoreAntialiasing = false;
+let studioDiff = null;
+let currentBundle = null;
+let currentAssets = new Map();
+let activeRoute = 0;
+let activeStep = 0;
+
+const themeMeta = document.querySelector('meta[name="color-scheme"]');
+function syncThemeIcon() {
+  const isDark = themeMeta.content === "dark";
+  document.getElementById("themeIcon").innerHTML = isDark
+    ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
+    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+}
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const next = themeMeta.content === "dark" ? "light" : "dark";
+  themeMeta.content = next;
+  try { localStorage.setItem("proofrun-theme", next); } catch {}
+  syncThemeIcon();
+});
+
+let statusTimer = null;
+let lastAnnouncement = "";
+function announceStatus(msg, ok = true, targetId = "studioStatus") {
+  const el = document.getElementById(targetId);
+  if (!el) return;
+  clearTimeout(statusTimer);
+  let out = msg;
+  if (out === lastAnnouncement) out += "\u00A0";
+  lastAnnouncement = out;
+  el.classList.toggle("failed", !ok);
+  el.textContent = "";
+  requestAnimationFrame(() => {
+    el.textContent = out;
+    el.classList.add("visible");
+  });
+  statusTimer = setTimeout(() => {
+    el.classList.remove("visible");
+    el.textContent = "";
+  }, 2000);
+}
+
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopy(text);
+  }
+}
+
+async function sha256Text(text) {
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return "0".repeat(64);
+}
+
+function loadImage(src) {
+  return new Promise((resolveImg, rejectImg) => {
+    const img = new Image();
+    img.onload = () => resolveImg(img);
+    img.onerror = () => rejectImg(new Error("Image decode failed"));
+    img.src = src;
+  });
+}
+
+function yiqDelta(data1, i1, data2, i2, yOnly = false) {
+  const r = data1[i1] - data2[i2];
+  const g = data1[i1 + 1] - data2[i2 + 1];
+  const b = data1[i1 + 2] - data2[i2 + 2];
+  const y = r * 0.29889531 + g * 0.58662247 + b * 0.11448223;
+  if (yOnly) return y;
+  const i = r * 0.59597799 - g * 0.2741761 - b * 0.32180189;
+  const q = r * 0.21147017 - g * 0.52261711 + b * 0.31114694;
+  return 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q;
+}
+
+function hasManySiblings(data, x, y, width, height) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const npos = (ny * width + nx) * 4;
+      if (data[pos] === data[npos] && data[pos + 1] === data[npos + 1] && data[pos + 2] === data[npos + 2] && data[pos + 3] === data[npos + 3]) {
+        zeroes += 1;
+        if (zeroes > 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isAntialiasedPixel(data1, x, y, width, height, data2) {
+  const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+  const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+  const pos = (y * width + x) * 4;
+  let zeroes = x === x0 || x === x1 || y === y0 || y === y1 ? 1 : 0;
+  let min = 0, max = 0, minX = 0, minY = 0, maxX = 0, maxY = 0;
+  for (let ny = y0; ny <= y1; ny += 1) {
+    for (let nx = x0; nx <= x1; nx += 1) {
+      if (nx === x && ny === y) continue;
+      const d = yiqDelta(data1, pos, data1, (ny * width + nx) * 4, true);
+      if (d === 0) {
+        zeroes += 1;
+        if (zeroes > 2) return false;
+      } else if (d < min) {
+        min = d; minX = nx; minY = ny;
+      } else if (d > max) {
+        max = d; maxX = nx; maxY = ny;
+      }
+    }
+  }
+  if (min === 0 || max === 0) return false;
+  return (hasManySiblings(data1, minX, minY, width, height) && hasManySiblings(data2, minX, minY, width, height)) ||
+    (hasManySiblings(data1, maxX, maxY, width, height) && hasManySiblings(data2, maxX, maxY, width, height));
+}
+
+function clusterDiffCells(cells, cols, rows, width, height, totalDiffPixels, maxRegions = 5) {
+  if (!totalDiffPixels) return [];
+  const visited = new Uint8Array(cols * rows);
+  const rawClusters = [];
+  const thirdH = height / 3;
+  for (let cy = 0; cy < rows; cy += 1) {
+    for (let cx = 0; cx < cols; cx += 1) {
+      const idx = cy * cols + cx;
+      if (!cells[idx] || visited[idx]) continue;
+      const queue = [idx];
+      visited[idx] = 1;
+      let minX = width, minY = height, maxX = -1, maxY = -1, count = 0;
+      while (queue.length > 0) {
+        const cur = queue.pop();
+        const c = cells[cur];
+        count += c.count;
+        if (c.minX < minX) minX = c.minX;
+        if (c.minY < minY) minY = c.minY;
+        if (c.maxX > maxX) maxX = c.maxX;
+        if (c.maxY > maxY) maxY = c.maxY;
+        const ux = cur % cols;
+        const uy = (cur - ux) / cols;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (!dx && !dy) continue;
+            const nx = ux + dx, ny = uy + dy;
+            if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+            const nidx = ny * cols + nx;
+            if (cells[nidx] && !visited[nidx]) {
+              visited[nidx] = 1;
+              queue.push(nidx);
+            }
+          }
+        }
+      }
+      const centerY = (minY + maxY) / 2;
+      const band = centerY < thirdH ? "top" : (centerY < thirdH * 2 ? "middle" : "bottom");
+      rawClusters.push({
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+        diffPixels: count,
+        share: Number((count / totalDiffPixels).toFixed(4)),
+        band
+      });
+    }
+  }
+  rawClusters.sort((a, b) => b.diffPixels - a.diffPixels);
+  return rawClusters.slice(0, maxRegions);
+}
+
+function computeCanvasDiff(beforeImg, afterImg, opts = {}) {
+  const channelTolerance = typeof opts === "number" ? opts : (opts.channelTolerance ?? 10);
+  const useAaFilter = typeof opts === "object" && Boolean(opts.ignoreAntialiasing);
+  const width = Math.max(beforeImg.naturalWidth || beforeImg.width, afterImg.naturalWidth || afterImg.width);
+  const height = Math.max(beforeImg.naturalHeight || beforeImg.height, afterImg.naturalHeight || afterImg.height);
+  const sameDimensions = (beforeImg.naturalWidth === afterImg.naturalWidth) && (beforeImg.naturalHeight === afterImg.naturalHeight);
+
+  const cA = document.createElement("canvas");
+  const cB = document.createElement("canvas");
+  const cOut = document.createElement("canvas");
+  cA.width = cB.width = cOut.width = width;
+  cA.height = cB.height = cOut.height = height;
+
+  const ctxA = cA.getContext("2d", { willReadFrequently: true });
+  const ctxB = cB.getContext("2d", { willReadFrequently: true });
+  const ctxOut = cOut.getContext("2d");
+  ctxA.fillStyle = "#ffffff";
+  ctxA.fillRect(0, 0, width, height);
+  ctxB.fillStyle = "#ffffff";
+  ctxB.fillRect(0, 0, width, height);
+  ctxA.drawImage(beforeImg, 0, 0);
+  ctxB.drawImage(afterImg, 0, 0);
+
+  const dataA = ctxA.getImageData(0, 0, width, height).data;
+  const dataB = ctxB.getImageData(0, 0, width, height).data;
+  const outImg = ctxOut.createImageData(width, height);
+  const out = outImg.data;
+
+  const cellSize = 16;
+  const cols = Math.max(1, Math.ceil(width / cellSize));
+  const rows = Math.max(1, Math.ceil(height / cellSize));
+  const cells = new Array(cols * rows).fill(null);
+
+  let diffPixels = 0;
+  let aaPixels = 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  let topCount = 0, midCount = 0, botCount = 0;
+  const thirdH = height / 3;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const dr = Math.abs(dataA[i] - dataB[i]);
+      const dg = Math.abs(dataA[i + 1] - dataB[i + 1]);
+      const db = Math.abs(dataA[i + 2] - dataB[i + 2]);
+      const da = Math.abs(dataA[i + 3] - dataB[i + 3]);
+      const rawDiff = Math.max(dr, dg, db, da) > channelTolerance;
+      let isDiff = rawDiff;
+      if (rawDiff && useAaFilter) {
+        const aa = isAntialiasedPixel(dataA, x, y, width, height, dataB) ||
+          isAntialiasedPixel(dataB, x, y, width, height, dataA);
+        if (aa) {
+          aaPixels += 1;
+          isDiff = false;
+        }
+      }
+      if (isDiff) {
+        diffPixels += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (y < thirdH) topCount += 1;
+        else if (y < thirdH * 2) midCount += 1;
+        else botCount += 1;
+        const cIdx = Math.floor(y / cellSize) * cols + Math.floor(x / cellSize);
+        let cell = cells[cIdx];
+        if (!cell) {
+          cell = { minX: x, minY: y, maxX: x, maxY: y, count: 0 };
+          cells[cIdx] = cell;
+        }
+        cell.count += 1;
+        if (x < cell.minX) cell.minX = x;
+        if (x > cell.maxX) cell.maxX = x;
+        if (y < cell.minY) cell.minY = y;
+        if (y > cell.maxY) cell.maxY = y;
+        out[i] = 239; out[i + 1] = 68; out[i + 2] = 68; out[i + 3] = 235;
+      } else {
+        const lum = Math.round(0.299 * dataB[i] + 0.587 * dataB[i + 1] + 0.114 * dataB[i + 2]);
+        const soft = Math.round(lum * 0.35 + 255 * 0.65);
+        out[i] = soft; out[i + 1] = soft; out[i + 2] = soft; out[i + 3] = 255;
+      }
+    }
+  }
+  ctxOut.putImageData(outImg, 0, 0);
+
+  const diffRegions = clusterDiffCells(cells, cols, rows, width, height, diffPixels, 5);
+  if (diffRegions.length > 0) {
+    ctxOut.save();
+    ctxOut.strokeStyle = "#dc2626";
+    ctxOut.lineWidth = Math.max(1.5, Math.min(3, width / 400));
+    ctxOut.setLineDash([6, 4]);
+    ctxOut.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    diffRegions.forEach((reg, idx) => {
+      const pad = 2;
+      const rx = Math.max(1, reg.x - pad);
+      const ry = Math.max(1, reg.y - pad);
+      const rw = Math.min(width - rx - 1, reg.width + pad * 2);
+      const rh = Math.min(height - ry - 1, reg.height + pad * 2);
+      ctxOut.strokeRect(rx, ry, rw, rh);
+      const tag = `#${idx + 1}`;
+      const tw = ctxOut.measureText(tag).width + 8;
+      const ty = Math.max(16, ry);
+      ctxOut.fillStyle = "#dc2626";
+      ctxOut.fillRect(rx, ty - 15, tw, 15);
+      ctxOut.fillStyle = "#ffffff";
+      ctxOut.fillText(tag, rx + 4, ty - 3);
+    });
+    ctxOut.restore();
+  }
+
+  const totalPixels = width * height;
+  const diffRatio = totalPixels > 0 ? Number((diffPixels / totalPixels).toFixed(6)) : 0;
+  const diffPercent = Number((diffRatio * 100).toFixed(2));
+  const diffBounds = diffPixels > 0
+    ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 }
+    : null;
+  const regionSummary = diffPixels > 0
+    ? {
+        top: Number((topCount / diffPixels).toFixed(4)),
+        middle: Number((midCount / diffPixels).toFixed(4)),
+        bottom: Number((botCount / diffPixels).toFixed(4))
+      }
+    : { top: 0, middle: 0, bottom: 0 };
+
+  return {
+    width,
+    height,
+    sameDimensions,
+    diffPixels,
+    aaPixels,
+    ignoreAntialiasing: useAaFilter,
+    totalPixels,
+    diffRatio,
+    diffPercent,
+    diffBounds,
+    diffRegions,
+    regionSummary,
+    diffSrc: cOut.toDataURL("image/png")
+  };
+}
+
+function buildBrowserFixPrompt(diff, isKo) {
+  const b = diff.diffBounds;
+  const r = diff.regionSummary;
+  const area = b ? `${b.x},${b.y} ${b.width}×${b.height}` : "-";
+  const bands = [
+    [isKo ? "상단" : "top", Math.round(r.top * 100)],
+    [isKo ? "중단" : "middle", Math.round(r.middle * 100)],
+    [isKo ? "하단" : "bottom", Math.round(r.bottom * 100)]
+  ].filter(([, pct]) => pct > 0).map(([label, pct]) => `${label} ${pct}%`).join(", ");
+  const bandLabels = isKo ? { top: "상단", middle: "중단", bottom: "하단" } : { top: "top", middle: "middle", bottom: "bottom" };
+  const regionsLine = Array.isArray(diff.diffRegions) && diff.diffRegions.length > 0
+    ? diff.diffRegions.map((c, idx) => `#${idx + 1} ${bandLabels[c.band] || c.band} ${c.x},${c.y} ${c.width}×${c.height} (${Math.round(c.share * 100)}%)`).join(", ")
+    : "";
+
+  if (isKo) {
+    return [
+      "ProofRun 브라우저 비교에서 감지된 시각 변경 영역을 검토하고 의도치 않은 UI 깨짐을 수정해 주세요.",
+      "",
+      `- 비교 이미지: ${diff.beforeName} → ${diff.afterName}`,
+      `- 해상도: ${diff.width}×${diff.height}`,
+      `- 픽셀 변화: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px${diff.aaPixels ? `, AA 제외 ${diff.aaPixels}px` : ""})`,
+      `- 변경 영역: ${area}${bands ? ` (${bands})` : ""}`,
+      ...(regionsLine ? [`- 분리된 변경 구역 (${diff.diffRegions.length}개): ${regionsLine}`] : []),
+      "",
+      "완료 기준:",
+      "1. 의도한 스타일 변경만 유지하고 레이아웃 밀림·텍스트 잘림·버튼 가려짐을 제거하세요.",
+      "2. 수정 후 Before/After 스크린샷을 다시 비교해 의도 외 변경 영역이 없는지 확인하세요."
+    ].join("\n");
+  }
+  return [
+    "Review the visual diff detected in ProofRun Studio and fix any unintended UI regressions.",
+    "",
+    `- Images: ${diff.beforeName} -> ${diff.afterName}`,
+    `- Resolution: ${diff.width}×${diff.height}`,
+    `- Pixel diff: ${diff.diffPercent}% (${diff.diffPixels} / ${diff.totalPixels}px${diff.aaPixels ? `, ${diff.aaPixels} AA filtered` : ""})`,
+    `- Changed area: ${area}${bands ? ` (${bands})` : ""}`,
+    ...(regionsLine ? [`- Separated diff regions (${diff.diffRegions.length}): ${regionsLine}`] : []),
+    "",
+    "Acceptance criteria:",
+    "1. Preserve only intended design changes and resolve any layout shift, clipped text, or occluded CTA.",
+    "2. Re-compare Before/After screenshots to confirm zero unexpected visual regressions."
+  ].join("\n");
+}
+
+function renderStudio() {
+  const panel = document.getElementById("studioResult");
+  if (!studioDiff) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const t = TEXT[lang];
+  const isKo = lang !== "en";
+  document.getElementById("studioDot").className = "dot" + (studioDiff.diffPixels > 0 ? " warn" : "");
+  const aaPart = studioDiff.aaPixels > 0 ? ` · ${t.aaFiltered} ${studioDiff.aaPixels}px` : "";
+  document.getElementById("studioStat").textContent = studioDiff.diffPixels === 0
+    ? `${t.unchanged}${aaPart}`
+    : `${studioDiff.diffPercent}% ${t.changed}${aaPart}`;
+
+  const b = studioDiff.diffBounds;
+  const r = studioDiff.regionSummary;
+  const parts = [];
+  if (Array.isArray(studioDiff.diffRegions) && studioDiff.diffRegions.length > 0) {
+    parts.push(`${t.regionsLabel} ${studioDiff.diffRegions.length}`);
+  }
+  if (b) parts.push(`${b.x},${b.y} ${b.width}×${b.height}`);
+  for (const [k, label] of [["top", t.top], ["middle", t.middle], ["bottom", t.bottom]]) {
+    const pct = Math.round((r[k] || 0) * 100);
+    if (pct > 0) parts.push(`${label} ${pct}%`);
+  }
+  document.getElementById("studioRegion").textContent = parts.join(" · ");
+
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.mode === studioMode));
+  });
+
+  const mount = document.getElementById("studioStage");
+  mount.innerHTML = "";
+  if (studioMode === "slider") {
+    const frame = document.createElement("div");
+    frame.className = "compare-frame";
+    frame.style.setProperty("--split", splitPct + "%");
+
+    const afterImg = document.createElement("img");
+    afterImg.src = studioDiff.afterSrc;
+    afterImg.alt = "After";
+
+    const beforeWrap = document.createElement("div");
+    beforeWrap.className = "layer-before";
+    const beforeImg = document.createElement("img");
+    beforeImg.src = studioDiff.beforeSrc;
+    beforeImg.alt = "Before";
+    beforeWrap.appendChild(beforeImg);
+
+    const divider = document.createElement("div");
+    divider.className = "divider";
+    const handle = document.createElement("div");
+    handle.className = "handle";
+    handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>';
+
+    const tagL = document.createElement("span");
+    tagL.className = "corner-tag left";
+    tagL.textContent = "Before";
+    const tagR = document.createElement("span");
+    tagR.className = "corner-tag right";
+    tagR.textContent = "After";
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "0.5";
+    slider.value = String(splitPct);
+    slider.className = "range-a11y";
+    slider.setAttribute("aria-label", isKo ? "Before After 비교 슬라이더" : "Before After comparison slider");
+    slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
+    slider.addEventListener("input", () => {
+      splitPct = Number(slider.value);
+      frame.style.setProperty("--split", splitPct + "%");
+      slider.setAttribute("aria-valuetext", Math.round(splitPct) + "% Before");
+    });
+    slider.addEventListener("pointerdown", () => frame.classList.add("dragging"));
+    slider.addEventListener("pointerup", () => frame.classList.remove("dragging"));
+    slider.addEventListener("pointercancel", () => frame.classList.remove("dragging"));
+
+    frame.append(afterImg, beforeWrap, divider, handle, tagL, tagR, slider);
+    mount.appendChild(frame);
+  } else if (studioMode === "side") {
+    const grid = document.createElement("div");
+    grid.className = "side-grid";
+    for (const [label, src] of [["Before", studioDiff.beforeSrc], ["After", studioDiff.afterSrc]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-trigger";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = label;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(label, src, `${studioDiff.width}×${studioDiff.height}`));
+      grid.appendChild(btn);
+    }
+    mount.appendChild(grid);
+  } else {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shot-trigger";
+    const img = document.createElement("img");
+    img.src = studioDiff.diffSrc;
+    img.alt = t.mDiff;
+    btn.appendChild(img);
+    btn.addEventListener("click", () => openLightbox(t.mDiff, studioDiff.diffSrc, `${studioDiff.diffPercent}%`));
+    mount.appendChild(btn);
+  }
+}
+
+async function runStudioPair(beforeSrc, afterSrc, beforeName, afterName) {
+  const [imgB, imgA] = await Promise.all([loadImage(beforeSrc), loadImage(afterSrc)]);
+  const diff = computeCanvasDiff(imgB, imgA, { ignoreAntialiasing });
+  studioDiff = { ...diff, beforeSrc, afterSrc, beforeName, afterName };
+  document.getElementById("beforeFileName").textContent = beforeName;
+  document.getElementById("afterFileName").textContent = afterName;
+  renderStudio();
+}
+
+function makeSampleSvg(variant) {
+  const isBefore = variant === "before";
+  const btnBg = isBefore ? "#4b5563" : "#3182f6";
+  const btnX = isBefore ? 640 : 624;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="470" viewBox="0 0 880 470">
+    <rect width="880" height="470" fill="#ffffff"/>
+    <line x1="0" y1="60" x2="880" y2="60" stroke="#e5e8eb"/>
+    <text x="56" y="36" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" fill="#191f28">PayFlow</text>
+    <text x="56" y="164" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28" font-weight="700" fill="#191f28">${isBefore ? "결제 확인" : "팀 요금제 결제"}</text>
+    <rect x="56" y="196" width="768" height="128" rx="14" fill="#f7f8fa" stroke="#e5e8eb"/>
+    <text x="82" y="276" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="26" font-weight="800" fill="#191f28">${isBefore ? "₩29,000 / mo" : "₩29,000"}</text>
+    <rect x="${btnX}" y="350" width="${isBefore ? 184 : 200}" height="44" rx="10" fill="${btnBg}"/>
+    <text x="${btnX + (isBefore ? 92 : 100)}" y="377" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="700" fill="#ffffff">${isBefore ? "Pay Now" : "결제하기 · ₩29,000"}</text>
+  </svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+const SAMPLE_BUNDLE = {
+  demoSample: true,
+  name: "결제 랜딩 화면",
+  status: "PASSED",
+  fingerprint: { gitHead: "", capturedAt: "" },
+  console: [],
+  networkFailures: [],
+  steps: [
+    { id: "01-desktop", label: "데스크톱", status: "PASSED", url: "https://example.local/", durationMs: 142, screenshot: "sample:desktop" },
+    { id: "02-mobile", label: "모바일", status: "PASSED", url: "https://example.local/mobile", durationMs: 98, screenshot: "sample:mobile" }
+  ]
+};
+const SAMPLE_ASSETS = new Map([
+  ["sample:desktop", makeSampleSvg("before")],
+  ["sample:mobile", makeSampleSvg("after")]
+]);
+
+function findAssetUrl(shotPath, assets) {
+  if (!shotPath) return null;
+  if (assets.has(shotPath)) return assets.get(shotPath);
+  const norm = shotPath.replace(/^.\//, "");
+  if (assets.has(norm)) return assets.get(norm);
+  const base = norm.split("/").pop();
+  for (const [key, url] of assets.entries()) {
+    if (key.endsWith("/" + norm) || key.endsWith("/" + base) || key === base) return url;
+  }
+  return null;
+}
+
+function isPbpBundle(bundle) {
+  return bundle && (
+    bundle.kind === "proofrun-visual-compare" ||
+    bundle.kind === "proofrun-site-audit" ||
+    bundle.kind === "proofrun-signoff-receipt" ||
+    bundle.protocol === "pbp/1.0"
+  );
+}
+
+function getBundleFixPrompt(bundle, isKo) {
+  if (bundle?.fixPrompt?.[isKo ? "ko" : "en"]) return bundle.fixPrompt[isKo ? "ko" : "en"];
+  const surfaces = bundle?.kind === "proofrun-site-audit"
+    ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
+    : (bundle?.surfaces || []);
+  const lines = [isKo ? "ProofRun 번들에서 감지된 문제를 수정해 주세요." : "Fix the issues detected in this ProofRun bundle.", ""];
+  for (const s of surfaces) {
+    for (const issue of s.issues || []) {
+      const prefix = s._route ? `${s._route} · ${s.id}` : s.id;
+      lines.push(`- [${prefix} · ${issue.kind}] ${isKo ? (issue.titleKo || issue.titleEn) : (issue.titleEn || issue.titleKo)} — ${issue.raw || ""}`);
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+function renderPbpIssues(surface, container, isKo) {
+  container.innerHTML = "";
+  const issues = Array.isArray(surface?.issues) ? surface.issues : [];
+  const lowContrast = surface?.domAudit?.lowContrastElements || [];
+  const brokenCopy = surface?.domAudit?.brokenCopyElements || [];
+  if (issues.length === 0 && lowContrast.length === 0 && brokenCopy.length === 0) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  for (const item of issues) {
+    const card = document.createElement("div");
+    card.className = "issue-card" + (item.kind === "low-contrast" || item.kind === "text-clipped" ? " warn" : "");
+    const head = document.createElement("div");
+    head.className = "issue-head";
+    const strong = document.createElement("strong");
+    strong.textContent = isKo ? (item.titleKo || item.titleEn || item.kind) : (item.titleEn || item.titleKo || item.kind);
+    const kind = document.createElement("span");
+    kind.className = "issue-kind";
+    kind.textContent = item.kind;
+    head.append(strong, kind);
+    const raw = document.createElement("div");
+    raw.className = "issue-raw";
+    raw.textContent = item.raw || "";
+    card.append(head, raw);
+    container.appendChild(card);
+  }
+  for (const lc of lowContrast.slice(0, 5)) {
+    const card = document.createElement("div");
+    card.className = "issue-card warn";
+    const row = document.createElement("div");
+    row.className = "swatch-row";
+    const swFg = document.createElement("span");
+    swFg.className = "swatch";
+    swFg.style.background = lc.foreground || "#888";
+    const swBg = document.createElement("span");
+    swBg.className = "swatch";
+    swBg.style.background = lc.background || "#fff";
+    const txt = document.createElement("span");
+    txt.textContent = `${lc.selector} · ${lc.contrastRatio}:1 / ${lc.requiredRatio}:1 (${lc.foreground} on ${lc.background})`;
+    row.append(swFg, swBg, txt);
+    card.appendChild(row);
+    container.appendChild(card);
+  }
+  for (const bc of brokenCopy.slice(0, 5)) {
+    const card = document.createElement("div");
+    card.className = "issue-card";
+    const raw = document.createElement("div");
+    raw.className = "issue-raw";
+    raw.textContent = `${bc.selector} → "${bc.token}" · ${bc.text}`;
+    card.appendChild(raw);
+    container.appendChild(card);
+  }
+}
+
+function renderStage() {
+  if (!currentBundle) return;
+  const isKo = lang !== "en";
+  const routeTabs = document.getElementById("routeTabs");
+  const tabs = document.getElementById("stepTabs");
+  const media = document.getElementById("stageMedia");
+  const issuesBox = document.getElementById("bundleIssues");
+  const actionsBox = document.getElementById("bundleActions");
+  tabs.innerHTML = "";
+  media.innerHTML = "";
+
+  if (isPbpBundle(currentBundle)) {
+    actionsBox.hidden = false;
+    const isAudit = currentBundle.kind === "proofrun-site-audit";
+    const routes = isAudit ? (currentBundle.routes || []) : [{ route: "/", surfaces: currentBundle.surfaces || [] }];
+    if (isAudit && routes.length > 0) {
+      routeTabs.hidden = false;
+      routeTabs.innerHTML = "";
+      routes.forEach((r, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "seg-btn";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", String(idx === activeRoute));
+        const dot = document.createElement("span");
+        dot.className = "dot" + (r.verdict === "PASS" ? "" : " fail");
+        btn.append(dot, document.createTextNode(r.route));
+        btn.addEventListener("click", () => { activeRoute = idx; activeStep = 0; renderStage(); });
+        routeTabs.appendChild(btn);
+      });
+    } else {
+      routeTabs.hidden = true;
+    }
+
+    const routeObj = routes[activeRoute] || routes[0];
+    const surfaces = routeObj?.surfaces || [];
+    surfaces.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "seg-btn";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(idx === activeStep));
+      const dot = document.createElement("span");
+      dot.className = "dot" + (s.ok ? "" : " fail");
+      btn.append(dot, document.createTextNode(isKo ? (s.labelKo || s.id) : (s.labelEn || s.id)));
+      btn.addEventListener("click", () => { activeStep = idx; renderStage(); });
+      tabs.appendChild(btn);
+    });
+
+    const surf = surfaces[activeStep] || surfaces[0];
+    if (!surf) return;
+    const shotPath = surf.diffScreenshot || surf.after?.screenshot || surf.before?.screenshot;
+    const url = findAssetUrl(shotPath, currentAssets);
+    if (url) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shot-trigger";
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = surf.id || "Surface";
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(surf.id || "Surface", url, `${surf.diffPercent ?? 0}%`));
+      media.appendChild(btn);
+    } else {
+      const d = document.createElement("div");
+      d.className = "no-shot";
+      d.textContent = TEXT[lang].noShot;
+      media.appendChild(d);
+    }
+    const statParts = [];
+    if (typeof surf.diffPercent === "number") statParts.push(`${surf.diffPercent}% ${TEXT[lang].changed}`);
+    if (surf.aaPixels > 0) statParts.push(`${TEXT[lang].aaFiltered} ${surf.aaPixels}px`);
+    if (Array.isArray(surf.diffRegions) && surf.diffRegions.length > 0) statParts.push(`${TEXT[lang].regionsLabel} ${surf.diffRegions.length}`);
+    if (surf.overflowPx > 2) statParts.push(`+${surf.overflowPx}px overflow`);
+    document.getElementById("stageLeft").textContent = statParts.join(" · ");
+    document.getElementById("stageRight").textContent = surf.after?.url || currentBundle.afterUrl || currentBundle.afterOrigin || "";
+    document.getElementById("stageError").hidden = true;
+    renderPbpIssues(surf, issuesBox, isKo);
+    return;
+  }
+
+  routeTabs.hidden = true;
+  issuesBox.hidden = true;
+  actionsBox.hidden = true;
+  const steps = Array.isArray(currentBundle.steps) ? currentBundle.steps : [];
+  steps.forEach((step, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "seg-btn";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(idx === activeStep));
+    const ok = step.status === "PASSED" && !step.pixelCheck?.isBlank;
+    const dot = document.createElement("span");
+    dot.className = "dot" + (ok ? "" : " fail");
+    btn.append(dot, document.createTextNode(step.label || step.title || step.id || ("Step " + (idx + 1))));
+    btn.addEventListener("click", () => { activeStep = idx; renderStage(); });
+    tabs.appendChild(btn);
+  });
+
+  const step = steps[activeStep];
+  if (!step) return;
+  const url = findAssetUrl(step.screenshot, currentAssets);
+  if (url) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shot-trigger";
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = step.label || step.id || "Screen";
+    btn.appendChild(img);
+    btn.addEventListener("click", () => openLightbox(step.label || step.id || "Screen", url, (step.status || "") + " · " + (step.url || "")));
+    media.appendChild(btn);
+  } else {
+    const d = document.createElement("div");
+    d.className = "no-shot";
+    d.textContent = TEXT[lang].noShot;
+    media.appendChild(d);
+  }
+  document.getElementById("stageLeft").textContent = step.pixelCheck?.isBlank ? (isKo ? "빈 화면 감지" : "Blank screen") : "";
+  document.getElementById("stageRight").textContent = step.url || "";
+  const errEl = document.getElementById("stageError");
+  if (step.error) {
+    errEl.textContent = step.error;
+    errEl.hidden = false;
+  } else {
+    errEl.hidden = true;
+  }
+}
+
+function renderBundle(bundle, assets) {
+  currentBundle = bundle;
+  currentAssets = assets;
+  activeRoute = 0;
+  activeStep = 0;
+  const t = TEXT[lang];
+  const isKo = lang !== "en";
+
+  if (isPbpBundle(bundle)) {
+    const failed = bundle.verdict === "FAIL" || bundle.status === "FAILED";
+    const level = failed ? "fail" : "pass";
+    document.getElementById("statusLine").className = "status-line " + level;
+    document.getElementById("statusDot").className = "dot" + (level === "pass" ? "" : " " + level);
+    const scoreBadge = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
+    document.getElementById("statusText").textContent = `${bundle.verdict || t[level]}${scoreBadge}`;
+    document.getElementById("headline").textContent = bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "ProofRun PBP v1";
+    const metaParts = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt || ""];
+    if (bundle.fingerprint?.gitHead) metaParts.push("git " + String(bundle.fingerprint.gitHead).slice(0, 12));
+    document.getElementById("metaSub").textContent = metaParts.filter(Boolean).join(" · ");
+    renderStage();
+    document.getElementById("result").hidden = false;
+    return;
+  }
+
+  const steps = Array.isArray(bundle.steps) ? bundle.steps : [];
+  const passed = steps.filter((s) => s.status === "PASSED").length;
+  const netCount = (bundle.networkFailures || []).length;
+  const conCount = (bundle.console || []).filter((c) => c.type === "error" || c.type === "pageerror").length;
+  const failed = bundle.status !== "PASSED" || passed < steps.length;
+  const level = failed ? "fail" : (bundle.demoSample || netCount > 0 || conCount > 0 ? "warn" : "pass");
+
+  const stLine = document.getElementById("statusLine");
+  stLine.className = "status-line " + level;
+  document.getElementById("statusDot").className = "dot" + (level === "pass" ? "" : " " + level);
+  document.getElementById("statusText").textContent = bundle.demoSample ? t.sample : t[level];
+  document.getElementById("headline").textContent = bundle.name || "ProofRun";
+  const errs = netCount + conCount;
+  const metaParts = [bundle.fingerprint?.capturedAt || ""];
+  if (errs > 0) metaParts.push(isKo ? "오류 " + errs + "건" : errs + " issues");
+  document.getElementById("metaSub").textContent = metaParts.filter(Boolean).join(" · ");
+
+  renderStage();
+  document.getElementById("result").hidden = false;
+}
+
+function setWorkspace(nextWs) {
+  workspace = nextWs;
+  document.getElementById("studioView").hidden = workspace !== "studio";
+  document.getElementById("bundleView").hidden = workspace !== "bundle";
+  document.querySelectorAll("[data-ws]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.ws === workspace));
+  });
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  const t = TEXT[lang];
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (t[key]) el.textContent = t[key];
+  });
+  document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
+  if (studioDiff) renderStudio();
+  if (currentBundle) renderBundle(currentBundle, currentAssets);
+}
+
+async function handleSlotFile(slot, file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  if (slot === "before") {
+    beforeFile = { name: file.name, url };
+    document.getElementById("beforeFileName").textContent = file.name;
+  } else {
+    afterFile = { name: file.name, url };
+    document.getElementById("afterFileName").textContent = file.name;
+  }
+  if (beforeFile && afterFile) {
+    await runStudioPair(beforeFile.url, afterFile.url, beforeFile.name, afterFile.name);
+  }
+}
+
+async function handleFiles(fileList) {
+  const files = [...fileList];
+  const jsonFile = files.find((f) => f.name === "audit.json")
+    || files.find((f) => f.name === "compare.json")
+    || files.find((f) => f.name === "evidence.json")
+    || files.find((f) => f.name.endsWith(".json"));
+  const imageFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  if (!jsonFile && imageFiles.length >= 2) {
+    setWorkspace("studio");
+    beforeFile = { name: imageFiles[0].name, url: URL.createObjectURL(imageFiles[0]) };
+    afterFile = { name: imageFiles[1].name, url: URL.createObjectURL(imageFiles[1]) };
+    await runStudioPair(beforeFile.url, afterFile.url, beforeFile.name, afterFile.name);
+    return;
+  }
+  if (!jsonFile) {
+    announceStatus(TEXT[lang].noJson, false, "bundleStatus");
+    return;
+  }
+  const bundle = JSON.parse(await jsonFile.text());
+  const assets = new Map();
+  for (const f of files) {
+    if (f === jsonFile) continue;
+    const key = (f.webkitRelativePath || f.name).replaceAll("\\", "/");
+    assets.set(key, URL.createObjectURL(f));
+    assets.set(f.name, assets.get(key));
+  }
+  setWorkspace("bundle");
+  renderBundle(bundle, assets);
+}
+
+const dialog = document.getElementById("lightbox");
+function openLightbox(title, src, meta) {
+  document.getElementById("lbTitle").textContent = title;
+  const img = document.getElementById("lbImg");
+  img.src = src;
+  img.alt = title;
+  document.getElementById("lbMeta").textContent = meta;
+  dialog.showModal();
+}
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  let pressedOutside = false;
+  const outside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+  dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+}
+
+for (const [elId, slot] of [["beforeDrop", "before"], ["afterDrop", "after"]]) {
+  const el = document.getElementById(elId);
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("dragover"); });
+  el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.classList.remove("dragover");
+    const dropped = [...(e.dataTransfer?.files || [])];
+    if (dropped.length >= 2) {
+      handleSlotFile("before", dropped[0]);
+      handleSlotFile("after", dropped[1]);
+    } else if (dropped[0]) {
+      handleSlotFile(slot, dropped[0]);
+    }
+  });
+}
+
+document.getElementById("beforeFileInput").addEventListener("change", (e) => { if (e.target.files?.[0]) handleSlotFile("before", e.target.files[0]); });
+document.getElementById("afterFileInput").addEventListener("change", (e) => { if (e.target.files?.[0]) handleSlotFile("after", e.target.files[0]); });
+
+document.getElementById("copyFixPromptBtn").addEventListener("click", async () => {
+  if (!studioDiff) return;
+  const prompt = buildBrowserFixPrompt(studioDiff, lang !== "en");
+  const ok = await copyTextSafe(prompt);
+  announceStatus(ok ? TEXT[lang].copied : TEXT[lang].copyFailed, ok);
+});
+
+document.getElementById("downloadReceiptBtn").addEventListener("click", async () => {
+  if (!studioDiff) return;
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: "PASS",
+    status: "PASSED",
+    mode: "browser-canvas-diff",
+    beforeLabel: studioDiff.beforeName,
+    afterLabel: studioDiff.afterName,
+    capturedAt: new Date().toISOString(),
+    fingerprint: { gitHead: null, gitBranch: null, dirty: false, workingTreeSha256: null, capturedAt: new Date().toISOString() },
+    surfaces: [{
+      id: "browser-upload",
+      labelKo: "브라우저 비교",
+      labelEn: "Browser Compare",
+      viewport: { width: studioDiff.width, height: studioDiff.height },
+      ok: true,
+      diffPixels: studioDiff.diffPixels,
+      aaPixels: studioDiff.aaPixels,
+      totalPixels: studioDiff.totalPixels,
+      diffRatio: studioDiff.diffRatio,
+      diffPercent: studioDiff.diffPercent,
+      diffBounds: studioDiff.diffBounds,
+      diffRegions: studioDiff.diffRegions,
+      regionSummary: studioDiff.regionSummary,
+      sameDimensions: studioDiff.sameDimensions,
+      issues: []
+    }],
+    fixPrompt: {
+      ko: buildBrowserFixPrompt(studioDiff, true),
+      en: buildBrowserFixPrompt(studioDiff, false)
+    },
+    signOff: {
+      decision: "APPROVED",
+      signedAt: new Date().toISOString()
+    }
+  };
+  const digest = await sha256Text(JSON.stringify(body));
+  const receipt = { ...body, artifactSha256: digest };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  announceStatus(TEXT[lang].receiptSaved, true);
+});
+
+async function exportBundleSignOff(decision) {
+  if (!currentBundle) return;
+  const reviewer = (document.getElementById("bundleReviewer")?.value || "").trim() || "Reviewer";
+  const surfaces = currentBundle.kind === "proofrun-site-audit"
+    ? (currentBundle.routes || []).flatMap((r) => r.surfaces || [])
+    : (currentBundle.surfaces || []);
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: decision === "APPROVED" ? (currentBundle.verdict || "PASS") : "FAIL",
+    status: decision === "APPROVED" ? "PASSED" : "FAILED",
+    afterLabel: currentBundle.afterLabel || currentBundle.afterOrigin || currentBundle.afterUrl || "bundle",
+    capturedAt: new Date().toISOString(),
+    fingerprint: currentBundle.fingerprint || { gitHead: null, dirty: false },
+    surfaces: surfaces.length ? surfaces : [{ id: "bundle", ok: decision === "APPROVED", diffPixels: 0, totalPixels: 0, diffRatio: 0, diffPercent: 0, issues: [] }],
+    signOff: {
+      decision,
+      reviewer,
+      signedAt: new Date().toISOString(),
+      bundleSha256: currentBundle.artifactSha256 || await sha256Text(JSON.stringify(currentBundle))
+    }
+  };
+  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff.json";
+  a.click();
+  announceStatus(TEXT[lang].receiptSaved, true, "bundleStatus");
+}
+
+document.getElementById("bundleCopyFixBtn").addEventListener("click", async () => {
+  if (!currentBundle) return;
+  const ok = await copyTextSafe(getBundleFixPrompt(currentBundle, lang !== "en"));
+  announceStatus(ok ? TEXT[lang].copied : TEXT[lang].copyFailed, ok, "bundleStatus");
+});
+document.getElementById("bundleSignApproveBtn").addEventListener("click", () => exportBundleSignOff("APPROVED"));
+document.getElementById("bundleSignChangesBtn").addEventListener("click", () => exportBundleSignOff("CHANGES_REQUESTED"));
+
+const aaToggle = document.getElementById("ignoreAaToggle");
+if (!("switch" in HTMLInputElement.prototype)) {
+  aaToggle.setAttribute("role", "switch");
+  aaToggle.classList.add("switch-fallback");
+}
+aaToggle.addEventListener("change", async () => {
+  ignoreAntialiasing = aaToggle.checked;
+  if (studioDiff?.beforeSrc && studioDiff?.afterSrc) {
+    await runStudioPair(studioDiff.beforeSrc, studioDiff.afterSrc, studioDiff.beforeName, studioDiff.afterName);
+  }
+});
+
+const dropzone = document.getElementById("dropzone");
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+});
+document.getElementById("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
+document.getElementById("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) handleFiles(e.target.files); });
+
+document.querySelectorAll("[data-ws]").forEach((btn) => {
+  btn.addEventListener("click", () => setWorkspace(btn.dataset.ws));
+});
+document.querySelectorAll("[data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => { studioMode = btn.dataset.mode; renderStudio(); });
+});
+
+const DEMO_BROKEN_AUDIT_BUNDLE = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-site-audit",
+  verdict: "FAIL",
+  status: "FAILED",
+  healthScore: 62,
+  grade: "C",
+  afterOrigin: "https://demo-checkout.example.com",
+  capturedAt: new Date().toISOString(),
+  fingerprint: { gitHead: "demo-sample", dirty: false },
+  fixPrompt: {
+    ko: "아래 ProofRun 사이트 진단(62/100 · C)에서 감지된 결함을 수정해 주세요:\n1. [low-contrast] p.vat-hint 텍스트 대비 2.1:1 -> 4.5:1 이상으로 개선\n2. [broken-copy] span.total-price의 \"$NaN\" 노출 수정\n3. [small-target] button.close-modal 크기 18×18px -> 32×32px로 확대",
+    en: "Fix the verified UI defects from ProofRun Site Audit (62/100 · C):\n1. [low-contrast] Raise p.vat-hint contrast from 2.1:1 to >= 4.5:1\n2. [broken-copy] Fix leaked \"$NaN\" in span.total-price\n3. [small-target] Resize button.close-modal from 18×18px to >= 32×32px"
+  },
+  routes: [
+    {
+      route: "/checkout",
+      verdict: "FAIL",
+      surfaces: [
+        {
+          id: "mobile",
+          labelKo: "모바일",
+          labelEn: "Mobile",
+          viewport: { width: 390, height: 844 },
+          ok: false,
+          domAudit: {
+            lowContrastCount: 1,
+            brokenCopyCount: 1,
+            smallTargetCount: 1,
+            lowContrastElements: [{ selector: "p.vat-hint", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }],
+            brokenCopyElements: [{ selector: "span.total-price", token: "NaN", text: "Total: $NaN" }],
+            smallTargets: [{ selector: "button.close-modal", width: 18, height: 18, minPx: 24 }]
+          },
+          issues: [
+            { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.vat-hint ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)" },
+            { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"Total: $NaN\"" },
+            { kind: "small-target", titleKo: "터치 타깃 크기 부족 1개", titleEn: "1 undersized touch target", raw: "small-target: button.close-modal size 18×18px < 24×24px" }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+document.getElementById("tryAuditDemoBtn").addEventListener("click", () => {
+  renderBundle(DEMO_BROKEN_AUDIT_BUNDLE, new Map());
+});
+
+document.getElementById("sampleBtn").addEventListener("click", async () => {
+  if (workspace === "bundle") {
+    renderBundle(SAMPLE_BUNDLE, SAMPLE_ASSETS);
+  } else {
+    await runStudioPair(makeSampleSvg("before"), makeSampleSvg("after"), "before-sample.svg", "after-sample.svg");
+  }
+});
+document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLanguage(); });
+
+syncThemeIcon();
+applyLanguage();
+</script>
+</body>
+</html>

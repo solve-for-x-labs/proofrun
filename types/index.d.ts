@@ -1,0 +1,414 @@
+export type Verdict = "PASS" | "FAIL";
+export type RunStatus = "PASSED" | "FAILED";
+export type Lang = "ko" | "en";
+export type ColorScheme = "light" | "dark";
+export type TargetAiTool = "universal" | "cursor" | "lovable" | "v0" | "claude-code";
+export type HealthGrade = "A" | "B" | "C" | "F";
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DiffRegion extends Rect {
+  diffPixels: number;
+  share: number;
+  band: "top" | "middle" | "bottom";
+}
+
+export interface RegionSummary {
+  top: number;
+  middle: number;
+  bottom: number;
+}
+
+export interface ClippedElement {
+  tag: string;
+  selector: string;
+  text: string;
+  axis: "x" | "y" | "xy";
+  overflowPx: number;
+  rect: Rect;
+}
+
+export interface OccludedCta {
+  tag: string;
+  selector: string;
+  text: string;
+  occludedBy: string;
+  rect: Rect;
+}
+
+export interface LowContrastElement {
+  tag: string;
+  selector: string;
+  text: string;
+  contrastRatio: number;
+  requiredRatio: number;
+  isLargeText: boolean;
+  fontSizePx: number;
+  foreground: string;
+  background: string;
+  rect: Rect;
+}
+
+export interface BrokenCopyElement {
+  tag: string;
+  selector: string;
+  token: string;
+  text: string;
+  rect: Rect;
+}
+
+export interface SmallTargetElement {
+  tag: string;
+  selector: string;
+  text: string;
+  width: number;
+  height: number;
+  minPx: number;
+  rect: Rect;
+}
+
+export interface UnlabeledControlElement {
+  tag: string;
+  selector: string;
+  role: string;
+  rect: Rect;
+}
+
+export interface DeadLinkElement {
+  tag: string;
+  selector: string;
+  text: string;
+  href: string;
+  reason: "empty-href" | "hash-placeholder" | "javascript-void";
+  rect: Rect;
+}
+
+export type FlowStep =
+  | string
+  | { action: "click"; selector: string }
+  | { action: "fill"; selector: string; value: string }
+  | { action: "wait"; ms: number }
+  | { action: "assert-text"; selector?: string; text: string };
+
+export interface CookieInput {
+  name: string;
+  value: string;
+  url?: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "Strict" | "Lax" | "None";
+}
+
+export interface DomAudit {
+  clippedCount: number;
+  occludedCount: number;
+  lowContrastCount?: number;
+  brokenCopyCount?: number;
+  smallTargetCount?: number;
+  unlabeledControlCount?: number;
+  deadLinkCount?: number;
+  clippedElements: ClippedElement[];
+  occludedCtas: OccludedCta[];
+  lowContrastElements?: LowContrastElement[];
+  brokenCopyElements?: BrokenCopyElement[];
+  smallTargets?: SmallTargetElement[];
+  unlabeledControls?: UnlabeledControlElement[];
+  deadLinks?: DeadLinkElement[];
+}
+
+export type SurfaceIssueKind =
+  | "blank"
+  | "overflow"
+  | "broken-image"
+  | "cta-occluded"
+  | "text-clipped"
+  | "low-contrast"
+  | "broken-copy"
+  | "small-target"
+  | "unlabeled-control"
+  | "dead-link"
+  | "cls-shift"
+  | "hydration-mismatch"
+  | "step-error"
+  | "network"
+  | "console"
+  | "diff-threshold";
+
+export interface SurfaceIssue {
+  kind: SurfaceIssueKind;
+  titleKo: string;
+  titleEn: string;
+  raw: string;
+}
+
+export interface ProofSurface {
+  id: string;
+  labelKo?: string;
+  labelEn?: string;
+  viewport?: { width: number; height: number };
+  ok: boolean;
+  diffPixels: number;
+  aaPixels?: number;
+  totalPixels: number;
+  diffRatio: number;
+  diffPercent: number;
+  diffBounds?: Rect | null;
+  diffRegions?: DiffRegion[];
+  regionSummary?: RegionSummary | null;
+  sameDimensions?: boolean;
+  afterBlank?: boolean;
+  overflowPx?: number;
+  brokenImages?: number;
+  cls?: number;
+  domAudit?: DomAudit;
+  issues: SurfaceIssue[];
+  diffScreenshot?: string | null;
+}
+
+export interface ProofFingerprint {
+  gitHead?: string | null;
+  gitBranch?: string | null;
+  dirty?: boolean;
+  workingTreeSha256?: string | null;
+  capturedAt?: string;
+}
+
+export interface SignOffReceipt {
+  decision: "APPROVED" | "CHANGES_REQUESTED";
+  reviewer?: string;
+  note?: string;
+  signedAt: string;
+  bundleSha256?: string;
+}
+
+export interface BilingualFixPrompt {
+  ko: string;
+  en: string;
+}
+
+export interface ProofCompareManifest {
+  schemaVersion: string;
+  protocol?: "pbp/1.0";
+  kind: "proofrun-visual-compare" | "proofrun-signoff-receipt";
+  verdict: Verdict;
+  status: RunStatus;
+  beforeLabel?: string;
+  afterLabel?: string;
+  beforeUrl?: string | null;
+  afterUrl?: string | null;
+  mode?: "url-vs-url" | "baseline-vs-url" | "browser-canvas-diff";
+  capturedAt: string;
+  fingerprint: ProofFingerprint;
+  surfaces: ProofSurface[];
+  fixPrompt?: BilingualFixPrompt | null;
+  signOff?: SignOffReceipt | null;
+  artifactSha256: string;
+}
+
+export interface AuditRouteResult {
+  route: string;
+  afterUrl?: string;
+  beforeUrl?: string | null;
+  verdict: Verdict;
+  surfaces: ProofSurface[];
+}
+
+export interface ProofSiteAuditManifest {
+  schemaVersion: string;
+  protocol?: "pbp/1.0";
+  kind: "proofrun-site-audit";
+  verdict: Verdict;
+  status: RunStatus;
+  healthScore: number;
+  grade: HealthGrade;
+  totalIssues?: number;
+  beforeOrigin?: string | null;
+  afterOrigin: string;
+  mode?: "site-audit" | "site-compare";
+  capturedAt: string;
+  fingerprint: ProofFingerprint;
+  routes: AuditRouteResult[];
+  fixPrompt?: BilingualFixPrompt | null;
+  signOff?: SignOffReceipt | null;
+  artifactSha256: string;
+}
+
+export type ProofBundleV1 = ProofCompareManifest | ProofSiteAuditManifest;
+
+export interface BundleValidationResult {
+  valid: boolean;
+  protocol: string | null;
+  kind: string | null;
+  errors: string[];
+}
+
+export interface FixPromptResult {
+  verdict: Verdict;
+  lang: Lang;
+  targetTool: TargetAiTool;
+  hasIssues: boolean;
+  issueCount: number;
+  summary: string;
+  prompt: string;
+}
+
+export interface CompareOptions {
+  beforeUrl?: string | null;
+  afterUrl: string;
+  baselinePath?: string | null;
+  repo?: string;
+  outDir?: string | null;
+  mobile?: boolean;
+  fullPage?: boolean;
+  maxDiffRatio?: number | null;
+  channelTolerance?: number;
+  ignoreAntialiasing?: boolean;
+  lang?: Lang;
+  timeoutMs?: number;
+  waitMs?: number;
+  freezeAnimations?: boolean;
+  maskSelectors?: string[];
+  clickSelectors?: string[];
+  flowSteps?: FlowStep[];
+  extraHeaders?: Record<string, string> | string[] | null;
+  headers?: Record<string, string> | string[] | null;
+  cookies?: (string | CookieInput)[];
+  colorScheme?: ColorScheme | null;
+  writeRepoEvidence?: boolean;
+}
+
+export interface CompareResult {
+  verdict: Verdict;
+  manifest: ProofCompareManifest;
+  comparePath: string;
+  reportPath: string;
+  prPath: string;
+  evidencePath: string;
+  prMarkdownKo: string;
+  prMarkdownEn: string;
+}
+
+export interface SiteAuditOptions {
+  afterUrl: string;
+  beforeUrl?: string | null;
+  routes?: string[] | string | null;
+  discover?: boolean;
+  maxRoutes?: number;
+  repo?: string;
+  outDir?: string | null;
+  mobile?: boolean;
+  fullPage?: boolean;
+  channelTolerance?: number;
+  maxDiffRatio?: number | null;
+  ignoreAntialiasing?: boolean;
+  lang?: Lang;
+  timeoutMs?: number;
+  waitMs?: number;
+  freezeAnimations?: boolean;
+  maskSelectors?: string[];
+  clickSelectors?: string[];
+  flowSteps?: FlowStep[];
+  extraHeaders?: Record<string, string> | string[] | null;
+  headers?: Record<string, string> | string[] | null;
+  cookies?: (string | CookieInput)[];
+  colorScheme?: ColorScheme | null;
+}
+
+export interface SiteAuditResult {
+  verdict: Verdict;
+  healthScore: number;
+  grade: HealthGrade;
+  manifest: ProofSiteAuditManifest;
+  auditPath: string;
+  scorecardPath: string;
+  prPath: string;
+  prMarkdownKo: string;
+  prMarkdownEn: string;
+}
+
+export interface PixelCheckResult {
+  width: number;
+  height: number;
+  isBlank: boolean;
+  verdict: string;
+  dominantColorRatio: number;
+  dominantColorHex: string;
+  luminanceStdDev: number;
+}
+
+export interface PixelDiffResult {
+  verdict: string;
+  sameDimensions: boolean;
+  width: number;
+  height: number;
+  diffPixels: number;
+  aaPixels: number;
+  totalPixels: number;
+  diffRatio: number;
+  diffPercent: number;
+  ignoreAntialiasing?: boolean;
+  diffBounds: Rect | null;
+  diffRegions: DiffRegion[];
+  regionSummary: RegionSummary;
+}
+
+export const PBP_PROTOCOL_VERSION: "pbp/1.0";
+export const DEFAULT_CONFIG_FILENAME: "proofrun.config.json";
+
+export interface ProofRunConfig {
+  url?: string;
+  beforeUrl?: string | null;
+  afterUrl?: string | null;
+  routes?: string[];
+  discover?: boolean;
+  maxRoutes?: number;
+  mobile?: boolean;
+  fullPage?: boolean;
+  freezeAnimations?: boolean;
+  ignoreAntialiasing?: boolean;
+  maxDiffRatio?: number;
+  colorScheme?: ColorScheme;
+  lang?: Lang;
+  targetTool?: TargetAiTool;
+  maskSelectors?: string[];
+  clickSelectors?: string[];
+  flowSteps?: FlowStep[];
+  outDir?: string;
+}
+
+export function detectProjectDefaults(repoDir?: string): Promise<{ framework: string; url: string; projectName: string | null }>;
+export function validateProofRunConfig(raw: unknown): ProofRunConfig;
+export function loadProofRunConfig(options?: { repo?: string; configPath?: string | null }): Promise<{ exists: boolean; path: string; config: ProofRunConfig }>;
+export function initProofRunConfig(options?: {
+  repo?: string;
+  configPath?: string | null;
+  url?: string | null;
+  beforeUrl?: string | null;
+  routes?: string[] | string | null;
+  lang?: Lang;
+  targetTool?: TargetAiTool;
+  force?: boolean;
+}): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
+
+export function validateProofBundle(bundle: unknown): BundleValidationResult;
+export function normalizeTargetTool(value?: string | null): TargetAiTool;
+export function normalizeRoutes(input?: string[] | string | null): string[];
+export function computeHealthScore(routes: AuditRouteResult[]): { score: number; grade: HealthGrade; totalIssues: number };
+export function compileFixPrompt(
+  manifest: Partial<ProofCompareManifest>,
+  options?: { lang?: Lang; targetTool?: TargetAiTool }
+): FixPromptResult;
+export function compareUrls(options: CompareOptions): Promise<CompareResult>;
+export function captureBaseline(url: string, options?: Omit<CompareOptions, "beforeUrl" | "afterUrl">): Promise<{ manifest: Record<string, unknown>; baselinePath: string; outDir: string }>;
+export function auditSite(options: SiteAuditOptions): Promise<SiteAuditResult>;
+export function buildPrCommentMarkdown(manifest: ProofCompareManifest, options?: { lang?: Lang; imageUrls?: Record<string, { beforeUrl?: string; afterUrl?: string; diffUrl?: string }> | null }): string;
+export function inspectPng(bytes: Uint8Array): PixelCheckResult;
+export function diffPng(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult;
+export function renderDiffHeatmap(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult & { pngBuffer: Uint8Array };
