@@ -4,6 +4,7 @@
 import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
+import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFixPrompt } from "./watch.mjs";
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
@@ -203,6 +204,10 @@ export {
   initProofRunConfig,
   loadProofRunConfig,
   validateProofRunConfig,
+  startWatchLoop,
+  shouldIgnoreWatchPath,
+  formatWatchSummary,
+  writeLiveFixPrompt,
   runVisualCompare as compareUrls,
   captureVisualBaseline as captureBaseline,
   runSiteAudit as auditSite,

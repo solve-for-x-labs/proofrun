@@ -39,7 +39,8 @@ const ISSUE_PENALTY = {
   "dead-link": 8,
   "text-clipped": 8,
   "broken-image": 8,
-  "small-target": 6
+  "small-target": 6,
+  "template-title": 5
 };
 
 function safeJsonForScript(value) {

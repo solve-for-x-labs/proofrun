@@ -315,6 +315,7 @@
             "small-target",
             "unlabeled-control",
             "dead-link",
+            "template-title",
             "cls-shift",
             "hydration-mismatch",
             "step-error",
