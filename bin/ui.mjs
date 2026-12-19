@@ -203,6 +203,152 @@ async function listRuns(runsDir) {
   }
 }
 
+async function loadAuditPayload(runDir, runId) {
+  const auditPath = join(runDir, "audit.json");
+  const manifest = JSON.parse(await readFile(auditPath, "utf8"));
+  const mergedSurfaces = (manifest.routes ?? []).flatMap((r) =>
+    (r.surfaces ?? []).map((s) => ({
+      ...s,
+      labelKo: `${r.route} · ${s.labelKo}`,
+      labelEn: `${r.route} · ${s.labelEn}`
+    }))
+  );
+  const fixPrompts = buildToolPrompts({
+    verdict: manifest.verdict,
+    afterUrl: manifest.afterOrigin,
+    afterLabel: manifest.afterOrigin,
+    surfaces: mergedSurfaces
+  });
+  return {
+    runId,
+    verdict: manifest.verdict,
+    healthScore: manifest.healthScore,
+    grade: manifest.grade,
+    afterOrigin: manifest.afterOrigin,
+    auditPath,
+    scorecardPath: join(runDir, "scorecard.html"),
+    fixPrompt: manifest.fixPrompt ?? fixPrompts.universal,
+    fixPrompts,
+    routes: manifest.routes ?? []
+  };
+}
+
+function escapeCsvCell(value) {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export function buildRunExportCsv(manifest) {
+  const header = [
+    "run_kind",
+    "target",
+    "route",
+    "surface",
+    "verdict",
+    "health_score",
+    "grade",
+    "diff_percent",
+    "overflow_px",
+    "issue_kind",
+    "issue_detail"
+  ];
+  const rows = [header.join(",")];
+  const kind = manifest?.kind ?? "proofrun-visual-compare";
+
+  if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
+    for (const r of manifest.routes) {
+      for (const s of r.surfaces ?? []) {
+        const issues = Array.isArray(s.issues) && s.issues.length > 0 ? s.issues : [null];
+        for (const iss of issues) {
+          rows.push([
+            kind,
+            manifest.afterOrigin ?? "",
+            r.route ?? "/",
+            s.id ?? "",
+            s.ok ? "PASS" : "FAIL",
+            manifest.healthScore ?? "",
+            manifest.grade ?? "",
+            s.diffPercent ?? 0,
+            s.overflowPx ?? 0,
+            iss ? iss.kind : "none",
+            iss ? iss.raw : "PASS"
+          ].map(escapeCsvCell).join(","));
+        }
+      }
+    }
+    return rows.join("\n") + "\n";
+  }
+
+  for (const s of manifest?.surfaces ?? []) {
+    const issues = Array.isArray(s.issues) && s.issues.length > 0 ? s.issues : [null];
+    for (const iss of issues) {
+      rows.push([
+        kind,
+        manifest.afterUrl ?? manifest.afterLabel ?? "",
+        "/",
+        s.id ?? "",
+        s.ok ? "PASS" : "FAIL",
+        "",
+        "",
+        s.diffPercent ?? 0,
+        s.overflowPx ?? 0,
+        iss ? iss.kind : "none",
+        iss ? iss.raw : "PASS"
+      ].map(escapeCsvCell).join(","));
+    }
+  }
+  return rows.join("\n") + "\n";
+}
+
+export function buildRunExportMarkdown(manifest) {
+  const kind = manifest?.kind ?? "proofrun-visual-compare";
+  const lines = [];
+  if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
+    lines.push(`# ProofRun Site Audit — ${manifest.afterOrigin ?? "Site"}`);
+    lines.push("");
+    lines.push(`- **Verdict**: ${manifest.verdict ?? "UNKNOWN"}`);
+    lines.push(`- **Health Score**: ${manifest.healthScore ?? 0}/100 (Grade ${manifest.grade ?? "?"})`);
+    lines.push(`- **Routes**: ${manifest.routes.length}`);
+    lines.push("");
+    lines.push("| Route | Surface | Status | Diff % | Overflow | Issues |");
+    lines.push("| --- | --- | --- | --- | --- | --- |");
+    for (const r of manifest.routes) {
+      for (const s of r.surfaces ?? []) {
+        const issueSummary = (s.issues ?? []).length > 0
+          ? s.issues.map((i) => `\`${i.kind}\``).join(", ")
+          : "None";
+        lines.push(`| \`${r.route}\` | ${s.id} | ${s.ok ? "PASS" : "FAIL"} | ${s.diffPercent ?? 0}% | ${s.overflowPx ?? 0}px | ${issueSummary} |`);
+      }
+    }
+  } else {
+    lines.push(`# ProofRun Visual Compare — ${manifest?.afterUrl ?? manifest?.afterLabel ?? "Page"}`);
+    lines.push("");
+    lines.push(`- **Verdict**: ${manifest?.verdict ?? "UNKNOWN"}`);
+    if (manifest?.beforeUrl) lines.push(`- **Before**: ${manifest.beforeUrl}`);
+    if (manifest?.afterUrl) lines.push(`- **After**: ${manifest.afterUrl}`);
+    lines.push("");
+    lines.push("| Surface | Status | Diff % | Overflow | Issues |");
+    lines.push("| --- | --- | --- | --- | --- |");
+    for (const s of manifest?.surfaces ?? []) {
+      const issueSummary = (s.issues ?? []).length > 0
+        ? s.issues.map((i) => `\`${i.kind}\``).join(", ")
+        : "None";
+      lines.push(`| ${s.id} | ${s.ok ? "PASS" : "FAIL"} | ${s.diffPercent ?? 0}% | ${s.overflowPx ?? 0}px | ${issueSummary} |`);
+    }
+  }
+  const fixPrompt = manifest?.fixPrompt?.en ?? manifest?.fixPrompt?.ko ?? null;
+  if (fixPrompt) {
+    lines.push("", "## AI Fix Prompt", "", "```text", fixPrompt.trim(), "```");
+  }
+  return lines.join("\n") + "\n";
+}
+
 async function loadComparePayload(runDir, runId) {
   const cmpPath = join(runDir, "compare.json");
   const manifest = JSON.parse(await readFile(cmpPath, "utf8"));
@@ -638,6 +784,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 <header class="topbar">
   <div class="tb-left">
     <span class="brand">ProofRun</span>
+    <select id="historySelect" class="tool-select" hidden aria-label="Run history"></select>
     <span class="stat-pill" id="statPill" hidden><span class="dot" id="statDot"></span><span id="statText"></span></span>
     <span class="stat-pill" id="noBrowserPill" hidden><span class="dot warn"></span><span data-i18n="noBrowser">브라우저 없음</span></span>
   </div>
@@ -696,6 +843,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="mobileOpt" class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
         <label for="ignoreAaOpt" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
+        <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
       </div>
       <span id="statusMsg" class="busy-msg" role="status" aria-live="polite"></span>
     </div>
@@ -733,6 +881,9 @@ const COPY = {
     ignoreAa: "안티앨리어싱 제외",
     saveBaseline: "현재 화면 기준 저장",
     saveBaselineShort: "기준 저장",
+    saveConfig: "설정 저장",
+    configSaved: "proofrun.config.json 저장됨",
+    historyLabel: "최근 실행",
     noBrowser: "Chrome 미감지",
     mSlider: "슬라이더",
     mSide: "나란히",
@@ -775,6 +926,9 @@ const COPY = {
     ignoreAa: "Ignore anti-aliasing",
     saveBaseline: "Save baseline",
     saveBaselineShort: "Baseline",
+    saveConfig: "Save config",
+    configSaved: "Saved proofrun.config.json",
+    historyLabel: "Recent runs",
     noBrowser: "Chrome not found",
     mSlider: "Slider",
     mSide: "Side by side",
@@ -1099,7 +1253,21 @@ function buildPromptActionRow(payload, onSaveReceipt) {
     setTimeout(() => { status.textContent = ""; }, 2000);
   });
 
-  row.append(select, btn, receiptBtn, status);
+  row.append(select, btn, receiptBtn);
+  if (payload && payload.runId) {
+    const csvLink = document.createElement("a");
+    csvLink.className = "link-btn btn-outline";
+    csvLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/export.csv";
+    csvLink.download = payload.runId + ".csv";
+    csvLink.textContent = "CSV";
+    const jsonLink = document.createElement("a");
+    jsonLink.className = "link-btn btn-outline";
+    jsonLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/export.json";
+    jsonLink.download = payload.runId + ".json";
+    jsonLink.textContent = "JSON";
+    row.append(csvLink, jsonLink);
+  }
+  row.append(status);
   return row;
 }
 
@@ -1331,6 +1499,7 @@ async function runCompareAction(beforeUrl, afterUrl) {
     document.getElementById("dockBefore").value = beforeUrl || "";
     document.getElementById("dockAfter").value = afterUrl || "";
     renderCompareView();
+    refreshHistory(activeCompare.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -1367,6 +1536,7 @@ async function runAuditAction(siteUrl, routesRaw) {
     activeCompare = null;
     document.getElementById("dockAfter").value = siteUrl;
     renderAuditView();
+    refreshHistory(activeAudit.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -1452,6 +1622,60 @@ document.getElementById("baselineBtn").addEventListener("click", () => {
   const url = document.getElementById("beforeInput").value.trim() || document.getElementById("afterInput").value.trim();
   saveBaselineAction(url);
 });
+document.getElementById("saveConfigBtn").addEventListener("click", async () => {
+  const url = document.getElementById("auditUrlInput").value.trim()
+    || document.getElementById("afterInput").value.trim()
+    || document.getElementById("dockAfter").value.trim();
+  const beforeUrl = document.getElementById("beforeInput").value.trim()
+    || document.getElementById("dockBefore").value.trim();
+  const routesRaw = document.getElementById("auditRoutesInput").value.trim();
+  const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : ["/"];
+  const payload = {
+    ...(url ? { url } : {}),
+    ...(beforeUrl ? { beforeUrl } : {}),
+    routes,
+    mobile: document.getElementById("mobileOpt").checked,
+    ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
+    lang,
+    targetTool: activeTool
+  };
+  try {
+    const res = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Config save failed");
+      return;
+    }
+    showToast(COPY[lang].configSaved);
+  } catch (err) {
+    showError(String(err));
+  }
+});
+document.getElementById("historySelect").addEventListener("change", async (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  const [kind, runId] = val.split(":");
+  try {
+    if (kind === "audit") {
+      const res = await fetch("/api/audits/" + encodeURIComponent(runId));
+      if (!res.ok) return;
+      activeAudit = await res.json();
+      activeCompare = null;
+      renderAuditView();
+    } else if (kind === "compare") {
+      const res = await fetch("/api/compares/" + encodeURIComponent(runId));
+      if (!res.ok) return;
+      activeCompare = await res.json();
+      activeAudit = null;
+      activeIdx = 0;
+      renderCompareView();
+    }
+  } catch {}
+});
 document.getElementById("dockBaselineBtn").addEventListener("click", () => {
   const url = document.getElementById("dockAfter").value.trim() || document.getElementById("dockBefore").value.trim();
   saveBaselineAction(url);
@@ -1467,13 +1691,49 @@ document.getElementById("copyPrBtn").addEventListener("click", async () => {
   showToast(COPY[lang].copied);
 });
 
-async function loadLatestCompareIfAny() {
+async function refreshHistory(selectedRunId) {
   try {
     const res = await fetch("/api/runs");
     const data = await res.json();
-    const latestCmp = (data.runs || []).find((r) => r.kind === "proofrun-visual-compare");
-    if (!latestCmp) return;
-    const det = await fetch("/api/compares/" + encodeURIComponent(latestCmp.runId));
+    const sel = document.getElementById("historySelect");
+    const relevant = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit" || r.kind === "proofrun-visual-compare").slice(0, 12);
+    if (relevant.length === 0) {
+      sel.hidden = true;
+      return;
+    }
+    sel.hidden = false;
+    sel.innerHTML = "";
+    for (const item of relevant) {
+      const opt = document.createElement("option");
+      const prefix = item.kind === "proofrun-site-audit" ? "audit" : "compare";
+      opt.value = prefix + ":" + item.runId;
+      const badge = item.kind === "proofrun-site-audit"
+        ? (item.healthScore + "/100 " + item.grade)
+        : (item.verdict || "PASS");
+      opt.textContent = "[" + badge + "] " + String(item.name || item.runId).replace(/^https?:\\/\\//, "").slice(0, 28);
+      if (selectedRunId && item.runId === selectedRunId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    return relevant;
+  } catch {
+    return [];
+  }
+}
+
+async function loadLatestCompareIfAny() {
+  try {
+    const relevant = await refreshHistory();
+    if (!relevant || relevant.length === 0) return;
+    const latest = relevant[0];
+    if (latest.kind === "proofrun-site-audit") {
+      const det = await fetch("/api/audits/" + encodeURIComponent(latest.runId));
+      if (!det.ok) return;
+      activeAudit = await det.json();
+      activeCompare = null;
+      renderAuditView();
+      return;
+    }
+    const det = await fetch("/api/compares/" + encodeURIComponent(latest.runId));
     if (!det.ok) return;
     activeCompare = await det.json();
     document.getElementById("dockBefore").value = activeCompare.beforeUrl || "";
@@ -1773,6 +2033,64 @@ export async function createUiServer({
         } catch {
           return sendJson(res, 404, { error: "Comparison not found" });
         }
+      }
+
+      const apiAuditMatch = /^\/api\/audits\/([A-Za-z0-9_-]{4,64})$/.exec(pathname);
+      if (req.method === "GET" && apiAuditMatch) {
+        const [, runId] = apiAuditMatch;
+        try {
+          const payload = await loadAuditPayload(join(runsDir, runId), runId);
+          return sendJson(res, 200, payload);
+        } catch {
+          return sendJson(res, 404, { error: "Site audit not found" });
+        }
+      }
+
+      const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json)$/.exec(pathname);
+      if (req.method === "GET" && exportMatch) {
+        const [, runId, fmt] = exportMatch;
+        const runDir = join(runsDir, runId);
+        let manifest = null;
+        for (const candidate of ["audit.json", "compare.json"]) {
+          try {
+            manifest = JSON.parse(await readFile(join(runDir, candidate), "utf8"));
+            break;
+          } catch {}
+        }
+        if (!manifest) {
+          return sendJson(res, 404, { error: "Run manifest not found" });
+        }
+        const safeId = basename(runId);
+        if (fmt === "csv") {
+          const csv = buildRunExportCsv(manifest);
+          res.writeHead(200, {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${safeId}.csv"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(csv);
+          return;
+        }
+        if (fmt === "md") {
+          const md = buildRunExportMarkdown(manifest);
+          res.writeHead(200, {
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${safeId}.md"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(md);
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${safeId}.json"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        });
+        res.end(JSON.stringify(manifest, null, 2) + "\n");
+        return;
       }
 
       const apiRunMatch = /^\/api\/runs\/([A-Za-z0-9_-]{4,64})$/.exec(pathname);
