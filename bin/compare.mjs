@@ -89,6 +89,98 @@ export function normalizeClickSelectors(value) {
   return normalizeMaskSelectors(value);
 }
 
+const HTTP_HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const COOKIE_NAME_RE = /^[^()<>@,;:\\"/[\]?={}\s\x00-\x1f\x7f]+$/;
+
+export function normalizeExtraHeaders(input) {
+  if (!input) return {};
+  const headers = {};
+  if (typeof input === "string" || Array.isArray(input)) {
+    const entries = Array.isArray(input) ? input : [input];
+    for (const raw of entries) {
+      const line = String(raw ?? "").trim();
+      if (!line) continue;
+      if (/[\r\n]/.test(line)) {
+        throw new Error("Invalid HTTP header: CR/LF characters are not allowed.");
+      }
+      const sep = line.indexOf(":");
+      if (sep <= 0) {
+        throw new Error(`Invalid HTTP header "${line}". Expected "Name: Value".`);
+      }
+      const name = line.slice(0, sep).trim();
+      const val = line.slice(sep + 1).trim();
+      if (!HTTP_HEADER_NAME_RE.test(name)) {
+        throw new Error(`Invalid HTTP header name "${name}".`);
+      }
+      headers[name] = val;
+    }
+    return headers;
+  }
+  if (typeof input === "object") {
+    for (const [rawName, rawVal] of Object.entries(input)) {
+      if (rawVal === undefined || rawVal === null) continue;
+      const name = String(rawName).trim();
+      const val = String(rawVal);
+      if (!HTTP_HEADER_NAME_RE.test(name)) {
+        throw new Error(`Invalid HTTP header name "${name}".`);
+      }
+      if (/[\r\n]/.test(val)) {
+        throw new Error(`Invalid HTTP header value for "${name}": CR/LF characters are not allowed.`);
+      }
+      headers[name] = val;
+    }
+    return headers;
+  }
+  throw new Error('Invalid headers input. Expected an object or array of "Name: Value" strings.');
+}
+
+export function normalizeCookies(input) {
+  if (!input) return [];
+  const list = Array.isArray(input) ? input : [input];
+  const out = [];
+  for (const item of list) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      if (/[\r\n]/.test(trimmed)) {
+        throw new Error("Invalid cookie: CR/LF characters are not allowed.");
+      }
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) {
+        throw new Error(`Invalid cookie "${trimmed}". Expected "name=value".`);
+      }
+      const name = trimmed.slice(0, eq).trim();
+      const value = trimmed.slice(eq + 1).trim();
+      if (!COOKIE_NAME_RE.test(name)) {
+        throw new Error(`Invalid cookie name "${name}".`);
+      }
+      out.push({ name, value });
+      continue;
+    }
+    if (item && typeof item === "object") {
+      const name = String(item.name ?? "").trim();
+      const value = String(item.value ?? "");
+      if (!name || !COOKIE_NAME_RE.test(name)) {
+        throw new Error(`Invalid cookie name "${name}".`);
+      }
+      if (/[\r\n]/.test(value)) {
+        throw new Error(`Invalid cookie value for "${name}": CR/LF characters are not allowed.`);
+      }
+      const normalized = { name, value };
+      if (item.url) normalized.url = String(item.url);
+      if (item.domain) normalized.domain = String(item.domain);
+      if (item.path) normalized.path = String(item.path);
+      if (typeof item.secure === "boolean") normalized.secure = item.secure;
+      if (typeof item.httpOnly === "boolean") normalized.httpOnly = item.httpOnly;
+      if (item.sameSite) normalized.sameSite = String(item.sameSite);
+      out.push(normalized);
+      continue;
+    }
+    throw new Error('Invalid cookie entry. Expected "name=value" string or { name, value } object.');
+  }
+  return out;
+}
+
 const VALID_FLOW_ACTIONS = new Set(["click", "fill", "wait", "assert-text"]);
 
 export function normalizeFlowSteps(value) {
@@ -260,11 +352,26 @@ export async function capturePageSurface(browser, {
   maskSelectors = [],
   clickSelectors = [],
   flowSteps = [],
-  colorScheme = null
+  colorScheme = null,
+  extraHeaders = {},
+  cookies = []
 }) {
   const started = Date.now();
-  const contextOptions = colorScheme ? { viewport, colorScheme } : { viewport };
+  const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
+  const contextOptions = {
+    viewport,
+    ...(colorScheme ? { colorScheme } : {}),
+    ...(hasHeaders ? { extraHTTPHeaders: extraHeaders } : {})
+  };
   const context = await browser.newContext(contextOptions);
+  if (hasHeaders && typeof context.setExtraHTTPHeaders === "function") {
+    await context.setExtraHTTPHeaders(extraHeaders);
+  }
+  if (Array.isArray(cookies) && cookies.length > 0 && typeof context.addCookies === "function") {
+    const defaultOrigin = new URL(url).origin;
+    const resolvedCookies = cookies.map((c) => (!c.url && !c.domain ? { ...c, url: defaultOrigin } : c));
+    await context.addCookies(resolvedCookies);
+  }
   const page = await context.newPage();
 
   if (colorScheme && typeof page.emulateMedia === "function") {
@@ -1006,6 +1113,9 @@ export async function captureVisualBaseline(rawUrl, {
   clickSelectors = [],
   flowSteps = [],
   colorScheme = null,
+  extraHeaders = null,
+  headers = null,
+  cookies = [],
   launcher = null,
   browserPath = null
 } = {}) {
@@ -1014,6 +1124,8 @@ export async function captureVisualBaseline(rawUrl, {
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
+  const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
+  const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
@@ -1046,7 +1158,9 @@ export async function captureVisualBaseline(rawUrl, {
         maskSelectors: resolvedMaskSelectors,
         clickSelectors: resolvedClickSelectors,
         flowSteps: resolvedFlowSteps,
-        colorScheme: resolvedColorScheme
+        colorScheme: resolvedColorScheme,
+        extraHeaders: resolvedExtraHeaders,
+        cookies: resolvedCookies
       });
       surfaces.push({
         id: captured.id,
@@ -1085,7 +1199,9 @@ export async function captureVisualBaseline(rawUrl, {
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
       ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
-      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {})
+      ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {}),
+      ...(Object.keys(resolvedExtraHeaders).length > 0 ? { extraHeaderNames: Object.keys(resolvedExtraHeaders) } : {}),
+      ...(resolvedCookies.length > 0 ? { cookieNames: resolvedCookies.map((c) => c.name) } : {})
     },
     surfaces
   };
@@ -1372,6 +1488,9 @@ export async function runVisualCompare({
   clickSelectors = [],
   flowSteps = [],
   colorScheme = null,
+  extraHeaders = null,
+  headers = null,
+  cookies = [],
   launcher = null,
   browserPath = null,
   writeRepoEvidence = true
@@ -1382,6 +1501,8 @@ export async function runVisualCompare({
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
+  const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
+  const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
@@ -1430,7 +1551,9 @@ export async function runVisualCompare({
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: resolvedClickSelectors,
           flowSteps: resolvedFlowSteps,
-          colorScheme: resolvedColorScheme
+          colorScheme: resolvedColorScheme,
+          extraHeaders: resolvedExtraHeaders,
+          cookies: resolvedCookies
         });
         beforeBytes = capB.pngBytes;
         beforeMeta = {
@@ -1464,7 +1587,9 @@ export async function runVisualCompare({
         maskSelectors: resolvedMaskSelectors,
         clickSelectors: resolvedClickSelectors,
         flowSteps: resolvedFlowSteps,
-        colorScheme: resolvedColorScheme
+        colorScheme: resolvedColorScheme,
+        extraHeaders: resolvedExtraHeaders,
+        cookies: resolvedCookies
       });
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
@@ -1561,7 +1686,9 @@ export async function runVisualCompare({
       colorScheme: resolvedColorScheme,
       ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
       ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {}),
-      ...(ignoreAntialiasing ? { ignoreAntialiasing: true } : {})
+      ...(ignoreAntialiasing ? { ignoreAntialiasing: true } : {}),
+      ...(Object.keys(resolvedExtraHeaders).length > 0 ? { extraHeaderNames: Object.keys(resolvedExtraHeaders) } : {}),
+      ...(resolvedCookies.length > 0 ? { cookieNames: resolvedCookies.map((c) => c.name) } : {})
     },
     surfaces: cleanSurfaces
   };

@@ -118,6 +118,8 @@ export const MCP_TOOLS = Object.freeze([
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (shorthand strings like 'fill:#email=a@b.com', 'click:#go', 'wait:100', 'assert-text:#msg=OK' or step objects)" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -140,6 +142,8 @@ export const MCP_TOOLS = Object.freeze([
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before DOM audit and capture" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
@@ -165,6 +169,8 @@ export const MCP_TOOLS = Object.freeze([
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before capture" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
@@ -326,6 +332,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -353,6 +361,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null
@@ -395,6 +405,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? null,
       launcher: defaults.launcher ?? null

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--color-scheme light|dark]\n  proofrun baseline <url> [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--routes /,/pricing] [--discover] [--max-routes <n>] [--click <selector>] [--step <spec>] [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun fix-prompt [compare.json] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun baseline <url> [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--routes /,/pricing] [--discover] [--max-routes <n>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun fix-prompt [compare.json] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -78,7 +78,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--color-scheme"]);
+    const valueFlags = new Set(["--repo", "--out", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -105,6 +105,8 @@ async function main(argv) {
     const maskSelectors = collectAll("--mask");
     const clickSelectors = collectAll("--click");
     const flowSteps = collectAll("--step");
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
     const result = await module.runVisualCompare({
       beforeUrl,
@@ -121,6 +123,8 @@ async function main(argv) {
       maskSelectors,
       clickSelectors,
       flowSteps,
+      extraHeaders,
+      cookies,
       colorScheme
     });
     const summary = result.manifest.surfaces.map((s) => `${s.id}:${s.ok ? "PASS" : "FAIL"}(${s.diffPercent}%)`).join(" ");
@@ -141,7 +145,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-diff", "--lang", "--mask", "--click", "--step", "--color-scheme"]);
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -170,6 +174,8 @@ async function main(argv) {
     const maskSelectors = collectAll("--mask");
     const clickSelectors = collectAll("--click");
     const flowSteps = collectAll("--step");
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
     const result = await module.runSiteAudit({
       beforeUrl,
@@ -188,6 +194,8 @@ async function main(argv) {
       maskSelectors,
       clickSelectors,
       flowSteps,
+      extraHeaders,
+      cookies,
       colorScheme
     });
     process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}): ${result.manifest.routes.length} routes\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n`);
@@ -480,7 +488,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  const baselineValueFlags = new Set(["--repo", "--out", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--color-scheme"]);
+  const baselineValueFlags = new Set(["--repo", "--out", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
   const baselinePositional = [];
   for (let i = 1; i < argv.length; i += 1) {
     if (baselineValueFlags.has(argv[i])) {
@@ -512,6 +520,8 @@ async function main(argv) {
     const maskSelectors = collectAll("--mask");
     const clickSelectors = collectAll("--click");
     const flowSteps = collectAll("--step");
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
     const result = await module.captureVisualBaseline(baselineTarget, {
       repo,
@@ -522,6 +532,8 @@ async function main(argv) {
       maskSelectors,
       clickSelectors,
       flowSteps,
+      extraHeaders,
+      cookies,
       colorScheme
     });
     process.stdout.write(`ProofRun baseline saved: ${result.baselinePath} (${result.manifest.surfaces.length} surfaces via ${result.manifest.runtime.browser})\n`);

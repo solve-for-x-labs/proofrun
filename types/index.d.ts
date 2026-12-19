@@ -95,6 +95,17 @@ export type FlowStep =
   | { action: "wait"; ms: number }
   | { action: "assert-text"; selector?: string; text: string };
 
+export interface CookieInput {
+  name: string;
+  value: string;
+  url?: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "Strict" | "Lax" | "None";
+}
+
 export interface DomAudit {
   clippedCount: number;
   occludedCount: number;
@@ -266,6 +277,9 @@ export interface CompareOptions {
   maskSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
+  extraHeaders?: Record<string, string> | string[] | null;
+  headers?: Record<string, string> | string[] | null;
+  cookies?: (string | CookieInput)[];
   colorScheme?: ColorScheme | null;
   writeRepoEvidence?: boolean;
 }
@@ -301,6 +315,9 @@ export interface SiteAuditOptions {
   maskSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
+  extraHeaders?: Record<string, string> | string[] | null;
+  headers?: Record<string, string> | string[] | null;
+  cookies?: (string | CookieInput)[];
   colorScheme?: ColorScheme | null;
 }
 

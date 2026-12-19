@@ -19,6 +19,8 @@ import {
   findBrokenCopyTokens,
   isHydrationMismatchMessage,
   normalizeColorScheme,
+  normalizeCookies,
+  normalizeExtraHeaders,
   normalizeFlowSteps,
   normalizeMaskSelectors,
   parseCssRgba,
@@ -28,6 +30,7 @@ import {
 } from "../bin/compare.mjs";
 import { translateDiagnostic } from "../bin/explain.mjs";
 import { validateProofBundle } from "../bin/sdk.mjs";
+import { runSiteAudit } from "../bin/audit.mjs";
 
 const exec = promisify(execFile);
 
@@ -981,6 +984,122 @@ test("live Chrome CDP detects visible dead placeholder links while ignoring inte
     assert.match(broken.manifest.fixPrompt.en, /a#dead-hash/);
     assert.match(broken.manifest.fixPrompt.ko, /죽은 링크 복구/);
     assert.equal(validateProofBundle(broken.manifest).valid, true);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("normalizeExtraHeaders and normalizeCookies validate inputs and block CRLF injection", () => {
+  assert.deepEqual(normalizeExtraHeaders(["Authorization: Bearer tok123", "X-Tenant: acme"]), {
+    Authorization: "Bearer tok123",
+    "X-Tenant": "acme"
+  });
+  assert.deepEqual(normalizeExtraHeaders({ "X-Api-Key": "secret" }), { "X-Api-Key": "secret" });
+  assert.throws(() => normalizeExtraHeaders(["BadHeaderWithoutColon"]), /Invalid HTTP header/);
+  assert.throws(() => normalizeExtraHeaders(["X-Test: val\r\nInjected: yes"]), /CR\/LF/);
+  assert.throws(() => normalizeExtraHeaders({ "Bad Name": "val" }), /Invalid HTTP header name/);
+
+  assert.deepEqual(normalizeCookies(["session=abc=123", { name: "theme", value: "dark", secure: true }]), [
+    { name: "session", value: "abc=123" },
+    { name: "theme", value: "dark", secure: true }
+  ]);
+  assert.throws(() => normalizeCookies(["noequals"]), /Invalid cookie/);
+  assert.throws(() => normalizeCookies(["bad;name=1"]), /Invalid cookie name/);
+  assert.throws(() => normalizeCookies(["session=ok\nEvil: 1"]), /CR\/LF/);
+});
+
+test("live Chrome CDP injects extraHeaders and cookies for authenticated routes while redacting all secret values from artifacts", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const secretToken = "super-secret-bearer-token-999";
+  const secretCookie = "secret-session-cookie-777";
+
+  const server = createServer((req, res) => {
+    const auth = req.headers.authorization || "";
+    const cookie = req.headers.cookie || "";
+    const authed = auth === `Bearer ${secretToken}` && cookie.includes(`session_id=${secretCookie}`);
+    if (!authed) {
+      res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" });
+      res.end("<!doctype html><html><body><h1>Unauthorized</h1></body></html>");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    if (req.url === "/settings") {
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Settings</title>
+        <style>body{margin:0;padding:24px;background:#fff;color:#191f28;font:16px/1.5 sans-serif}</style></head>
+        <body><main><h1>Account Settings</h1><p>Authenticated settings dashboard.</p></main></body></html>`);
+      return;
+    }
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dashboard</title>
+      <style>body{margin:0;padding:24px;background:#fff;color:#191f28;font:16px/1.5 sans-serif}a{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;color:#1b64da}</style></head>
+      <body><nav><a href="/settings">Settings</a></nav><main><h1>Authenticated Dashboard</h1><p>Welcome back.</p></main></body></html>`);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-auth-"));
+
+  try {
+    // 1) Without auth -> fails with HTTP 401
+    const unauth = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/`,
+      afterUrl: `http://127.0.0.1:${port}/`,
+      repo: repoDir,
+      outDir: join(repoDir, "unauth"),
+      mobile: false,
+      waitMs: 50
+    });
+    assert.equal(unauth.verdict, "FAIL");
+
+    // 2) With CDP extraHeaders + cookies -> passes compare & redacts secret values from ALL written files
+    const authedCmp = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/`,
+      afterUrl: `http://127.0.0.1:${port}/`,
+      repo: repoDir,
+      outDir: join(repoDir, "authed-cmp"),
+      mobile: false,
+      waitMs: 50,
+      extraHeaders: [`Authorization: Bearer ${secretToken}`],
+      cookies: [`session_id=${secretCookie}`]
+    });
+    assert.equal(authedCmp.verdict, "PASS", JSON.stringify(authedCmp.manifest.surfaces[0].issues));
+    assert.deepEqual(authedCmp.manifest.captureOptions.extraHeaderNames, ["Authorization"]);
+    assert.deepEqual(authedCmp.manifest.captureOptions.cookieNames, ["session_id"]);
+    assert.equal(validateProofBundle(authedCmp.manifest).valid, true);
+
+    for (const filePath of [authedCmp.comparePath, authedCmp.reportPath, authedCmp.prPath, authedCmp.evidencePath]) {
+      const content = await readFile(filePath, "utf8");
+      assert.equal(content.includes(secretToken), false, `Secret header leaked into ${filePath}`);
+      assert.equal(content.includes(secretCookie), false, `Secret cookie leaked into ${filePath}`);
+    }
+
+    // 3) Authenticated site audit with auto-discovery sees behind-login /settings route and redacts secrets
+    const authedAudit = await runSiteAudit({
+      afterUrl: `http://127.0.0.1:${port}/`,
+      discover: true,
+      maxRoutes: 4,
+      repo: repoDir,
+      outDir: join(repoDir, "authed-audit"),
+      mobile: false,
+      waitMs: 50,
+      extraHeaders: { Authorization: `Bearer ${secretToken}` },
+      cookies: [`session_id=${secretCookie}`]
+    });
+    assert.equal(authedAudit.verdict, "PASS", JSON.stringify(authedAudit.manifest.routes));
+    assert.equal(authedAudit.healthScore, 100);
+    assert.deepEqual(authedAudit.manifest.routes.map((r) => r.route), ["/", "/settings"]);
+    assert.deepEqual(authedAudit.manifest.captureOptions.extraHeaderNames, ["Authorization"]);
+    assert.deepEqual(authedAudit.manifest.captureOptions.cookieNames, ["session_id"]);
+
+    for (const filePath of [authedAudit.auditPath, authedAudit.scorecardPath, authedAudit.prPath]) {
+      const content = await readFile(filePath, "utf8");
+      assert.equal(content.includes(secretToken), false, `Secret header leaked into ${filePath}`);
+      assert.equal(content.includes(secretCookie), false, `Secret cookie leaked into ${filePath}`);
+    }
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });

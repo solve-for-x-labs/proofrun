@@ -57,6 +57,14 @@ inputs:
     description: "Optional newline-separated declarative E2E steps before capture (fill:<sel>=<val>, click:<sel>, wait:<ms>, assert-text:<sel>=<text>)."
     required: false
     default: ""
+  headers:
+    description: "Optional newline-separated extra HTTP headers ('Name: Value') for authenticated routes (values are redacted from artifacts)."
+    required: false
+    default: ""
+  cookies:
+    description: "Optional newline-separated session cookies ('name=value') for authenticated routes (values are redacted from artifacts)."
+    required: false
+    default: ""
   color-scheme:
     description: "Optional prefers-color-scheme emulation (light or dark)."
     required: false
@@ -133,6 +141,8 @@ runs:
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
         INPUT_STEPS: ${{ inputs.steps }}
+        INPUT_HEADERS: ${{ inputs.headers }}
+        INPUT_COOKIES: ${{ inputs.cookies }}
         INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
         INPUT_LANG: ${{ inputs.lang }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
@@ -209,6 +219,24 @@ runs:
               compare_args+=(--step "$step_spec")
             fi
           done <<< "$INPUT_STEPS"
+        fi
+        if [[ -n "${INPUT_HEADERS:-}" ]]; then
+          while IFS= read -r header_line || [[ -n "$header_line" ]]; do
+            header_line="${header_line#"${header_line%%[![:space:]]*}"}"
+            header_line="${header_line%"${header_line##*[![:space:]]}"}"
+            if [[ -n "$header_line" ]]; then
+              compare_args+=(--header "$header_line")
+            fi
+          done <<< "$INPUT_HEADERS"
+        fi
+        if [[ -n "${INPUT_COOKIES:-}" ]]; then
+          while IFS= read -r cookie_line || [[ -n "$cookie_line" ]]; do
+            cookie_line="${cookie_line#"${cookie_line%%[![:space:]]*}"}"
+            cookie_line="${cookie_line%"${cookie_line##*[![:space:]]}"}"
+            if [[ -n "$cookie_line" ]]; then
+              compare_args+=(--cookie "$cookie_line")
+            fi
+          done <<< "$INPUT_COOKIES"
         fi
 
         set +e
