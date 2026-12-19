@@ -101,7 +101,16 @@ npx proofrun compare http://localhost:3000 \
     attach: "true"
 ```
 
-#### 4. MCP 서버 연결 (Cursor · Claude Code · Windsurf)
+#### 4. 원커맨드 AI IDE & MCP 자동 연동 (`proofrun setup-ai`)
+**Cursor · Claude Code · Windsurf · VS Code**의 MCP 설정과 UI 검증 규칙을 기존 설정을 덮어쓰지 않고 안전하게 자동 병합합니다:
+
+```bash
+npx proofrun setup-ai --tool all
+# 특정 도구만 선택하거나 미리보기: npx proofrun setup-ai --tool cursor,claude --dry-run
+```
+
+수동 설정 예시:
+
 ```json
 {
   "mcpServers": {
@@ -148,8 +157,9 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | 명령 | 역할 |
 | --- | --- |
 | `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
-| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, `proofrun.config.json` 자동 프리필) |
-| `proofrun audit [url]` | 다중 경로 사이트 QA 진단 (`--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, 설정 자동 프리필·이력 전환·CSV/JSON/MD 내보내기) |
+| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--watch`, `--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`) |
 | `proofrun compare <before> <after>` | 데스크톱·모바일 비교, DOM/WCAG/CLS/죽은 링크 감사, `report.html`, `pr-comment.md` 생성 |
 | `proofrun baseline [url]` | UI 수정 전 기준 화면 저장 |
 | `proofrun compare [after]` | 저장된 기준 화면과 현재 URL 자동 비교 |

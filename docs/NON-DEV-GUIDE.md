@@ -38,12 +38,13 @@ Your browser opens `http://127.0.0.1:4318` with two tabs:
 
 Repeat this 30-second loop after every AI UI generation:
 
-1. **Initialize once (optional — saves your URL, routes & preferred AI builder into `proofrun.config.json`)**:
+1. **Initialize once (optional — saves your URL, routes & AI IDE rules in 3 seconds)**:
    ```bash
    npx proofrun init --routes /,/pricing,/checkout --tool lovable
+   npx proofrun setup-ai --tool all
    npx proofrun doctor --check-url
    ```
-   After `proofrun init`, you can run `npx proofrun audit` or open `npx proofrun ui` with **zero repeated flags** — Local Studio automatically pre-fills your URL, routes, and AI tool selector.
+   After `proofrun init` + `proofrun setup-ai`, run `npx proofrun audit --watch` (auto re-audits on save and updates `.proofrun/fix-prompt.txt`) or open `npx proofrun ui` — Local Studio pre-fills your settings, lets you switch past audit history, and exports CSV/JSON/HTML reports in one click.
 2. **Audit your preview URL**:
    ```bash
    npx proofrun audit

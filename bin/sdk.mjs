@@ -4,6 +4,7 @@
 import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
+import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
 import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFixPrompt } from "./watch.mjs";
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
@@ -204,6 +205,9 @@ export {
   initProofRunConfig,
   loadProofRunConfig,
   validateProofRunConfig,
+  SETUP_AI_TARGETS,
+  normalizeSetupTargets,
+  setupAiIntegrations,
   startWatchLoop,
   shouldIgnoreWatchPath,
   formatWatchSummary,

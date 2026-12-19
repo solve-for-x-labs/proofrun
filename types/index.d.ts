@@ -427,6 +427,30 @@ export function startWatchLoop(options: {
   maxCycles?: number;
 }): Promise<{ close: () => void; done: Promise<WatchCycle[]>; cycles: WatchCycle[] }>;
 
+export type SetupAiTarget = "cursor" | "claude" | "windsurf" | "vscode";
+export const SETUP_AI_TARGETS: readonly SetupAiTarget[];
+
+export interface SetupAiFileResult {
+  target: SetupAiTarget;
+  path: string;
+  relPath: string;
+  action: "create" | "update" | "unchanged";
+}
+
+export interface SetupAiResult {
+  repo: string;
+  targets: SetupAiTarget[];
+  dryRun: boolean;
+  files: SetupAiFileResult[];
+}
+
+export function normalizeSetupTargets(target?: string | string[]): SetupAiTarget[];
+export function setupAiIntegrations(options?: {
+  repo?: string;
+  target?: string | string[];
+  dryRun?: boolean;
+}): Promise<SetupAiResult>;
+
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;
 export function normalizeRoutes(input?: string[] | string | null): string[];

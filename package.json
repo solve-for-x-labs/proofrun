@@ -12,6 +12,7 @@
     "./cdp": "./bin/cdp.mjs",
     "./compare": "./bin/compare.mjs",
     "./config": "./bin/config.mjs",
+    "./setup-ai": "./bin/setup-ai.mjs",
     "./watch": "./bin/watch.mjs",
     "./audit": "./bin/audit.mjs",
     "./sdk": {
