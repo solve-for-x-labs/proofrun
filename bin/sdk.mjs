@@ -3,6 +3,7 @@
  */
 import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
+import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
@@ -197,6 +198,11 @@ export function validateProofBundle(bundle) {
 }
 
 export {
+  DEFAULT_CONFIG_FILENAME,
+  detectProjectDefaults,
+  initProofRunConfig,
+  loadProofRunConfig,
+  validateProofRunConfig,
   runVisualCompare as compareUrls,
   captureVisualBaseline as captureBaseline,
   runSiteAudit as auditSite,

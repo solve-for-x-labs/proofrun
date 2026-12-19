@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun baseline <url> [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--routes /,/pricing] [--discover] [--max-routes <n>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun fix-prompt [compare.json] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--lang en|ko] [--force]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--routes /,/pricing] [--discover] [--max-routes <n>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun fix-prompt [compare.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -65,8 +65,27 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => 
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "init") {
+    const { initProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const configPath = argv.includes("--config") ? option("--config", null) : null;
+    const url = argv.includes("--url") ? option("--url", null) : null;
+    const beforeUrl = argv.includes("--before") ? option("--before", null) : null;
+    const routes = argv.includes("--routes") ? option("--routes", null) : null;
+    const lang = option("--lang", "en");
+    const targetTool = option("--tool", "universal");
+    const force = argv.includes("--force");
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, force });
+    process.stdout.write(
+      `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
+      `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
+    );
+    return;
+  }
   if (argv[0] === "compare") {
     const module = await import("./compare.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const collectAll = (name) => {
       const values = [];
@@ -78,7 +97,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -88,26 +107,33 @@ async function main(argv) {
       if (argv[i].startsWith("--")) continue;
       positional.push(argv[i]);
     }
-    if (positional.length === 0) {
-      throw new Error("compare requires `<before-url> <after-url>` or `<after-url>` with a saved baseline");
-    }
-    const beforeUrl = positional.length >= 2 ? positional[0] : null;
-    const afterUrl = positional.length >= 2 ? positional[1] : positional[0];
     const repo = resolve(option("--repo", process.cwd()));
-    const outDir = argv.includes("--out") ? resolve(option("--out", "proofrun-compare")) : join(repo, ".proofrun", "compare");
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const beforeUrl = positional.length >= 2 ? positional[0] : (positional.length === 0 ? (cfg.beforeUrl ?? null) : null);
+    const afterUrl = positional.length >= 2 ? positional[1] : (positional[0] ?? cfg.afterUrl ?? cfg.url ?? null);
+    if (!afterUrl) {
+      throw new Error("compare requires `<before-url> <after-url>`, `<after-url>` with a saved baseline, or `url`/`afterUrl` in proofrun.config.json");
+    }
+    const outDir = argv.includes("--out")
+      ? resolve(option("--out", "proofrun-compare"))
+      : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "compare"));
     const baselinePath = argv.includes("--baseline") ? resolve(option("--baseline", "")) : null;
-    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : null;
-    const lang = option("--lang", "ko");
-    const mobile = !argv.includes("--no-mobile");
-    const fullPage = argv.includes("--full-page");
-    const freezeAnimations = argv.includes("--freeze-animations");
-    const ignoreAntialiasing = argv.includes("--ignore-aa");
-    const maskSelectors = collectAll("--mask");
-    const clickSelectors = collectAll("--click");
-    const flowSteps = collectAll("--step");
+    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (cfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (cfg.flowSteps ?? []);
     const extraHeaders = collectAll("--header");
     const cookies = collectAll("--cookie");
-    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
     const result = await module.runVisualCompare({
       beforeUrl,
       afterUrl,
@@ -134,6 +160,7 @@ async function main(argv) {
   }
   if (argv[0] === "audit") {
     const module = await import("./audit.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const collectAll = (name) => {
       const values = [];
@@ -145,7 +172,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -155,28 +182,35 @@ async function main(argv) {
       if (argv[i].startsWith("--")) continue;
       positional.push(argv[i]);
     }
-    if (positional.length === 0) {
-      throw new Error("audit requires `<url>` or `<before-url> <after-url>`");
-    }
-    const beforeUrl = positional.length >= 2 ? positional[0] : null;
-    const afterUrl = positional.length >= 2 ? positional[1] : positional[0];
     const repo = resolve(option("--repo", process.cwd()));
-    const outDir = argv.includes("--out") ? resolve(option("--out", "proofrun-audit")) : join(repo, ".proofrun", "audit");
-    const routes = argv.includes("--routes") ? option("--routes", "/") : null;
-    const discover = argv.includes("--discover");
-    const maxRoutes = Number(option("--max-routes", 5));
-    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : null;
-    const lang = option("--lang", "ko");
-    const mobile = !argv.includes("--no-mobile");
-    const fullPage = argv.includes("--full-page");
-    const freezeAnimations = argv.includes("--freeze-animations");
-    const ignoreAntialiasing = argv.includes("--ignore-aa");
-    const maskSelectors = collectAll("--mask");
-    const clickSelectors = collectAll("--click");
-    const flowSteps = collectAll("--step");
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const beforeUrl = positional.length >= 2 ? positional[0] : (positional.length === 0 ? (cfg.beforeUrl ?? null) : null);
+    const afterUrl = positional.length >= 2 ? positional[1] : (positional[0] ?? cfg.afterUrl ?? cfg.url ?? null);
+    if (!afterUrl) {
+      throw new Error("audit requires `<url>`, `<before-url> <after-url>`, or `url` in proofrun.config.json");
+    }
+    const outDir = argv.includes("--out")
+      ? resolve(option("--out", "proofrun-audit"))
+      : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "audit"));
+    const routes = argv.includes("--routes") ? option("--routes", "/") : (cfg.routes ?? null);
+    const discover = argv.includes("--discover") ? true : (cfg.discover ?? false);
+    const maxRoutes = argv.includes("--max-routes") ? Number(option("--max-routes", 5)) : (cfg.maxRoutes ?? 5);
+    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (cfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (cfg.flowSteps ?? []);
     const extraHeaders = collectAll("--header");
     const cookies = collectAll("--cookie");
-    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
     const result = await module.runSiteAudit({
       beforeUrl,
       afterUrl,
@@ -238,11 +272,14 @@ async function main(argv) {
   }
   if (argv[0] === "fix-prompt") {
     const { buildFixPrompt } = await import("./fix-prompt.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     const repo = resolve(option("--repo", process.cwd()));
-    const lang = option("--lang", "ko");
-    const targetTool = option("--tool", "universal");
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const targetTool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
     const input = resolve(positional ?? join(repo, ".proofrun", "compare", "compare.json"));
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const compiled = buildFixPrompt(manifest, { lang, targetTool });
@@ -488,7 +525,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  const baselineValueFlags = new Set(["--repo", "--out", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
   const baselinePositional = [];
   for (let i = 1; i < argv.length; i += 1) {
     if (baselineValueFlags.has(argv[i])) {
@@ -498,7 +535,13 @@ async function main(argv) {
     if (argv[i].startsWith("--")) continue;
     baselinePositional.push(argv[i]);
   }
-  const baselineTarget = baselinePositional[0] ?? "";
+  const baselineRepo = resolve((() => { const idx = argv.indexOf("--repo"); return idx >= 0 ? argv[idx + 1] : process.cwd(); })());
+  const baselineCfgLoaded = await (await import("./config.mjs")).loadProofRunConfig({
+    repo: baselineRepo,
+    configPath: argv.includes("--config") ? argv[argv.indexOf("--config") + 1] : null
+  });
+  const baselineCfg = baselineCfgLoaded.config;
+  const baselineTarget = baselinePositional[0] ?? baselineCfg.beforeUrl ?? baselineCfg.url ?? "";
   if (/^https?:\/\//i.test(String(baselineTarget))) {
     const module = await import("./compare.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
@@ -512,17 +555,20 @@ async function main(argv) {
       }
       return values;
     };
-    const repo = resolve(option("--repo", process.cwd()));
+    const repo = baselineRepo;
     const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "baseline");
-    const mobile = !argv.includes("--no-mobile");
-    const fullPage = argv.includes("--full-page");
-    const freezeAnimations = argv.includes("--freeze-animations");
-    const maskSelectors = collectAll("--mask");
-    const clickSelectors = collectAll("--click");
-    const flowSteps = collectAll("--step");
+    const mobile = argv.includes("--no-mobile") ? false : (baselineCfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (baselineCfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (baselineCfg.freezeAnimations ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (baselineCfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (baselineCfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (baselineCfg.flowSteps ?? []);
     const extraHeaders = collectAll("--header");
     const cookies = collectAll("--cookie");
-    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : null;
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (baselineCfg.colorScheme ?? null);
     const result = await module.captureVisualBaseline(baselineTarget, {
       repo,
       outDir,

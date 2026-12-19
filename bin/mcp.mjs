@@ -8,6 +8,7 @@ import { gateEvidence } from "./gate.mjs";
 import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runSiteAudit } from "./audit.mjs";
+import { loadProofRunConfig } from "./config.mjs";
 
 const VERSION = (() => {
   try {
@@ -109,10 +110,10 @@ export const MCP_TOOLS = Object.freeze([
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["url"],
       properties: {
-        url: { type: "string", description: "Target http:// or https:// URL" },
+        url: { type: "string", description: "Target http:// or https:// URL (defaults to url in proofrun.config.json if present)" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
         mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
@@ -131,11 +132,11 @@ export const MCP_TOOLS = Object.freeze([
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["afterUrl"],
       properties: {
-        beforeUrl: { type: "string", description: "Optional Before URL; omit to compare against the saved proofrun_baseline" },
-        afterUrl: { type: "string", description: "Target After URL to verify" },
+        beforeUrl: { type: "string", description: "Optional Before URL; omit to compare against the saved proofrun_baseline (or beforeUrl in proofrun.config.json)" },
+        afterUrl: { type: "string", description: "Target After URL to verify (defaults to afterUrl/url in proofrun.config.json if present)" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
         mobile: { type: "boolean", description: "Also compare mobile viewport (default true)" },
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
@@ -156,14 +157,14 @@ export const MCP_TOOLS = Object.freeze([
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["afterUrl"],
       properties: {
-        afterUrl: { type: "string", description: "Target site URL or origin to audit" },
+        afterUrl: { type: "string", description: "Target site URL or origin to audit (defaults to afterUrl/url in proofrun.config.json if present)" },
         beforeUrl: { type: "string", description: "Optional baseline site origin for full-site Before/After visual diff" },
         routes: { type: "array", items: { type: "string" }, description: "Same-origin route paths to audit (e.g. ['/', '/pricing', '/checkout'])" },
         discover: { type: "boolean", description: "Auto-discover same-origin links from entry page (default false)" },
         maxRoutes: { type: "number", minimum: 1, maximum: 20, description: "Max routes to audit when discover is enabled (default 5)" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
         mobile: { type: "boolean", description: "Also audit mobile viewport (default true)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
@@ -321,20 +322,24 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   }
 
   if (name === "proofrun_baseline") {
-    if (typeof args.url !== "string" || !args.url.trim()) {
-      throw new Error("proofrun_baseline requires `url`");
-    }
     const repo = resolve(args.repo ?? defaultRepo);
-    const saved = await captureVisualBaseline(args.url, {
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const url = typeof args.url === "string" && args.url.trim()
+      ? args.url.trim()
+      : (config.url || config.afterUrl || "");
+    if (!url) {
+      throw new Error("proofrun_baseline requires `url` (or `url` in proofrun.config.json)");
+    }
+    const saved = await captureVisualBaseline(url, {
       repo,
-      mobile: args.mobile !== false,
-      freezeAnimations: Boolean(args.freezeAnimations),
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
-      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
-      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
-      colorScheme: args.colorScheme ?? null,
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
     return {
@@ -347,24 +352,28 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   }
 
   if (name === "proofrun_compare") {
-    if (typeof args.afterUrl !== "string" || !args.afterUrl.trim()) {
-      throw new Error("proofrun_compare requires `afterUrl`");
-    }
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const afterUrl = typeof args.afterUrl === "string" && args.afterUrl.trim()
+      ? args.afterUrl.trim()
+      : (config.afterUrl || config.url || "");
+    if (!afterUrl) {
+      throw new Error("proofrun_compare requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
+    }
     const result = await runVisualCompare({
-      beforeUrl: args.beforeUrl || null,
-      afterUrl: args.afterUrl,
+      beforeUrl: args.beforeUrl || config.beforeUrl || null,
+      afterUrl,
       repo,
-      mobile: args.mobile !== false,
-      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : null,
-      freezeAnimations: Boolean(args.freezeAnimations),
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
-      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
-      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : (config.maxDiffRatio ?? null),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
-      ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
-      colorScheme: args.colorScheme ?? null,
+      ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
     return {
@@ -389,26 +398,30 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   }
 
   if (name === "proofrun_audit") {
-    if (typeof args.afterUrl !== "string" || !args.afterUrl.trim()) {
-      throw new Error("proofrun_audit requires `afterUrl`");
-    }
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const afterUrl = typeof args.afterUrl === "string" && args.afterUrl.trim()
+      ? args.afterUrl.trim()
+      : (config.afterUrl || config.url || "");
+    if (!afterUrl) {
+      throw new Error("proofrun_audit requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
+    }
     const result = await runSiteAudit({
-      beforeUrl: args.beforeUrl || null,
-      afterUrl: args.afterUrl,
-      routes: Array.isArray(args.routes) ? args.routes : null,
-      discover: Boolean(args.discover),
-      maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : 5,
+      beforeUrl: args.beforeUrl || config.beforeUrl || null,
+      afterUrl,
+      routes: Array.isArray(args.routes) ? args.routes : (config.routes ?? null),
+      discover: args.discover !== undefined ? Boolean(args.discover) : Boolean(config.discover),
+      maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : (config.maxRoutes ?? 5),
       repo,
-      mobile: args.mobile !== false,
-      freezeAnimations: Boolean(args.freezeAnimations),
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : [],
-      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : [],
-      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : [],
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
-      ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
-      colorScheme: args.colorScheme ?? null,
+      ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
     return {
