@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { findSystemBrowser } from "./cdp.mjs";
+import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig } from "./config.mjs";
 
 const exec = promisify(execFile);
 
@@ -14,12 +15,38 @@ async function checkCommand(cmd, args, cwd) {
   }
 }
 
+async function probeTargetUrl(url, timeoutMs = 2500) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { ok: false, status: null, error: "Invalid URL" };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, status: null, error: `Unsupported protocol: ${parsed.protocol}` };
+  }
+  try {
+    const res = await fetch(parsed.toString(), {
+      method: "GET",
+      redirect: "follow",
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    return { ok: res.status >= 200 && res.status < 400, status: res.status, error: null };
+  } catch (err) {
+    return { ok: false, status: null, error: err?.message ?? String(err) };
+  }
+}
+
 export async function runDoctor({
   repo = process.cwd(),
   lang = "ko",
+  configPath = null,
+  checkUrl = false,
+  targetUrl = null,
   nodeVersion = process.versions.node,
   playwrightProbe = null,
-  browserProbe = null
+  browserProbe = null,
+  urlProbe = null
 } = {}) {
   const absRepo = resolve(repo);
   const isKo = lang !== "en";
@@ -45,6 +72,53 @@ export async function runDoctor({
     }
   }
 
+  const detected = await detectProjectDefaults(absRepo);
+  let configCheck;
+  let loadedConfig = {};
+  try {
+    const loaded = await loadProofRunConfig({ repo: absRepo, configPath });
+    loadedConfig = loaded.config;
+    if (loaded.exists) {
+      const cfgUrl = loaded.config.afterUrl || loaded.config.url || null;
+      const routesCount = Array.isArray(loaded.config.routes) && loaded.config.routes.length > 0
+        ? loaded.config.routes.length
+        : 1;
+      const toolLabel = loaded.config.targetTool || "universal";
+      configCheck = {
+        id: "config",
+        status: "PASS",
+        configPath: loaded.path,
+        framework: detected.framework,
+        detail: isKo
+          ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${cfgUrl ?? "URL 미지정"} · 경로 ${routesCount}개 · 도구 ${toolLabel})`
+          : `${DEFAULT_CONFIG_FILENAME} valid (${cfgUrl ?? "no URL"} · ${routesCount} route(s) · tool: ${toolLabel})`,
+        remedy: null
+      };
+    } else {
+      configCheck = {
+        id: "config",
+        status: "INFO",
+        configPath: loaded.path,
+        framework: detected.framework,
+        detail: isKo
+          ? `${DEFAULT_CONFIG_FILENAME} 미생성 (${detected.framework} 기본값: ${detected.url}) — 한 줄 초기화로 무플래그 실행 가능`
+          : `No ${DEFAULT_CONFIG_FILENAME} found (detected ${detected.framework}: ${detected.url}) — initialize once for zero-flag runs`,
+        remedy: `npx proofrun init --url ${detected.url}`
+      };
+    }
+  } catch (err) {
+    configCheck = {
+      id: "config",
+      status: "FAIL",
+      configPath: configPath ? resolve(configPath) : resolve(absRepo, DEFAULT_CONFIG_FILENAME),
+      framework: detected.framework,
+      detail: isKo
+        ? `${DEFAULT_CONFIG_FILENAME} 형식 오류: ${err.message}`
+        : `${DEFAULT_CONFIG_FILENAME} invalid: ${err.message}`,
+      remedy: "npx proofrun init --force"
+    };
+  }
+
   const checks = [
     {
       id: "node",
@@ -58,10 +132,11 @@ export async function runDoctor({
       id: "core-zero-dep",
       status: nodeOk ? "PASS" : "FAIL",
       detail: isKo
-        ? "설치 없이 바로 실행 가능: demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
-        : "Zero-dependency commands ready: demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+        ? "설치 없이 바로 실행 가능: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
       remedy: null
     },
+    configCheck,
     {
       id: "git",
       status: gitVer.ok ? "PASS" : "WARN",
@@ -92,6 +167,35 @@ export async function runDoctor({
       remedy: playwrightOk ? null : "npm install -D playwright && npx playwright install chromium"
     }
   ];
+
+  if (checkUrl || Boolean(targetUrl) || typeof urlProbe === "function") {
+    const resolvedTarget = targetUrl || loadedConfig.afterUrl || loadedConfig.url || detected.url;
+    const probed = typeof urlProbe === "function"
+      ? await urlProbe(resolvedTarget)
+      : await probeTargetUrl(resolvedTarget);
+    checks.push({
+      id: "target-url",
+      url: resolvedTarget,
+      httpStatus: probed?.status ?? null,
+      status: probed?.ok ? "PASS" : "WARN",
+      detail: probed?.ok
+        ? (isKo
+            ? `${resolvedTarget} 연결 확인 (HTTP ${probed.status ?? 200})`
+            : `${resolvedTarget} reachable (HTTP ${probed.status ?? 200})`)
+        : (probed?.status
+            ? (isKo
+                ? `${resolvedTarget} 응답 상태 HTTP ${probed.status} — 페이지 오류를 확인하세요`
+                : `${resolvedTarget} returned HTTP ${probed.status} — verify route or server health`)
+            : (isKo
+                ? `${resolvedTarget}에 연결할 수 없습니다 (${probed?.error ?? "연결 거부"})`
+                : `Cannot reach ${resolvedTarget} (${probed?.error ?? "connection failed"})`)),
+      remedy: probed?.ok
+        ? null
+        : (isKo
+            ? "로컬 개발 서버(예: npm run dev)를 먼저 실행한 뒤 `npx proofrun audit`를 실행하세요."
+            : "Start your dev server (e.g. npm run dev) before running `npx proofrun audit`.")
+    });
+  }
 
   const overall = checks.some((c) => c.status === "FAIL")
     ? "FAIL"

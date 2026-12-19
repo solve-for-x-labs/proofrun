@@ -38,24 +38,33 @@ Your browser opens `http://127.0.0.1:4318` with two tabs:
 
 Repeat this 30-second loop after every AI UI generation:
 
-1. **Audit your preview URL**:
+1. **Initialize once (optional — saves your URL, routes & preferred AI builder into `proofrun.config.json`)**:
    ```bash
+   npx proofrun init --routes /,/pricing,/checkout --tool lovable
+   npx proofrun doctor --check-url
+   ```
+   After `proofrun init`, you can run `npx proofrun audit` or open `npx proofrun ui` with **zero repeated flags** — Local Studio automatically pre-fills your URL, routes, and AI tool selector.
+2. **Audit your preview URL**:
+   ```bash
+   npx proofrun audit
+   # or pass any preview URL directly:
    npx proofrun audit https://your-preview.lovable.app --discover
    ```
    *(Or run **Site Audit** in `npx proofrun ui`.)*
-2. **Copy the tailored fix prompt**:
+3. **Copy the tailored fix prompt**:
    ```bash
-   npx proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
+   npx proofrun fix-prompt .proofrun/audit/audit.json
    ```
-   *(Switch `--tool` to `v0`, `cursor`, `claude-code`, or `universal`.)*
-3. **Paste into your AI builder**, regenerate, and re-run until ProofRun reports **100/100 · Grade A · PASS**.
+   *(Override `--tool` with `lovable`, `v0`, `cursor`, `claude-code`, or `universal`.)*
+4. **Paste into your AI builder**, regenerate, and re-run until ProofRun reports **100/100 · Grade A · PASS**.
 
-### Checking Logged-In Flows or Modals Without Writing Tests
+### Checking Logged-In Pages & Interactive Flows Without Writing Tests
 
-Pass declarative `--step` instructions to interact with your app before ProofRun audits the resulting screen:
+Pass `--header` / `--cookie` (secret values are redacted and never saved into reports) or declarative `--step` instructions before ProofRun audits the resulting screen:
 
 ```bash
 npx proofrun audit http://localhost:3000/checkout \
+  --header "Authorization: Bearer $PREVIEW_TOKEN" \
   --step "fill:#email=demo@example.com" \
   --step "click:button[type=submit]" \
   --step "wait:400" \
@@ -81,6 +90,9 @@ Every run produces self-contained evidence you can drop into Slack, Notion, emai
 | **Mobile Horizontal Overflow** | Content spills off the right side on phones (`390×844`), causing awkward horizontal scrolling |
 | **WCAG 2.1 Low Contrast** | Gray-on-white or muted button text fails readability (`< 4.5:1` normal / `< 3:1` large) |
 | **Broken Copy Leak** | Raw `undefined`, `$undefined`, `NaN`, or `[object Object]` leaked into visible UI text |
+| **Dead Placeholder Links** | Visible links left as `href="#"`, empty `href=""`, or `javascript:void(0)` that go nowhere |
+| **Cumulative Layout Shift (CLS)** | Elements jump around while loading (`CLS > 0.1`), making buttons shift under users' thumbs |
+| **SSR Hydration Mismatch** | React/Next/Nuxt server HTML disagrees with client render, causing flicker or broken UI |
 | **Undersized Touch Targets** | Tiny buttons/icons `< 24×24px` (WCAG 2.5.8) that mobile users mis-tap |
 | **Unlabeled Controls** | Icon-only buttons or inputs missing accessible names for screen readers & voice control |
 | **Occluded CTA Buttons** | A sticky cookie banner, modal backdrop, or floating header covers a clickable CTA |

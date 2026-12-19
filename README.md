@@ -42,11 +42,19 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 
 ### Track B — Developers, CI & AI Coding Agents
 
-#### 1. Multi-Route Site Audit & 0–100 Health Scorecard
+#### 1. Zero-Config Project Setup & Multi-Route 0–100 Site Audit
 ```bash
-# Audit multiple routes (or auto-discover same-origin links) on Desktop + Mobile
+# Detect your framework port (Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) and create proofrun.config.json once
+npx proofrun init --routes /,/pricing,/checkout --tool cursor
+
+# Run with zero repeated flags (or pass explicit URL/routes to override)
+npx proofrun audit
 npx proofrun audit http://localhost:3000 --discover
-npx proofrun audit http://localhost:3000 --routes /,/pricing,/checkout
+
+# Audit behind-login dashboards with fail-closed secret redaction (values never written to disk)
+npx proofrun audit http://localhost:3000/dashboard \
+  --header "Authorization: Bearer $PREVIEW_TOKEN" \
+  --cookie "session=$SESSION_ID"
 
 # Compile a tailored AI fix prompt from any audit.json or compare.json
 npx proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
@@ -106,7 +114,7 @@ Add ProofRun to your MCP config so your AI coding agent verifies its own UI chan
   }
 }
 ```
-Exposes `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`.
+Exposes `proofrun_baseline`, `proofrun_compare`, `proofrun_audit` (each returning `fixPrompt` and honoring `proofrun.config.json` defaults), `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff`. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
 
 #### 5. Programmatic TypeScript / ESM SDK
 ```ts
@@ -131,8 +139,8 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | --- | --- |
 | **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
 | **Accessibility (WCAG 2.1 & 2.5.8)** | **Low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls** |
-| **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
-| **Runtime & E2E Integrity** | Declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
+| **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
+| **Runtime & E2E Integrity** | Declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), authenticated `--header` / `--cookie` session injection with fail-closed secret redaction, broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
 | **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
 
 ---
@@ -141,14 +149,15 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 | Command | Description |
 | --- | --- |
-| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`) with Before/After Diff & 0–100 Site Audit |
-| `proofrun audit <url>` | Multi-route Site QA Audit (`--routes`, `--discover`, `--step`, `--ignore-aa`, `--color-scheme`) |
-| `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG audit, `report.html`, `pr-comment.md` |
-| `proofrun baseline <url>` | Save a local Before baseline before editing UI |
-| `proofrun compare <after>` | Compare current URL against the saved baseline |
+| `proofrun init` | Auto-detect framework port and create `proofrun.config.json` for zero-flag CLI, Studio & MCP runs |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`, auto-prefills from `proofrun.config.json`) |
+| `proofrun audit [url]` | Multi-route Site QA Audit (`--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG/CLS/dead-link audit, `report.html`, `pr-comment.md` |
+| `proofrun baseline [url]` | Save a local Before baseline before editing UI |
+| `proofrun compare [after]` | Compare current URL against the saved baseline |
 | `proofrun fix-prompt [file]` | Compile 1-click AI fix prompt (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
 | `proofrun pr [--post --attach]` | Output or post GitHub PR visual proof comment with attached screenshots |
-| `proofrun doctor` | Check Node 22+, Git, and detected system Chrome/Brave/Edge/Arc |
+| `proofrun doctor [--check-url]` | Check Node 22+, Git, `proofrun.config.json`, system Chrome/Brave/Edge/Arc, and optional dev-server reachability |
 | `proofrun mcp` | Start stdio JSON-RPC 2.0 MCP server for AI coding agents |
 | `proofrun hook claude` | Fail-closed Stop / PreToolUse guard blocking unverified or stale commits/pushes |
 

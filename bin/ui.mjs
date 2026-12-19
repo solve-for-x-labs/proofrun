@@ -6,6 +6,7 @@ import { basename, join, resolve } from "node:path";
 import { runSiteAudit } from "./audit.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
+import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
@@ -1481,9 +1482,50 @@ async function loadLatestCompareIfAny() {
   } catch {}
 }
 
+async function loadProjectConfig() {
+  try {
+    const res = await fetch("/api/config");
+    if (!res.ok) return;
+    const data = await res.json();
+    const cfg = data && data.config ? data.config : {};
+    const targetUrl = cfg.afterUrl || cfg.url || "";
+    if (targetUrl) {
+      const afterEl = document.getElementById("afterInput");
+      const dockAfterEl = document.getElementById("dockAfter");
+      const auditUrlEl = document.getElementById("auditUrlInput");
+      if (afterEl && !afterEl.value) afterEl.value = targetUrl;
+      if (dockAfterEl && !dockAfterEl.value) dockAfterEl.value = targetUrl;
+      if (auditUrlEl && !auditUrlEl.value) auditUrlEl.value = targetUrl;
+    } else if (data && data.detectedUrl) {
+      const auditUrlEl = document.getElementById("auditUrlInput");
+      if (auditUrlEl) auditUrlEl.placeholder = data.detectedUrl;
+    }
+    if (cfg.beforeUrl) {
+      const beforeEl = document.getElementById("beforeInput");
+      const dockBeforeEl = document.getElementById("dockBefore");
+      if (beforeEl && !beforeEl.value) beforeEl.value = cfg.beforeUrl;
+      if (dockBeforeEl && !dockBeforeEl.value) dockBeforeEl.value = cfg.beforeUrl;
+    }
+    if (Array.isArray(cfg.routes) && cfg.routes.length > 0) {
+      const routesEl = document.getElementById("auditRoutesInput");
+      if (routesEl && !routesEl.value) routesEl.value = cfg.routes.join(", ");
+    }
+    if (typeof cfg.mobile === "boolean") {
+      document.getElementById("mobileOpt").checked = cfg.mobile;
+    }
+    if (typeof cfg.ignoreAntialiasing === "boolean") {
+      document.getElementById("ignoreAaOpt").checked = cfg.ignoreAntialiasing;
+    }
+    if (typeof cfg.targetTool === "string" && cfg.targetTool) {
+      activeTool = cfg.targetTool;
+    }
+  } catch {}
+}
+
 syncThemeIcon();
 applyLang();
 checkBrowserReady();
+loadProjectConfig();
 loadLatestCompareIfAny();
 </script>
 </body>
@@ -1546,6 +1588,43 @@ export async function createUiServer({
         const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
         const report = await runDoctor({ repo: absRepo, lang: reqLang, playwrightProbe, browserProbe });
         return sendJson(res, 200, report);
+      }
+
+      if (req.method === "GET" && pathname === "/api/config") {
+        const detected = await detectProjectDefaults(absRepo);
+        try {
+          const loaded = await loadProofRunConfig({ repo: absRepo });
+          return sendJson(res, 200, {
+            exists: loaded.exists,
+            valid: true,
+            path: loaded.path,
+            framework: detected.framework,
+            detectedUrl: detected.url,
+            config: loaded.config
+          });
+        } catch (err) {
+          return sendJson(res, 200, {
+            exists: true,
+            valid: false,
+            error: err.message,
+            path: join(absRepo, DEFAULT_CONFIG_FILENAME),
+            framework: detected.framework,
+            detectedUrl: detected.url,
+            config: {}
+          });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/config") {
+        const body = await readJsonBody(req);
+        try {
+          const validated = validateProofRunConfig(body);
+          const configPath = join(absRepo, DEFAULT_CONFIG_FILENAME);
+          await atomicWriteJson(configPath, validated);
+          return sendJson(res, 200, { ok: true, configPath, config: validated });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
       }
 
       if (req.method === "GET" && pathname === "/api/baseline") {

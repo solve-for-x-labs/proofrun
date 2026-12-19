@@ -42,11 +42,19 @@
 
 ### 트랙 B — 개발자 · CI · AI 코딩 에이전트
 
-#### 1. 다중 경로 사이트 QA 진단 & 0~100 건강 점수표
+#### 1. 1회 초기화 (`proofrun init`) & 다중 경로 사이트 QA 진단
 ```bash
-# 사이트 전체 경로 자동 탐색 또는 지정 경로 일괄 진단 (데스크톱 + 모바일)
+# 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
+npx proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
+
+# 이후 URL/옵션 반복 입력 없이 바로 실행 (CLI 플래그로 언제든 덮어쓰기 가능)
+npx proofrun audit
 npx proofrun audit http://localhost:3000 --discover
-npx proofrun audit http://localhost:3000 --routes /,/pricing,/checkout
+
+# 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
+npx proofrun audit http://localhost:3000/dashboard \
+  --header "Authorization: Bearer $PREVIEW_TOKEN" \
+  --cookie "session=$SESSION_ID"
 
 # 진단 결과를 도구별 AI 수정 프롬프트로 컴파일
 npx proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
@@ -104,7 +112,7 @@ npx proofrun compare http://localhost:3000 \
   }
 }
 ```
-`proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공합니다.
+`proofrun_baseline`, `proofrun_compare`, `proofrun_audit`(응답에 `fixPrompt` 포함 · `proofrun.config.json` 기본값 자동 적용), `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공하며 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
@@ -129,8 +137,8 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | --- | --- |
 | **시각 비교 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
 | **접근성 (WCAG 2.1 & 2.5.8)** | **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤** |
-| **UI 깨짐 · 레이아웃 기하** | **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
-| **런타임 & E2E 무결성** | 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
+| **UI 깨짐 · 레이아웃 기하** | **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
+| **런타임 & E2E 무결성** | 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 시크릿 레닥션이 적용된 `--header` / `--cookie` 인증 세션 주입, 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
 | **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
 
 ---
@@ -139,14 +147,15 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 | 명령 | 역할 |
 | --- | --- |
-| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, Before/After 비교 & 0~100 사이트 진단) |
-| `proofrun audit <url>` | 다중 경로 사이트 QA 진단 (`--routes`, `--discover`, `--step`, `--ignore-aa`, `--color-scheme`) |
-| `proofrun compare <before> <after>` | 데스크톱·모바일 비교, DOM/WCAG 감사, `report.html`, `pr-comment.md` 생성 |
-| `proofrun baseline <url>` | UI 수정 전 기준 화면 저장 |
-| `proofrun compare <after>` | 저장된 기준 화면과 현재 URL 자동 비교 |
+| `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, `proofrun.config.json` 자동 프리필) |
+| `proofrun audit [url]` | 다중 경로 사이트 QA 진단 (`--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`, `--color-scheme`) |
+| `proofrun compare <before> <after>` | 데스크톱·모바일 비교, DOM/WCAG/CLS/죽은 링크 감사, `report.html`, `pr-comment.md` 생성 |
+| `proofrun baseline [url]` | UI 수정 전 기준 화면 저장 |
+| `proofrun compare [after]` | 저장된 기준 화면과 현재 URL 자동 비교 |
 | `proofrun fix-prompt [file]` | AI 빌더용 수정 프롬프트 출력 (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
 | `proofrun pr [--post --attach]` | GitHub PR 시각 증거 마크다운 출력 또는 스크린샷 첨부 코멘트 등록 |
-| `proofrun doctor` | Node 22+, Git, 로컬 Chrome/Brave/Edge/Arc 감지 상태 점검 |
+| `proofrun doctor [--check-url]` | Node 22+, Git, `proofrun.config.json`, 로컬 Chrome/Brave/Edge/Arc 및 개발 서버 연결 점검 |
 | `proofrun mcp` | AI 에이전트용 stdio JSON-RPC 2.0 MCP 서버 실행 |
 | `proofrun hook claude` | 미검증·오래된 증거 상태의 완료/푸시를 차단하는 Fail-Closed 훅 |
 
