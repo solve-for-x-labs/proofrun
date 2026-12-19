@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
-import { createUiServer } from "../bin/ui.mjs";
+import { buildRunExportCsv, buildRunExportMarkdown, createUiServer } from "../bin/ui.mjs";
 
 function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -266,8 +266,54 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.equal(cfgReloaded.valid, true);
     assert.deepEqual(cfgReloaded.config.routes, ["/", "/checkout"]);
     assert.equal(cfgReloaded.config.targetTool, "lovable");
+
+    // 9. History reload API for audits + CSV / Markdown / JSON exports without CSRF token leakage
+    const auditReload = await (await fetch(`${base}/api/audits/${auditRes.runId}`)).json();
+    assert.equal(auditReload.runId, auditRes.runId);
+    assert.equal(auditReload.healthScore, 100);
+    assert.equal(auditReload.routes.length, 2);
+
+    const [csvText, mdText, jsonText] = await Promise.all([
+      (await fetch(`${base}/runs/${auditRes.runId}/export.csv`)).text(),
+      (await fetch(`${base}/runs/${auditRes.runId}/export.md`)).text(),
+      (await fetch(`${base}/runs/${auditRes.runId}/export.json`)).text()
+    ]);
+    for (const body of [csvText, mdText, jsonText]) {
+      assert.ok(!body.includes(studio.token), "exported artifacts must NEVER leak local CSRF token");
+    }
+    assert.match(csvText, /^run_kind,target,route,surface,verdict,health_score,grade,diff_percent,overflow_px,issue_kind,issue_detail/m);
+    assert.match(csvText, /proofrun-site-audit/);
+    assert.match(mdText, /# ProofRun Site Audit/);
+    assert.equal(JSON.parse(jsonText).healthScore, 100);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
   }
+});
+
+test("buildRunExportCsv neutralizes spreadsheet formula injection and buildRunExportMarkdown formats issues cleanly", () => {
+  const manifest = {
+    kind: "proofrun-site-audit",
+    afterOrigin: "https://shop.example.com",
+    verdict: "FAIL",
+    healthScore: 76,
+    grade: "C",
+    routes: [{
+      route: "/checkout",
+      surfaces: [{
+        id: "mobile",
+        ok: false,
+        diffPercent: 1.5,
+        overflowPx: 14,
+        issues: [{ kind: "broken-copy", raw: "=CMD|' /C calc'!A0" }]
+      }]
+    }],
+    fixPrompt: { en: "Fix broken copy on /checkout" }
+  };
+  const csv = buildRunExportCsv(manifest);
+  assert.match(csv, /'=CMD\|' \/C calc'!A0/, "formula-prefixed cells must be escaped with leading apostrophe");
+  const md = buildRunExportMarkdown(manifest);
+  assert.match(md, /76\/100 \(Grade C\)/);
+  assert.match(md, /`broken-copy`/);
+  assert.match(md, /Fix broken copy on \/checkout/);
 });
