@@ -181,6 +181,7 @@
         "brokenCopyCount": { "type": "integer", "minimum": 0 },
         "smallTargetCount": { "type": "integer", "minimum": 0 },
         "unlabeledControlCount": { "type": "integer", "minimum": 0 },
+        "deadLinkCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -271,6 +272,21 @@
               "rect": { "$ref": "#/$defs/rect" }
             }
           }
+        },
+        "deadLinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "href", "reason"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "href": { "type": "string" },
+              "reason": { "type": "string", "enum": ["empty-href", "hash-placeholder", "javascript-void"] },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
         }
       }
     },
@@ -290,6 +306,7 @@
             "broken-copy",
             "small-target",
             "unlabeled-control",
+            "dead-link",
             "cls-shift",
             "hydration-mismatch",
             "step-error",

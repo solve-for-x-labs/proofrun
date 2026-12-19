@@ -34,6 +34,7 @@ const ISSUE_PENALTY = {
   "diff-threshold": 10,
   "low-contrast": 8,
   "unlabeled-control": 8,
+  "dead-link": 8,
   "text-clipped": 8,
   "broken-image": 8,
   "small-target": 6

@@ -31,6 +31,7 @@
   "files": [
     ".claude-plugin",
     "action.yml",
+    "server.json",
     "bin",
     "hooks",
     "skills",

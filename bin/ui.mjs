@@ -34,12 +34,14 @@ function defaultDomAudit(raw) {
     brokenCopyCount: d.brokenCopyCount ?? 0,
     smallTargetCount: d.smallTargetCount ?? 0,
     unlabeledControlCount: d.unlabeledControlCount ?? 0,
+    deadLinkCount: d.deadLinkCount ?? 0,
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
     brokenCopyElements: Array.isArray(d.brokenCopyElements) ? d.brokenCopyElements : [],
     smallTargets: Array.isArray(d.smallTargets) ? d.smallTargets : [],
-    unlabeledControls: Array.isArray(d.unlabeledControls) ? d.unlabeledControls : []
+    unlabeledControls: Array.isArray(d.unlabeledControls) ? d.unlabeledControls : [],
+    deadLinks: Array.isArray(d.deadLinks) ? d.deadLinks : []
   };
 }
 

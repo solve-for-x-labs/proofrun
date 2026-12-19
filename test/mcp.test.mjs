@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
@@ -250,12 +250,14 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       brokenCopyCount: 0,
       smallTargetCount: 0,
       unlabeledControlCount: 0,
+      deadLinkCount: 0,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
       brokenCopyElements: [],
       smallTargets: [],
-      unlabeledControls: []
+      unlabeledControls: [],
+      deadLinks: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {
@@ -358,4 +360,28 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
+});
+
+test("root server.json satisfies MCP Registry manifest contract and stays synced with package.json", async () => {
+  const [serverRaw, pkgRaw] = await Promise.all([
+    readFile("server.json", "utf8"),
+    readFile("package.json", "utf8")
+  ]);
+  const manifest = JSON.parse(serverRaw);
+  const pkg = JSON.parse(pkgRaw);
+
+  assert.match(manifest.$schema, /static\.modelcontextprotocol\.io\/schemas\/.*\/server\.schema\.json/);
+  assert.equal(manifest.name, "io.github.solve-for-x-labs/proofrun");
+  assert.equal(manifest.version, pkg.version, "server.json version must stay synced with package.json");
+  assert.ok(pkg.files.includes("server.json"), "package.json files must include server.json");
+  assert.equal(manifest.repository?.source, "github");
+  assert.match(manifest.repository?.url ?? "", /github\.com\/solve-for-x-labs\/proofrun/);
+  assert.ok(Array.isArray(manifest.packages) && manifest.packages.length >= 1);
+
+  const npmPkg = manifest.packages.find((p) => p.registryType === "npm");
+  assert.ok(npmPkg, "server.json must declare an npm package entry");
+  assert.equal(npmPkg.identifier, pkg.name);
+  assert.equal(npmPkg.version, pkg.version);
+  assert.equal(npmPkg.transport?.type, "stdio");
+  assert.deepEqual(npmPkg.packageArguments, [{ type: "positional", value: "mcp" }]);
 });

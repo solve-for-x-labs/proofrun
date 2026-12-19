@@ -79,6 +79,15 @@ export interface UnlabeledControlElement {
   rect: Rect;
 }
 
+export interface DeadLinkElement {
+  tag: string;
+  selector: string;
+  text: string;
+  href: string;
+  reason: "empty-href" | "hash-placeholder" | "javascript-void";
+  rect: Rect;
+}
+
 export type FlowStep =
   | string
   | { action: "click"; selector: string }
@@ -93,12 +102,14 @@ export interface DomAudit {
   brokenCopyCount?: number;
   smallTargetCount?: number;
   unlabeledControlCount?: number;
+  deadLinkCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
   lowContrastElements?: LowContrastElement[];
   brokenCopyElements?: BrokenCopyElement[];
   smallTargets?: SmallTargetElement[];
   unlabeledControls?: UnlabeledControlElement[];
+  deadLinks?: DeadLinkElement[];
 }
 
 export type SurfaceIssueKind =
@@ -111,6 +122,7 @@ export type SurfaceIssueKind =
   | "broken-copy"
   | "small-target"
   | "unlabeled-control"
+  | "dead-link"
   | "cls-shift"
   | "hydration-mismatch"
   | "step-error"

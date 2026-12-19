@@ -318,6 +318,19 @@ const RULES = [
     actionEn: "Add `aria-label` to icon-only buttons or associate a `<label>` with form inputs."
   },
   {
+    id: "dead-link",
+    severity: "medium",
+    match: /dead-link|dead placeholder link|죽은 플레이스홀더 링크|hash-placeholder|javascript-void/i,
+    titleKo: "눌러도 이동하지 않는 가짜 링크(`href=\"#\"` / `javascript:void(0)`)가 남아 있습니다",
+    titleEn: "Dead placeholder link (`href=\"#\"`, empty `href`, or `javascript:void(0)`) detected",
+    meaningKo: "내비게이션이나 CTA 링크가 실제 경로 대신 빈 `href`, `#`, 또는 `javascript:void(0)` 플레이스홀더로 남아 있습니다.",
+    meaningEn: "A visible anchor uses a placeholder target (`#`, empty string, or `javascript:void(0)`) instead of a real route.",
+    impactKo: "사용자가 링크나 CTA를 눌러도 페이지가 이동하지 않거나 상단으로만 튀어 미완성 앱처럼 보입니다.",
+    impactEn: "Visitors click navigation or CTA links that go nowhere, breaking trust and user journeys.",
+    actionKo: "실제 대상 경로(`href=\"/pricing\"` 등)를 연결하거나, 페이지 내 동작이라면 `<button type=\"button\">`으로 교체하세요.",
+    actionEn: "Wire the anchor to a real route or replace non-navigational click actions with a semantic `<button type=\"button\">`."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
