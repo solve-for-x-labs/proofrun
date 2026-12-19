@@ -221,6 +221,15 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : "  - Fix SSR hydration mismatch: Keep initial server and client markup identical by moving `Date.now()`, `Math.random()`, and `window`/`localStorage` reads into `useEffect` or client-only boundaries."
       );
     }
+
+    const templateTitleIssues = (surface.issues ?? []).filter((i) => i.kind === "template-title");
+    if (templateTitleIssues.length > 0) {
+      lines.push(
+        isKo
+          ? `  - 페이지 제목 교체: \`<title>\`이 기본 템플릿 문구(${templateTitleIssues[0].raw}) 그대로입니다. 실제 서비스명과 화면 제목으로 변경하세요.`
+          : `  - Replace starter \`<title>\`: Page title is still boilerplate (${templateTitleIssues[0].raw}). Update \`index.html\` or route metadata with your real product and page name.`
+      );
+    }
     lines.push("");
   }
 

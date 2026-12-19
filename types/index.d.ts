@@ -134,6 +134,7 @@ export type SurfaceIssueKind =
   | "small-target"
   | "unlabeled-control"
   | "dead-link"
+  | "template-title"
   | "cls-shift"
   | "hydration-mismatch"
   | "step-error"
@@ -396,6 +397,35 @@ export function initProofRunConfig(options?: {
   targetTool?: TargetAiTool;
   force?: boolean;
 }): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
+
+export interface WatchCycle {
+  index: number;
+  trigger: string;
+  startedAt: string;
+  verdict: "PASS" | "FAIL" | "ERROR";
+  previousVerdict: string | null;
+  healthScore: number | null;
+  previousScore: number | null;
+  grade: "A" | "B" | "C" | "D" | "F" | null;
+  promptPath: string | null;
+  error: string | null;
+  result: unknown;
+}
+
+export function shouldIgnoreWatchPath(relPath: string): boolean;
+export function formatWatchSummary(cycle: WatchCycle, options?: { lang?: Lang }): string;
+export function writeLiveFixPrompt(repoDir: string, result: unknown, options?: { lang?: Lang }): Promise<string>;
+export function startWatchLoop(options: {
+  dir?: string;
+  repo?: string;
+  debounceMs?: number;
+  lang?: Lang;
+  runOnce: (info: { index: number; trigger: string }) => Promise<unknown>;
+  onCycle?: ((cycle: WatchCycle) => void | Promise<void>) | null;
+  writePromptFile?: boolean;
+  signal?: AbortSignal | null;
+  maxCycles?: number;
+}): Promise<{ close: () => void; done: Promise<WatchCycle[]>; cycles: WatchCycle[] }>;
 
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;

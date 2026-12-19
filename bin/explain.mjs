@@ -331,6 +331,19 @@ const RULES = [
     actionEn: "Wire the anchor to a real route or replace non-navigational click actions with a semantic `<button type=\"button\">`."
   },
   {
+    id: "template-title",
+    severity: "medium",
+    match: /template-title|starter boilerplate|기본 템플릿 제목/i,
+    titleKo: "브라우저 탭 제목(`<title>`)이 기본 템플릿 문구 그대로 남아 있습니다",
+    titleEn: "Browser tab `<title>` is still default starter boilerplate",
+    meaningKo: "`Vite + React`, `Create Next App`, `Lovable App` 같은 스캐폴딩 기본 제목이 배포 직전까지 수정되지 않았습니다.",
+    meaningEn: "The page `<title>` still shows framework or AI-builder starter text such as `Vite + React` or `Create Next App`.",
+    impactKo: "브라우저 탭·검색 결과·링크 미리보기(Slack/카카오톡)에 미완성 앱처럼 보입니다.",
+    impactEn: "Browser tabs, search snippets, and shared link previews look unfinished and untrustworthy.",
+    actionKo: "`index.html` 또는 페이지 메타데이터의 `<title>`을 서비스 이름과 현재 화면 설명으로 교체하세요.",
+    actionEn: "Replace `<title>` in `index.html` or route metadata with your real product and page name."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,

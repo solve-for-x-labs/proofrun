@@ -338,6 +338,28 @@ export function findBrokenCopyTokens(text) {
   return found;
 }
 
+const BOILERPLATE_TITLES = new Set([
+  "vite + react",
+  "vite + react + ts",
+  "vite + ts",
+  "vite app",
+  "create next app",
+  "react app",
+  "next.js app",
+  "lovable app",
+  "bolt app",
+  "v0 app",
+  "document",
+  "untitled",
+  "my app"
+]);
+
+export function isBoilerplateTitle(title) {
+  const normalized = String(title ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!normalized) return false;
+  return BOILERPLATE_TITLES.has(normalized);
+}
+
 export async function capturePageSurface(browser, {
   id,
   labelKo,
@@ -1306,6 +1328,14 @@ export function collectSurfaceIssues(after) {
       titleKo: `죽은 플레이스홀더 링크 ${deadLinks.length}개`,
       titleEn: `${deadLinks.length} dead placeholder link${deadLinks.length === 1 ? "" : "s"}`,
       raw: `dead-link: ${first.selector}${first.text ? ` ("${first.text}")` : ""} has placeholder href="${first.href}" (${first.reason})`
+    });
+  }
+  if (isBoilerplateTitle(after.title)) {
+    issues.push({
+      kind: "template-title",
+      titleKo: `기본 템플릿 제목 그대로 노출 ("${after.title}")`,
+      titleEn: `Default starter template <title> left unchanged ("${after.title}")`,
+      raw: `template-title: <title> is still starter boilerplate "${after.title}"`
     });
   }
   if (Number(after.cls ?? 0) > CLS_THRESHOLD) {
