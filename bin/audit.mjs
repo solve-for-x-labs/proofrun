@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { renderProofBadgeSvg } from "./badge.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import {
@@ -812,10 +813,12 @@ export async function runSiteAudit({
   const auditPath = join(absOut, "audit.json");
   const scorecardPath = join(absOut, "scorecard.html");
   const prPath = join(absOut, "pr-comment.md");
+  const badgePath = join(absOut, "badge.svg");
   await Promise.all([
     writeFile(auditPath, json(manifest), "utf8"),
     writeFile(scorecardPath, scorecardHtml, "utf8"),
-    writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8")
+    writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8"),
+    writeFile(badgePath, renderProofBadgeSvg(manifest), "utf8")
   ]);
 
   return {
@@ -826,6 +829,7 @@ export async function runSiteAudit({
     auditPath,
     scorecardPath,
     prPath,
+    badgePath,
     prMarkdownKo,
     prMarkdownEn
   };

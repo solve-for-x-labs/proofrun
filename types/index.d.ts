@@ -451,6 +451,15 @@ export function setupAiIntegrations(options?: {
   dryRun?: boolean;
 }): Promise<SetupAiResult>;
 
+export type BadgeStyle = "flat" | "flat-square";
+export function resolveBadgeMetrics(manifest: unknown): { value: string; color: string; verdict: string };
+export function renderProofBadgeSvg(manifest: unknown, options?: { label?: string; style?: BadgeStyle }): string;
+export function generateBadgeFromFile(manifestPath: string, options?: {
+  outPath?: string | null;
+  label?: string;
+  style?: BadgeStyle;
+}): Promise<{ svg: string; outPath: string | null; metrics: { value: string; color: string; verdict: string } }>;
+
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;
 export function normalizeRoutes(input?: string[] | string | null): string[];
