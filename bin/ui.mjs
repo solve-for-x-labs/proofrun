@@ -12,6 +12,7 @@ import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
+import { setupAiIntegrations } from "./setup-ai.mjs";
 
 const FIX_PROMPT_TOOLS = ["universal", "lovable", "v0", "cursor", "claude-code"];
 
@@ -234,6 +235,8 @@ async function loadAuditPayload(runDir, runId) {
     verdict: manifest.verdict,
     healthScore: manifest.healthScore,
     grade: manifest.grade,
+    ...(typeof manifest.minScore === "number" ? { minScore: manifest.minScore, gatePassed: manifest.gatePassed } : {}),
+    ...(manifest.sitemapDiscovery ? { sitemapDiscovery: manifest.sitemapDiscovery } : {}),
     afterOrigin: manifest.afterOrigin,
     auditPath,
     scorecardPath: join(runDir, "scorecard.html"),
@@ -860,8 +863,11 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
         <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
         <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
+        <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
+        <label for="minScoreSelect" id="minScoreWrap" class="chk" hidden><span data-i18n="minScoreLabel">합격 기준</span> <select id="minScoreSelect" class="tool-select" aria-label="Minimum Health Score"><option value="">100</option><option value="90">90+</option><option value="85">85+</option><option value="80">80+</option><option value="70">70+</option></select></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
         <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
+        <button type="button" id="setupAiBtn" class="base-pill" data-i18n="setupAi">AI 도구 연결</button>
       </div>
       <span id="statusMsg" class="busy-msg" role="status" aria-live="polite"></span>
     </div>
@@ -900,9 +906,13 @@ const COPY = {
     ignoreAa: "안티앨리어싱 제외",
     exploreOpt: "안전 자동 탐색",
     bothThemesOpt: "라이트+다크",
+    sitemapOpt: "Sitemap 자동 탐색",
+    minScoreLabel: "합격 기준",
     saveBaseline: "현재 화면 기준 저장",
     saveBaselineShort: "기준 저장",
     saveConfig: "설정 저장",
+    setupAi: "AI 도구 연결",
+    setupAiDone: "AI IDE MCP·규칙 연결 완료",
     configSaved: "proofrun.config.json 저장됨",
     historyLabel: "최근 실행",
     noBrowser: "Chrome 미감지",
@@ -948,9 +958,13 @@ const COPY = {
     ignoreAa: "Ignore anti-aliasing",
     exploreOpt: "Safe Auto-Explore",
     bothThemesOpt: "Light + Dark",
+    sitemapOpt: "Sitemap auto-discover",
+    minScoreLabel: "Min score",
     saveBaseline: "Save baseline",
     saveBaselineShort: "Baseline",
     saveConfig: "Save config",
+    setupAi: "Connect AI IDEs",
+    setupAiDone: "AI IDE MCP & rules connected",
     configSaved: "Saved proofrun.config.json",
     historyLabel: "Recent runs",
     noBrowser: "Chrome not found",
@@ -1542,12 +1556,15 @@ async function runAuditAction(siteUrl, routesRaw) {
   setBusy(true, COPY[lang].auditing);
   try {
     const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : null;
+    const minScoreRaw = document.getElementById("minScoreSelect").value;
     const res = await fetch("/api/audit", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
       body: JSON.stringify({
         afterUrl: siteUrl,
         routes,
+        sitemap: document.getElementById("sitemapOpt").checked,
+        minScore: minScoreRaw ? Number(minScoreRaw) : null,
         mobile: document.getElementById("mobileOpt").checked,
         ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
         explore: document.getElementById("exploreOpt").checked,
@@ -1633,6 +1650,8 @@ document.querySelectorAll("[data-launch]").forEach((btn) => {
     document.getElementById("baselineBtn").hidden = isAudit;
     document.getElementById("exploreWrap").hidden = !isAudit;
     document.getElementById("bothThemesWrap").hidden = !isAudit;
+    document.getElementById("sitemapWrap").hidden = !isAudit;
+    document.getElementById("minScoreWrap").hidden = !isAudit;
     const h = document.getElementById("heroHeading");
     if (h) h.textContent = isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title;
   });
@@ -1665,10 +1684,15 @@ document.getElementById("saveConfigBtn").addEventListener("click", async () => {
     || document.getElementById("dockBefore").value.trim();
   const routesRaw = document.getElementById("auditRoutesInput").value.trim();
   const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : ["/"];
+  const minScoreRaw = document.getElementById("minScoreSelect").value;
   const payload = {
     ...(url ? { url } : {}),
     ...(beforeUrl ? { beforeUrl } : {}),
     routes,
+    sitemap: document.getElementById("sitemapOpt").checked,
+    ...(minScoreRaw ? { minScore: Number(minScoreRaw) } : {}),
+    explore: document.getElementById("exploreOpt").checked,
+    ...(document.getElementById("bothThemesOpt").checked ? { themes: ["light", "dark"] } : {}),
     mobile: document.getElementById("mobileOpt").checked,
     ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
     lang,
@@ -1686,6 +1710,23 @@ document.getElementById("saveConfigBtn").addEventListener("click", async () => {
       return;
     }
     showToast(COPY[lang].configSaved);
+  } catch (err) {
+    showError(String(err));
+  }
+});
+document.getElementById("setupAiBtn").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/setup-ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({ target: "all" })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "AI IDE setup failed");
+      return;
+    }
+    showToast(COPY[lang].setupAiDone + " (" + (data.files?.length || 0) + ")");
   } catch (err) {
     showError(String(err));
   }
@@ -1811,6 +1852,21 @@ async function loadProjectConfig() {
     if (typeof cfg.ignoreAntialiasing === "boolean") {
       document.getElementById("ignoreAaOpt").checked = cfg.ignoreAntialiasing;
     }
+    if (cfg.sitemap) {
+      document.getElementById("sitemapOpt").checked = true;
+    }
+    if (typeof cfg.minScore === "number") {
+      const msEl = document.getElementById("minScoreSelect");
+      if (msEl && [...msEl.options].some((o) => o.value === String(cfg.minScore))) {
+        msEl.value = String(cfg.minScore);
+      }
+    }
+    if (typeof cfg.explore === "boolean") {
+      document.getElementById("exploreOpt").checked = cfg.explore;
+    }
+    if (Array.isArray(cfg.themes) && cfg.themes.includes("light") && cfg.themes.includes("dark")) {
+      document.getElementById("bothThemesOpt").checked = true;
+    }
     if (typeof cfg.targetTool === "string" && cfg.targetTool) {
       activeTool = cfg.targetTool;
     }
@@ -1834,7 +1890,8 @@ export async function createUiServer({
   lang = "ko",
   launcher = null,
   playwrightProbe = null,
-  browserProbe = null
+  browserProbe = null,
+  fetchImpl = globalThis.fetch
 } = {}) {
   const absRepo = resolve(repo);
   const runsDir = join(absRepo, ".proofrun", "ui-runs");
@@ -1917,6 +1974,20 @@ export async function createUiServer({
           const configPath = join(absRepo, DEFAULT_CONFIG_FILENAME);
           await atomicWriteJson(configPath, validated);
           return sendJson(res, 200, { ok: true, configPath, config: validated });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/setup-ai") {
+        const body = await readJsonBody(req);
+        try {
+          const report = await setupAiIntegrations({
+            repo: absRepo,
+            target: body.target ?? "all",
+            dryRun: Boolean(body.dryRun)
+          });
+          return sendJson(res, 200, { ok: true, ...report });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
         }
@@ -2015,7 +2086,9 @@ export async function createUiServer({
             afterUrl: body.afterUrl,
             routes: body.routes ?? null,
             discover: Boolean(body.discover),
+            sitemap: body.sitemap ?? false,
             maxRoutes: typeof body.maxRoutes === "number" ? body.maxRoutes : 5,
+            minScore: body.minScore ?? null,
             repo: absRepo,
             outDir,
             mobile: body.mobile !== false,
@@ -2026,7 +2099,8 @@ export async function createUiServer({
             lang: runLang,
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
-            launcher
+            launcher,
+            fetchImpl
           });
           const mergedSurfaces = (result.manifest.routes ?? []).flatMap((r) =>
             (r.surfaces ?? []).map((s) => ({
@@ -2046,6 +2120,8 @@ export async function createUiServer({
             verdict: result.verdict,
             healthScore: result.healthScore,
             grade: result.grade,
+            ...(typeof result.manifest.minScore === "number" ? { minScore: result.manifest.minScore, gatePassed: result.manifest.gatePassed } : {}),
+            ...(result.manifest.sitemapDiscovery ? { sitemapDiscovery: result.manifest.sitemapDiscovery } : {}),
             afterOrigin: result.manifest.afterOrigin,
             auditPath: result.auditPath,
             scorecardPath: result.scorecardPath,

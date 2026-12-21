@@ -110,6 +110,9 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
     assert.match(homeHtml, /id="themeBtn"/);
     assert.match(homeHtml, /id="auditForm"/);
+    assert.match(homeHtml, /id="sitemapOpt"/);
+    assert.match(homeHtml, /id="minScoreSelect"/);
+    assert.match(homeHtml, /id="setupAiBtn"/);
     assert.match(homeHtml, /id="ignoreAaOpt"[^>]*switch/);
     assert.match(homeHtml, /copyFixPromptBtn/);
     assert.match(homeHtml, /fixToolSelect/);
@@ -254,6 +257,10 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
       body: JSON.stringify({
         url: "http://localhost:5173",
         routes: ["/", "/checkout"],
+        sitemap: true,
+        minScore: 85,
+        explore: true,
+        themes: ["light", "dark"],
         ignoreAntialiasing: true,
         targetTool: "lovable"
       })
@@ -265,7 +272,32 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.equal(cfgReloaded.exists, true);
     assert.equal(cfgReloaded.valid, true);
     assert.deepEqual(cfgReloaded.config.routes, ["/", "/checkout"]);
+    assert.equal(cfgReloaded.config.sitemap, true);
+    assert.equal(cfgReloaded.config.minScore, 85);
+    assert.equal(cfgReloaded.config.explore, true);
+    assert.deepEqual(cfgReloaded.config.themes, ["light", "dark"]);
     assert.equal(cfgReloaded.config.targetTool, "lovable");
+
+    // 8b. Studio 1-click AI IDE setup enforces CSRF and wires MCP/rules cleanly
+    const setupNoToken = await rawHttp({
+      port: studio.port,
+      method: "POST",
+      path: "/api/setup-ai",
+      headers: { Host: `127.0.0.1:${studio.port}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "cursor" })
+    });
+    assert.equal(setupNoToken.status, 403);
+
+    const setupRes = await (await fetch(`${base}/api/setup-ai`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ target: "cursor,claude" })
+    })).json();
+    assert.equal(setupRes.ok, true);
+    assert.deepEqual(setupRes.targets, ["cursor", "claude"]);
+    assert.ok(setupRes.files.length >= 2);
+    const cursorMcp = JSON.parse(await readFile(join(repoDir, ".cursor", "mcp.json"), "utf8"));
+    assert.ok(cursorMcp.mcpServers.proofrun);
 
     // 9. History reload API for audits + CSV / Markdown / JSON exports without CSRF token leakage
     const auditReload = await (await fetch(`${base}/api/audits/${auditRes.runId}`)).json();
@@ -316,4 +348,41 @@ test("buildRunExportCsv neutralizes spreadsheet formula injection and buildRunEx
   assert.match(md, /76\/100 \(Grade C\)/);
   assert.match(md, /`broken-copy`/);
   assert.match(md, /Fix broken copy on \/checkout/);
+});
+
+test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate cleanly", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-sitemap-"));
+  const sitemapXml = `<urlset>
+    <url><loc>https://example.local/</loc></url>
+    <url><loc>https://example.local/about</loc></url>
+  </urlset>`;
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true,
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => sitemapXml })
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({
+        afterUrl: "https://example.local",
+        sitemap: true,
+        minScore: 90,
+        mobile: false,
+        lang: "en"
+      })
+    })).json();
+    assert.equal(auditRes.verdict, "PASS");
+    assert.equal(auditRes.minScore, 90);
+    assert.equal(auditRes.gatePassed, true);
+    assert.equal(auditRes.sitemapDiscovery?.foundCount, 2);
+    assert.deepEqual(auditRes.routes.map((r) => r.route), ["/", "/about"]);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
 });
