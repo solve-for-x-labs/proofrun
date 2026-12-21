@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
 import { renderProofBadgeSvg } from "./badge.mjs";
+import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import {
@@ -548,6 +549,9 @@ export async function runSiteAudit({
   clickSelectors = [],
   flowSteps = [],
   colorScheme = null,
+  themes = null,
+  explore = false,
+  maxExploreStates = 4,
   extraHeaders = null,
   headers = null,
   cookies = [],
@@ -559,6 +563,7 @@ export async function runSiteAudit({
   const afterOrigin = new URL(validAfterUrl).origin;
   const beforeOrigin = validBeforeUrl ? new URL(validBeforeUrl).origin : null;
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedThemes = normalizeThemes(themes, resolvedColorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
@@ -582,7 +587,26 @@ export async function runSiteAudit({
 
   const initialRoutes = routes ? normalizeRoutes(routes) : [new URL(validAfterUrl).pathname || "/"];
   const routeList = [...initialRoutes];
-  const targets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const baseTargets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const multiTheme = resolvedThemes.length > 1;
+  const targets = [];
+  for (const theme of resolvedThemes) {
+    for (const s of baseTargets) {
+      if (multiTheme && theme) {
+        const themeKo = theme === "dark" ? "다크" : "라이트";
+        const themeEn = theme === "dark" ? "Dark" : "Light";
+        targets.push({
+          ...s,
+          id: `${s.id}-${theme}`,
+          labelKo: `${s.labelKo} (${themeKo})`,
+          labelEn: `${s.labelEn} (${themeEn})`,
+          colorScheme: theme
+        });
+      } else {
+        targets.push({ ...s, colorScheme: theme });
+      }
+    }
+  }
   const routeResults = [];
 
   try {
@@ -605,8 +629,39 @@ export async function runSiteAudit({
       const targetAfterUrl = joinOriginRoute(validAfterUrl, routePath);
       const targetBeforeUrl = validBeforeUrl ? joinOriginRoute(validBeforeUrl, routePath) : null;
       const surfaces = [];
+      let routeExploreTargets = [];
+      let exploreBlockedCount = 0;
+      if (explore) {
+        const discovered = await discoverSafeExploreTargets(browser, targetAfterUrl, {
+          maxStates: maxExploreStates,
+          timeoutMs,
+          extraHeaders: resolvedExtraHeaders,
+          cookies: resolvedCookies
+        });
+        routeExploreTargets = discovered.targets;
+        exploreBlockedCount = discovered.blockedCount;
+      }
 
-      for (const s of targets) {
+      const routeSurfaces = [...targets];
+      if (routeExploreTargets.length > 0) {
+        const baseSurf = targets[0];
+        routeExploreTargets.forEach((et, etIdx) => {
+          routeSurfaces.push({
+            ...baseSurf,
+            id: `${baseSurf.id}-explore-${etIdx + 1}`,
+            labelKo: `${baseSurf.labelKo} · 탐색: ${et.label}`,
+            labelEn: `${baseSurf.labelEn} · Explore: ${et.label}`,
+            extraClickSelectors: [et.selector],
+            exploreCategory: et.category
+          });
+        });
+      }
+
+      for (const s of routeSurfaces) {
+        const surfaceClickSelectors = Array.isArray(s.extraClickSelectors)
+          ? [...resolvedClickSelectors, ...s.extraClickSelectors]
+          : resolvedClickSelectors;
+        const surfaceColorScheme = s.colorScheme ?? resolvedColorScheme;
         let beforeBytes = null;
         let beforeMeta = null;
         if (targetBeforeUrl) {
@@ -620,9 +675,9 @@ export async function runSiteAudit({
             waitMs,
             freezeAnimations: resolvedFreeze,
             maskSelectors: resolvedMaskSelectors,
-            clickSelectors: resolvedClickSelectors,
+            clickSelectors: surfaceClickSelectors,
             flowSteps: resolvedFlowSteps,
-            colorScheme: resolvedColorScheme,
+            colorScheme: surfaceColorScheme,
             extraHeaders: resolvedExtraHeaders,
             cookies: resolvedCookies
           });
@@ -645,9 +700,9 @@ export async function runSiteAudit({
           waitMs,
           freezeAnimations: resolvedFreeze,
           maskSelectors: resolvedMaskSelectors,
-          clickSelectors: resolvedClickSelectors,
+          clickSelectors: surfaceClickSelectors,
           flowSteps: resolvedFlowSteps,
-          colorScheme: resolvedColorScheme,
+          colorScheme: surfaceColorScheme,
           extraHeaders: resolvedExtraHeaders,
           cookies: resolvedCookies
         });
@@ -756,6 +811,14 @@ export async function runSiteAudit({
         afterUrl: targetAfterUrl,
         beforeUrl: targetBeforeUrl,
         verdict: routeOk ? "PASS" : "FAIL",
+        ...(explore ? {
+          exploreSummary: {
+            enabled: true,
+            discoveredCount: routeExploreTargets.length,
+            blockedCount: exploreBlockedCount,
+            states: routeExploreTargets
+          }
+        } : {}),
         surfaces
       });
     }
