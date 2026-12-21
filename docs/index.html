@@ -165,14 +165,27 @@
       margin-top: 18px; background: var(--stage); border: 1px solid var(--line);
       border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
     }
-    .bundle-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .bundle-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .bundle-head-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .score-gauge { width: 48px; height: 48px; flex: 0 0 48px; }
+    .bundle-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .sev-badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: .01em; color: #fff; background: #dc2626;
+    }
+    .sev-badge.major { background: #b45309; }
+    .sev-badge.minor { background: #1d4ed8; }
+    .sev-badge.pass { background: var(--pass); }
     .bundle-issues { display: flex; flex-direction: column; gap: 8px; }
     .issue-row {
-      background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--fail);
-      border-radius: 9px; padding: 9px 11px; font-size: 13px;
-      display: flex; flex-direction: column; gap: 3px;
+      background: var(--bg); border: 1px solid var(--line); border-left: 4px solid #dc2626;
+      border-radius: 9px; padding: 10px 12px; font-size: 13px;
+      display: flex; flex-direction: column; gap: 4px;
     }
-    .issue-row code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); overflow-wrap: anywhere; word-break: normal; }
+    .issue-row.major { border-left-color: #d97706; }
+    .issue-row.minor { border-left-color: #2563eb; }
+    .issue-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .issue-row code { font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); overflow-wrap: anywhere; word-break: normal; }
     .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
 
     .stage {
@@ -353,9 +366,13 @@
     </div>
     <section id="bundlePanel" class="bundle-panel" hidden>
       <div class="bundle-head">
-        <div>
-          <strong id="bundleTitle"></strong>
-          <div id="bundleMeta" style="font-size:12.5px;color:var(--ink-3)"></div>
+        <div class="bundle-head-left">
+          <div id="bundleGauge" class="score-gauge" aria-hidden="true"></div>
+          <div>
+            <strong id="bundleTitle"></strong>
+            <div id="bundleMeta" style="font-size:12.5px;color:var(--ink-3)"></div>
+            <div id="bundlePills" class="bundle-pills"></div>
+          </div>
         </div>
         <div class="studio-group">
           <button type="button" id="bundleCopyFixBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
@@ -1042,6 +1059,39 @@ async function applyCustomPair() {
   renderStage();
 }
 
+const ISSUE_SEVERITY = {
+  blank: "blocker",
+  "step-error": "blocker",
+  "cta-occluded": "blocker",
+  "broken-copy": "blocker",
+  "hydration-mismatch": "blocker",
+  network: "blocker",
+  "csp-violation": "blocker",
+  overflow: "major",
+  "low-contrast": "major",
+  "unlabeled-control": "major",
+  "dead-link": "major",
+  "text-clipped": "major",
+  "broken-image": "major",
+  "mixed-content": "major",
+  "cls-shift": "major",
+  "small-target": "minor",
+  "missing-alt": "minor",
+  "focus-outline": "minor",
+  "heavy-asset": "minor",
+  "launch-meta": "minor",
+  "template-title": "minor"
+};
+
+function renderScoreGaugeSvg(score, verdict) {
+  const num = typeof score === "number" ? Math.max(0, Math.min(100, Math.round(score))) : (verdict === "PASS" ? 100 : 0);
+  const stroke = verdict === "PASS" && num >= 90 ? "#047857" : (num >= 75 ? "#b45309" : "#dc2626");
+  const r = 19;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - num / 100);
+  return `<svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="${stroke}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 24 24)"/><text x="24" y="28" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)">${num}</text></svg>`;
+}
+
 function renderBundlePanel(bundle) {
   loadedBundle = bundle;
   const panel = document.getElementById("bundlePanel");
@@ -1054,26 +1104,37 @@ function renderBundlePanel(bundle) {
   const isAudit = bundle.kind === "proofrun-site-audit";
   const isCompare = bundle.kind === "proofrun-visual-compare" || bundle.kind === "proofrun-signoff-receipt";
   const scorePart = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
+  const gaugeEl = document.getElementById("bundleGauge");
+  if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(bundle.healthScore, bundle.verdict || "PASS");
   document.getElementById("bundleTitle").textContent = `${bundle.verdict || "PASS"}${scorePart} — ${bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1"}`;
-  document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt || ""].filter(Boolean).join(" · ");
+  document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt ? String(bundle.capturedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
 
   const surfaces = isAudit
     ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
     : (isCompare ? (bundle.surfaces || []) : []);
   const box = document.getElementById("bundleIssues");
   box.innerHTML = "";
+  const counts = { blocker: 0, major: 0, minor: 0 };
   let totalRendered = 0;
   for (const s of surfaces) {
     for (const issue of s.issues || []) {
       totalRendered += 1;
+      const sev = ISSUE_SEVERITY[issue.kind] || "major";
+      counts[sev] += 1;
       const row = document.createElement("div");
-      row.className = "issue-row";
+      row.className = `issue-row ${sev}`;
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const badge = document.createElement("span");
+      badge.className = `sev-badge ${sev}`;
+      badge.textContent = sev === "blocker" ? (isKo ? "차단" : "BLOCKER") : (sev === "major" ? (isKo ? "주의" : "MAJOR") : (isKo ? "권장" : "MINOR"));
       const strong = document.createElement("strong");
       const prefix = s._route ? `${s._route} · ${s.id}` : s.id;
       strong.textContent = `[${prefix}] ${isKo ? (issue.titleKo || issue.titleEn || issue.kind) : (issue.titleEn || issue.titleKo || issue.kind)}`;
+      top.append(badge, strong);
       const code = document.createElement("code");
       code.textContent = issue.raw || "";
-      row.append(strong, code);
+      row.append(top, code);
       if (issue.kind === "low-contrast" && Array.isArray(s.domAudit?.lowContrastElements) && s.domAudit.lowContrastElements[0]) {
         const c = s.domAudit.lowContrastElements[0];
         const sw = document.createElement("span");
@@ -1088,6 +1149,24 @@ function renderBundlePanel(bundle) {
         row.appendChild(sw);
       }
       box.appendChild(row);
+    }
+  }
+  const pillsEl = document.getElementById("bundlePills");
+  if (pillsEl) {
+    pillsEl.innerHTML = "";
+    if (totalRendered === 0) {
+      const okPill = document.createElement("span");
+      okPill.className = "sev-badge pass";
+      okPill.textContent = isKo ? "차단 결함 0건" : "0 BLOCKING ISSUES";
+      pillsEl.appendChild(okPill);
+    } else {
+      for (const [k, labelKo, labelEn] of [["blocker", "차단", "BLOCKER"], ["major", "주의", "MAJOR"], ["minor", "권장", "MINOR"]]) {
+        if (!counts[k]) continue;
+        const p = document.createElement("span");
+        p.className = `sev-badge ${k}`;
+        p.textContent = `${isKo ? labelKo : labelEn} ${counts[k]}`;
+        pillsEl.appendChild(p);
+      }
     }
   }
   if (totalRendered === 0) {
