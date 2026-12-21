@@ -44,7 +44,7 @@ test("runDoctor validates proofrun.config.json, detects framework defaults, and 
     const missingCfg = missingReport.checks.find((c) => c.id === "config");
     assert.equal(missingCfg?.status, "INFO");
     assert.equal(missingCfg?.framework, "vite");
-    assert.match(missingCfg?.remedy ?? "", /npx proofrun init --url http:\/\/localhost:5173/);
+    assert.match(missingCfg?.remedy ?? "", /npx @solve-for-x-labs\/proofrun init --url http:\/\/localhost:5173/);
 
     // 2. Valid config + live reachable URL via --check-url -> PASS
     await initProofRunConfig({ repo: dir, url: `http://127.0.0.1:${port}/`, routes: ["/", "/pricing"], targetTool: "lovable" });

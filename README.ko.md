@@ -32,7 +32,7 @@
    - 검수 완료 시 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
 2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단):
    ```bash
-   npx proofrun ui
+   npx @solve-for-x-labs/proofrun ui
    ```
    `http://127.0.0.1:4318`에서 **Before / After 비교**와 **사이트 0~100 진단**, 안티앨리어싱 제외 토글, 단일 HTML 보고서 저장, AI 수정 프롬프트 복사를 클릭만으로 실행합니다.
 
@@ -45,19 +45,19 @@
 #### 1. 1회 초기화 (`proofrun init`) & 다중 경로 사이트 QA 진단
 ```bash
 # 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
-npx proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
+npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
 
 # 이후 URL/옵션 반복 입력 없이 바로 실행 (안전 자동 탐색 + 라이트/다크 매트릭스 지원)
-npx proofrun audit
-npx proofrun audit http://localhost:3000 --discover --explore --themes light,dark
+npx @solve-for-x-labs/proofrun audit
+npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark
 
 # 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
-npx proofrun audit http://localhost:3000/dashboard \
+npx @solve-for-x-labs/proofrun audit http://localhost:3000/dashboard \
   --header "Authorization: Bearer $PREVIEW_TOKEN" \
   --cookie "session=$SESSION_ID"
 
 # 진단 결과를 도구별 AI 수정 프롬프트로 컴파일
-npx proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
+npx @solve-for-x-labs/proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
 ```
 
 <p align="center">
@@ -67,14 +67,14 @@ npx proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
 #### 2. YIQ 안티앨리어싱 필터 & 다중 구역 히트맵 비교
 ```bash
 # 1px 폰트 렌더링 노이즈를 제외한 정밀 비교
-npx proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
+npx @solve-for-x-labs/proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
 
 # 수정 전 기준 저장 → 수정 후 자동 비교
-npx proofrun baseline http://localhost:3000
-npx proofrun compare http://localhost:3000 --ignore-aa
+npx @solve-for-x-labs/proofrun baseline http://localhost:3000
+npx @solve-for-x-labs/proofrun compare http://localhost:3000 --ignore-aa
 
 # 로그인·모달·폼 입력 등 선언형 E2E 단계 실행 후 검증
-npx proofrun compare http://localhost:3000 \
+npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   --step "fill:#email=demo@example.com" \
   --step "click:button[type=submit]" \
   --step "wait:300" \
@@ -105,8 +105,8 @@ npx proofrun compare http://localhost:3000 \
 **Cursor · Claude Code · Windsurf · VS Code**의 MCP 설정과 UI 검증 규칙을 기존 설정을 덮어쓰지 않고 안전하게 자동 병합합니다:
 
 ```bash
-npx proofrun setup-ai --tool all
-# 특정 도구만 선택하거나 미리보기: npx proofrun setup-ai --tool cursor,claude --dry-run
+npx @solve-for-x-labs/proofrun setup-ai --tool all
+# 특정 도구만 선택하거나 미리보기: npx @solve-for-x-labs/proofrun setup-ai --tool cursor,claude --dry-run
 ```
 
 수동 설정 예시:
@@ -116,7 +116,7 @@ npx proofrun setup-ai --tool all
   "mcpServers": {
     "proofrun": {
       "command": "npx",
-      "args": ["-y", "proofrun", "mcp"]
+      "args": ["-y", "@solve-for-x-labs/proofrun", "mcp"]
     }
   }
 }
@@ -125,7 +125,7 @@ npx proofrun setup-ai --tool all
 
 #### 5. TypeScript / ESM SDK
 ```ts
-import { runVisualCompare, runSiteAudit, buildFixPrompt } from "proofrun/sdk";
+import { runVisualCompare, runSiteAudit, buildFixPrompt } from "@solve-for-x-labs/proofrun/sdk";
 
 const audit = await runSiteAudit({
   afterUrl: "http://localhost:3000",

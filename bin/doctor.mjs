@@ -103,7 +103,7 @@ export async function runDoctor({
         detail: isKo
           ? `${DEFAULT_CONFIG_FILENAME} 미생성 (${detected.framework} 기본값: ${detected.url}) — 한 줄 초기화로 무플래그 실행 가능`
           : `No ${DEFAULT_CONFIG_FILENAME} found (detected ${detected.framework}: ${detected.url}) — initialize once for zero-flag runs`,
-        remedy: `npx proofrun init --url ${detected.url}`
+        remedy: `npx @solve-for-x-labs/proofrun init --url ${detected.url}`
       };
     }
   } catch (err) {
@@ -115,7 +115,7 @@ export async function runDoctor({
       detail: isKo
         ? `${DEFAULT_CONFIG_FILENAME} 형식 오류: ${err.message}`
         : `${DEFAULT_CONFIG_FILENAME} invalid: ${err.message}`,
-      remedy: "npx proofrun init --force"
+      remedy: "npx @solve-for-x-labs/proofrun init --force"
     };
   }
 
@@ -192,8 +192,8 @@ export async function runDoctor({
       remedy: probed?.ok
         ? null
         : (isKo
-            ? "로컬 개발 서버(예: npm run dev)를 먼저 실행한 뒤 `npx proofrun audit`를 실행하세요."
-            : "Start your dev server (e.g. npm run dev) before running `npx proofrun audit`.")
+            ? "로컬 개발 서버(예: npm run dev)를 먼저 실행한 뒤 `npx @solve-for-x-labs/proofrun audit`를 실행하세요."
+            : "Start your dev server (e.g. npm run dev) before running `npx @solve-for-x-labs/proofrun audit`.")
     });
   }
 
