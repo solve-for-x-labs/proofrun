@@ -3,6 +3,7 @@
  */
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
 import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
+import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
@@ -265,6 +266,9 @@ export {
   renderDiffHeatmapPng as renderDiffHeatmap,
   collectDefectAnnotations,
   renderAnnotatedDefectPng,
+  isSafeExploreCandidate,
+  normalizeThemes,
+  discoverSafeExploreTargets,
   explainEvidenceModel as explainDiagnostics,
   formatExplanationsText,
   translateDiagnostic

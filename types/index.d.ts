@@ -380,6 +380,9 @@ export interface SiteAuditOptions {
   routes?: string[] | string | null;
   discover?: boolean;
   maxRoutes?: number;
+  explore?: boolean;
+  maxExploreStates?: number;
+  themes?: ColorScheme[] | string | null;
   repo?: string;
   outDir?: string | null;
   mobile?: boolean;
@@ -553,5 +556,24 @@ export function buildPrCommentMarkdown(manifest: ProofCompareManifest, options?:
 export function inspectPng(bytes: Uint8Array): PixelCheckResult;
 export function diffPng(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult;
 export function renderDiffHeatmap(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult & { pngBuffer: Uint8Array };
+export interface ExploreTarget {
+  selector: string;
+  label: string;
+  category: "tab" | "accordion" | "disclosure" | "menu" | "theme";
+}
+
+export interface ExploreSummary {
+  enabled: boolean;
+  discoveredCount: number;
+  blockedCount: number;
+  states: ExploreTarget[];
+}
+
+export function isSafeExploreCandidate(candidate: Record<string, unknown>): {
+  safe: boolean;
+  reason: string;
+  category: "tab" | "accordion" | "disclosure" | "menu" | "theme" | "blocked";
+};
+export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;
