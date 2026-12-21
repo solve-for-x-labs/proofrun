@@ -163,6 +163,9 @@ export const MCP_TOOLS = Object.freeze([
         routes: { type: "array", items: { type: "string" }, description: "Same-origin route paths to audit (e.g. ['/', '/pricing', '/checkout'])" },
         discover: { type: "boolean", description: "Auto-discover same-origin links from entry page (default false)" },
         maxRoutes: { type: "number", minimum: 1, maximum: 20, description: "Max routes to audit when discover is enabled (default 5)" },
+        explore: { type: "boolean", description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, modals, disclosures) while blocking destructive actions" },
+        maxExploreStates: { type: "number", minimum: 1, maximum: 10, description: "Max interactive states to auto-explore per route (default 4)" },
+        themes: { type: "array", items: { type: "string", enum: ["light", "dark"] }, description: "Theme matrix to audit (e.g. ['light', 'dark'])" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
         configPath: { type: "string", description: "Optional path to proofrun.config.json" },
         mobile: { type: "boolean", description: "Also audit mobile viewport (default true)" },
@@ -412,6 +415,9 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       routes: Array.isArray(args.routes) ? args.routes : (config.routes ?? null),
       discover: args.discover !== undefined ? Boolean(args.discover) : Boolean(config.discover),
       maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : (config.maxRoutes ?? 5),
+      explore: args.explore !== undefined ? Boolean(args.explore) : Boolean(config.explore),
+      maxExploreStates: typeof args.maxExploreStates === "number" ? args.maxExploreStates : (config.maxExploreStates ?? 4),
+      themes: args.themes ?? config.themes ?? null,
       repo,
       mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
@@ -435,6 +441,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       routes: result.manifest.routes.map((r) => ({
         route: r.route,
         verdict: r.verdict,
+        ...(r.exploreSummary ? { exploreSummary: r.exploreSummary } : {}),
         surfaces: r.surfaces.map((s) => ({
           id: s.id,
           ok: s.ok,
@@ -443,7 +450,9 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
           diffRegions: s.diffRegions ?? [],
           overflowPx: s.overflowPx,
           domAudit: s.domAudit,
-          issues: s.issues
+          issues: s.issues,
+          annotations: s.annotations ?? [],
+          annotatedScreenshot: s.annotatedScreenshot ?? null
         }))
       }))
     };
