@@ -1,6 +1,9 @@
 {
-  "name": "proofrun",
+  "name": "@solve-for-x-labs/proofrun",
   "version": "1.0.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Zero-install Before/After visual diff, WCAG accessibility audit, 0-100 site health scorecard, and 1-click AI fix prompts for non-developers, vibe-coders, and AI coding agents",
   "license": "MIT",
   "types": "./types/index.d.ts",

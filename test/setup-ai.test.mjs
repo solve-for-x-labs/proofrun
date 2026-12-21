@@ -43,11 +43,11 @@ test("setupAiIntegrations merges MCP configs non-destructively, updates marked m
 
     const cursorMcp = JSON.parse(await readFile(join(dir, ".cursor", "mcp.json"), "utf8"));
     assert.deepEqual(cursorMcp.mcpServers.existingServer, { command: "node", args: ["srv.js"] });
-    assert.deepEqual(cursorMcp.mcpServers.proofrun, { command: "npx", args: ["-y", "proofrun", "mcp"] });
+    assert.deepEqual(cursorMcp.mcpServers.proofrun, { command: "npx", args: ["-y", "@solve-for-x-labs/proofrun", "mcp"] });
 
     const vscodeMcp = JSON.parse(await readFile(join(dir, ".vscode", "mcp.json"), "utf8"));
     assert.equal(vscodeMcp.servers.proofrun.type, "stdio");
-    assert.deepEqual(vscodeMcp.servers.proofrun.args, ["-y", "proofrun", "mcp"]);
+    assert.deepEqual(vscodeMcp.servers.proofrun.args, ["-y", "@solve-for-x-labs/proofrun", "mcp"]);
 
     const claudeMd = await readFile(join(dir, "CLAUDE.md"), "utf8");
     assert.match(claudeMd, /# Team Guidelines/);
