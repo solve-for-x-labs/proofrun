@@ -368,16 +368,16 @@
 
   <section class="cmds">
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c1">사이트 0~100 QA 진단</span><button type="button" class="copy-btn" data-copy="npx proofrun audit http://localhost:3000" data-i18n="copy">복사</button></div>
-      <code>npx proofrun audit http://localhost:3000</code>
+      <div class="cmd-top"><span data-i18n="c1">사이트 0~100 QA 진단</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun audit http://localhost:3000" data-i18n="copy">복사</button></div>
+      <code>npx @solve-for-x-labs/proofrun audit http://localhost:3000</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c2">Before / After 비교</span><button type="button" class="copy-btn" data-copy="npx proofrun compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
-      <code>npx proofrun compare &lt;before&gt; &lt;after&gt;</code>
+      <div class="cmd-top"><span data-i18n="c2">Before / After 비교</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
+      <code>npx @solve-for-x-labs/proofrun compare &lt;before&gt; &lt;after&gt;</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 등록</span><button type="button" class="copy-btn" data-copy="npx proofrun pr --post --attach" data-i18n="copy">복사</button></div>
-      <code>npx proofrun pr --post --attach</code>
+      <div class="cmd-top"><span data-i18n="c3">PR 코멘트 등록</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun pr --post --attach" data-i18n="copy">복사</button></div>
+      <code>npx @solve-for-x-labs/proofrun pr --post --attach</code>
     </div>
   </section>
 
@@ -851,7 +851,7 @@ function toolPrefixLine(tool, isKo) {
   if (tool === "lovable") return isKo ? "Lovable에서 최소한의 컴포넌트·CSS 수정으로 아래 UI 문제를 해결해 주세요." : "In Lovable, fix the verified UI issues below with minimal component and CSS edits.";
   if (tool === "v0") return isKo ? "v0 컴포넌트 코드에서 아래 UI 문제를 수정해 주세요." : "In the v0 component code, fix the verified UI issues below.";
   if (tool === "cursor") return isKo ? "Cursor에서 관련 프론트엔드 파일과 스타일을 찾아 아래 UI 결함을 수정해 주세요." : "In Cursor, locate the relevant frontend components and styles and fix the verified UI defects below.";
-  if (tool === "claude-code") return isKo ? "Claude Code로 아래 UI 결함을 수정하고 `npx proofrun audit`으로 PASS를 확인해 주세요." : "In Claude Code, fix the verified UI defects below and re-run `npx proofrun audit` until PASS.";
+  if (tool === "claude-code") return isKo ? "Claude Code로 아래 UI 결함을 수정하고 `npx @solve-for-x-labs/proofrun audit`으로 PASS를 확인해 주세요." : "In Claude Code, fix the verified UI defects below and re-run `npx @solve-for-x-labs/proofrun audit` until PASS.";
   return isKo ? "ProofRun 시각 비교 결과를 확인하고 의도치 않은 UI 깨짐을 수정해 주세요." : "Review the ProofRun visual diff and fix any unintended UI regressions.";
 }
 

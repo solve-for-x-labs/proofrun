@@ -24,7 +24,7 @@ Open the live Serverless Studio in any browser:
 If you have Node.js 22+ installed and want ProofRun to open your live site or `localhost` automatically in your own Chrome / Brave / Edge / Arc:
 
 ```bash
-npx proofrun ui
+npx @solve-for-x-labs/proofrun ui
 ```
 
 Your browser opens `http://127.0.0.1:4318` with two tabs:
@@ -40,21 +40,21 @@ Repeat this 30-second loop after every AI UI generation:
 
 1. **Initialize once (optional — saves your URL, routes & AI IDE rules in 3 seconds)**:
    ```bash
-   npx proofrun init --routes /,/pricing,/checkout --tool lovable
-   npx proofrun setup-ai --tool all
-   npx proofrun doctor --check-url
+   npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool lovable
+   npx @solve-for-x-labs/proofrun setup-ai --tool all
+   npx @solve-for-x-labs/proofrun doctor --check-url
    ```
-   After `proofrun init` + `proofrun setup-ai`, run `npx proofrun audit --watch` (auto re-audits on save and updates `.proofrun/fix-prompt.txt`) or open `npx proofrun ui` — Local Studio pre-fills your settings, lets you switch past audit history, and exports CSV/JSON/HTML reports in one click.
+   After `proofrun init` + `proofrun setup-ai`, run `npx @solve-for-x-labs/proofrun audit --watch` (auto re-audits on save and updates `.proofrun/fix-prompt.txt`) or open `npx @solve-for-x-labs/proofrun ui` — Local Studio pre-fills your settings, lets you switch past audit history, and exports CSV/JSON/HTML reports in one click.
 2. **Audit your preview URL**:
    ```bash
-   npx proofrun audit
+   npx @solve-for-x-labs/proofrun audit
    # or pass any preview URL directly:
-   npx proofrun audit https://your-preview.lovable.app --discover
+   npx @solve-for-x-labs/proofrun audit https://your-preview.lovable.app --discover
    ```
-   *(Or run **Site Audit** in `npx proofrun ui`.)*
+   *(Or run **Site Audit** in `npx @solve-for-x-labs/proofrun ui`.)*
 3. **Copy the tailored fix prompt**:
    ```bash
-   npx proofrun fix-prompt .proofrun/audit/audit.json
+   npx @solve-for-x-labs/proofrun fix-prompt .proofrun/audit/audit.json
    ```
    *(Override `--tool` with `lovable`, `v0`, `cursor`, `claude-code`, or `universal`.)*
 4. **Paste into your AI builder**, regenerate, and re-run until ProofRun reports **100/100 · Grade A · PASS**.
@@ -64,7 +64,7 @@ Repeat this 30-second loop after every AI UI generation:
 Pass `--header` / `--cookie` (secret values are redacted and never saved into reports) or declarative `--step` instructions before ProofRun audits the resulting screen:
 
 ```bash
-npx proofrun audit http://localhost:3000/checkout \
+npx @solve-for-x-labs/proofrun audit http://localhost:3000/checkout \
   --header "Authorization: Bearer $PREVIEW_TOKEN" \
   --step "fill:#email=demo@example.com" \
   --step "click:button[type=submit]" \

@@ -33,7 +33,7 @@ alwaysApply: true
 # ProofRun Visual QA Rule
 
 Before declaring any frontend or UI change complete:
-1. Run \`proofrun_audit\` (or \`proofrun_compare\`) via the \`proofrun\` MCP server, or run \`npx proofrun audit\`.
+1. Run \`proofrun_audit\` (or \`proofrun_compare\`) via the \`proofrun\` MCP server, or run \`npx @solve-for-x-labs/proofrun audit\`.
 2. Inspect every reported failure: blank screens, mobile horizontal overflow, WCAG 2.1 low-contrast text, leaked copy (\`undefined\` / \`NaN\`), dead placeholder links (\`href="#"\`), Cumulative Layout Shift (\`CLS > 0.1\`), SSR hydration mismatches, undersized touch targets, occluded CTAs, clipped text, or starter template \`<title>\`.
 3. Fix all blocking issues and re-run ProofRun until verdict is \`PASS\` (Health Score \`100/100\`, Grade \`A\`).
 `;
@@ -42,9 +42,9 @@ const MARKDOWN_RULE_BLOCK = `${MARKER_START}
 ## ProofRun Visual QA (Auto-Verification)
 
 Before completing any UI or frontend task:
-- Call \`proofrun_audit\` or \`proofrun_compare\` (via the configured \`proofrun\` MCP server) or run \`npx proofrun audit\`.
+- Call \`proofrun_audit\` or \`proofrun_compare\` (via the configured \`proofrun\` MCP server) or run \`npx @solve-for-x-labs/proofrun audit\`.
 - Resolve every reported layout, WCAG contrast/touch-target, broken-copy, dead-link, CLS, hydration, or starter-title failure until ProofRun reports \`PASS\`.
-- Run \`npx proofrun audit --watch\` during active UI iteration to auto-update \`.proofrun/fix-prompt.txt\` on save.
+- Run \`npx @solve-for-x-labs/proofrun audit --watch\` during active UI iteration to auto-update \`.proofrun/fix-prompt.txt\` on save.
 ${MARKER_END}`;
 
 async function readIfExists(filePath) {

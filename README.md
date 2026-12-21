@@ -32,7 +32,7 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
    - Export a SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) for client/team approval.
 2. **One-command Local Studio** (live URL diff + 0–100 Site Audit in your own Chrome):
    ```bash
-   npx proofrun ui
+   npx @solve-for-x-labs/proofrun ui
    ```
    Opens `http://127.0.0.1:4318` with **Before / After Diff** and **Site Audit (0–100)** tabs, YIQ anti-aliasing toggle, downloadable single-file HTML reports, and 1-click AI Fix Prompts.
 
@@ -45,19 +45,19 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 #### 1. Zero-Config Project Setup & Multi-Route 0–100 Site Audit
 ```bash
 # Detect your framework port (Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) and create proofrun.config.json once
-npx proofrun init --routes /,/pricing,/checkout --tool cursor
+npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool cursor
 
 # Run with zero repeated flags (or pass explicit URL/routes, Safe Auto-Explore, and Light+Dark matrix)
-npx proofrun audit
-npx proofrun audit http://localhost:3000 --discover --explore --themes light,dark
+npx @solve-for-x-labs/proofrun audit
+npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark
 
 # Audit behind-login dashboards with fail-closed secret redaction (values never written to disk)
-npx proofrun audit http://localhost:3000/dashboard \
+npx @solve-for-x-labs/proofrun audit http://localhost:3000/dashboard \
   --header "Authorization: Bearer $PREVIEW_TOKEN" \
   --cookie "session=$SESSION_ID"
 
 # Compile a tailored AI fix prompt from any audit.json or compare.json
-npx proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
+npx @solve-for-x-labs/proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
 ```
 
 <p align="center">
@@ -67,14 +67,14 @@ npx proofrun fix-prompt .proofrun/audit/audit.json --tool cursor
 #### 2. Before / After Visual Diff with YIQ Anti-Aliasing & Multi-Region Clustering
 ```bash
 # Compare production vs local preview, filtering 1px font smoothing noise
-npx proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
+npx @solve-for-x-labs/proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
 
 # Or save a baseline before editing, then compare after changes
-npx proofrun baseline http://localhost:3000
-npx proofrun compare http://localhost:3000 --ignore-aa
+npx @solve-for-x-labs/proofrun baseline http://localhost:3000
+npx @solve-for-x-labs/proofrun compare http://localhost:3000 --ignore-aa
 
 # Run declarative E2E steps before capturing & auditing
-npx proofrun compare http://localhost:3000 \
+npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   --step "fill:#email=demo@example.com" \
   --step "click:button[type=submit]" \
   --step "wait:300" \
@@ -105,8 +105,8 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no extern
 Wire ProofRun into **Cursor, Claude Code, Windsurf, and VS Code** in one non-destructive command (merges into existing MCP configs without overwriting other servers):
 
 ```bash
-npx proofrun setup-ai --tool all
-# or pick specific IDEs: npx proofrun setup-ai --tool cursor,claude --dry-run
+npx @solve-for-x-labs/proofrun setup-ai --tool all
+# or pick specific IDEs: npx @solve-for-x-labs/proofrun setup-ai --tool cursor,claude --dry-run
 ```
 
 Or add manually to your MCP config:
@@ -116,7 +116,7 @@ Or add manually to your MCP config:
   "mcpServers": {
     "proofrun": {
       "command": "npx",
-      "args": ["-y", "proofrun", "mcp"]
+      "args": ["-y", "@solve-for-x-labs/proofrun", "mcp"]
     }
   }
 }
@@ -125,7 +125,7 @@ Exposes `proofrun_baseline`, `proofrun_compare`, `proofrun_audit` (each returnin
 
 #### 5. Programmatic TypeScript / ESM SDK
 ```ts
-import { runVisualCompare, runSiteAudit, buildFixPrompt } from "proofrun/sdk";
+import { runVisualCompare, runSiteAudit, buildFixPrompt } from "@solve-for-x-labs/proofrun/sdk";
 
 const audit = await runSiteAudit({
   afterUrl: "http://localhost:3000",
