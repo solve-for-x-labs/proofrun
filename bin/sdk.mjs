@@ -134,6 +134,20 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.missingFocusOutlineCount: must match missingFocusOutlines.length`);
         }
       }
+      if (d.heavyAssets !== undefined) {
+        if (!Array.isArray(d.heavyAssets)) {
+          errors.push(`${prefix}.domAudit.heavyAssets: expected array`);
+        } else if (d.heavyAssetCount !== undefined && d.heavyAssetCount !== d.heavyAssets.length) {
+          errors.push(`${prefix}.domAudit.heavyAssetCount: must match heavyAssets.length`);
+        }
+      }
+      if (d.mixedContentItems !== undefined) {
+        if (!Array.isArray(d.mixedContentItems)) {
+          errors.push(`${prefix}.domAudit.mixedContentItems: expected array`);
+        } else if (d.mixedContentCount !== undefined && d.mixedContentCount !== d.mixedContentItems.length) {
+          errors.push(`${prefix}.domAudit.mixedContentCount: must match mixedContentItems.length`);
+        }
+      }
     }
   }
   if (surface.cls !== undefined && (typeof surface.cls !== "number" || surface.cls < 0)) {

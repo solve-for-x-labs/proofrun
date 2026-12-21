@@ -254,6 +254,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       launchMetaIssueCount: 0,
       missingAltCount: 0,
       missingFocusOutlineCount: 0,
+      heavyAssetCount: 0,
+      mixedContentCount: 0,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
@@ -263,7 +265,9 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       deadLinks: [],
       launchMetaIssues: [],
       missingAltImages: [],
-      missingFocusOutlines: []
+      missingFocusOutlines: [],
+      heavyAssets: [],
+      mixedContentItems: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {

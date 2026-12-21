@@ -138,7 +138,7 @@ const RULES = [
   {
     id: "mixed-content",
     severity: "medium",
-    match: /Mixed Content|blocked:mixed-content/i,
+    match: /mixed-content|Mixed Content|blocked:mixed-content|requested an insecure/i,
     titleKo: "보안 페이지(HTTPS) 안에서 비보안(HTTP) 리소스가 차단되었습니다",
     titleEn: "Insecure HTTP resource blocked inside HTTPS page (Mixed Content)",
     meaningKo: "HTTPS 사이트가 암호화되지 않은 `http://` 이미지나 API를 불러오려다 브라우저에 막혔습니다.",
@@ -147,6 +147,32 @@ const RULES = [
     impactEn: "Assets fail to appear or scripts/API calls are blocked.",
     actionKo: "내부 리소스 주소를 모두 `https://`로 통일해 달라고 요청하세요.",
     actionEn: "Upgrade embedded asset and API URLs from `http://` to `https://`."
+  },
+  {
+    id: "csp-violation",
+    severity: "high",
+    match: /csp-violation|content security policy|content-security-policy|violates the following (?:content security policy|csp)/i,
+    titleKo: "콘텐츠 보안 정책(CSP) 위반으로 스크립트·리소스가 차단되었습니다",
+    titleEn: "Content Security Policy (CSP) blocked a script or resource",
+    meaningKo: "사이트 보안 헤더(CSP)가 외부 스크립트·폰트·인라인 코드·API 요청을 허용하지 않아 브라우저가 실행을 막았습니다.",
+    meaningEn: "The browser blocked a script, style, inline block, or fetch request disallowed by the site's Content Security Policy header.",
+    impactKo: "결제 위젯, 분석 도구, API 호출 또는 핵심 JS 코드가 배포 환경에서만 멈출 수 있습니다.",
+    impactEn: "Widgets, API calls, or core scripts fail silently in production even though they worked locally.",
+    actionKo: "CSP 헤더에 필요한 출처를 추가하거나 인라인 스크립트를 번들 파일·nonce 방식으로 분리하세요.",
+    actionEn: "Allowlist the required origin in your CSP directive or move inline scripts to bundled files or nonced tags."
+  },
+  {
+    id: "heavy-asset",
+    severity: "medium",
+    match: /heavy-asset|oversized (?:image|script)/i,
+    titleKo: "과도하게 큰 이미지 또는 JS 번들 파일(> 500KB)이 감지되었습니다",
+    titleEn: "Oversized image or JavaScript bundle (> 500KB) detected",
+    meaningKo: "단일 이미지나 스크립트 파일이 500KB를 초과해 모바일·저속 네트워크에서 첫 화면 로딩이 크게 느려집니다.",
+    meaningEn: "A single image or script asset exceeds 500KB, slowing down initial load and interaction on mobile networks.",
+    impactKo: "로딩 대기 시간이 길어져 첫 방문자 이탈률이 높아집니다.",
+    impactEn: "Slow downloads delay First/Largest Contentful Paint and increase bounce rate.",
+    actionKo: "이미지는 WebP/AVIF 리사이즈·압축을 적용하고, JS 번들은 코드 스플리팅·지연 로딩(dynamic import)으로 분리하세요.",
+    actionEn: "Compress/resize images to WebP/AVIF and split large JS bundles using dynamic `import()` and tree-shaking."
   },
   {
     id: "timeout",
@@ -560,6 +586,20 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `focus-outline: ${first.selector} (${first.reason})`
         : `focus-outline: ${step.domAudit.missingFocusOutlineCount} control(s) missing focus outline on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.heavyAssetCount > 0) {
+      const first = step.domAudit.heavyAssets?.[0];
+      const detail = first
+        ? `heavy-asset: ${first.resourceType} ${first.url} is ${first.bytes} bytes`
+        : `heavy-asset: ${step.domAudit.heavyAssetCount} oversized asset(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.mixedContentCount > 0) {
+      const first = step.domAudit.mixedContentItems?.[0];
+      const detail = first
+        ? `mixed-content: ${first.url} (${first.source})`
+        : `mixed-content: ${step.domAudit.mixedContentCount} insecure HTTP resource(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {

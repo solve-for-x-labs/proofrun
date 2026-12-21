@@ -303,6 +303,21 @@ function createCdpPage(client, sessionId, viewport) {
       const details = params.exceptionDetails || {};
       const text = details.exception?.description || details.text || "Uncaught exception";
       emit("pageerror", new Error(text));
+      return;
+    }
+
+    if (method === "Log.entryAdded") {
+      const entry = params.entry || {};
+      const level = String(entry.level || "").toLowerCase();
+      const source = String(entry.source || "").toLowerCase();
+      const text = String(entry.text || "").trim();
+      if (!text) return;
+      if (
+        (level === "error" && (source === "security" || source === "violation")) ||
+        /content security policy|content-security-policy|mixed content|blocked:mixed-content/i.test(text)
+      ) {
+        emit("console", { type: () => "error", text: () => text });
+      }
     }
   });
 
@@ -442,6 +457,7 @@ export function createCdpLauncher({ executablePath }) {
             client.send("Page.enable", {}, sessionId),
             client.send("Runtime.enable", {}, sessionId),
             client.send("Network.enable", {}, sessionId),
+            client.send("Log.enable", {}, sessionId).catch(() => {}),
             client.send("Emulation.setDeviceMetricsOverride", {
               width: viewport.width,
               height: viewport.height,

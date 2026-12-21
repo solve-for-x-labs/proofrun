@@ -33,6 +33,8 @@ const ISSUE_PENALTY = {
   network: 12,
   overflow: 12,
   "cls-shift": 10,
+  "mixed-content": 10,
+  "csp-violation": 10,
   console: 10,
   "diff-threshold": 10,
   "low-contrast": 8,
@@ -43,6 +45,7 @@ const ISSUE_PENALTY = {
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,
+  "heavy-asset": 6,
   "launch-meta": 5,
   "template-title": 5
 };
