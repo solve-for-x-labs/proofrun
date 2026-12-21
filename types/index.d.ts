@@ -117,6 +117,19 @@ export interface MissingFocusOutlineElement {
   rect: Rect;
 }
 
+export interface HeavyAssetElement {
+  url: string;
+  resourceType: "image" | "script";
+  bytes: number;
+  thresholdBytes: number;
+  basis: "transfer" | "decoded";
+}
+
+export interface MixedContentItem {
+  url: string;
+  source: "resource" | "dom";
+}
+
 export type FlowStep =
   | string
   | { action: "click"; selector: string }
@@ -146,6 +159,8 @@ export interface DomAudit {
   launchMetaIssueCount?: number;
   missingAltCount?: number;
   missingFocusOutlineCount?: number;
+  heavyAssetCount?: number;
+  mixedContentCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
   lowContrastElements?: LowContrastElement[];
@@ -156,6 +171,8 @@ export interface DomAudit {
   launchMetaIssues?: LaunchMetaIssue[];
   missingAltImages?: MissingAltImage[];
   missingFocusOutlines?: MissingFocusOutlineElement[];
+  heavyAssets?: HeavyAssetElement[];
+  mixedContentItems?: MixedContentItem[];
 }
 
 export type SurfaceIssueKind =
@@ -172,6 +189,9 @@ export type SurfaceIssueKind =
   | "launch-meta"
   | "missing-alt"
   | "focus-outline"
+  | "heavy-asset"
+  | "mixed-content"
+  | "csp-violation"
   | "template-title"
   | "cls-shift"
   | "hydration-mismatch"

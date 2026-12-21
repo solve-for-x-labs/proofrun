@@ -21,12 +21,82 @@ export const DEFAULT_SURFACES = [
 ];
 
 export const CLS_THRESHOLD = 0.1;
+export const HEAVY_ASSET_BYTES = 500_000;
 
 const HYDRATION_MISMATCH_RE =
   /hydration failed|didn['’]?t match the (?:server|client)|text content (?:did|does) not match|there was an error while hydrating|hydration completed but contains mismatches|hydration node mismatch|hydration mismatch|react error #(?:418|423|425)\b|minified react error #(?:418|423|425)\b/i;
 
 export function isHydrationMismatchMessage(text) {
   return HYDRATION_MISMATCH_RE.test(String(text ?? ""));
+}
+
+const MIXED_CONTENT_RE = /mixed content|blocked:mixed-content|requested an insecure/i;
+const CSP_VIOLATION_RE =
+  /content security policy|content-security-policy|violates the following (?:content security policy|csp)|refused to (?:load|execute|apply|connect|frame|create).*security policy/i;
+
+export function isMixedContentConsoleMessage(text) {
+  return MIXED_CONTENT_RE.test(String(text ?? ""));
+}
+
+export function isCspViolationMessage(text) {
+  return CSP_VIOLATION_RE.test(String(text ?? ""));
+}
+
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)(?:[?#]|$)/i;
+const SCRIPT_EXT_RE = /\.(?:m?js|cjs)(?:[?#]|$)/i;
+
+export function classifyHeavyAssets(entries, { thresholdBytes = HEAVY_ASSET_BYTES } = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const limit = Number.isFinite(Number(thresholdBytes)) && Number(thresholdBytes) > 0
+    ? Number(thresholdBytes)
+    : HEAVY_ASSET_BYTES;
+  const out = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const rawUrl = String(entry.name ?? "").trim();
+    if (!rawUrl || seen.has(rawUrl)) continue;
+    const initiator = String(entry.initiatorType ?? "").toLowerCase();
+    let resourceType = null;
+    if (initiator === "img" || initiator === "image" || IMAGE_EXT_RE.test(rawUrl)) {
+      resourceType = "image";
+    } else if (initiator === "script" || SCRIPT_EXT_RE.test(rawUrl)) {
+      resourceType = "script";
+    }
+    if (!resourceType) continue;
+    const transfer = Number(entry.transferSize ?? 0);
+    const decoded = Number(entry.decodedBodySize ?? entry.encodedBodySize ?? 0);
+    const basis = Number.isFinite(transfer) && transfer > 0 ? "transfer" : "decoded";
+    const bytes = Math.round(basis === "transfer" ? transfer : (Number.isFinite(decoded) ? decoded : 0));
+    if (bytes <= limit) continue;
+    seen.add(rawUrl);
+    out.push({
+      url: rawUrl.slice(0, 240),
+      resourceType,
+      bytes,
+      thresholdBytes: limit,
+      basis
+    });
+  }
+  out.sort((a, b) => b.bytes - a.bytes);
+  return out.slice(0, 10);
+}
+
+export function classifyMixedContent({ pageUrl = "", resourceUrls = [], domSubresourceUrls = [] } = {}) {
+  if (!String(pageUrl ?? "").trim().toLowerCase().startsWith("https://")) return [];
+  const out = [];
+  const seen = new Set();
+  const add = (rawUrl, source) => {
+    if (out.length >= 10) return;
+    const trimmed = String(rawUrl ?? "").trim();
+    if (!trimmed || !/^http:\/\//i.test(trimmed)) return;
+    if (seen.has(trimmed)) return;
+    seen.add(trimmed);
+    out.push({ url: trimmed.slice(0, 240), source });
+  };
+  for (const u of Array.isArray(resourceUrls) ? resourceUrls : []) add(u, "resource");
+  for (const u of Array.isArray(domSubresourceUrls) ? domSubresourceUrls : []) add(u, "dom");
+  return out;
 }
 
 const DEAD_LINK_JS_RE = /^javascript\s*:\s*(?:void\s*\(\s*0?\s*\)|;|false|null|undefined|return\s+false|\s)*;?$/i;
@@ -546,6 +616,8 @@ export async function capturePageSurface(browser, {
     launchMetaIssueCount: 0,
     missingAltCount: 0,
     missingFocusOutlineCount: 0,
+    heavyAssetCount: 0,
+    mixedContentCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -555,7 +627,9 @@ export async function capturePageSurface(browser, {
     deadLinks: [],
     launchMetaIssues: [],
     missingAltImages: [],
-    missingFocusOutlines: []
+    missingFocusOutlines: [],
+    heavyAssets: [],
+    mixedContentItems: []
   };
 
   try {
@@ -1173,6 +1247,31 @@ export async function capturePageSurface(browser, {
           faviconHref: favLinkEl ? favLinkEl.getAttribute("href") : null
         };
 
+        let resourceEntries = [];
+        try {
+          if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+            resourceEntries = performance.getEntriesByType("resource")
+              .slice(0, 300)
+              .map((entry) => ({
+                name: String(entry.name || ""),
+                initiatorType: String(entry.initiatorType || ""),
+                transferSize: Number(entry.transferSize || 0),
+                encodedBodySize: Number(entry.encodedBodySize || 0),
+                decodedBodySize: Number(entry.decodedBodySize || 0)
+              }));
+          }
+        } catch {}
+
+        const domSubresourceUrls = [];
+        try {
+          for (const el of document.querySelectorAll("img[src], script[src], iframe[src], link[href]")) {
+            const rawAttr = el.getAttribute("src") || el.getAttribute("href") || "";
+            if (/^http:\/\//i.test(rawAttr.trim())) {
+              domSubresourceUrls.push(rawAttr.trim());
+            }
+          }
+        } catch {}
+
         let cls = 0;
         const clsSources = [];
         try {
@@ -1243,7 +1342,7 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta };
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -1258,7 +1357,9 @@ export async function capturePageSurface(browser, {
         deadLinks: [],
         missingAltImages: [],
         missingFocusOutlines: [],
-        pageMeta: null
+        pageMeta: null,
+        resourceEntries: [],
+        domSubresourceUrls: []
       }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
@@ -1279,6 +1380,13 @@ export async function capturePageSurface(browser, {
         const launchMetaIssues = domStats.pageMeta
           ? classifyLaunchMeta({ ...domStats.pageMeta, pageUrl: finalUrl, strict: Boolean(strictLaunchMeta) })
           : [];
+        const resourceEntries = Array.isArray(domStats.resourceEntries) ? domStats.resourceEntries : [];
+        const heavyAssets = classifyHeavyAssets(resourceEntries);
+        const mixedContentItems = classifyMixedContent({
+          pageUrl: finalUrl,
+          resourceUrls: resourceEntries.map((e) => e?.name),
+          domSubresourceUrls: Array.isArray(domStats.domSubresourceUrls) ? domStats.domSubresourceUrls : []
+        });
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -1290,6 +1398,8 @@ export async function capturePageSurface(browser, {
           launchMetaIssueCount: launchMetaIssues.length,
           missingAltCount: missingAltImages.length,
           missingFocusOutlineCount: missingFocusOutlines.length,
+          heavyAssetCount: heavyAssets.length,
+          mixedContentCount: mixedContentItems.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -1299,7 +1409,9 @@ export async function capturePageSurface(browser, {
           deadLinks,
           launchMetaIssues,
           missingAltImages,
-          missingFocusOutlines
+          missingFocusOutlines,
+          heavyAssets,
+          mixedContentItems
         };
       }
 
@@ -1636,6 +1748,27 @@ export function collectSurfaceIssues(after) {
       raw: `focus-outline: ${first.selector}${first.text ? ` ("${first.text}")` : ""} (${first.reason})`
     });
   }
+  const heavyAssets = after.domAudit?.heavyAssets ?? [];
+  if (heavyAssets.length > 0) {
+    const first = heavyAssets[0];
+    const kb = Math.round(first.bytes / 1024);
+    issues.push({
+      kind: "heavy-asset",
+      titleKo: `대용량 이미지/JS 번들 감지 ${heavyAssets.length}개 (${kb}KB)`,
+      titleEn: `${heavyAssets.length} oversized ${first.resourceType} asset${heavyAssets.length === 1 ? "" : "s"} (${kb}KB)`,
+      raw: `heavy-asset: ${first.resourceType} ${first.url} is ${first.bytes} bytes (${kb}KB, ${first.basis}) > ${first.thresholdBytes}`
+    });
+  }
+  const mixedContentItems = after.domAudit?.mixedContentItems ?? [];
+  if (mixedContentItems.length > 0) {
+    const first = mixedContentItems[0];
+    issues.push({
+      kind: "mixed-content",
+      titleKo: `HTTPS 페이지 내 비보안 HTTP 리소스 ${mixedContentItems.length}개`,
+      titleEn: `${mixedContentItems.length} insecure HTTP mixed-content resource${mixedContentItems.length === 1 ? "" : "s"}`,
+      raw: `mixed-content: ${first.url} (${first.source})`
+    });
+  }
   if (isBoilerplateTitle(after.title)) {
     issues.push({
       kind: "template-title",
@@ -1679,6 +1812,20 @@ export function collectSurfaceIssues(after) {
         titleKo: "SSR 하이드레이션 불일치 감지",
         titleEn: "SSR hydration mismatch detected",
         raw: `hydration-mismatch: ${ce.text}`
+      });
+    } else if (isMixedContentConsoleMessage(ce.text)) {
+      issues.push({
+        kind: "mixed-content",
+        titleKo: "비보안 혼합 콘텐츠(Mixed Content) 차단",
+        titleEn: "Blocked insecure Mixed Content resource",
+        raw: `mixed-content: ${ce.text}`
+      });
+    } else if (isCspViolationMessage(ce.text)) {
+      issues.push({
+        kind: "csp-violation",
+        titleKo: "콘텐츠 보안 정책(CSP) 위반 차단",
+        titleEn: "Content Security Policy (CSP) violation",
+        raw: `csp-violation: ${ce.text}`
       });
     } else {
       issues.push({

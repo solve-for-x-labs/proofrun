@@ -231,6 +231,34 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const heavyAssets = surface.domAudit?.heavyAssets ?? [];
+    for (const item of heavyAssets) {
+      const kb = Math.round(Number(item.bytes ?? 0) / 1024);
+      lines.push(
+        isKo
+          ? `  - 대용량 에셋 경량화: ${item.resourceType} \`${item.url}\` (${kb}KB). 이미지는 WebP/AVIF 리사이즈·압축, JS 번들은 코드 스플리팅(\`import()\`)으로 500KB 이하로 줄이세요.`
+          : `  - Shrink oversized asset: ${item.resourceType} \`${item.url}\` (${kb}KB). Compress images to WebP/AVIF or code-split JS bundles with dynamic \`import()\` to stay <= 500KB.`
+      );
+    }
+
+    const mixedContentItems = surface.domAudit?.mixedContentItems ?? [];
+    for (const item of mixedContentItems) {
+      lines.push(
+        isKo
+          ? `  - 비보안 HTTP 리소스 교체: \`${item.url}\` (${item.source}). HTTPS 프로덕션 차단 방지를 위해 \`https://\` 주소로 변경하세요.`
+          : `  - Upgrade insecure HTTP subresource: \`${item.url}\` (${item.source}). Switch to \`https://\` so production browsers do not block it.`
+      );
+    }
+
+    const cspIssues = (surface.issues ?? []).filter((i) => i.kind === "csp-violation");
+    if (cspIssues.length > 0) {
+      lines.push(
+        isKo
+          ? "  - CSP 위반 수정: 차단된 외부 출처 또는 인라인 스크립트를 Content Security Policy 허용 목록(또는 nonce/외부 번들)에 맞게 조정하세요."
+          : "  - Fix CSP violation: Allowlist the blocked origin in your Content Security Policy header or replace blocked inline scripts with bundled modules or nonces."
+      );
+    }
+
     const clsIssues = (surface.issues ?? []).filter((i) => i.kind === "cls-shift");
     if (clsIssues.length > 0) {
       lines.push(

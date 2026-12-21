@@ -193,6 +193,8 @@
         "launchMetaIssueCount": { "type": "integer", "minimum": 0 },
         "missingAltCount": { "type": "integer", "minimum": 0 },
         "missingFocusOutlineCount": { "type": "integer", "minimum": 0 },
+        "heavyAssetCount": { "type": "integer", "minimum": 0 },
+        "mixedContentCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -349,6 +351,31 @@
               "rect": { "$ref": "#/$defs/rect" }
             }
           }
+        },
+        "heavyAssets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["url", "resourceType", "bytes", "thresholdBytes", "basis"],
+            "properties": {
+              "url": { "type": "string" },
+              "resourceType": { "type": "string", "enum": ["image", "script"] },
+              "bytes": { "type": "integer", "minimum": 0 },
+              "thresholdBytes": { "type": "integer", "minimum": 1 },
+              "basis": { "type": "string", "enum": ["transfer", "decoded"] }
+            }
+          }
+        },
+        "mixedContentItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["url", "source"],
+            "properties": {
+              "url": { "type": "string" },
+              "source": { "type": "string", "enum": ["resource", "dom"] }
+            }
+          }
         }
       }
     },
@@ -372,6 +399,9 @@
             "launch-meta",
             "missing-alt",
             "focus-outline",
+            "heavy-asset",
+            "mixed-content",
+            "csp-violation",
             "template-title",
             "cls-shift",
             "hydration-mismatch",

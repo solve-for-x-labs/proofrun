@@ -92,6 +92,10 @@ Every run produces self-contained evidence you can drop into Slack, Notion, emai
 | **WCAG 2.1 Low Contrast** | Gray-on-white or muted button text fails readability (`< 4.5:1` normal / `< 3:1` large) |
 | **Broken Copy Leak** | Raw `undefined`, `$undefined`, `NaN`, or `[object Object]` leaked into visible UI text |
 | **Dead Placeholder Links** | Visible links left as `href="#"`, empty `href=""`, or `javascript:void(0)` that go nowhere |
+| **Launch Metadata & Social Cards** | Default `vite.svg`/`react.svg`/`next.svg` favicons, `localhost`/relative `og:image`, or missing meta descriptions |
+| **Missing `alt` & Focus Rings** | Visible images missing `alt` attributes and controls suppressing `:focus-visible` outlines without a replacement ring |
+| **Oversized Images & JS Bundles** | Zero-Lighthouse `PerformanceResourceTiming` gate catching single images or JS bundles over `500KB` |
+| **Mixed Content & CSP Violations** | HTTPS pages referencing insecure `http://` subresources or triggering Content Security Policy blocks |
 | **Cumulative Layout Shift (CLS)** | Elements jump around while loading (`CLS > 0.1`), making buttons shift under users' thumbs |
 | **SSR Hydration Mismatch** | React/Next/Nuxt server HTML disagrees with client render, causing flicker or broken UI |
 | **Undersized Touch Targets** | Tiny buttons/icons `< 24×24px` (WCAG 2.5.8) that mobile users mis-tap |
