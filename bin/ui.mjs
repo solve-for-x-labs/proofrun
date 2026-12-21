@@ -36,13 +36,19 @@ function defaultDomAudit(raw) {
     smallTargetCount: d.smallTargetCount ?? 0,
     unlabeledControlCount: d.unlabeledControlCount ?? 0,
     deadLinkCount: d.deadLinkCount ?? 0,
+    launchMetaIssueCount: d.launchMetaIssueCount ?? 0,
+    missingAltCount: d.missingAltCount ?? 0,
+    missingFocusOutlineCount: d.missingFocusOutlineCount ?? 0,
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
     brokenCopyElements: Array.isArray(d.brokenCopyElements) ? d.brokenCopyElements : [],
     smallTargets: Array.isArray(d.smallTargets) ? d.smallTargets : [],
     unlabeledControls: Array.isArray(d.unlabeledControls) ? d.unlabeledControls : [],
-    deadLinks: Array.isArray(d.deadLinks) ? d.deadLinks : []
+    deadLinks: Array.isArray(d.deadLinks) ? d.deadLinks : [],
+    launchMetaIssues: Array.isArray(d.launchMetaIssues) ? d.launchMetaIssues : [],
+    missingAltImages: Array.isArray(d.missingAltImages) ? d.missingAltImages : [],
+    missingFocusOutlines: Array.isArray(d.missingFocusOutlines) ? d.missingFocusOutlines : []
   };
 }
 
@@ -455,6 +461,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     } catch (e) {}
   </script>
   <title>ProofRun Studio</title>
+  <meta name="description" content="Local ProofRun QA Studio for visual diffs, DOM audits, and 1-click AI fix prompts.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -587,9 +594,9 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     }
     .url-field {
       flex: 1 1 0; min-width: 0; min-block-size: 36px; border: 0; background: transparent; color: var(--ink);
-      font: inherit; font-size: 14px; padding: 8px 4px; outline: none;
+      font: inherit; font-size: 14px; padding: 8px 6px; border-radius: 8px;
     }
-    .url-field:focus-visible { outline: none; }
+    .url-field:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
     .url-field::placeholder { color: var(--ink-3); }
     .swap-sep { color: var(--ink-3); font-weight: 600; flex-shrink: 0; user-select: none; }
 

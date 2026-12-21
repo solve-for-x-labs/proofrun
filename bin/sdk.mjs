@@ -113,6 +113,27 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.deadLinkCount: must match deadLinks.length`);
         }
       }
+      if (d.launchMetaIssues !== undefined) {
+        if (!Array.isArray(d.launchMetaIssues)) {
+          errors.push(`${prefix}.domAudit.launchMetaIssues: expected array`);
+        } else if (d.launchMetaIssueCount !== undefined && d.launchMetaIssueCount !== d.launchMetaIssues.length) {
+          errors.push(`${prefix}.domAudit.launchMetaIssueCount: must match launchMetaIssues.length`);
+        }
+      }
+      if (d.missingAltImages !== undefined) {
+        if (!Array.isArray(d.missingAltImages)) {
+          errors.push(`${prefix}.domAudit.missingAltImages: expected array`);
+        } else if (d.missingAltCount !== undefined && d.missingAltCount !== d.missingAltImages.length) {
+          errors.push(`${prefix}.domAudit.missingAltCount: must match missingAltImages.length`);
+        }
+      }
+      if (d.missingFocusOutlines !== undefined) {
+        if (!Array.isArray(d.missingFocusOutlines)) {
+          errors.push(`${prefix}.domAudit.missingFocusOutlines: expected array`);
+        } else if (d.missingFocusOutlineCount !== undefined && d.missingFocusOutlineCount !== d.missingFocusOutlines.length) {
+          errors.push(`${prefix}.domAudit.missingFocusOutlineCount: must match missingFocusOutlines.length`);
+        }
+      }
     }
   }
   if (surface.cls !== undefined && (typeof surface.cls !== "number" || surface.cls < 0)) {

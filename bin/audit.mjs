@@ -41,6 +41,9 @@ const ISSUE_PENALTY = {
   "text-clipped": 8,
   "broken-image": 8,
   "small-target": 6,
+  "missing-alt": 6,
+  "focus-outline": 6,
+  "launch-meta": 5,
   "template-title": 5
 };
 

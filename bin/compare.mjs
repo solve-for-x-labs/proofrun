@@ -40,6 +40,110 @@ export function classifyDeadLinkHref(rawHref) {
   return null;
 }
 
+const DEFAULT_FAVICON_RE = /(?:^|\/)(?:vite|react|next)\.svg(?:[?#]|$)/i;
+
+export function isLocalhostUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl ?? ""));
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.endsWith(".local")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function classifyLaunchMeta({
+  pageUrl = "",
+  ogImage = null,
+  hasOgImageMeta = false,
+  description = null,
+  hasDescriptionMeta = false,
+  faviconHref = null,
+  hasFaviconLink = false,
+  strict = false
+} = {}) {
+  const issues = [];
+  const checkMissing = Boolean(strict) || (Boolean(pageUrl) && !isLocalhostUrl(pageUrl));
+
+  const trimmedOg = String(ogImage ?? "").trim();
+  if (hasOgImageMeta && trimmedOg) {
+    if (!/^https?:\/\//i.test(trimmedOg)) {
+      issues.push({
+        check: "og:image",
+        selector: 'meta[property="og:image"]',
+        value: trimmedOg.slice(0, 200),
+        reason: "relative-og-image"
+      });
+    } else if (isLocalhostUrl(trimmedOg)) {
+      issues.push({
+        check: "og:image",
+        selector: 'meta[property="og:image"]',
+        value: trimmedOg.slice(0, 200),
+        reason: "localhost-og-image"
+      });
+    }
+  } else if (hasOgImageMeta && !trimmedOg) {
+    issues.push({
+      check: "og:image",
+      selector: 'meta[property="og:image"]',
+      value: "",
+      reason: "relative-og-image"
+    });
+  } else if (checkMissing) {
+    issues.push({
+      check: "og:image",
+      selector: 'meta[property="og:image"]',
+      value: "",
+      reason: "missing-og-image"
+    });
+  }
+
+  const trimmedDesc = String(description ?? "").trim();
+  if (hasDescriptionMeta && !trimmedDesc) {
+    issues.push({
+      check: "description",
+      selector: 'meta[name="description"]',
+      value: "",
+      reason: "empty-description"
+    });
+  } else if (!hasDescriptionMeta && checkMissing) {
+    issues.push({
+      check: "description",
+      selector: 'meta[name="description"]',
+      value: "",
+      reason: "missing-description"
+    });
+  }
+
+  const trimmedFav = String(faviconHref ?? "").trim();
+  if (hasFaviconLink && trimmedFav) {
+    if (DEFAULT_FAVICON_RE.test(trimmedFav)) {
+      issues.push({
+        check: "favicon",
+        selector: 'link[rel*="icon"]',
+        value: trimmedFav.slice(0, 200),
+        reason: "default-favicon"
+      });
+    }
+  } else if (checkMissing) {
+    issues.push({
+      check: "favicon",
+      selector: 'link[rel*="icon"]',
+      value: "",
+      reason: "missing-favicon"
+    });
+  }
+
+  return issues;
+}
+
 export function computeClsFromEntries(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   let maxSession = 0;
@@ -376,7 +480,8 @@ export async function capturePageSurface(browser, {
   flowSteps = [],
   colorScheme = null,
   extraHeaders = {},
-  cookies = []
+  cookies = [],
+  strictLaunchMeta = false
 }) {
   const started = Date.now();
   const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
@@ -438,13 +543,19 @@ export async function capturePageSurface(browser, {
     smallTargetCount: 0,
     unlabeledControlCount: 0,
     deadLinkCount: 0,
+    launchMetaIssueCount: 0,
+    missingAltCount: 0,
+    missingFocusOutlineCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
     brokenCopyElements: [],
     smallTargets: [],
     unlabeledControls: [],
-    deadLinks: []
+    deadLinks: [],
+    launchMetaIssues: [],
+    missingAltImages: [],
+    missingFocusOutlines: []
   };
 
   try {
@@ -911,6 +1022,157 @@ export async function capturePageSurface(browser, {
           });
         }
 
+        const missingAltImages = [];
+        for (const img of imgs) {
+          if (missingAltImages.length >= 10) break;
+          const rawSrc = img.getAttribute("src") || img.getAttribute("srcset") || "";
+          if (!rawSrc.trim()) continue;
+          if (img.closest("dialog:not([open]), [hidden]")) continue;
+          if (img.getAttribute("aria-hidden") === "true") continue;
+          const imgRole = String(img.getAttribute("role") ?? "").trim().toLowerCase();
+          if (imgRole === "presentation" || imgRole === "none") continue;
+          if (img.hasAttribute("alt")) continue;
+          const rect = img.getBoundingClientRect();
+          const style = window.getComputedStyle(img);
+          if (!isVisible(img, style, rect) || hasHiddenAncestor(img)) continue;
+          missingAltImages.push({
+            tag: "img",
+            selector: describeEl(img),
+            src: rawSrc.trim().slice(0, 160),
+            rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+          });
+        }
+
+        const focusKillRules = [];
+        const focusReplaceRules = [];
+        const splitSelectors = (selectorText) => {
+          const parts = [];
+          let buf = "";
+          let depth = 0;
+          for (let i = 0; i < selectorText.length; i += 1) {
+            const ch = selectorText[i];
+            if (ch === "(" || ch === "[") depth += 1;
+            else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
+            if (ch === "," && depth === 0) {
+              if (buf.trim()) parts.push(buf.trim());
+              buf = "";
+            } else {
+              buf += ch;
+            }
+          }
+          if (buf.trim()) parts.push(buf.trim());
+          return parts;
+        };
+        const collectFocusRules = (ruleList) => {
+          for (const rule of ruleList || []) {
+            if (rule.type === 1 && rule.selectorText && rule.style) {
+              const st = rule.style;
+              const rawOutline = String(st.getPropertyValue("outline") || "").trim().toLowerCase();
+              const rawOutlineStyle = String(st.getPropertyValue("outline-style") || "").trim().toLowerCase();
+              const rawOutlineWidth = String(st.getPropertyValue("outline-width") || "").trim().toLowerCase();
+              const rawBoxShadow = String(st.getPropertyValue("box-shadow") || "").trim().toLowerCase();
+              const rawBorderColor = String(st.getPropertyValue("border-color") || "").trim();
+              const rawTwRing = String(st.getPropertyValue("--tw-ring-shadow") || "").trim();
+              const kills =
+                rawOutlineStyle === "none" ||
+                rawOutlineWidth === "0px" ||
+                rawOutlineWidth === "0" ||
+                rawOutline === "none" ||
+                rawOutline === "0";
+              const restoresOutline =
+                Boolean(rawOutlineStyle) &&
+                rawOutlineStyle !== "none" &&
+                rawOutlineWidth !== "0px" &&
+                rawOutlineWidth !== "0";
+              const replaces =
+                (Boolean(rawBoxShadow) && rawBoxShadow !== "none") ||
+                Boolean(rawBorderColor) ||
+                Boolean(rawTwRing) ||
+                restoresOutline;
+              if (!kills && !replaces) continue;
+              for (const part of splitSelectors(rule.selectorText)) {
+                if (!/:focus(?:-visible)?\b/.test(part) || /:focus-within\b/.test(part)) continue;
+                const baseSel = part.replace(/:focus-visible\b|:focus\b/g, "").trim() || "*";
+                if (kills && !replaces) focusKillRules.push(baseSel);
+                if (replaces) focusReplaceRules.push(baseSel);
+              }
+            } else if (rule.cssRules) {
+              if (rule.type === 4 && rule.conditionText) {
+                try {
+                  if (!window.matchMedia(rule.conditionText).matches) continue;
+                } catch {}
+              }
+              collectFocusRules(rule.cssRules);
+            }
+          }
+        };
+        try {
+          for (const sheet of document.styleSheets || []) {
+            try {
+              collectFocusRules(sheet.cssRules);
+            } catch {}
+          }
+        } catch {}
+
+        const matchesAnySel = (el, selectors) => {
+          for (const sel of selectors) {
+            try {
+              if (el.matches(sel)) return true;
+            } catch {}
+          }
+          return false;
+        };
+
+        const missingFocusOutlines = [];
+        const focusNodes = [...document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])')];
+        for (const el of focusNodes) {
+          if (missingFocusOutlines.length >= 10) break;
+          if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width < 4 || rect.height < 4) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity || "1") === 0) continue;
+          if (hasHiddenAncestor(el)) continue;
+
+          const inlineStyle = String(el.style?.outlineStyle ?? "").toLowerCase();
+          const inlineWidth = String(el.style?.outlineWidth ?? "").toLowerCase();
+          const inlineOutline = String(el.style?.outline ?? "").trim().toLowerCase();
+          const inlineKilled =
+            inlineStyle === "none" ||
+            inlineWidth === "0px" ||
+            inlineWidth === "0" ||
+            inlineOutline === "none" ||
+            inlineOutline === "0";
+          const cssKilled = !inlineKilled && matchesAnySel(el, focusKillRules);
+          if (!inlineKilled && !cssKilled) continue;
+
+          const hasBoxShadow =
+            (String(el.style?.boxShadow ?? "").trim() !== "" && String(el.style?.boxShadow ?? "").trim() !== "none") ||
+            (style.boxShadow && style.boxShadow !== "none");
+          const hasCssReplacement = matchesAnySel(el, focusReplaceRules);
+          if (hasBoxShadow || hasCssReplacement) continue;
+
+          missingFocusOutlines.push({
+            tag: el.tagName.toLowerCase(),
+            selector: describeEl(el),
+            text: String(el.innerText ?? el.value ?? el.getAttribute("aria-label") ?? "").trim().replace(/\s+/g, " ").slice(0, 60),
+            reason: inlineKilled ? "inline-outline-none" : "css-focus-outline-none",
+            rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+          });
+        }
+
+        const ogMetaEl = document.querySelector('meta[property="og:image"]');
+        const descMetaEl = document.querySelector('meta[name="description"]');
+        const favLinkEl = document.querySelector('link[rel~="icon"], link[rel="shortcut icon"], link[rel*="icon"]');
+        const pageMeta = {
+          hasOgImageMeta: Boolean(ogMetaEl),
+          ogImage: ogMetaEl ? ogMetaEl.getAttribute("content") : null,
+          hasDescriptionMeta: Boolean(descMetaEl),
+          description: descMetaEl ? descMetaEl.getAttribute("content") : null,
+          hasFaviconLink: Boolean(favLinkEl),
+          faviconHref: favLinkEl ? favLinkEl.getAttribute("href") : null
+        };
+
         let cls = 0;
         const clsSources = [];
         try {
@@ -981,7 +1243,7 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks };
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -993,7 +1255,10 @@ export async function capturePageSurface(browser, {
         brokenCopyElements: [],
         smallTargets: [],
         unlabeledControls: [],
-        deadLinks: []
+        deadLinks: [],
+        missingAltImages: [],
+        missingFocusOutlines: [],
+        pageMeta: null
       }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
@@ -1009,6 +1274,11 @@ export async function capturePageSurface(browser, {
         const smallTargets = Array.isArray(domStats.smallTargets) ? domStats.smallTargets : [];
         const unlabeledControls = Array.isArray(domStats.unlabeledControls) ? domStats.unlabeledControls : [];
         const deadLinks = Array.isArray(domStats.deadLinks) ? domStats.deadLinks : [];
+        const missingAltImages = Array.isArray(domStats.missingAltImages) ? domStats.missingAltImages : [];
+        const missingFocusOutlines = Array.isArray(domStats.missingFocusOutlines) ? domStats.missingFocusOutlines : [];
+        const launchMetaIssues = domStats.pageMeta
+          ? classifyLaunchMeta({ ...domStats.pageMeta, pageUrl: finalUrl, strict: Boolean(strictLaunchMeta) })
+          : [];
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -1017,13 +1287,19 @@ export async function capturePageSurface(browser, {
           smallTargetCount: smallTargets.length,
           unlabeledControlCount: unlabeledControls.length,
           deadLinkCount: deadLinks.length,
+          launchMetaIssueCount: launchMetaIssues.length,
+          missingAltCount: missingAltImages.length,
+          missingFocusOutlineCount: missingFocusOutlines.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
           brokenCopyElements,
           smallTargets,
           unlabeledControls,
-          deadLinks
+          deadLinks,
+          launchMetaIssues,
+          missingAltImages,
+          missingFocusOutlines
         };
       }
 
@@ -1328,6 +1604,36 @@ export function collectSurfaceIssues(after) {
       titleKo: `죽은 플레이스홀더 링크 ${deadLinks.length}개`,
       titleEn: `${deadLinks.length} dead placeholder link${deadLinks.length === 1 ? "" : "s"}`,
       raw: `dead-link: ${first.selector}${first.text ? ` ("${first.text}")` : ""} has placeholder href="${first.href}" (${first.reason})`
+    });
+  }
+  const launchMetaIssues = after.domAudit?.launchMetaIssues ?? [];
+  if (launchMetaIssues.length > 0) {
+    const first = launchMetaIssues[0];
+    issues.push({
+      kind: "launch-meta",
+      titleKo: `배포 메타/공유 카드 설정 누락 ${launchMetaIssues.length}개`,
+      titleEn: `${launchMetaIssues.length} launch metadata / social preview issue${launchMetaIssues.length === 1 ? "" : "s"}`,
+      raw: `launch-meta: ${first.selector} (${first.reason})${first.value ? ` value="${first.value}"` : ""}`
+    });
+  }
+  const missingAltImages = after.domAudit?.missingAltImages ?? [];
+  if (missingAltImages.length > 0) {
+    const first = missingAltImages[0];
+    issues.push({
+      kind: "missing-alt",
+      titleKo: `대체 텍스트(alt) 누락 이미지 ${missingAltImages.length}개`,
+      titleEn: `${missingAltImages.length} image${missingAltImages.length === 1 ? "" : "s"} missing alt attribute`,
+      raw: `missing-alt: ${first.selector}${first.src ? ` src="${first.src}"` : ""} missing alt attribute`
+    });
+  }
+  const missingFocusOutlines = after.domAudit?.missingFocusOutlines ?? [];
+  if (missingFocusOutlines.length > 0) {
+    const first = missingFocusOutlines[0];
+    issues.push({
+      kind: "focus-outline",
+      titleKo: `키보드 포커스 테두리 제거됨 ${missingFocusOutlines.length}개`,
+      titleEn: `${missingFocusOutlines.length} control${missingFocusOutlines.length === 1 ? "" : "s"} with removed focus outline`,
+      raw: `focus-outline: ${first.selector}${first.text ? ` ("${first.text}")` : ""} (${first.reason})`
     });
   }
   if (isBoilerplateTitle(after.title)) {
