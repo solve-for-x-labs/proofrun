@@ -344,6 +344,45 @@ const RULES = [
     actionEn: "Replace `<title>` in `index.html` or route metadata with your real product and page name."
   },
   {
+    id: "launch-meta",
+    severity: "medium",
+    match: /launch-meta|default-favicon|missing-favicon|missing-og-image|localhost-og-image|relative-og-image|missing-description|empty-description/i,
+    titleKo: "배포용 메타 태그·공유 카드(`og:image`) 또는 기본 파비콘 설정이 잘못되었습니다",
+    titleEn: "Launch metadata, social share image (`og:image`), or favicon needs fixing",
+    meaningKo: "Slack·X·카카오톡 링크 미리보기 이미지(`og:image`)가 빠졌거나 `localhost`/상대 경로로 남아 있거나, `vite.svg` 기본 파비콘·빈 설명 태그가 남아 있습니다.",
+    meaningEn: "Social preview `og:image` is missing, points to localhost, or uses a relative path, or starter favicon (`vite.svg`) / meta description is misconfigured.",
+    impactKo: "외부에 서비스 링크를 공유할 때 썸네일이 깨지거나 검색 결과에 미완성 앱처럼 노출됩니다.",
+    impactEn: "Shared links on Slack, X, or chat apps show broken or blank cards and hurt launch credibility.",
+    actionKo: "절대 HTTPS `og:image` URL, 고유한 `favicon`, 서비스 설명 `<meta name=\"description\">`을 추가하세요.",
+    actionEn: "Set an absolute HTTPS `og:image` URL, a custom favicon, and a concise `<meta name=\"description\">`."
+  },
+  {
+    id: "missing-alt",
+    severity: "medium",
+    match: /missing-alt|missing alt attribute/i,
+    titleKo: "이미지에 대체 텍스트(`alt`) 속성이 빠져 있습니다",
+    titleEn: "Visible image is missing an `alt` attribute",
+    meaningKo: "화면에 표시되는 의미 있는 `<img>` 요소에 `alt` 속성이 선언되지 않았습니다.",
+    meaningEn: "A visible non-decorative `<img>` element has no `alt` attribute.",
+    impactKo: "스크린 리더 사용자가 이미지 내용을 알 수 없고, 이미지 로딩 실패 시 빈 깨진 아이콘만 보입니다.",
+    impactEn: "Screen reader users cannot understand the image, and broken loads show no fallback text.",
+    actionKo: "내용을 설명하는 `alt=\"...\"`를 추가하거나, 순수 장식용 이미지라면 `alt=\"\"`를 명시하세요.",
+    actionEn: "Add descriptive `alt=\"...\"` text, or explicitly set `alt=\"\"` for purely decorative images."
+  },
+  {
+    id: "focus-outline",
+    severity: "medium",
+    match: /focus-outline|inline-outline-none|css-focus-outline-none/i,
+    titleKo: "키보드 포커스 테두리(`outline: none`)가 대체 표시 없이 제거되었습니다",
+    titleEn: "Keyboard focus outline removed without a visible replacement",
+    meaningKo: "버튼·링크·입력창에 `outline: none`이 적용되었는데 `box-shadow`나 `:focus-visible` 대체 링이 없습니다.",
+    meaningEn: "A focusable control sets `outline: none` / `0` with no visible `box-shadow` or `:focus-visible` ring.",
+    impactKo: "키보드(`Tab`) 사용자가 현재 어느 버튼에 포커스가 있는지 볼 수 없어 WCAG 접근성 기준을 위반합니다.",
+    impactEn: "Keyboard users cannot see which control is focused, failing WCAG focus-visible requirements.",
+    actionKo: "`outline: none`을 제거하거나 `:focus-visible { outline: 2px solid ...; box-shadow: ...; }` 스타일을 추가하세요.",
+    actionEn: "Restore the default outline or add a clear `:focus-visible` outline or `box-shadow` ring."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
@@ -500,6 +539,27 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `unlabeled-control: ${first.selector} (${first.role}) missing accessible name`
         : `unlabeled-control: ${step.domAudit.unlabeledControlCount} unlabeled interactive control(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.launchMetaIssueCount > 0) {
+      const first = step.domAudit.launchMetaIssues?.[0];
+      const detail = first
+        ? `launch-meta: ${first.selector} (${first.reason})${first.value ? ` value="${first.value}"` : ""}`
+        : `launch-meta: ${step.domAudit.launchMetaIssueCount} launch metadata issue(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.missingAltCount > 0) {
+      const first = step.domAudit.missingAltImages?.[0];
+      const detail = first
+        ? `missing-alt: ${first.selector}${first.src ? ` src="${first.src}"` : ""} missing alt attribute`
+        : `missing-alt: ${step.domAudit.missingAltCount} image(s) missing alt attribute on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.missingFocusOutlineCount > 0) {
+      const first = step.domAudit.missingFocusOutlines?.[0];
+      const detail = first
+        ? `focus-outline: ${first.selector} (${first.reason})`
+        : `focus-outline: ${step.domAudit.missingFocusOutlineCount} control(s) missing focus outline on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {

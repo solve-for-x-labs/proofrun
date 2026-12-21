@@ -204,6 +204,33 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const launchMetaIssues = surface.domAudit?.launchMetaIssues ?? [];
+    for (const item of launchMetaIssues) {
+      lines.push(
+        isKo
+          ? `  - 배포 메타/파비콘 수정: \`${item.selector}\` (${item.reason}${item.value ? `, 현재값: "${item.value}"` : ""}). 절대 HTTPS \`og:image\`, 고유 파비콘, 비어 있지 않은 \`meta[name="description"]\`을 설정하세요.`
+          : `  - Fix launch metadata: \`${item.selector}\` (${item.reason}${item.value ? `, value="${item.value}"` : ""}). Set an absolute HTTPS \`og:image\`, a custom favicon, and a non-empty \`meta[name="description"]\`.`
+      );
+    }
+
+    const missingAltImages = surface.domAudit?.missingAltImages ?? [];
+    for (const item of missingAltImages) {
+      lines.push(
+        isKo
+          ? `  - 이미지 alt 속성 추가: \`${item.selector}\`${item.src ? ` (src="${item.src}")` : ""}에 \`alt\` 속성이 없습니다. 설명 텍스트를 넣거나 장식용이면 \`alt=""\`를 명시하세요.`
+          : `  - Add image \`alt\` attribute: \`${item.selector}\`${item.src ? ` (src="${item.src}")` : ""} is missing \`alt\`. Add descriptive text or \`alt=""\` if purely decorative.`
+      );
+    }
+
+    const missingFocusOutlines = surface.domAudit?.missingFocusOutlines ?? [];
+    for (const item of missingFocusOutlines) {
+      lines.push(
+        isKo
+          ? `  - 키보드 포커스 링 복구: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}가 대체 표시 없이 포커스 아웃라인을 숨겼습니다 (${item.reason}). \`:focus-visible\` 아웃라인 또는 \`box-shadow\` 링을 추가하세요.`
+          : `  - Restore keyboard focus ring: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} suppresses outline without a replacement (${item.reason}). Add a visible \`:focus-visible\` outline or \`box-shadow\` ring.`
+      );
+    }
+
     const clsIssues = (surface.issues ?? []).filter((i) => i.kind === "cls-shift");
     if (clsIssues.length > 0) {
       lines.push(

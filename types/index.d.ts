@@ -88,6 +88,35 @@ export interface DeadLinkElement {
   rect: Rect;
 }
 
+export interface LaunchMetaIssue {
+  check: string;
+  selector: string;
+  value: string;
+  reason:
+    | "default-favicon"
+    | "missing-favicon"
+    | "missing-description"
+    | "empty-description"
+    | "missing-og-image"
+    | "localhost-og-image"
+    | "relative-og-image";
+}
+
+export interface MissingAltImage {
+  tag: string;
+  selector: string;
+  src?: string;
+  rect: Rect;
+}
+
+export interface MissingFocusOutlineElement {
+  tag: string;
+  selector: string;
+  text?: string;
+  reason: "inline-outline-none" | "css-focus-outline-none";
+  rect: Rect;
+}
+
 export type FlowStep =
   | string
   | { action: "click"; selector: string }
@@ -114,6 +143,9 @@ export interface DomAudit {
   smallTargetCount?: number;
   unlabeledControlCount?: number;
   deadLinkCount?: number;
+  launchMetaIssueCount?: number;
+  missingAltCount?: number;
+  missingFocusOutlineCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
   lowContrastElements?: LowContrastElement[];
@@ -121,6 +153,9 @@ export interface DomAudit {
   smallTargets?: SmallTargetElement[];
   unlabeledControls?: UnlabeledControlElement[];
   deadLinks?: DeadLinkElement[];
+  launchMetaIssues?: LaunchMetaIssue[];
+  missingAltImages?: MissingAltImage[];
+  missingFocusOutlines?: MissingFocusOutlineElement[];
 }
 
 export type SurfaceIssueKind =
@@ -134,6 +169,9 @@ export type SurfaceIssueKind =
   | "small-target"
   | "unlabeled-control"
   | "dead-link"
+  | "launch-meta"
+  | "missing-alt"
+  | "focus-outline"
   | "template-title"
   | "cls-shift"
   | "hydration-mismatch"

@@ -190,6 +190,9 @@
         "smallTargetCount": { "type": "integer", "minimum": 0 },
         "unlabeledControlCount": { "type": "integer", "minimum": 0 },
         "deadLinkCount": { "type": "integer", "minimum": 0 },
+        "launchMetaIssueCount": { "type": "integer", "minimum": 0 },
+        "missingAltCount": { "type": "integer", "minimum": 0 },
+        "missingFocusOutlineCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -295,6 +298,57 @@
               "rect": { "$ref": "#/$defs/rect" }
             }
           }
+        },
+        "launchMetaIssues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["check", "selector", "value", "reason"],
+            "properties": {
+              "check": { "type": "string" },
+              "selector": { "type": "string" },
+              "value": { "type": "string" },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "default-favicon",
+                  "missing-favicon",
+                  "missing-description",
+                  "empty-description",
+                  "missing-og-image",
+                  "localhost-og-image",
+                  "relative-og-image"
+                ]
+              }
+            }
+          }
+        },
+        "missingAltImages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "src": { "type": "string" },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
+        },
+        "missingFocusOutlines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "reason"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "reason": { "type": "string", "enum": ["inline-outline-none", "css-focus-outline-none"] },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
         }
       }
     },
@@ -315,6 +369,9 @@
             "small-target",
             "unlabeled-control",
             "dead-link",
+            "launch-meta",
+            "missing-alt",
+            "focus-outline",
             "template-title",
             "cls-shift",
             "hydration-mismatch",
