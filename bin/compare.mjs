@@ -2409,14 +2409,26 @@ export async function postPrComment({
 
   let uploaded = null;
   let finalMarkdown = markdown;
+  const isSiteAudit = manifest?.kind === "proofrun-site-audit";
   if (attach) {
     if (!manifest) {
-      throw new Error("compare manifest is required when attach is enabled.");
+      throw new Error("compare or audit manifest is required when attach is enabled.");
     }
-    uploaded = await uploadPrVisualAssets({ manifest, comparePath, repo: absRepo, pr, assetTag, runGh: ghExec });
-    finalMarkdown = buildPrCommentMarkdown(manifest, { lang, imageUrls: uploaded.imageUrls });
+    if (isSiteAudit) {
+      const { buildAuditPrMarkdown, uploadAuditPrVisualAssets } = await import("./audit.mjs");
+      uploaded = await uploadAuditPrVisualAssets({ manifest, auditPath: comparePath, repo: absRepo, pr, assetTag, runGh: ghExec });
+      finalMarkdown = buildAuditPrMarkdown(manifest, { lang, imageUrls: uploaded.imageUrls });
+    } else {
+      uploaded = await uploadPrVisualAssets({ manifest, comparePath, repo: absRepo, pr, assetTag, runGh: ghExec });
+      finalMarkdown = buildPrCommentMarkdown(manifest, { lang, imageUrls: uploaded.imageUrls });
+    }
   } else if (!finalMarkdown && manifest) {
-    finalMarkdown = buildPrCommentMarkdown(manifest, { lang });
+    if (isSiteAudit) {
+      const { buildAuditPrMarkdown } = await import("./audit.mjs");
+      finalMarkdown = buildAuditPrMarkdown(manifest, { lang });
+    } else {
+      finalMarkdown = buildPrCommentMarkdown(manifest, { lang });
+    }
   }
 
   const args = ["pr", "comment"];

@@ -85,18 +85,20 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   <img src="docs/assets/diff-regions.png" alt="YIQ 안티앨리어싱 필터가 적용된 ProofRun 다중 구역 차이 히트맵" width="100%">
 </p>
 
-#### 3. GitHub Actions (제로 설치 PR 시각 증거)
-`ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전체 예시: [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)
+#### 3. GitHub Actions (제로 설치 PR 시각 증거 · `compare` & `audit`)
+`ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전후 비교([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml))와 사이트 전체 건강 점수 + 결함 핀 주석 감사([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml))를 모두 지원합니다:
 
 ```yaml
 - uses: solve-for-x-labs/proofrun@v1
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
-    before-url: https://your-prod.example.com
+    mode: audit # 또는 before-url과 함께 compare(기본값)
     after-url: https://your-preview.example.com
-    freeze-animations: "true"
-    ignore-aa: "true"
+    sitemap: "true"
+    explore: "true"
+    themes: "light,dark"
+    min-score: "85"
     post-comment: "true"
     attach: "true"
 ```

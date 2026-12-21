@@ -2,7 +2,16 @@
  * Official zero-dependency programmatic SDK for ProofRun & Open Proof Bundle Protocol (PBP v1).
  */
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
-import { computeHealthScore, normalizeRoutes, runSiteAudit } from "./audit.mjs";
+import {
+  buildAuditPrMarkdown,
+  computeHealthScore,
+  discoverSitemapRoutes,
+  normalizeMinScore,
+  normalizeRoutes,
+  parseSitemapXml,
+  runSiteAudit,
+  uploadAuditPrVisualAssets
+} from "./audit.mjs";
 import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
@@ -259,7 +268,12 @@ export {
   buildFixPrompt as compileFixPrompt,
   normalizeTargetTool,
   normalizeRoutes,
+  normalizeMinScore,
+  parseSitemapXml,
+  discoverSitemapRoutes,
   computeHealthScore,
+  buildAuditPrMarkdown,
+  uploadAuditPrVisualAssets,
   buildPrCommentMarkdown,
   analyzePngPixels as inspectPng,
   diffPngBuffers as diffPng,

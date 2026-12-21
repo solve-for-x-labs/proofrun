@@ -90,12 +90,47 @@ export function validateProofRunConfig(raw) {
       : raw.routes.split(",").map((r) => r.trim()).filter(Boolean);
   }
   if (raw.discover !== undefined) out.discover = Boolean(raw.discover);
+  if (raw.sitemap !== undefined && raw.sitemap !== null) {
+    if (typeof raw.sitemap === "boolean") {
+      out.sitemap = raw.sitemap;
+    } else if (typeof raw.sitemap === "string" && raw.sitemap.trim()) {
+      out.sitemap = raw.sitemap.trim();
+    } else {
+      throw new Error("proofrun.config.json: `sitemap` must be a boolean or non-empty URL/path string.");
+    }
+  }
   if (raw.maxRoutes !== undefined) {
     const n = Number(raw.maxRoutes);
     if (!Number.isInteger(n) || n < 1 || n > 20) {
       throw new Error("proofrun.config.json: `maxRoutes` must be an integer between 1 and 20.");
     }
     out.maxRoutes = n;
+  }
+  if (raw.minScore !== undefined && raw.minScore !== null) {
+    const n = Number(raw.minScore);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      throw new Error("proofrun.config.json: `minScore` must be a number between 0 and 100.");
+    }
+    out.minScore = Math.round(n);
+  }
+  if (raw.explore !== undefined) out.explore = Boolean(raw.explore);
+  if (raw.maxExploreStates !== undefined) {
+    const n = Number(raw.maxExploreStates);
+    if (!Number.isInteger(n) || n < 1 || n > 10) {
+      throw new Error("proofrun.config.json: `maxExploreStates` must be an integer between 1 and 10.");
+    }
+    out.maxExploreStates = n;
+  }
+  if (raw.themes !== undefined && raw.themes !== null) {
+    const list = Array.isArray(raw.themes)
+      ? raw.themes.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
+      : (typeof raw.themes === "string"
+        ? raw.themes.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean)
+        : null);
+    if (!list || list.some((t) => t !== "light" && t !== "dark")) {
+      throw new Error('proofrun.config.json: `themes` must contain only "light" and/or "dark".');
+    }
+    out.themes = [...new Set(list)];
   }
   if (raw.mobile !== undefined) out.mobile = Boolean(raw.mobile);
   if (raw.fullPage !== undefined) out.fullPage = Boolean(raw.fullPage);

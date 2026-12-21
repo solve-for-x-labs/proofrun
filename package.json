@@ -85,9 +85,6 @@
     "human-in-the-loop",
     "developer-tools"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "test": "node --test packages/analyzers/test/*.test.mjs packages/forecast/test/*.test.mjs test/*.test.mjs",

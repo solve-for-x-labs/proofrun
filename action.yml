@@ -6,13 +6,49 @@ branding:
   color: "blue"
 
 inputs:
+  mode:
+    description: "Verification mode: 'compare' (default Before/After diff) or 'audit' (multi-route Site Health Score + Annotated Defect PNGs)."
+    required: false
+    default: "compare"
   before-url:
-    description: "Optional Before URL to compare against. Omit to compare against a saved baseline."
+    description: "Optional Before URL to compare against. Omit to compare against a saved baseline (in compare mode) or audit a single live site (in audit mode)."
     required: false
     default: ""
   after-url:
-    description: "Target After URL to capture and verify."
+    description: "Target After URL (or site URL in audit mode) to capture and verify."
     required: true
+  routes:
+    description: "Optional comma-separated same-origin routes for audit mode (e.g. '/,/pricing,/docs')."
+    required: false
+    default: ""
+  discover:
+    description: "Auto-discover same-origin links from the entry page in audit mode."
+    required: false
+    default: "false"
+  sitemap:
+    description: "Auto-discover same-origin routes from /sitemap.xml ('true') or a custom same-origin sitemap path in audit mode."
+    required: false
+    default: "false"
+  max-routes:
+    description: "Maximum routes to audit when discover or sitemap is enabled (1-20)."
+    required: false
+    default: "5"
+  min-score:
+    description: "Optional Health Score CI gate threshold (0-100) in audit mode. Passes if healthScore >= min-score."
+    required: false
+    default: ""
+  explore:
+    description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, disclosures, menus) in audit mode."
+    required: false
+    default: "false"
+  max-explore:
+    description: "Maximum interactive states to auto-explore per route in audit mode (1-10)."
+    required: false
+    default: "4"
+  themes:
+    description: "Optional comma-separated theme matrix for audit mode (e.g. 'light,dark')."
+    required: false
+    default: ""
   baseline:
     description: "Optional path to a saved baseline.json when before-url is omitted."
     required: false
@@ -22,9 +58,9 @@ inputs:
     required: false
     default: "."
   out:
-    description: "Output directory for compare.json, report.html, pr-comment.md, and screenshots."
+    description: "Output directory (defaults to .proofrun/compare in compare mode, or .proofrun/audit in audit mode)."
     required: false
-    default: ".proofrun/compare"
+    default: ""
   mobile:
     description: "Capture and verify mobile viewport (390x844) in addition to desktop."
     required: false
@@ -106,12 +142,24 @@ outputs:
   verdict:
     description: "Verification verdict (PASS or FAIL)."
     value: ${{ steps.compare.outputs.verdict }}
+  health-score:
+    description: "Site Health Score (0-100) in audit mode."
+    value: ${{ steps.compare.outputs.health-score }}
+  grade:
+    description: "Site Health Grade (A-F) in audit mode."
+    value: ${{ steps.compare.outputs.grade }}
   compare-path:
-    description: "Absolute path to compare.json."
+    description: "Absolute path to compare.json (or audit.json in audit mode)."
     value: ${{ steps.compare.outputs.compare-path }}
+  audit-path:
+    description: "Absolute path to audit.json in audit mode."
+    value: ${{ steps.compare.outputs.audit-path }}
   report-path:
-    description: "Absolute path to self-contained report.html."
+    description: "Absolute path to self-contained report.html (or scorecard.html in audit mode)."
     value: ${{ steps.compare.outputs.report-path }}
+  scorecard-path:
+    description: "Absolute path to self-contained scorecard.html in audit mode."
+    value: ${{ steps.compare.outputs.scorecard-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -124,12 +172,21 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
 
-    - name: Run ProofRun visual comparison
+    - name: Run ProofRun visual verification
       id: compare
       shell: bash
       env:
+        INPUT_MODE: ${{ inputs.mode }}
         INPUT_BEFORE_URL: ${{ inputs.before-url }}
         INPUT_AFTER_URL: ${{ inputs.after-url }}
+        INPUT_ROUTES: ${{ inputs.routes }}
+        INPUT_DISCOVER: ${{ inputs.discover }}
+        INPUT_SITEMAP: ${{ inputs.sitemap }}
+        INPUT_MAX_ROUTES: ${{ inputs.max-routes }}
+        INPUT_MIN_SCORE: ${{ inputs.min-score }}
+        INPUT_EXPLORE: ${{ inputs.explore }}
+        INPUT_MAX_EXPLORE: ${{ inputs.max-explore }}
+        INPUT_THEMES: ${{ inputs.themes }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_REPO: ${{ inputs.repo }}
         INPUT_OUT: ${{ inputs.out }}
@@ -155,50 +212,85 @@ runs:
         set -euo pipefail
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
+        mode="${INPUT_MODE:-compare}"
+        if [[ "$mode" != "compare" && "$mode" != "audit" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare' or 'audit'." >&2
+          exit 1
+        fi
         repo_dir="${INPUT_REPO:-.}"
-        out_dir="$(node -e '
+        out_dir="$(INPUT_MODE="$mode" node -e '
           const path = require("node:path");
           const repo = path.resolve(process.env.INPUT_REPO || ".");
-          const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", "compare");
+          const fallbackSub = process.env.INPUT_MODE === "audit" ? "audit" : "compare";
+          const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
 
-        compare_args=(compare)
+        cmd_args=("$mode")
         if [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
-          compare_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
+          cmd_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
         else
-          compare_args+=("$INPUT_AFTER_URL")
-          if [[ -n "${INPUT_BASELINE:-}" ]]; then
-            compare_args+=(--baseline "$INPUT_BASELINE")
+          cmd_args+=("$INPUT_AFTER_URL")
+          if [[ "$mode" == "compare" && -n "${INPUT_BASELINE:-}" ]]; then
+            cmd_args+=(--baseline "$INPUT_BASELINE")
           fi
         fi
 
-        compare_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
+        cmd_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
+
+        if [[ "$mode" == "audit" ]]; then
+          if [[ -n "${INPUT_ROUTES:-}" ]]; then
+            cmd_args+=(--routes "$INPUT_ROUTES")
+          fi
+          if [[ "${INPUT_DISCOVER:-false}" == "true" ]]; then
+            cmd_args+=(--discover)
+          fi
+          if [[ "${INPUT_SITEMAP:-false}" == "true" ]]; then
+            cmd_args+=(--sitemap)
+          elif [[ -n "${INPUT_SITEMAP:-}" && "${INPUT_SITEMAP:-false}" != "false" ]]; then
+            cmd_args+=(--sitemap "$INPUT_SITEMAP")
+          fi
+          if [[ -n "${INPUT_MAX_ROUTES:-}" ]]; then
+            cmd_args+=(--max-routes "$INPUT_MAX_ROUTES")
+          fi
+          if [[ -n "${INPUT_MIN_SCORE:-}" ]]; then
+            cmd_args+=(--min-score "$INPUT_MIN_SCORE")
+          fi
+          if [[ "${INPUT_EXPLORE:-false}" == "true" ]]; then
+            cmd_args+=(--explore)
+          fi
+          if [[ -n "${INPUT_MAX_EXPLORE:-}" ]]; then
+            cmd_args+=(--max-explore "$INPUT_MAX_EXPLORE")
+          fi
+          if [[ -n "${INPUT_THEMES:-}" ]]; then
+            cmd_args+=(--themes "$INPUT_THEMES")
+          fi
+        fi
 
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
-          compare_args+=(--no-mobile)
+          cmd_args+=(--no-mobile)
         fi
         if [[ "${INPUT_FULL_PAGE:-false}" == "true" ]]; then
-          compare_args+=(--full-page)
+          cmd_args+=(--full-page)
         fi
         if [[ -n "${INPUT_MAX_DIFF:-}" ]]; then
-          compare_args+=(--max-diff "$INPUT_MAX_DIFF")
+          cmd_args+=(--max-diff "$INPUT_MAX_DIFF")
         fi
         if [[ "${INPUT_FREEZE_ANIMATIONS:-true}" == "true" ]]; then
-          compare_args+=(--freeze-animations)
+          cmd_args+=(--freeze-animations)
         fi
         if [[ "${INPUT_IGNORE_AA:-false}" == "true" ]]; then
-          compare_args+=(--ignore-aa)
+          cmd_args+=(--ignore-aa)
         fi
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
-          compare_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
+          cmd_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
         fi
         if [[ -n "${INPUT_MASK:-}" ]]; then
           while IFS= read -r selector || [[ -n "$selector" ]]; do
             selector="${selector#"${selector%%[![:space:]]*}"}"
             selector="${selector%"${selector##*[![:space:]]}"}"
             if [[ -n "$selector" ]]; then
-              compare_args+=(--mask "$selector")
+              cmd_args+=(--mask "$selector")
             fi
           done <<< "$INPUT_MASK"
         fi
@@ -207,7 +299,7 @@ runs:
             selector="${selector#"${selector%%[![:space:]]*}"}"
             selector="${selector%"${selector##*[![:space:]]}"}"
             if [[ -n "$selector" ]]; then
-              compare_args+=(--click "$selector")
+              cmd_args+=(--click "$selector")
             fi
           done <<< "$INPUT_CLICK"
         fi
@@ -216,7 +308,7 @@ runs:
             step_spec="${step_spec#"${step_spec%%[![:space:]]*}"}"
             step_spec="${step_spec%"${step_spec##*[![:space:]]}"}"
             if [[ -n "$step_spec" ]]; then
-              compare_args+=(--step "$step_spec")
+              cmd_args+=(--step "$step_spec")
             fi
           done <<< "$INPUT_STEPS"
         fi
@@ -225,7 +317,7 @@ runs:
             header_line="${header_line#"${header_line%%[![:space:]]*}"}"
             header_line="${header_line%"${header_line##*[![:space:]]}"}"
             if [[ -n "$header_line" ]]; then
-              compare_args+=(--header "$header_line")
+              cmd_args+=(--header "$header_line")
             fi
           done <<< "$INPUT_HEADERS"
         fi
@@ -234,36 +326,50 @@ runs:
             cookie_line="${cookie_line#"${cookie_line%%[![:space:]]*}"}"
             cookie_line="${cookie_line%"${cookie_line##*[![:space:]]}"}"
             if [[ -n "$cookie_line" ]]; then
-              compare_args+=(--cookie "$cookie_line")
+              cmd_args+=(--cookie "$cookie_line")
             fi
           done <<< "$INPUT_COOKIES"
         fi
 
         set +e
-        node "$cli" "${compare_args[@]}"
-        compare_exit=$?
+        node "$cli" "${cmd_args[@]}"
+        run_exit=$?
         set -e
 
-        compare_json="${out_dir}/compare.json"
-        report_html="${out_dir}/report.html"
+        if [[ "$mode" == "audit" ]]; then
+          manifest_json="${out_dir}/audit.json"
+          report_html="${out_dir}/scorecard.html"
+        else
+          manifest_json="${out_dir}/compare.json"
+          report_html="${out_dir}/report.html"
+        fi
         pr_comment_md="${out_dir}/pr-comment.md"
 
         verdict="FAIL"
-        if [[ -f "$compare_json" ]]; then
-          verdict="$(COMPARE_JSON="$compare_json" node -e '
+        health_score=""
+        grade=""
+        if [[ -f "$manifest_json" ]]; then
+          IFS=$'\t' read -r verdict health_score grade < <(MANIFEST_JSON="$manifest_json" node -e '
             const fs = require("node:fs");
-            const data = JSON.parse(fs.readFileSync(process.env.COMPARE_JSON, "utf8"));
-            process.stdout.write(String(data.verdict || "FAIL"));
-          ')"
-        elif [[ "$compare_exit" -eq 0 ]]; then
+            const data = JSON.parse(fs.readFileSync(process.env.MANIFEST_JSON, "utf8"));
+            const v = String(data.verdict || "FAIL").replace(/[\r\n\t]/g, "");
+            const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
+            const g = typeof data.grade === "string" ? data.grade.replace(/[\r\n\t]/g, "") : "";
+            process.stdout.write(`${v}\t${s}\t${g}\n`);
+          ')
+        elif [[ "$run_exit" -eq 0 ]]; then
           verdict="PASS"
         fi
 
         if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
           {
             echo "verdict=${verdict}"
-            echo "compare-path=${compare_json}"
+            echo "health-score=${health_score}"
+            echo "grade=${grade}"
+            echo "compare-path=${manifest_json}"
+            echo "audit-path=${out_dir}/audit.json"
             echo "report-path=${report_html}"
+            echo "scorecard-path=${out_dir}/scorecard.html"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
@@ -273,8 +379,8 @@ runs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
         fi
 
-        if [[ "${INPUT_POST_COMMENT:-false}" == "true" && -f "$compare_json" ]]; then
-          pr_args=(pr "$compare_json" --repo "$repo_dir" --lang "${INPUT_LANG:-en}" --post)
+        if [[ "${INPUT_POST_COMMENT:-false}" == "true" && -f "$manifest_json" ]]; then
+          pr_args=(pr "$manifest_json" --repo "$repo_dir" --lang "${INPUT_LANG:-en}" --post)
           if [[ "${INPUT_ATTACH:-false}" == "true" ]]; then
             pr_args+=(--attach --asset-tag "${INPUT_ASSET_TAG:-proofrun-assets}")
           fi
@@ -284,9 +390,9 @@ runs:
           node "$cli" "${pr_args[@]}"
         fi
 
-        if [[ "$compare_exit" -ne 0 ]]; then
-          if [[ "$compare_exit" -eq 3 && "${INPUT_FAIL_ON_DIFF:-true}" == "false" ]]; then
+        if [[ "$run_exit" -ne 0 ]]; then
+          if [[ "$run_exit" -eq 3 && "${INPUT_FAIL_ON_DIFF:-true}" == "false" ]]; then
             exit 0
           fi
-          exit "$compare_exit"
+          exit "$run_exit"
         fi

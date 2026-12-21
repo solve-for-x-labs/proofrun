@@ -299,6 +299,14 @@ export interface AuditRouteResult {
   surfaces: ProofSurface[];
 }
 
+export interface SitemapDiscoverySummary {
+  attempted: boolean;
+  ok: boolean;
+  status: number | null;
+  url: string;
+  foundCount: number;
+}
+
 export interface ProofSiteAuditManifest {
   schemaVersion: string;
   protocol?: "pbp/1.0";
@@ -308,6 +316,9 @@ export interface ProofSiteAuditManifest {
   healthScore: number;
   grade: HealthGrade;
   totalIssues?: number;
+  minScore?: number;
+  gatePassed?: boolean;
+  sitemapDiscovery?: SitemapDiscoverySummary;
   beforeOrigin?: string | null;
   afterOrigin: string;
   mode?: "site-audit" | "site-compare";
@@ -379,7 +390,9 @@ export interface SiteAuditOptions {
   beforeUrl?: string | null;
   routes?: string[] | string | null;
   discover?: boolean;
+  sitemap?: boolean | string;
   maxRoutes?: number;
+  minScore?: number | null;
   explore?: boolean;
   maxExploreStates?: number;
   themes?: ColorScheme[] | string | null;
@@ -544,7 +557,26 @@ export function generateBadgeFromFile(manifestPath: string, options?: {
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;
 export function normalizeRoutes(input?: string[] | string | null): string[];
+export function normalizeMinScore(input?: number | string | null): number | null;
+export function parseSitemapXml(xml: string, entryOrigin: string, options?: { maxRoutes?: number }): string[];
+export function discoverSitemapRoutes(entryUrl: string, options?: {
+  sitemapUrl?: string | null;
+  maxRoutes?: number;
+  timeoutMs?: number;
+  extraHeaders?: Record<string, string>;
+}): Promise<SitemapDiscoverySummary & { routes: string[] }>;
 export function computeHealthScore(routes: AuditRouteResult[]): { score: number; grade: HealthGrade; totalIssues: number };
+export function buildAuditPrMarkdown(manifest: ProofSiteAuditManifest, options?: {
+  lang?: Lang;
+  imageUrls?: Record<string, { desktop?: { url: string; annotated?: boolean }; mobile?: { url: string; annotated?: boolean } }> | null;
+}): string;
+export function uploadAuditPrVisualAssets(options: {
+  manifest: ProofSiteAuditManifest;
+  auditPath?: string | null;
+  repo?: string;
+  pr?: string | number | null;
+  assetTag?: string;
+}): Promise<{ repoSlug: string; assetTag: string; prNumber: string; imageUrls: Record<string, { desktop?: { url: string; annotated?: boolean }; mobile?: { url: string; annotated?: boolean } }>; uploadedCount: number }>;
 export function compileFixPrompt(
   manifest: Partial<ProofCompareManifest>,
   options?: { lang?: Lang; targetTool?: TargetAiTool }

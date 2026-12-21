@@ -4,11 +4,26 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { computeHealthScore, normalizeRoutes, runSiteAudit } from "../bin/audit.mjs";
-import { runVisualCompare } from "../bin/compare.mjs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import {
+  buildAuditPrMarkdown,
+  computeHealthScore,
+  discoverSitemapRoutes,
+  normalizeMinScore,
+  normalizeRoutes,
+  parseSitemapXml,
+  runSiteAudit,
+  uploadAuditPrVisualAssets
+} from "../bin/audit.mjs";
+import { postPrComment, runVisualCompare } from "../bin/compare.mjs";
+import { validateProofRunConfig } from "../bin/config.mjs";
 import { findSystemBrowser } from "../bin/cdp.mjs";
+import { callMcpTool } from "../bin/mcp.mjs";
 import { validateProofBundle } from "../bin/sdk.mjs";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
+
+const exec = promisify(execFile);
 
 function makeShot(w, h, [r1, g1, b1]) {
   const rgba = Buffer.alloc(w * h * 4, 255);
@@ -194,6 +209,219 @@ test("live Chrome CDP supports --click interactive state capture before DOM audi
     assert.deepEqual(withClick.manifest.captureOptions.clickSelectors, ["#open-modal"]);
   } finally {
     server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("parseSitemapXml and discoverSitemapRoutes filter same-origin routes, handle CDATA/entities, and block SSRF", async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://app.example.com/</loc></url>
+      <url><loc><![CDATA[https://app.example.com/pricing/]]></loc></url>
+      <url><loc>https://app.example.com/docs?tab=api&amp;v=2</loc></url>
+      <url><loc>https://app.example.com/assets/logo.png</loc></url>
+      <url><loc>https://evil.example.net/steal</loc></url>
+      <url><loc>https://app.example.com/pricing</loc></url>
+      <url><loc>https://app.example.com/about</loc></url>
+    </urlset>`;
+
+  assert.deepEqual(
+    parseSitemapXml(xml, "https://app.example.com", { maxRoutes: 3 }),
+    ["/", "/pricing", "/docs?tab=api&v=2"]
+  );
+
+  const okFound = await discoverSitemapRoutes("https://app.example.com", {
+    maxRoutes: 4,
+    fetchImpl: async (url) => {
+      assert.equal(url, "https://app.example.com/sitemap.xml");
+      return { ok: true, status: 200, text: async () => xml };
+    }
+  });
+  assert.equal(okFound.ok, true);
+  assert.deepEqual(okFound.routes, ["/", "/pricing", "/docs?tab=api&v=2", "/about"]);
+
+  const notFound = await discoverSitemapRoutes("https://app.example.com", {
+    fetchImpl: async () => ({ ok: false, status: 404, text: async () => "Not Found" })
+  });
+  assert.equal(notFound.attempted, true);
+  assert.equal(notFound.ok, false);
+  assert.deepEqual(notFound.routes, []);
+
+  await assert.rejects(
+    () => discoverSitemapRoutes("https://app.example.com", { sitemapUrl: "https://evil.example/sitemap.xml" }),
+    /same origin/i
+  );
+
+  assert.equal(normalizeMinScore(85), 85);
+  assert.equal(normalizeMinScore(null), null);
+  assert.throws(() => normalizeMinScore(105), /between 0 and 100/i);
+});
+
+test("runSiteAudit supports --sitemap discovery, --min-score gate, and proofrun pr audit.json --attach", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-sitemap-gate-"));
+  const sitemapXml = `<urlset>
+    <url><loc>https://site.local/</loc></url>
+    <url><loc>https://site.local/pricing</loc></url>
+  </urlset>`;
+  const fakeFetch = async () => ({ ok: true, status: 200, text: async () => sitemapXml });
+
+  const fakeLauncher = async () => ({
+    launch: async () => ({
+      newContext: async ({ viewport }) => ({
+        newPage: async () => {
+          let currentUrl = "";
+          return {
+            on() {},
+            async goto(url) { currentUrl = url; return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async title() { return `Title ${currentUrl}`; },
+            url() { return currentUrl; },
+            async evaluate(fn) {
+              if (String(fn).includes('querySelectorAll("img")')) {
+                const isPricingDesktop = currentUrl.includes("/pricing") && viewport.width >= 1000;
+                return {
+                  broken: 0,
+                  overflow: 0,
+                  clippedElements: [],
+                  occludedCtas: isPricingDesktop
+                    ? [{ tag: "button", selector: "button#cta", text: "Start", occludedBy: "div.banner", rect: { x: 10, y: 10, width: 30, height: 14 } }]
+                    : []
+                };
+              }
+              return undefined;
+            },
+            async screenshot({ path }) {
+              const png = makeShot(48, 36, [49, 130, 246]);
+              await writeFile(path, png);
+              return png;
+            }
+          };
+        },
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  try {
+    // 1 occluded CTA (-18) => healthScore = 82. With minScore: 80 -> PASS; with minScore: 90 -> FAIL.
+    const passGate = await runSiteAudit({
+      afterUrl: "https://site.local",
+      sitemap: true,
+      maxRoutes: 4,
+      minScore: 80,
+      repo: repoDir,
+      mobile: true,
+      waitMs: 0,
+      lang: "en",
+      launcher: fakeLauncher,
+      fetchImpl: fakeFetch
+    });
+    assert.equal(passGate.healthScore, 82);
+    assert.equal(passGate.verdict, "PASS");
+    assert.equal(passGate.manifest.minScore, 80);
+    assert.equal(passGate.manifest.gatePassed, true);
+    assert.deepEqual(passGate.manifest.routes.map((r) => r.route), ["/", "/pricing"]);
+    assert.equal(passGate.manifest.sitemapDiscovery?.foundCount, 2);
+    assert.ok(passGate.manifest.fixPrompt?.en, "fixPrompt stays available when minor/non-blocking issues remain");
+    assert.match(passGate.prMarkdownEn, /Gate `>= 80`/);
+
+    const failGate = await runSiteAudit({
+      afterUrl: "https://site.local",
+      sitemap: true,
+      maxRoutes: 4,
+      minScore: 90,
+      repo: repoDir,
+      mobile: true,
+      waitMs: 0,
+      lang: "en",
+      launcher: fakeLauncher,
+      fetchImpl: fakeFetch
+    });
+    assert.equal(failGate.healthScore, 82);
+    assert.equal(failGate.verdict, "FAIL");
+    assert.equal(failGate.manifest.gatePassed, false);
+
+    // Upload audit visual assets & post PR comment with annotated PNGs preferred
+    const ghCalls = [];
+    const mockGh = async (args) => {
+      ghCalls.push(args);
+      if (args[0] === "repo") return { stdout: "solve-for-x-labs/proofrun\n" };
+      if (args[0] === "pr" && args[1] === "view") return { stdout: "40\n" };
+      return { stdout: "https://github.com/solve-for-x-labs/proofrun/pull/40#issuecomment-1\n" };
+    };
+    const uploaded = await uploadAuditPrVisualAssets({
+      manifest: failGate.manifest,
+      auditPath: failGate.auditPath,
+      repo: repoDir,
+      pr: 40,
+      runGh: mockGh
+    });
+    assert.equal(uploaded.uploadedCount, 4);
+    assert.equal(uploaded.imageUrls["/pricing"].desktop.annotated, true);
+    assert.match(uploaded.imageUrls["/pricing"].desktop.url, /annotated\.png$/);
+
+    const mdWithImages = buildAuditPrMarkdown(failGate.manifest, { lang: "en", imageUrls: uploaded.imageUrls });
+    assert.match(mdWithImages, /Visual Proof Snapshots/);
+    assert.match(mdWithImages, /!\[\/pricing desktop\]\(/);
+
+    const posted = await postPrComment({
+      repo: repoDir,
+      pr: 40,
+      attach: true,
+      manifest: failGate.manifest,
+      comparePath: failGate.auditPath,
+      lang: "en",
+      runGh: mockGh
+    });
+    assert.equal(posted.posted, true);
+    assert.equal(posted.attached, true);
+    assert.ok(ghCalls.some((c) => c[0] === "pr" && c[1] === "comment" && c.includes("--body")));
+
+    // CLI `proofrun pr` auto-falls back to .proofrun/audit/audit.json when compare.json is absent
+    const cliOut = await exec(process.execPath, [
+      join(process.cwd(), "bin/proofrun.mjs"),
+      "pr",
+      "--repo",
+      repoDir,
+      "--lang",
+      "en"
+    ]);
+    assert.match(cliOut.stdout, /ProofRun Site Audit/);
+    assert.match(cliOut.stdout, /Health Score `82\/100/);
+
+    // Config validation preserves new audit options (sitemap, minScore, explore, maxExploreStates, themes)
+    const cfg = validateProofRunConfig({
+      url: "https://site.local",
+      sitemap: "/custom-sitemap.xml",
+      minScore: 85,
+      explore: true,
+      maxExploreStates: 6,
+      themes: ["light", "dark"]
+    });
+    assert.equal(cfg.sitemap, "/custom-sitemap.xml");
+    assert.equal(cfg.minScore, 85);
+    assert.equal(cfg.explore, true);
+    assert.equal(cfg.maxExploreStates, 6);
+    assert.deepEqual(cfg.themes, ["light", "dark"]);
+
+    // MCP proofrun_audit accepts minScore
+    const mcpRes = await callMcpTool(
+      "proofrun_audit",
+      { afterUrl: "https://site.local", routes: ["/pricing"], minScore: 80 },
+      { repo: repoDir, launcher: fakeLauncher }
+    );
+    assert.equal(mcpRes.verdict, "PASS");
+    assert.equal(mcpRes.minScore, 80);
+    assert.equal(mcpRes.gatePassed, true);
+
+    // action.yml contract exposes mode=audit, sitemap, min-score, and health-score outputs
+    const actionYml = await readFile(join(process.cwd(), "action.yml"), "utf8");
+    assert.match(actionYml, /^\s+mode:/m);
+    assert.match(actionYml, /^\s+sitemap:/m);
+    assert.match(actionYml, /^\s+min-score:/m);
+    assert.match(actionYml, /^\s+health-score:/m);
+  } finally {
     await rm(repoDir, { recursive: true, force: true });
   }
 });

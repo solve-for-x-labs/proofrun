@@ -85,18 +85,20 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   <img src="docs/assets/diff-regions.png" alt="ProofRun Diff Regions heatmap with YIQ anti-aliasing filter enabled" width="100%">
 </p>
 
-#### 3. Zero-Install GitHub Actions PR Visual Proof
-Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. See [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml).
+#### 3. Zero-Install GitHub Actions PR Visual Proof (`compare` & `audit`)
+Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. Supports both Before/After visual diff ([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)) and full-site Health Score + Annotated Defect PNG audits ([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)):
 
 ```yaml
 - uses: solve-for-x-labs/proofrun@v1
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
-    before-url: https://your-prod.example.com
+    mode: audit # or "compare" (default) with before-url
     after-url: https://your-preview.example.com
-    freeze-animations: "true"
-    ignore-aa: "true"
+    sitemap: "true"
+    explore: "true"
+    themes: "light,dark"
+    min-score: "85"
     post-comment: "true"
     attach: "true"
 ```

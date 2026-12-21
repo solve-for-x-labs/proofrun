@@ -1,0 +1,34 @@
+# Copy this file to .github/workflows/site-audit-pr.yml in your repository.
+# Runs a zero-install Chrome CDP Site Health Audit (sitemap + Auto-Explore + Light/Dark)
+# and posts Annotated Defect PNG screenshots + a 1-click AI Fix Prompt to every PR.
+name: ProofRun Site Health Audit
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  proofrun-site-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ProofRun Site Audit & Post PR Proof
+        uses: solve-for-x-labs/proofrun@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          mode: audit
+          after-url: ${{ vars.PREVIEW_URL || 'https://example.com' }}
+          sitemap: "true"
+          max-routes: "6"
+          explore: "true"
+          themes: "light,dark"
+          min-score: "85"
+          post-comment: "true"
+          attach: "true"
+          lang: "en"
