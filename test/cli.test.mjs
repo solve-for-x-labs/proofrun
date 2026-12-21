@@ -37,9 +37,11 @@ test("CLI exposes stable version and scoped JSON output", async () => {
 test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   const help = await run(process.execPath, ["bin/proofrun.mjs", "--help"]);
   assert.match(help.stdout, /proofrun init \[--url <url>\]/);
-  assert.match(help.stdout, /proofrun pr \[compare\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
+  assert.match(help.stdout, /proofrun pr \[compare\.json\|audit\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
   assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\]/);
   assert.match(help.stdout, /proofrun audit <url>/);
+  assert.match(help.stdout, /--sitemap/);
+  assert.match(help.stdout, /--min-score <0-100>/);
   assert.match(help.stdout, /--config <file>/);
   assert.match(help.stdout, /--click <selector>/);
   assert.match(help.stdout, /--ignore-aa/);
@@ -291,6 +293,112 @@ if (argv[0] === "compare") {
     assert.match(summaryMd, /### ProofRun/, "action.yml must append pr-comment.md to GITHUB_STEP_SUMMARY");
 
     await assert.rejects(() => readFile(pwnMarker), "shell metacharacters in mask input must never execute");
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});
+
+test("GitHub Composite Action shell step supports mode=audit with sitemap, explore, themes, min-score, and audit PR comment", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  const runScript = extractActionRunScript(actionYaml);
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-audit-test-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    const outDir = join(repoDir, ".proofrun", "audit");
+    const callsLog = join(workDir, "calls.json");
+    const ghOutput = join(workDir, "github_output.txt");
+    const ghSummary = join(workDir, "github_step_summary.md");
+
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+    await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
+
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+appendFileSync(process.env.CALLS_LOG, JSON.stringify(argv) + "\\n");
+if (argv[0] === "audit") {
+  const out = argv[argv.indexOf("--out") + 1];
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "audit.json"), JSON.stringify({ kind: "proofrun-site-audit", verdict: "PASS", healthScore: 92, grade: "A" }));
+  writeFileSync(join(out, "scorecard.html"), "<html></html>");
+  writeFileSync(join(out, "pr-comment.md"), "### ProofRun Site Audit — PASS · 92/100 (A)\\n");
+  process.exit(0);
+}
+`,
+      "utf8"
+    );
+
+    const scriptPath = join(workDir, "step.sh");
+    await writeFile(scriptPath, runScript, "utf8");
+
+    await run("bash", [scriptPath], {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        CALLS_LOG: callsLog,
+        GITHUB_ACTION_PATH: fakeActionDir,
+        GITHUB_OUTPUT: ghOutput,
+        GITHUB_STEP_SUMMARY: ghSummary,
+        INPUT_MODE: "audit",
+        INPUT_BEFORE_URL: "",
+        INPUT_AFTER_URL: "https://preview.example.com",
+        INPUT_ROUTES: "/,/pricing",
+        INPUT_DISCOVER: "false",
+        INPUT_SITEMAP: "true",
+        INPUT_MAX_ROUTES: "6",
+        INPUT_MIN_SCORE: "85",
+        INPUT_EXPLORE: "true",
+        INPUT_MAX_EXPLORE: "3",
+        INPUT_THEMES: "light,dark",
+        INPUT_REPO: repoDir,
+        INPUT_OUT: "",
+        INPUT_MOBILE: "true",
+        INPUT_FULL_PAGE: "false",
+        INPUT_FREEZE_ANIMATIONS: "true",
+        INPUT_IGNORE_AA: "true",
+        INPUT_LANG: "en",
+        INPUT_POST_COMMENT: "true",
+        INPUT_ATTACH: "true",
+        INPUT_ASSET_TAG: "proofrun-audit-assets",
+        INPUT_PR: "99",
+        INPUT_FAIL_ON_DIFF: "true",
+        INPUT_STEP_SUMMARY: "true"
+      }
+    });
+
+    const calls = (await readFile(callsLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(calls.length, 2);
+    const [auditCall, prCall] = calls;
+    assert.equal(auditCall[0], "audit");
+    assert.equal(auditCall[1], "https://preview.example.com");
+    assert.equal(auditCall[auditCall.indexOf("--routes") + 1], "/,/pricing");
+    assert.ok(auditCall.includes("--sitemap"));
+    assert.equal(auditCall[auditCall.indexOf("--max-routes") + 1], "6");
+    assert.equal(auditCall[auditCall.indexOf("--min-score") + 1], "85");
+    assert.ok(auditCall.includes("--explore"));
+    assert.equal(auditCall[auditCall.indexOf("--max-explore") + 1], "3");
+    assert.equal(auditCall[auditCall.indexOf("--themes") + 1], "light,dark");
+
+    assert.equal(prCall[0], "pr");
+    assert.equal(prCall[1], resolve(outDir, "audit.json"));
+    assert.ok(prCall.includes("--post"));
+    assert.ok(prCall.includes("--attach"));
+
+    const outputs = await readFile(ghOutput, "utf8");
+    assert.match(outputs, /^verdict=PASS$/m);
+    assert.match(outputs, /^health-score=92$/m);
+    assert.match(outputs, /^grade=A$/m);
+    assert.match(outputs, /^audit-path=.*audit\.json$/m);
+    assert.match(outputs, /^scorecard-path=.*scorecard\.html$/m);
+
+    const summaryMd = await readFile(ghSummary, "utf8");
+    assert.match(summaryMd, /ProofRun Site Audit/);
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

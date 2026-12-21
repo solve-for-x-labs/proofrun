@@ -1,7 +1,12 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { promisify } from "node:util";
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
+
+const exec = promisify(execFile);
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
@@ -198,15 +203,119 @@ function buildMasterAuditFixPrompt(manifest, { lang = "ko", targetTool = "univer
   );
 }
 
-export function buildAuditPrMarkdown(manifest, { lang = "ko" } = {}) {
+function decodeXmlEntities(text) {
+  return String(text ?? "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+export function normalizeMinScore(input) {
+  if (input === null || input === undefined || input === "") return null;
+  const n = Number(input);
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    throw new Error(`Invalid minScore "${input}". Must be a number between 0 and 100.`);
+  }
+  return Math.round(n);
+}
+
+export function parseSitemapXml(xml, entryOrigin, { maxRoutes = 5 } = {}) {
+  const cap = Math.max(1, Math.min(20, Number(maxRoutes) || 5));
+  const origin = new URL(entryOrigin).origin;
+  const body = String(xml ?? "");
+  const locRe = /<loc\b[^>]*>([\s\S]*?)<\/loc>/gi;
+  const routes = [];
+  const seen = new Set();
+  let match;
+  while ((match = locRe.exec(body)) !== null) {
+    if (routes.length >= cap) break;
+    let raw = match[1].trim();
+    if (raw.startsWith("<![CDATA[") && raw.endsWith("]]>")) {
+      raw = raw.slice(9, -3).trim();
+    }
+    raw = decodeXmlEntities(raw).trim();
+    if (!raw) continue;
+    let parsed;
+    try {
+      parsed = new URL(raw, origin);
+    } catch {
+      continue;
+    }
+    if (parsed.origin !== origin) continue;
+    if (ASSET_EXT_RE.test(parsed.pathname)) continue;
+    let path = parsed.pathname.replace(/\/{2,}/g, "/");
+    if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+    const full = `${path}${parsed.search || ""}`;
+    if (!seen.has(full)) {
+      seen.add(full);
+      routes.push(full);
+    }
+  }
+  return routes;
+}
+
+export async function discoverSitemapRoutes(entryUrl, {
+  sitemapUrl = null,
+  maxRoutes = 5,
+  timeoutMs = 15_000,
+  extraHeaders = {},
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const entryOrigin = new URL(entryUrl).origin;
+  let targetUrl = `${entryOrigin}/sitemap.xml`;
+  if (typeof sitemapUrl === "string" && sitemapUrl.trim()) {
+    const raw = sitemapUrl.trim();
+    const resolved = new URL(raw, entryOrigin);
+    if (resolved.origin !== entryOrigin) {
+      throw new Error(`Invalid sitemap URL "${raw}". Sitemap must be on the same origin (${entryOrigin}).`);
+    }
+    targetUrl = resolved.toString();
+  }
+
+  if (typeof fetchImpl !== "function") {
+    return { attempted: true, ok: false, status: null, url: targetUrl, foundCount: 0, routes: [] };
+  }
+
+  try {
+    const res = await fetchImpl(targetUrl, {
+      headers: {
+        Accept: "application/xml, text/xml;q=0.9, */*;q=0.1",
+        ...(extraHeaders && typeof extraHeaders === "object" ? extraHeaders : {})
+      },
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+    if (!res.ok) {
+      return { attempted: true, ok: false, status: res.status, url: targetUrl, foundCount: 0, routes: [] };
+    }
+    const xml = await res.text();
+    const routes = parseSitemapXml(xml, entryOrigin, { maxRoutes });
+    return { attempted: true, ok: true, status: res.status, url: targetUrl, foundCount: routes.length, routes };
+  } catch {
+    return { attempted: true, ok: false, status: null, url: targetUrl, foundCount: 0, routes: [] };
+  }
+}
+
+export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
   const isKo = lang !== "en";
+  const gateText = typeof manifest.minScore === "number"
+    ? ` · ${isKo ? "기준" : "Gate"} \`>= ${manifest.minScore}\``
+    : "";
   const lines = [
-    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\``,
+    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}`,
     "",
     `- Target: \`${manifest.afterOrigin}\``
   ];
   if (manifest.beforeOrigin) {
     lines.push(`- Baseline: \`${manifest.beforeOrigin}\``);
+  }
+  if (manifest.sitemapDiscovery?.attempted) {
+    lines.push(
+      isKo
+        ? `- Sitemap 탐색: \`${manifest.sitemapDiscovery.url}\` (${manifest.sitemapDiscovery.foundCount}개 경로 발견)`
+        : `- Sitemap discovery: \`${manifest.sitemapDiscovery.url}\` (${manifest.sitemapDiscovery.foundCount} routes found)`
+    );
   }
   lines.push(
     "",
@@ -217,8 +326,8 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko" } = {}) {
   );
 
   for (const r of manifest.routes ?? []) {
-    const d = r.surfaces.find((s) => s.id === "desktop");
-    const m = r.surfaces.find((s) => s.id === "mobile");
+    const d = r.surfaces.find((s) => s.id === "desktop" || s.id.startsWith("desktop-"));
+    const m = r.surfaces.find((s) => s.id === "mobile" || s.id.startsWith("mobile-"));
     const fmt = (s) => {
       if (!s) return "-";
       const badge = s.ok ? "`PASS`" : "`FAIL`";
@@ -228,8 +337,35 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko" } = {}) {
     lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
   }
 
+  if (imageUrls && typeof imageUrls === "object" && Object.keys(imageUrls).length > 0) {
+    const imgRows = [];
+    for (const r of manifest.routes ?? []) {
+      const routeImgs = imageUrls[r.route];
+      if (!routeImgs) continue;
+      const dCell = routeImgs.desktop?.url
+        ? `![${r.route} desktop](${routeImgs.desktop.url})`
+        : "-";
+      const mCell = routeImgs.mobile?.url
+        ? `![${r.route} mobile](${routeImgs.mobile.url})`
+        : "-";
+      imgRows.push(`| \`${r.route}\` | ${dCell} | ${mCell} |`);
+    }
+    if (imgRows.length > 0) {
+      lines.push(
+        "",
+        isKo
+          ? "#### 시각 증거 스냅샷 (결함 핀 주석 포함)"
+          : "#### Visual Proof Snapshots (with Annotated Defect Pins)",
+        "",
+        isKo ? "| 경로 | 데스크톱 | 모바일 |" : "| Route | Desktop | Mobile |",
+        "| --- | --- | --- |",
+        ...imgRows
+      );
+    }
+  }
+
   const promptText = manifest.fixPrompt?.[isKo ? "ko" : "en"];
-  if (manifest.verdict === "FAIL" && promptText) {
+  if ((manifest.verdict === "FAIL" || (manifest.totalIssues ?? 0) > 0) && promptText) {
     lines.push(
       "",
       "<details>",
@@ -246,6 +382,105 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko" } = {}) {
   }
   lines.push("");
   return lines.join("\n");
+}
+
+export async function uploadAuditPrVisualAssets({
+  manifest,
+  auditPath = null,
+  repo = process.cwd(),
+  pr = null,
+  assetTag = "proofrun-assets",
+  runGh = null
+} = {}) {
+  if (!manifest || manifest.kind !== "proofrun-site-audit" || !Array.isArray(manifest.routes)) {
+    throw new Error("Invalid site audit manifest: routes array is required.");
+  }
+  const cleanTag = String(assetTag ?? "").trim();
+  if (!cleanTag || !/^[a-zA-Z0-9._-]+$/.test(cleanTag)) {
+    throw new Error(`Invalid asset tag: ${String(assetTag)}`);
+  }
+
+  const absRepo = resolve(repo);
+  const auditDir = auditPath ? dirname(resolve(auditPath)) : join(absRepo, ".proofrun", "audit");
+  const ghExec = runGh ?? ((args) => exec("gh", args, { cwd: absRepo, timeout: 30_000 }));
+
+  const repoRes = await ghExec(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+  const repoSlug = String(repoRes?.stdout ?? "").trim();
+  if (!repoSlug || !repoSlug.includes("/")) {
+    throw new Error("Could not resolve GitHub repository (owner/repo) via gh repo view.");
+  }
+
+  let prLabel = pr ? String(pr).replace(/^#/, "").trim() : "";
+  if (!prLabel) {
+    try {
+      const prRes = await ghExec(["pr", "view", "--json", "number", "--jq", ".number"]);
+      prLabel = String(prRes?.stdout ?? "").trim() || "local";
+    } catch {
+      prLabel = "local";
+    }
+  }
+
+  const shortSha = String(manifest.fingerprint?.gitHead ?? "local").replace(/[^a-zA-Z0-9]/g, "").slice(0, 7) || "local";
+  const stageDir = await mkdtemp(join(tmpdir(), "proofrun-audit-pr-assets-"));
+  const stagedPaths = [];
+  const imageUrls = {};
+
+  try {
+    for (let idx = 0; idx < manifest.routes.length; idx += 1) {
+      const route = manifest.routes[idx];
+      const slug = slugRoute(route.route, idx);
+      const desktopSurf = route.surfaces.find((s) => s.id === "desktop" || s.id.startsWith("desktop-"));
+      const mobileSurf = route.surfaces.find((s) => s.id === "mobile" || s.id.startsWith("mobile-"));
+      const routeEntry = {};
+
+      for (const [slotName, surf] of [["desktop", desktopSurf], ["mobile", mobileSurf]]) {
+        if (!surf) continue;
+        const preferredRel = surf.annotatedScreenshot || surf.after?.screenshot;
+        if (!preferredRel) continue;
+        const suffix = surf.annotatedScreenshot ? "annotated" : "after";
+        const assetName = `audit-pr-${prLabel}-${shortSha}-${slug}-${slotName}-${suffix}.png`;
+        const srcPath = resolve(auditDir, preferredRel);
+        const dstPath = join(stageDir, assetName);
+        try {
+          await copyFile(srcPath, dstPath);
+          stagedPaths.push(dstPath);
+          routeEntry[slotName] = {
+            url: `https://github.com/${repoSlug}/releases/download/${encodeURIComponent(cleanTag)}/${encodeURIComponent(assetName)}`,
+            annotated: Boolean(surf.annotatedScreenshot)
+          };
+        } catch {
+          // Skip missing local screenshot without failing remaining surfaces
+        }
+      }
+
+      if (Object.keys(routeEntry).length > 0) {
+        imageUrls[route.route] = routeEntry;
+      }
+    }
+
+    if (stagedPaths.length === 0) {
+      throw new Error(`No audit screenshot PNGs found in ${auditDir} to attach.`);
+    }
+
+    try {
+      await ghExec(["release", "view", cleanTag]);
+    } catch {
+      await ghExec([
+        "release",
+        "create",
+        cleanTag,
+        "--title",
+        "ProofRun Visual Assets",
+        "--notes",
+        "Visual diff and site audit screenshots uploaded by ProofRun for pull request reviews."
+      ]);
+    }
+
+    await ghExec(["release", "upload", cleanTag, ...stagedPaths, "--clobber"]);
+    return { repoSlug, assetTag: cleanTag, prNumber: prLabel, imageUrls, uploadedCount: stagedPaths.length };
+  } finally {
+    await rm(stageDir, { recursive: true, force: true });
+  }
 }
 
 export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
@@ -609,7 +844,9 @@ export async function runSiteAudit({
   beforeUrl = null,
   routes = null,
   discover = false,
+  sitemap = false,
   maxRoutes = 5,
+  minScore = null,
   repo = process.cwd(),
   outDir = null,
   mobile = true,
@@ -632,12 +869,14 @@ export async function runSiteAudit({
   headers = null,
   cookies = [],
   launcher = null,
-  browserPath = null
+  browserPath = null,
+  fetchImpl = globalThis.fetch
 } = {}) {
   const validAfterUrl = validateCheckUrl(afterUrl);
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
   const afterOrigin = new URL(validAfterUrl).origin;
   const beforeOrigin = validBeforeUrl ? new URL(validBeforeUrl).origin : null;
+  const resolvedMinScore = normalizeMinScore(minScore);
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedThemes = normalizeThemes(themes, resolvedColorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
@@ -685,16 +924,32 @@ export async function runSiteAudit({
   }
   const routeResults = [];
 
+  const routeCap = Math.max(1, Math.min(20, Number(maxRoutes) || 5));
+  let sitemapDiscovery = null;
+
   try {
+    if (sitemap) {
+      sitemapDiscovery = await discoverSitemapRoutes(validAfterUrl, {
+        sitemapUrl: typeof sitemap === "string" ? sitemap : null,
+        maxRoutes: routeCap,
+        timeoutMs,
+        extraHeaders: resolvedExtraHeaders,
+        fetchImpl
+      });
+      for (const r of sitemapDiscovery.routes) {
+        if (routeList.length >= routeCap) break;
+        if (!routeList.includes(r)) routeList.push(r);
+      }
+    }
     if (discover) {
       const found = await discoverSameOriginRoutes(browser, validAfterUrl, {
-        maxRoutes: Math.max(1, Math.min(20, Number(maxRoutes) || 5)),
+        maxRoutes: routeCap,
         timeoutMs,
         extraHeaders: resolvedExtraHeaders,
         cookies: resolvedCookies
       });
       for (const r of found) {
-        if (routeList.length >= Math.max(1, Math.min(20, Number(maxRoutes) || 5))) break;
+        if (routeList.length >= routeCap) break;
         if (!routeList.includes(r)) routeList.push(r);
       }
     }
@@ -903,7 +1158,9 @@ export async function runSiteAudit({
   }
 
   const health = computeHealthScore(routeResults);
-  const verdict = routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL";
+  const verdict = resolvedMinScore !== null
+    ? (health.score >= resolvedMinScore ? "PASS" : "FAIL")
+    : (routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL");
   const cleanRoutes = routeResults.map((r) => ({
     ...r,
     surfaces: r.surfaces.map(({ _inline, ...rest }) => rest)
@@ -918,6 +1175,16 @@ export async function runSiteAudit({
     healthScore: health.score,
     grade: health.grade,
     totalIssues: health.totalIssues,
+    ...(resolvedMinScore !== null ? { minScore: resolvedMinScore, gatePassed: health.score >= resolvedMinScore } : {}),
+    ...(sitemapDiscovery ? {
+      sitemapDiscovery: {
+        attempted: sitemapDiscovery.attempted,
+        ok: sitemapDiscovery.ok,
+        status: sitemapDiscovery.status,
+        url: sitemapDiscovery.url,
+        foundCount: sitemapDiscovery.foundCount
+      }
+    } : {}),
     beforeOrigin,
     afterOrigin,
     mode: beforeOrigin ? "site-compare" : "site-audit",
@@ -936,11 +1203,12 @@ export async function runSiteAudit({
     routes: cleanRoutes
   };
 
+  const hasIssues = verdict === "FAIL" || health.totalIssues > 0;
   const fixPromptKo = buildMasterAuditFixPrompt(draft, { lang: "ko" }).prompt;
   const fixPromptEn = buildMasterAuditFixPrompt(draft, { lang: "en" }).prompt;
   const manifestBody = {
     ...draft,
-    fixPrompt: verdict === "FAIL" ? { ko: fixPromptKo, en: fixPromptEn } : null
+    fixPrompt: hasIssues ? { ko: fixPromptKo, en: fixPromptEn } : null
   };
   const manifest = { ...manifestBody, artifactSha256: sha(json(manifestBody)) };
 
@@ -952,8 +1220,8 @@ export async function runSiteAudit({
     grade: health.grade,
     afterOrigin,
     beforeOrigin,
-    fixPromptKo: verdict === "FAIL" ? fixPromptKo : null,
-    fixPromptEn: verdict === "FAIL" ? fixPromptEn : null,
+    fixPromptKo: hasIssues ? fixPromptKo : null,
+    fixPromptEn: hasIssues ? fixPromptEn : null,
     routes: routeResults.map((r) => ({
       route: r.route,
       verdict: r.verdict,
