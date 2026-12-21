@@ -15,13 +15,13 @@ const MARKER_END = "<!-- proofrun:end -->";
 
 const MCP_SERVER_STDIO = Object.freeze({
   command: "npx",
-  args: ["-y", "proofrun", "mcp"]
+  args: ["-y", "@solve-for-x-labs/proofrun", "mcp"]
 });
 
 const VSCODE_MCP_SERVER_STDIO = Object.freeze({
   type: "stdio",
   command: "npx",
-  args: ["-y", "proofrun", "mcp"]
+  args: ["-y", "@solve-for-x-labs/proofrun", "mcp"]
 });
 
 const CURSOR_RULE_MDC = `---

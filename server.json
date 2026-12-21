@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "proofrun",
+      "identifier": "@solve-for-x-labs/proofrun",
       "version": "1.0.0",
       "runtimeHint": "npx",
       "transport": {
