@@ -416,6 +416,19 @@
         "raw": { "type": "string" }
       }
     },
+    "defectAnnotation": {
+      "type": "object",
+      "required": ["index", "kind", "severity", "selector", "rect"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 1 },
+        "kind": { "type": "string" },
+        "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+        "selector": { "type": "string" },
+        "labelKo": { "type": "string" },
+        "labelEn": { "type": "string" },
+        "rect": { "$ref": "#/$defs/rect" }
+      }
+    },
     "surface": {
       "type": "object",
       "required": ["id", "ok", "diffPixels", "totalPixels", "diffRatio", "diffPercent", "issues"],
@@ -456,7 +469,12 @@
           "type": "array",
           "items": { "$ref": "#/$defs/issue" }
         },
-        "diffScreenshot": { "type": ["string", "null"] }
+        "annotations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defectAnnotation" }
+        },
+        "diffScreenshot": { "type": ["string", "null"] },
+        "annotatedScreenshot": { "type": ["string", "null"] }
       }
     }
   }

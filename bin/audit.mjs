@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
@@ -693,6 +694,16 @@ export async function runSiteAudit({
           });
         }
 
+        const annotations = collectDefectAnnotations(capA.domAudit);
+        let annotatedRel = null;
+        let annotatedSrc = null;
+        if (annotations.length > 0 && capA.pngBytes) {
+          const rendered = renderAnnotatedDefectPng(capA.pngBytes, annotations, { viewport: s.viewport });
+          annotatedRel = `screens/${slug}-${s.id}-annotated.png`;
+          await writeFile(join(absOut, annotatedRel), rendered.pngBuffer);
+          annotatedSrc = `data:image/png;base64,${rendered.pngBuffer.toString("base64")}`;
+        }
+
         surfaces.push({
           id: s.id,
           labelKo: s.labelKo,
@@ -717,6 +728,7 @@ export async function runSiteAudit({
           consoleErrors: capA.consoleErrors,
           networkFailures: capA.networkFailures,
           issues,
+          annotations,
           before: beforeMeta,
           after: {
             url: capA.url,
@@ -729,9 +741,11 @@ export async function runSiteAudit({
             durationMs: capA.durationMs
           },
           diffScreenshot: diffRel,
+          annotatedScreenshot: annotatedRel,
           _inline: {
             afterSrc: `data:image/png;base64,${capA.pngBytes.toString("base64")}`,
-            diffSrc
+            diffSrc,
+            annotatedSrc
           }
         });
       }
