@@ -785,7 +785,11 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     }
     @media (max-width: 820px) {
       .topbar { height: auto; padding: 10px 12px; flex-wrap: wrap; }
-      .compare-form { flex-direction: column; align-items: stretch; padding: 10px; }
+      .compare-form { flex-direction: column; align-items: stretch; padding: 10px; gap: 6px; }
+      .compare-form .url-field + .url-field,
+      .compare-form .swap-sep + .url-field { border-top: 1px solid var(--line); border-radius: 0; padding-top: 10px; }
+      #auditRoutesInput { max-width: none !important; width: 100%; }
+      .compare-form button[type="submit"] { justify-content: center; width: 100%; }
       .swap-sep { display: none; }
       .side-grid { grid-template-columns: 1fr; }
     }
@@ -846,13 +850,16 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     </form>
     <form id="auditForm" class="compare-form" hidden>
       <input id="auditUrlInput" class="url-field" type="url" placeholder="https://your-app.example.com" aria-label="Site URL" required>
+      <span class="swap-sep" aria-hidden="true">|</span>
       <input id="auditRoutesInput" class="url-field" type="text" placeholder="/, /pricing" aria-label="Routes" style="max-width:210px">
       <button type="submit" id="auditBtn" class="btn-accent" data-i18n="runAuditBtn">진단 실행</button>
     </form>
     <div class="form-meta">
       <div class="form-left">
         <label for="mobileOpt" class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
-        <label for="ignoreAaOpt" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
+        <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
+        <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
+        <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
         <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
       </div>
@@ -883,6 +890,7 @@ const BOOT = ${boot};
 const COPY = {
   ko: {
     title: "Before / After 화면 비교",
+    auditTitle: "사이트 0~100 자동 QA 진단",
     tabCompare: "Before / After 비교",
     tabAudit: "사이트 0~100 진단",
     compareBtn: "비교",
@@ -890,6 +898,8 @@ const COPY = {
     runAuditShort: "사이트 진단",
     mobileOpt: "모바일 포함",
     ignoreAa: "안티앨리어싱 제외",
+    exploreOpt: "안전 자동 탐색",
+    bothThemesOpt: "라이트+다크",
     saveBaseline: "현재 화면 기준 저장",
     saveBaselineShort: "기준 저장",
     saveConfig: "설정 저장",
@@ -928,6 +938,7 @@ const COPY = {
   },
   en: {
     title: "Before / After Visual Diff",
+    auditTitle: "0–100 Automated Site QA Audit",
     tabCompare: "Before / After Diff",
     tabAudit: "Site Audit (0–100)",
     compareBtn: "Compare",
@@ -935,6 +946,8 @@ const COPY = {
     runAuditShort: "Site Audit",
     mobileOpt: "Include mobile",
     ignoreAa: "Ignore anti-aliasing",
+    exploreOpt: "Safe Auto-Explore",
+    bothThemesOpt: "Light + Dark",
     saveBaseline: "Save baseline",
     saveBaselineShort: "Baseline",
     saveConfig: "Save config",
@@ -1496,6 +1509,8 @@ async function runCompareAction(beforeUrl, afterUrl) {
         afterUrl,
         mobile: document.getElementById("mobileOpt").checked,
         ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
+        explore: document.getElementById("exploreOpt").checked,
+        themes: document.getElementById("bothThemesOpt").checked ? ["light", "dark"] : null,
         lang
       })
     });
@@ -1535,6 +1550,8 @@ async function runAuditAction(siteUrl, routesRaw) {
         routes,
         mobile: document.getElementById("mobileOpt").checked,
         ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
+        explore: document.getElementById("exploreOpt").checked,
+        themes: document.getElementById("bothThemesOpt").checked ? ["light", "dark"] : null,
         lang
       })
     });
@@ -1608,9 +1625,16 @@ if (!("switch" in HTMLInputElement.prototype)) {
 document.querySelectorAll("[data-launch]").forEach((btn) => {
   btn.addEventListener("click", () => {
     launchTab = btn.dataset.launch;
+    const isAudit = launchTab === "audit";
     document.querySelectorAll("[data-launch]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.launch === launchTab)));
-    document.getElementById("emptyForm").hidden = launchTab !== "compare";
-    document.getElementById("auditForm").hidden = launchTab !== "audit";
+    document.getElementById("emptyForm").hidden = isAudit;
+    document.getElementById("auditForm").hidden = !isAudit;
+    document.getElementById("ignoreAaWrap").hidden = isAudit;
+    document.getElementById("baselineBtn").hidden = isAudit;
+    document.getElementById("exploreWrap").hidden = !isAudit;
+    document.getElementById("bothThemesWrap").hidden = !isAudit;
+    const h = document.getElementById("heroHeading");
+    if (h) h.textContent = isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title;
   });
 });
 document.getElementById("emptyForm").addEventListener("submit", (e) => {
@@ -1936,6 +1960,8 @@ export async function createUiServer({
             outDir,
             mobile: body.mobile !== false,
             ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            explore: Boolean(body.explore),
+            themes: body.themes ?? null,
             colorScheme: body.colorScheme ?? null,
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
             lang: runLang,
@@ -1994,6 +2020,8 @@ export async function createUiServer({
             outDir,
             mobile: body.mobile !== false,
             ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            explore: Boolean(body.explore),
+            themes: body.themes ?? null,
             colorScheme: body.colorScheme ?? null,
             lang: runLang,
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
