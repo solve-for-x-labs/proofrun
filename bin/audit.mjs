@@ -351,17 +351,38 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
       background: var(--stage); border: 1px solid var(--line); border-radius: 14px;
       padding: 18px; display: flex; justify-content: center;
     }
-    .stage img { max-width: 100%; max-height: 560px; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow-frame); background: #fff; }
+    .pin-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+    .pin-stage img { display: block; max-width: 100%; max-height: 560px; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow-frame); background: #fff; }
+    .pin-btn {
+      position: absolute; transform: translate(-50%, -50%);
+      min-inline-size: 26px; min-block-size: 26px; padding: 0 7px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 800; color: #fff; background: #d97706;
+      border: 2px solid #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .35);
+      cursor: pointer; z-index: 3; justify-content: center;
+    }
+    .pin-btn.blocker { background: #dc2626; }
+    .pin-btn.major { background: #d97706; }
+    .pin-btn.minor { background: #2563eb; }
+    .pin-btn:hover, .pin-btn.active { transform: translate(-50%, -50%) scale(1.14); z-index: 4; }
     .panel {
       background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
-      padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
     }
     .issue-item {
-      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-      font-size: 13px; border-left: 3px solid var(--fail); padding-left: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+      font-size: 13px; border-left: 3px solid var(--fail); padding: 6px 10px; border-radius: 0 8px 8px 0;
     }
-    .issue-item strong { color: var(--fail); }
-    .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); }
+    .issue-item.major { border-left-color: #d97706; }
+    .issue-item.minor { border-left-color: #2563eb; }
+    .issue-item.active { background: var(--stage); outline: 2px solid var(--accent); }
+    .issue-item strong { color: var(--ink); }
+    .sev-pill {
+      display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; color: #fff; background: #dc2626; margin-right: 6px;
+    }
+    .sev-pill.major { background: #b45309; }
+    .sev-pill.minor { background: #1d4ed8; }
+    .issue-item code { font: 12px ui-monospace, monospace; color: var(--ink-3); overflow-wrap: anywhere; }
     .copy-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .copy-tip { font-size: 12px; font-weight: 600; color: var(--pass); opacity: 0; transition: opacity .15s ease; }
     .copy-tip.visible { opacity: 1; }
@@ -399,8 +420,8 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
 <script>
 const DATA = ${clientData};
 const COPY = {
-  ko: { copyFix: "마스터 AI 수정 프롬프트 복사", preview: "프롬프트 미리보기", copied: "복사됨", failed: "복사 실패", ok: "문제 없음" },
-  en: { copyFix: "Copy Master AI Fix Prompt", preview: "Preview prompt", copied: "Copied", failed: "Copy failed", ok: "All clear" }
+  ko: { copyFix: "마스터 AI 수정 프롬프트 복사", copyPin: "이 결함 프롬프트 복사", preview: "프롬프트 미리보기", copied: "복사됨", failed: "복사 실패", ok: "문제 없음" },
+  en: { copyFix: "Copy Master AI Fix Prompt", copyPin: "Copy pin fix", preview: "Preview prompt", copied: "Copied", failed: "Copy failed", ok: "All clear" }
 };
 let lang = DATA.initialLang || "ko";
 let routeIdx = 0;
@@ -463,23 +484,78 @@ function render() {
   const surf = route?.surfaces?.[surfaceIdx] || route?.surfaces?.[0];
   const stage = document.getElementById("stageMount");
   stage.innerHTML = "";
-  if (surf && surf.afterSrc) {
+  const annotations = Array.isArray(surf?.annotations) ? surf.annotations : [];
+  if (surf && (surf.annotatedSrc || surf.afterSrc)) {
+    const wrap = document.createElement("div");
+    wrap.className = "pin-stage";
     const img = document.createElement("img");
-    img.src = surf.diffSrc || surf.afterSrc;
+    img.src = surf.annotatedSrc || surf.diffSrc || surf.afterSrc;
     img.alt = route.route + " " + surf.id;
-    stage.appendChild(img);
+    wrap.appendChild(img);
+    const vpW = surf.viewport?.width || 1280;
+    const vpH = surf.viewport?.height || 800;
+    for (const ann of annotations) {
+      if (!ann?.rect) continue;
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "pin-btn " + (ann.severity || "major");
+      pin.textContent = "#" + ann.index;
+      pin.dataset.pinIndex = String(ann.index);
+      const pctX = Math.max(2, Math.min(98, ((ann.rect.x + ann.rect.width / 2) / vpW) * 100));
+      const pctY = Math.max(2, Math.min(98, ((ann.rect.y + ann.rect.height / 2) / vpH) * 100));
+      pin.style.left = pctX.toFixed(2) + "%";
+      pin.style.top = pctY.toFixed(2) + "%";
+      pin.setAttribute("aria-label", "#" + ann.index + " " + (lang === "ko" ? ann.labelKo : ann.labelEn));
+      pin.addEventListener("click", () => {
+        document.querySelectorAll(".pin-btn.active, .issue-item.active").forEach((el) => el.classList.remove("active"));
+        pin.classList.add("active");
+        const card = document.querySelector('[data-ann-index="' + ann.index + '"]');
+        if (card) {
+          card.classList.add("active");
+          card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+      wrap.appendChild(pin);
+    }
+    stage.appendChild(wrap);
   }
 
   const panel = document.getElementById("issuesPanel");
   const issues = surf?.issues || [];
   const promptText = lang === "ko" ? DATA.fixPromptKo : DATA.fixPromptEn;
-  if (!issues.length && !promptText) {
+  if (!issues.length && !annotations.length && !promptText) {
     panel.hidden = true;
     panel.innerHTML = "";
     return;
   }
   panel.hidden = false;
   panel.innerHTML = "";
+  const t = COPY[lang];
+  for (const ann of annotations) {
+    const row = document.createElement("div");
+    row.className = "issue-item " + (ann.severity || "major");
+    row.dataset.annIndex = String(ann.index);
+    const left = document.createElement("div");
+    const pill = document.createElement("span");
+    pill.className = "sev-pill " + (ann.severity || "major");
+    pill.textContent = "#" + ann.index + " " + String(ann.severity || "major").toUpperCase();
+    const strong = document.createElement("strong");
+    strong.textContent = lang === "ko" ? ann.labelKo : ann.labelEn;
+    left.append(pill, strong);
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.textContent = t.copyPin;
+    pinBtn.addEventListener("click", async () => {
+      const single = (lang === "ko"
+        ? "다음 UI 결함을 수정해 주세요: " + ann.labelKo + " (셀렉터: " + ann.selector + ", 경로: " + route.route + ")"
+        : "Fix this verified UI defect: " + ann.labelEn + " (selector: " + ann.selector + ", route: " + route.route + ")");
+      const ok = await copySafe(single);
+      pinBtn.textContent = ok ? t.copied : t.failed;
+      setTimeout(() => { pinBtn.textContent = t.copyPin; }, 1600);
+    });
+    row.append(left, pinBtn);
+    panel.appendChild(row);
+  }
   for (const item of issues) {
     const row = document.createElement("div");
     row.className = "issue-item";
@@ -885,10 +961,13 @@ export async function runSiteAudit({
         id: s.id,
         labelKo: s.labelKo,
         labelEn: s.labelEn,
+        viewport: s.viewport,
         ok: s.ok,
         issues: s.issues,
+        annotations: s.annotations ?? [],
         afterSrc: s._inline.afterSrc,
-        diffSrc: s._inline.diffSrc
+        diffSrc: s._inline.diffSrc,
+        annotatedSrc: s._inline.annotatedSrc ?? null
       }))
     }))
   }, { defaultLang: lang });

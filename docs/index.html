@@ -172,7 +172,7 @@
       border-radius: 9px; padding: 9px 11px; font-size: 13px;
       display: flex; flex-direction: column; gap: 3px;
     }
-    .issue-row code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); word-break: break-all; }
+    .issue-row code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); overflow-wrap: anywhere; word-break: normal; }
     .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
 
     .stage {
@@ -200,7 +200,7 @@
       display: flex; align-items: center; justify-content: center; cursor: ew-resize;
     }
     .corner-tag {
-      position: absolute; bottom: 12px; padding: 3px 9px; border-radius: 6px;
+      position: absolute; top: 12px; padding: 3px 9px; border-radius: 6px;
       background: rgba(25, 31, 40, .74); color: #fff; font-size: 11.5px; font-weight: 600;
       pointer-events: none; transition: opacity .15s ease;
     }
@@ -235,9 +235,9 @@
     }
     .cmd-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
     .cmd-box code {
-      font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
       background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px;
-      white-space: nowrap; overflow-x: auto; display: block;
+      white-space: pre-wrap; overflow-wrap: anywhere; display: block;
     }
 
     footer {
