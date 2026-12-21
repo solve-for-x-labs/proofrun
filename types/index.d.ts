@@ -207,6 +207,24 @@ export interface SurfaceIssue {
   raw: string;
 }
 
+export interface DefectAnnotation {
+  index: number;
+  kind: SurfaceIssueKind;
+  severity: "blocker" | "major" | "minor";
+  selector: string;
+  labelKo: string;
+  labelEn: string;
+  rect: Rect;
+}
+
+export interface AnnotatedPngResult {
+  pngBuffer: Uint8Array;
+  width: number;
+  height: number;
+  annotationCount: number;
+  annotations: DefectAnnotation[];
+}
+
 export interface ProofSurface {
   id: string;
   labelKo?: string;
@@ -228,7 +246,9 @@ export interface ProofSurface {
   cls?: number;
   domAudit?: DomAudit;
   issues: SurfaceIssue[];
+  annotations?: DefectAnnotation[];
   diffScreenshot?: string | null;
+  annotatedScreenshot?: string | null;
 }
 
 export interface ProofFingerprint {
@@ -533,3 +553,5 @@ export function buildPrCommentMarkdown(manifest: ProofCompareManifest, options?:
 export function inspectPng(bytes: Uint8Array): PixelCheckResult;
 export function diffPng(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult;
 export function renderDiffHeatmap(beforeBytes: Uint8Array, afterBytes: Uint8Array, options?: { channelTolerance?: number; maxDiffRatio?: number; ignoreAntialiasing?: boolean }): PixelDiffResult & { pngBuffer: Uint8Array };
+export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
+export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;

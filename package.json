@@ -14,6 +14,7 @@
     "./config": "./bin/config.mjs",
     "./setup-ai": "./bin/setup-ai.mjs",
     "./badge": "./bin/badge.mjs",
+    "./annotate": "./bin/annotate.mjs",
     "./watch": "./bin/watch.mjs",
     "./audit": "./bin/audit.mjs",
     "./sdk": {

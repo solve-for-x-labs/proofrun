@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import { renderCompareHtml } from "./compare-html.mjs";
@@ -2093,6 +2094,16 @@ export async function runVisualCompare({
         });
       }
 
+      const annotations = collectDefectAnnotations(capA.domAudit);
+      let annotatedRel = null;
+      let annotatedSrc = null;
+      if (annotations.length > 0 && capA.pngBytes) {
+        const rendered = renderAnnotatedDefectPng(capA.pngBytes, annotations, { viewport: s.viewport });
+        annotatedRel = `screens/${s.id}-annotated.png`;
+        await writeFile(join(absOut, annotatedRel), rendered.pngBuffer);
+        annotatedSrc = `data:image/png;base64,${rendered.pngBuffer.toString("base64")}`;
+      }
+
       surfaceResults.push({
         id: s.id,
         labelKo: s.labelKo,
@@ -2117,6 +2128,7 @@ export async function runVisualCompare({
         consoleErrors: capA.consoleErrors,
         networkFailures: capA.networkFailures,
         issues,
+        annotations,
         before: beforeMeta,
         after: {
           url: capA.url,
@@ -2129,10 +2141,12 @@ export async function runVisualCompare({
           durationMs: capA.durationMs
         },
         diffScreenshot: diffRel,
+        annotatedScreenshot: annotatedRel,
         _inline: {
           beforeSrc: `data:image/png;base64,${beforeBytes.toString("base64")}`,
           afterSrc: `data:image/png;base64,${capA.pngBytes.toString("base64")}`,
-          diffSrc: `data:image/png;base64,${heatmap.pngBuffer.toString("base64")}`
+          diffSrc: `data:image/png;base64,${heatmap.pngBuffer.toString("base64")}`,
+          annotatedSrc
         }
       });
     }
