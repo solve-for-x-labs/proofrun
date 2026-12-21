@@ -1,16 +1,52 @@
 {
   "name": "proofrun",
-  "version": "0.4.2",
-  "description": "Code-grounded human decisions for agentic software work",
+  "version": "1.0.0",
+  "description": "Zero-install Before/After visual diff, WCAG accessibility audit, 0-100 site health scorecard, and 1-click AI fix prompts for non-developers, vibe-coders, and AI coding agents",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "bin": {
     "proofrun": "bin/proofrun.mjs"
   },
+  "exports": {
+    ".": "./bin/proofrun.mjs",
+    "./cdp": "./bin/cdp.mjs",
+    "./compare": "./bin/compare.mjs",
+    "./config": "./bin/config.mjs",
+    "./setup-ai": "./bin/setup-ai.mjs",
+    "./badge": "./bin/badge.mjs",
+    "./annotate": "./bin/annotate.mjs",
+    "./explore": "./bin/explore.mjs",
+    "./watch": "./bin/watch.mjs",
+    "./audit": "./bin/audit.mjs",
+    "./sdk": {
+      "types": "./types/index.d.ts",
+      "default": "./bin/sdk.mjs"
+    },
+    "./report": "./bin/report.mjs",
+    "./check": "./bin/check.mjs",
+    "./demo": "./bin/demo.mjs",
+    "./doctor": "./bin/doctor.mjs",
+    "./explain": "./bin/explain.mjs",
+    "./fix-prompt": "./bin/fix-prompt.mjs",
+    "./ui": "./bin/ui.mjs",
+    "./playwright": "./bin/playwright-reporter.mjs",
+    "./mcp": "./bin/mcp.mjs",
+    "./pixel": "./bin/png-pixel.mjs",
+    "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
+  },
   "files": [
+    ".claude-plugin",
+    "action.yml",
+    "server.json",
     "bin",
+    "hooks",
+    "skills",
+    "viewer",
     "schemas",
+    "types",
     "examples",
     "README.md",
+    "README.ko.md",
     "CHANGELOG.md",
     "docs",
     "LICENSE"
@@ -22,14 +58,26 @@
     "type": "git",
     "url": "git+https://github.com/solve-for-x-labs/proofrun.git"
   },
-  "homepage": "https://github.com/solve-for-x-labs/proofrun#readme",
+  "homepage": "https://solve-for-x-labs.github.io/proofrun/",
   "bugs": {
     "url": "https://github.com/solve-for-x-labs/proofrun/issues"
   },
   "keywords": [
-    "agent",
-    "agentic",
-    "code-analysis",
+    "visual-testing",
+    "visual-regression",
+    "vibe-coding",
+    "wcag",
+    "accessibility",
+    "zero-install",
+    "chrome-cdp",
+    "screenshot-diff",
+    "site-audit",
+    "qa-automation",
+    "mcp",
+    "cursor",
+    "lovable",
+    "ai-agents",
+    "playwright",
     "provenance",
     "human-in-the-loop",
     "developer-tools"
@@ -40,6 +88,9 @@
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "test": "node --test packages/analyzers/test/*.test.mjs packages/forecast/test/*.test.mjs test/*.test.mjs",
+    "demo": "node bin/proofrun.mjs demo",
+    "ui": "node bin/proofrun.mjs ui",
+    "doctor": "node bin/proofrun.mjs doctor",
     "build:baseline": "node scripts/build-baseline.mjs",
     "journey:fixture": "node examples/journey-app/server.mjs",
     "view": "python3 -m http.server 8766 --directory ."

@@ -1,0 +1,292 @@
+name: "ProofRun Visual Diff"
+description: "Zero-install Chrome CDP Before/After visual diff, layout verification, and GitHub PR visual proof."
+
+branding:
+  icon: "eye"
+  color: "blue"
+
+inputs:
+  before-url:
+    description: "Optional Before URL to compare against. Omit to compare against a saved baseline."
+    required: false
+    default: ""
+  after-url:
+    description: "Target After URL to capture and verify."
+    required: true
+  baseline:
+    description: "Optional path to a saved baseline.json when before-url is omitted."
+    required: false
+    default: ""
+  repo:
+    description: "Target Git repository path."
+    required: false
+    default: "."
+  out:
+    description: "Output directory for compare.json, report.html, pr-comment.md, and screenshots."
+    required: false
+    default: ".proofrun/compare"
+  mobile:
+    description: "Capture and verify mobile viewport (390x844) in addition to desktop."
+    required: false
+    default: "true"
+  full-page:
+    description: "Capture full scrollable page height instead of viewport."
+    required: false
+    default: "false"
+  max-diff:
+    description: "Optional maximum allowed differing pixel ratio (0 to 1, e.g. 0.05)."
+    required: false
+    default: ""
+  freeze-animations:
+    description: "Pause CSS/Web animations and transitions before screenshots for deterministic diffs."
+    required: false
+    default: "true"
+  ignore-aa:
+    description: "Ignore 1px anti-aliasing font/border subpixel fringes using YIQ perceptual filtering."
+    required: false
+    default: "false"
+  mask:
+    description: "Optional newline-separated CSS selectors to mask with solid boxes before capture."
+    required: false
+    default: ""
+  click:
+    description: "Optional newline-separated CSS selectors to click sequentially before capture."
+    required: false
+    default: ""
+  steps:
+    description: "Optional newline-separated declarative E2E steps before capture (fill:<sel>=<val>, click:<sel>, wait:<ms>, assert-text:<sel>=<text>)."
+    required: false
+    default: ""
+  headers:
+    description: "Optional newline-separated extra HTTP headers ('Name: Value') for authenticated routes (values are redacted from artifacts)."
+    required: false
+    default: ""
+  cookies:
+    description: "Optional newline-separated session cookies ('name=value') for authenticated routes (values are redacted from artifacts)."
+    required: false
+    default: ""
+  color-scheme:
+    description: "Optional prefers-color-scheme emulation (light or dark)."
+    required: false
+    default: ""
+  lang:
+    description: "Report and PR comment language (en or ko)."
+    required: false
+    default: "en"
+  post-comment:
+    description: "Post the visual diff summary to the pull request via gh CLI (requires pull-requests: write and GH_TOKEN)."
+    required: false
+    default: "false"
+  attach:
+    description: "Attach Before / After / Diff screenshots via GitHub Release assets when post-comment is true (requires contents: write)."
+    required: false
+    default: "false"
+  asset-tag:
+    description: "GitHub Release tag used to host attached visual proof PNGs."
+    required: false
+    default: "proofrun-assets"
+  pr:
+    description: "Optional pull request number for posting comments (defaults to the current PR)."
+    required: false
+    default: ""
+  fail-on-diff:
+    description: "Fail the workflow step when ProofRun verdict is FAIL (exit 3)."
+    required: false
+    default: "true"
+  step-summary:
+    description: "Append the visual diff Markdown summary to $GITHUB_STEP_SUMMARY when available."
+    required: false
+    default: "true"
+  node-version:
+    description: "Node.js version to run ProofRun (22+ required)."
+    required: false
+    default: "22"
+
+outputs:
+  verdict:
+    description: "Verification verdict (PASS or FAIL)."
+    value: ${{ steps.compare.outputs.verdict }}
+  compare-path:
+    description: "Absolute path to compare.json."
+    value: ${{ steps.compare.outputs.compare-path }}
+  report-path:
+    description: "Absolute path to self-contained report.html."
+    value: ${{ steps.compare.outputs.report-path }}
+  pr-comment-path:
+    description: "Absolute path to generated pr-comment.md."
+    value: ${{ steps.compare.outputs.pr-comment-path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run ProofRun visual comparison
+      id: compare
+      shell: bash
+      env:
+        INPUT_BEFORE_URL: ${{ inputs.before-url }}
+        INPUT_AFTER_URL: ${{ inputs.after-url }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_MOBILE: ${{ inputs.mobile }}
+        INPUT_FULL_PAGE: ${{ inputs.full-page }}
+        INPUT_MAX_DIFF: ${{ inputs.max-diff }}
+        INPUT_FREEZE_ANIMATIONS: ${{ inputs.freeze-animations }}
+        INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
+        INPUT_MASK: ${{ inputs.mask }}
+        INPUT_CLICK: ${{ inputs.click }}
+        INPUT_STEPS: ${{ inputs.steps }}
+        INPUT_HEADERS: ${{ inputs.headers }}
+        INPUT_COOKIES: ${{ inputs.cookies }}
+        INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
+        INPUT_LANG: ${{ inputs.lang }}
+        INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+        INPUT_ATTACH: ${{ inputs.attach }}
+        INPUT_ASSET_TAG: ${{ inputs.asset-tag }}
+        INPUT_PR: ${{ inputs.pr }}
+        INPUT_FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+        INPUT_STEP_SUMMARY: ${{ inputs.step-summary }}
+      run: |
+        set -euo pipefail
+
+        cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
+        repo_dir="${INPUT_REPO:-.}"
+        out_dir="$(node -e '
+          const path = require("node:path");
+          const repo = path.resolve(process.env.INPUT_REPO || ".");
+          const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", "compare");
+          process.stdout.write(out);
+        ')"
+
+        compare_args=(compare)
+        if [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
+          compare_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
+        else
+          compare_args+=("$INPUT_AFTER_URL")
+          if [[ -n "${INPUT_BASELINE:-}" ]]; then
+            compare_args+=(--baseline "$INPUT_BASELINE")
+          fi
+        fi
+
+        compare_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
+
+        if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
+          compare_args+=(--no-mobile)
+        fi
+        if [[ "${INPUT_FULL_PAGE:-false}" == "true" ]]; then
+          compare_args+=(--full-page)
+        fi
+        if [[ -n "${INPUT_MAX_DIFF:-}" ]]; then
+          compare_args+=(--max-diff "$INPUT_MAX_DIFF")
+        fi
+        if [[ "${INPUT_FREEZE_ANIMATIONS:-true}" == "true" ]]; then
+          compare_args+=(--freeze-animations)
+        fi
+        if [[ "${INPUT_IGNORE_AA:-false}" == "true" ]]; then
+          compare_args+=(--ignore-aa)
+        fi
+        if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
+          compare_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
+        fi
+        if [[ -n "${INPUT_MASK:-}" ]]; then
+          while IFS= read -r selector || [[ -n "$selector" ]]; do
+            selector="${selector#"${selector%%[![:space:]]*}"}"
+            selector="${selector%"${selector##*[![:space:]]}"}"
+            if [[ -n "$selector" ]]; then
+              compare_args+=(--mask "$selector")
+            fi
+          done <<< "$INPUT_MASK"
+        fi
+        if [[ -n "${INPUT_CLICK:-}" ]]; then
+          while IFS= read -r selector || [[ -n "$selector" ]]; do
+            selector="${selector#"${selector%%[![:space:]]*}"}"
+            selector="${selector%"${selector##*[![:space:]]}"}"
+            if [[ -n "$selector" ]]; then
+              compare_args+=(--click "$selector")
+            fi
+          done <<< "$INPUT_CLICK"
+        fi
+        if [[ -n "${INPUT_STEPS:-}" ]]; then
+          while IFS= read -r step_spec || [[ -n "$step_spec" ]]; do
+            step_spec="${step_spec#"${step_spec%%[![:space:]]*}"}"
+            step_spec="${step_spec%"${step_spec##*[![:space:]]}"}"
+            if [[ -n "$step_spec" ]]; then
+              compare_args+=(--step "$step_spec")
+            fi
+          done <<< "$INPUT_STEPS"
+        fi
+        if [[ -n "${INPUT_HEADERS:-}" ]]; then
+          while IFS= read -r header_line || [[ -n "$header_line" ]]; do
+            header_line="${header_line#"${header_line%%[![:space:]]*}"}"
+            header_line="${header_line%"${header_line##*[![:space:]]}"}"
+            if [[ -n "$header_line" ]]; then
+              compare_args+=(--header "$header_line")
+            fi
+          done <<< "$INPUT_HEADERS"
+        fi
+        if [[ -n "${INPUT_COOKIES:-}" ]]; then
+          while IFS= read -r cookie_line || [[ -n "$cookie_line" ]]; do
+            cookie_line="${cookie_line#"${cookie_line%%[![:space:]]*}"}"
+            cookie_line="${cookie_line%"${cookie_line##*[![:space:]]}"}"
+            if [[ -n "$cookie_line" ]]; then
+              compare_args+=(--cookie "$cookie_line")
+            fi
+          done <<< "$INPUT_COOKIES"
+        fi
+
+        set +e
+        node "$cli" "${compare_args[@]}"
+        compare_exit=$?
+        set -e
+
+        compare_json="${out_dir}/compare.json"
+        report_html="${out_dir}/report.html"
+        pr_comment_md="${out_dir}/pr-comment.md"
+
+        verdict="FAIL"
+        if [[ -f "$compare_json" ]]; then
+          verdict="$(COMPARE_JSON="$compare_json" node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.COMPARE_JSON, "utf8"));
+            process.stdout.write(String(data.verdict || "FAIL"));
+          ')"
+        elif [[ "$compare_exit" -eq 0 ]]; then
+          verdict="PASS"
+        fi
+
+        if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+          {
+            echo "verdict=${verdict}"
+            echo "compare-path=${compare_json}"
+            echo "report-path=${report_html}"
+            echo "pr-comment-path=${pr_comment_md}"
+          } >> "$GITHUB_OUTPUT"
+        fi
+
+        if [[ "${INPUT_STEP_SUMMARY:-true}" == "true" && -n "${GITHUB_STEP_SUMMARY:-}" && -f "$pr_comment_md" ]]; then
+          cat "$pr_comment_md" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [[ "${INPUT_POST_COMMENT:-false}" == "true" && -f "$compare_json" ]]; then
+          pr_args=(pr "$compare_json" --repo "$repo_dir" --lang "${INPUT_LANG:-en}" --post)
+          if [[ "${INPUT_ATTACH:-false}" == "true" ]]; then
+            pr_args+=(--attach --asset-tag "${INPUT_ASSET_TAG:-proofrun-assets}")
+          fi
+          if [[ -n "${INPUT_PR:-}" ]]; then
+            pr_args+=(--pr "$INPUT_PR")
+          fi
+          node "$cli" "${pr_args[@]}"
+        fi
+
+        if [[ "$compare_exit" -ne 0 ]]; then
+          if [[ "$compare_exit" -eq 3 && "${INPUT_FAIL_ON_DIFF:-true}" == "false" ]]; then
+            exit 0
+          fi
+          exit "$compare_exit"
+        fi

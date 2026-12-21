@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
 
-const VERSION = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
+const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — source-linked evidence for agentic software work\n\nUsage:\n  proofrun baseline <source-dir> [options]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\nBaseline options:\n  --out <dir>       Output directory (default: proofrun-output)\n  --format <mode>   json, html, or both (default: both)\n  --include <text>  Comma-separated path fragments to include\n  --exclude <text>  Comma-separated path fragments to exclude\n\nJourney requires optional Playwright: npm install -D playwright && npx playwright install chromium\nIt captures real browser screens, console/network failures, step assertions, and Git freshness.\n\n  --version         Print version\n  --help            Print this help\n`;
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--max-routes <n>] [--explore] [--max-explore <n>] [--themes light,dark] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun pr [compare.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en]\n  proofrun fix-prompt [compare.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>\n\n  --version         Print version\n  --help            Print this help\n`;
+const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -61,8 +63,505 @@ function html(graph) {
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
 
 async function main(argv) {
-  if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP); return; }
+  if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "init") {
+    const { initProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const configPath = argv.includes("--config") ? option("--config", null) : null;
+    const url = argv.includes("--url") ? option("--url", null) : null;
+    const beforeUrl = argv.includes("--before") ? option("--before", null) : null;
+    const routes = argv.includes("--routes") ? option("--routes", null) : null;
+    const lang = option("--lang", "en");
+    const targetTool = option("--tool", "universal");
+    const force = argv.includes("--force");
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, force });
+    process.stdout.write(
+      `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
+      `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
+    );
+    return;
+  }
+  if (argv[0] === "setup-ai") {
+    const { setupAiIntegrations } = await import("./setup-ai.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const target = option("--tool", "all");
+    const dryRun = argv.includes("--dry-run");
+    const report = await setupAiIntegrations({ repo, target, dryRun });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+      return;
+    }
+    const modeLabel = dryRun ? " (dry-run)" : "";
+    process.stdout.write(`ProofRun AI IDE setup${modeLabel} [${report.targets.join(", ")}]:\n`);
+    for (const f of report.files) {
+      process.stdout.write(`  [${f.action.padEnd(9)}] ${f.relPath}\n`);
+    }
+    return;
+  }
+  if (argv[0] === "compare") {
+    const module = await import("./compare.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const collectAll = (name) => {
+      const values = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === name && i + 1 < argv.length) {
+          values.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return values;
+    };
+    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--watch-dir", "--debounce"]);
+    const positional = [];
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (argv[i].startsWith("--")) continue;
+      positional.push(argv[i]);
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const beforeUrl = positional.length >= 2 ? positional[0] : (positional.length === 0 ? (cfg.beforeUrl ?? null) : null);
+    const afterUrl = positional.length >= 2 ? positional[1] : (positional[0] ?? cfg.afterUrl ?? cfg.url ?? null);
+    if (!afterUrl) {
+      throw new Error("compare requires `<before-url> <after-url>`, `<after-url>` with a saved baseline, or `url`/`afterUrl` in proofrun.config.json");
+    }
+    const outDir = argv.includes("--out")
+      ? resolve(option("--out", "proofrun-compare"))
+      : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "compare"));
+    const baselinePath = argv.includes("--baseline") ? resolve(option("--baseline", "")) : null;
+    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (cfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (cfg.flowSteps ?? []);
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
+    const compareOptions = {
+      beforeUrl,
+      afterUrl,
+      baselinePath,
+      repo,
+      outDir,
+      mobile,
+      fullPage,
+      maxDiffRatio,
+      ignoreAntialiasing,
+      lang,
+      freezeAnimations,
+      maskSelectors,
+      clickSelectors,
+      flowSteps,
+      extraHeaders,
+      cookies,
+      colorScheme
+    };
+    if (argv.includes("--watch")) {
+      const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");
+      const watchDir = argv.includes("--watch-dir") ? resolve(option("--watch-dir", repo)) : repo;
+      const debounceMs = Number(option("--debounce", 350));
+      const ac = new AbortController();
+      process.once("SIGINT", () => ac.abort());
+      process.once("SIGTERM", () => ac.abort());
+      process.stdout.write(`ProofRun compare watch started on ${watchDir} (Ctrl+C to stop)\n`);
+      const handle = await startWatchLoop({
+        dir: watchDir,
+        repo,
+        debounceMs,
+        lang,
+        signal: ac.signal,
+        runOnce: () => module.runVisualCompare(compareOptions),
+        onCycle: (cycle) => {
+          process.stdout.write(`${formatWatchSummary(cycle, { lang })}\n`);
+          if (cycle.promptPath) {
+            process.stdout.write(`  Fix prompt: ${cycle.promptPath}\n`);
+          }
+        }
+      });
+      await handle.done;
+      return;
+    }
+    const result = await module.runVisualCompare(compareOptions);
+    const summary = result.manifest.surfaces.map((s) => `${s.id}:${s.ok ? "PASS" : "FAIL"}(${s.diffPercent}%)`).join(" ");
+    process.stdout.write(`ProofRun compare ${result.verdict}: ${summary}\nReport: ${result.reportPath}\nPR: ${result.prPath}\n`);
+    if (result.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "audit") {
+    const module = await import("./audit.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const collectAll = (name) => {
+      const values = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === name && i + 1 < argv.length) {
+          values.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return values;
+    };
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--watch-dir", "--debounce"]);
+    const positional = [];
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (argv[i].startsWith("--")) continue;
+      positional.push(argv[i]);
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const beforeUrl = positional.length >= 2 ? positional[0] : (positional.length === 0 ? (cfg.beforeUrl ?? null) : null);
+    const afterUrl = positional.length >= 2 ? positional[1] : (positional[0] ?? cfg.afterUrl ?? cfg.url ?? null);
+    if (!afterUrl) {
+      throw new Error("audit requires `<url>`, `<before-url> <after-url>`, or `url` in proofrun.config.json");
+    }
+    const outDir = argv.includes("--out")
+      ? resolve(option("--out", "proofrun-audit"))
+      : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "audit"));
+    const routes = argv.includes("--routes") ? option("--routes", "/") : (cfg.routes ?? null);
+    const discover = argv.includes("--discover") ? true : (cfg.discover ?? false);
+    const maxRoutes = argv.includes("--max-routes") ? Number(option("--max-routes", 5)) : (cfg.maxRoutes ?? 5);
+    const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (cfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (cfg.flowSteps ?? []);
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
+    const themes = argv.includes("--themes") ? option("--themes", null) : (cfg.themes ?? null);
+    const explore = argv.includes("--explore") ? true : (cfg.explore ?? false);
+    const maxExploreStates = argv.includes("--max-explore") ? Number(option("--max-explore", 4)) : (cfg.maxExploreStates ?? 4);
+    const auditOptions = {
+      beforeUrl,
+      afterUrl,
+      routes,
+      discover,
+      maxRoutes,
+      explore,
+      maxExploreStates,
+      themes,
+      repo,
+      outDir,
+      mobile,
+      fullPage,
+      maxDiffRatio,
+      ignoreAntialiasing,
+      lang,
+      freezeAnimations,
+      maskSelectors,
+      clickSelectors,
+      flowSteps,
+      extraHeaders,
+      cookies,
+      colorScheme
+    };
+    if (argv.includes("--watch")) {
+      const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");
+      const watchDir = argv.includes("--watch-dir") ? resolve(option("--watch-dir", repo)) : repo;
+      const debounceMs = Number(option("--debounce", 350));
+      const ac = new AbortController();
+      process.once("SIGINT", () => ac.abort());
+      process.once("SIGTERM", () => ac.abort());
+      process.stdout.write(`ProofRun audit watch started on ${watchDir} (Ctrl+C to stop)\n`);
+      const handle = await startWatchLoop({
+        dir: watchDir,
+        repo,
+        debounceMs,
+        lang,
+        signal: ac.signal,
+        runOnce: () => module.runSiteAudit(auditOptions),
+        onCycle: (cycle) => {
+          process.stdout.write(`${formatWatchSummary(cycle, { lang })}\n`);
+          if (cycle.promptPath) {
+            process.stdout.write(`  Fix prompt: ${cycle.promptPath}\n`);
+          }
+        }
+      });
+      await handle.done;
+      return;
+    }
+    const result = await module.runSiteAudit(auditOptions);
+    process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}): ${result.manifest.routes.length} routes\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n`);
+    if (result.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pr") {
+    const module = await import("./compare.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const repo = resolve(option("--repo", process.cwd()));
+    const lang = option("--lang", "ko");
+    const attach = argv.includes("--attach");
+    const assetTag = option("--asset-tag", "proofrun-assets");
+    const prNum = argv.includes("--pr") ? option("--pr", null) : null;
+    const input = resolve(positional ?? join(repo, ".proofrun", "compare", "compare.json"));
+    const manifest = JSON.parse(await readFile(input, "utf8"));
+    let imageUrls = null;
+    if (attach && !argv.includes("--post")) {
+      const uploaded = await module.uploadPrVisualAssets({ manifest, comparePath: input, repo, pr: prNum, assetTag });
+      imageUrls = uploaded.imageUrls;
+    }
+    const markdown = module.buildPrCommentMarkdown(manifest, { lang, imageUrls });
+    if (argv.includes("--post")) {
+      const posted = await module.postPrComment({
+        repo,
+        pr: prNum,
+        markdown,
+        attach,
+        manifest,
+        comparePath: input,
+        lang,
+        assetTag
+      });
+      process.stdout.write(`ProofRun PR comment posted${posted.output ? `: ${posted.output}` : ""}\n`);
+    } else {
+      process.stdout.write(markdown);
+    }
+    return;
+  }
+  if (argv[0] === "fix-prompt") {
+    const { buildFixPrompt } = await import("./fix-prompt.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const repo = resolve(option("--repo", process.cwd()));
+    const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
+    const cfg = loaded.config;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const targetTool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
+    const input = resolve(positional ?? join(repo, ".proofrun", "compare", "compare.json"));
+    const manifest = JSON.parse(await readFile(input, "utf8"));
+    const compiled = buildFixPrompt(manifest, { lang, targetTool });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(compiled, null, 2) + "\n");
+    } else {
+      process.stdout.write(compiled.prompt);
+    }
+    return;
+  }
+  if (argv[0] === "badge") {
+    const { generateBadgeFromFile } = await import("./badge.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--repo", "--out", "--label", "--style"]);
+    let positional = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        positional = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const input = resolve(positional ?? join(repo, ".proofrun", "audit", "audit.json"));
+    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const label = option("--label", "ProofRun");
+    const style = option("--style", "flat");
+    const built = await generateBadgeFromFile(input, { outPath, label, style });
+    if (built.outPath) {
+      process.stdout.write(`ProofRun badge (${built.metrics.value}) written to ${built.outPath}\n`);
+    } else {
+      process.stdout.write(built.svg);
+    }
+    return;
+  }
+  if (argv[0] === "ui") {
+    const module = await import("./ui.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const port = Number(option("--port", 4318));
+    const lang = option("--lang", "ko");
+    const studio = await module.createUiServer({ repo, port, lang });
+    process.stdout.write(`ProofRun Studio running at ${studio.url} (127.0.0.1 only)\nPress Ctrl+C to stop.\n`);
+    if (!argv.includes("--no-open")) module.openInBrowser(studio.url);
+    return;
+  }
+  if (argv[0] === "explain") {
+    const { generateShareableReport } = await import("./report.mjs");
+    const { formatExplanationsText } = await import("./explain.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const input = resolve(positional ?? join(process.cwd(), ".proofrun", "evidence.json"));
+    const lang = option("--lang", "ko");
+    const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
+    const built = await generateShareableReport(input, { repo, lang, embedImages: false, writeFiles: false });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify({ verdict: built.verdict, explanations: built.explanations }, null, 2) + "\n");
+    } else {
+      process.stdout.write(formatExplanationsText(built.explanations, { lang }));
+    }
+    if (built.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "doctor") {
+    const module = await import("./doctor.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const lang = option("--lang", "ko");
+    const configPath = argv.includes("--config") ? option("--config", null) : null;
+    const checkUrl = argv.includes("--check-url");
+    const targetUrl = argv.includes("--url") ? option("--url", null) : null;
+    const report = await module.runDoctor({ repo, lang, configPath, checkUrl, targetUrl });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(module.formatDoctorReport(report));
+    }
+    if (report.status === "FAIL") process.exitCode = 1;
+    return;
+  }
+  if (argv[0] === "demo") {
+    const module = await import("./demo.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const out = resolve(option("--out", "proofrun-demo"));
+    const lang = option("--lang", "ko");
+    const result = await module.runDemo({ outDir: out, lang });
+    process.stdout.write(`ProofRun demo ready (${result.verdict}): ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
+    return;
+  }
+  if (argv[0] === "check") {
+    const module = await import("./check.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const targetUrl = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (!targetUrl) throw new Error("check requires a URL, e.g. `proofrun check https://example.com`");
+    const repo = resolve(option("--repo", process.cwd()));
+    const out = argv.includes("--out") ? resolve(option("--out", "proofrun-check")) : join(repo, ".proofrun", "check");
+    const lang = option("--lang", "ko");
+    const mobile = !argv.includes("--no-mobile");
+    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, lang });
+    process.stdout.write(`ProofRun check ${result.verdict}: ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
+    if (result.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "report") {
+    const module = await import("./report.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const input = resolve(positional ?? join(process.cwd(), ".proofrun", "evidence.json"));
+    const out = argv.includes("--out") ? resolve(option("--out", ".")) : undefined;
+    const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
+    const lang = option("--lang", "ko");
+    const embedImages = !argv.includes("--no-embed");
+    const result = await module.generateShareableReport(input, { outDir: out, repo, lang, embedImages });
+    process.stdout.write(`ProofRun report ${result.verdict}: ${result.htmlPath}\nSummary: ${result.summaryPath}\n`);
+    if (result.verdict === "FAIL") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "record") {
+    const module = await import("./record.mjs");
+    const sep = argv.indexOf("--");
+    const flagArgs = sep >= 0 ? argv.slice(1, sep) : argv.slice(1);
+    const commandArgs = sep >= 0 ? argv.slice(sep + 1) : [];
+    const option = (name, fallback) => { const index = flagArgs.indexOf(name); return index >= 0 ? flagArgs[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const out = resolve(option("--out", join(repo, ".proofrun")));
+    const name = option("--name", undefined);
+    const { manifest, manifestPath } = await module.recordCommand(commandArgs, { repo, out, name });
+    process.stdout.write(`ProofRun record ${manifest.status}: ${manifestPath}\n`);
+    if (manifest.status !== "PASSED") process.exitCode = manifest.steps[0]?.exitCode || 1;
+    return;
+  }
+  if (argv[0] === "hook") {
+    if (argv[1] !== "claude") throw new Error("Unsupported hook target. Use `proofrun hook claude`.");
+    const module = await import("./hook.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    const raw = Buffer.concat(chunks).toString("utf8").trim();
+    const payload = raw ? JSON.parse(raw) : {};
+    const event = payload.hook_event_name ?? option("--event", "Stop");
+    const verdict = await module.evaluateClaudeHook(payload, {
+      event,
+      repo: argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined,
+      evidence: argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined,
+      requireCleanTree: argv.includes("--require-clean-tree")
+    });
+    const response = module.formatClaudeHookResponse(event, verdict);
+    if (response) process.stdout.write(JSON.stringify(response) + "\n");
+    return;
+  }
+  if (argv[0] === "mcp") {
+    const module = await import("./mcp.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    await module.startMcpServer({ repo });
+    return;
+  }
+  if (argv[0] === "status") {
+    const module = await import("./mcp.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const evidence = argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined;
+    const report = await module.inspectEvidenceStatus({ repo, evidence });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun status ${report.status}${report.name ? ` (${report.name})` : ""}: ${report.evidencePath}\n`);
+    }
+    if (report.status === "STALE") process.exitCode = 2;
+    else if (report.status !== "FRESH") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pixel-check") {
+    const module = await import("./png-pixel.mjs");
+    const target = argv[1];
+    if (!target || target.startsWith("--")) throw new Error("pixel-check requires <image.png>");
+    const report = await module.analyzePngFile(resolve(target));
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun pixel-check ${report.verdict}: ${report.width}x${report.height} dominant=${(report.dominantColorRatio * 100).toFixed(1)}% stdDev=${report.luminanceStdDev}\n`);
+    }
+    if (report.isBlank) process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "pixel-diff") {
+    const module = await import("./png-pixel.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (positional.length < 2) throw new Error("pixel-diff requires <before.png> <after.png>");
+    const report = await module.diffPngFiles(resolve(positional[0]), resolve(positional[1]), {
+      maxDiffRatio: Number(option("--max-diff-ratio", 0.01)),
+      channelTolerance: Number(option("--channel-tolerance", 8)),
+      ignoreAntialiasing: argv.includes("--ignore-aa")
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun pixel-diff ${report.verdict}: ${report.diffPixels}/${report.totalPixels} pixels (${(report.diffRatio * 100).toFixed(2)}%)\n`);
+    }
+    if (report.verdict === "VISUAL_DIFF_EXCEEDED" || report.verdict === "DIMENSION_MISMATCH") process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "journey" || argv[0] === "verify") {
     const module = await import("./journey.mjs");
     if (argv[0] === "journey") {
@@ -73,19 +572,133 @@ async function main(argv) {
       return;
     }
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const result = await module.verifyEvidence(resolve(argv[1] ?? ""), resolve(option("--repo", process.cwd())));
+    const evidencePath = resolve(argv[1] ?? "");
+    const repo = resolve(option("--repo", process.cwd()));
+    const parsed = JSON.parse(await readFile(evidencePath, "utf8"));
+    const result = (
+      parsed.kind === "proofrun-command-record" ||
+      parsed.kind === "proofrun-playwright-record" ||
+      parsed.kind === "proofrun-url-check"
+    )
+      ? await (await import("./record.mjs")).verifyRecordedEvidence(evidencePath, repo)
+      : await module.verifyEvidence(evidencePath, repo);
     process.stdout.write(`ProofRun evidence ${result.status}\n`);
     if (result.status !== "FRESH") process.exitCode = 2;
     return;
   }
+  if (argv[0] === "merge") {
+    const module = await import("./merge.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const out = resolve(option("--out", "proofrun-admin"));
+    const inputs = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && (index === 0 || all[index - 1] !== "--out"));
+    if (!inputs.length) throw new Error("merge requires at least one evidence.json");
+    const result = await module.mergeEvidence(inputs.map((item) => resolve(item)), out);
+    process.stdout.write(`ProofRun merge ${result.status}: ${out}/admin.html\n`);
+    return;
+  }
+  if (argv[0] === "diff") {
+    const module = await import("./diff.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (positional.length < 2) throw new Error("diff requires <before-evidence.json> <after-evidence.json>");
+    const out = resolve(option("--out", "proofrun-diff"));
+    const report = await module.diffEvidence(resolve(positional[0]), resolve(positional[1]), out, resolve(option("--repo", process.cwd())));
+    const { regressions, fixes, visualChanges, steps } = report.summary;
+    process.stdout.write(`ProofRun diff ${report.status}: ${steps} steps · ${regressions} regression(s) · ${fixes} fix(es) · ${visualChanges} visual change(s)\n${out}/diff.html\n`);
+    if (regressions > 0) process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "gate") {
+    const module = await import("./gate.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const report = await module.gateEvidence(resolve(argv[1] ?? ""), resolve(option("--repo", process.cwd())), {
+      requireFresh: !argv.includes("--no-fresh"),
+      requireMedia: !argv.includes("--allow-missing-media"),
+      maxNetworkFailures: Number(option("--max-network-failures", 0)),
+      maxConsoleEvents: argv.includes("--max-console-events") ? Number(option("--max-console-events", 0)) : null
+    });
+    for (const item of report.checks) process.stdout.write(`  ${item.status.padEnd(5)} ${item.id} — ${item.detail}\n`);
+    process.stdout.write(`ProofRun gate ${report.decision}${report.blocking.length ? `: ${report.blocking.join(", ")}` : ""}\n`);
+    if (report.decision === "BLOCK") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "assess") {
+    const module = await import("./readiness.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const out = resolve(option("--out", "."));
+    const report = await module.assessEvidenceFile(resolve(argv[1] ?? ""), out);
+    process.stdout.write(`ProofRun readiness ${report.approval}: ${report.totalSteps} steps\n${out}/readiness.json\n`);
+    if (report.approval !== "APPROVABLE") process.exitCode = 3;
+    return;
+  }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  const source = resolve(argv[1] ?? "");
+  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+  const baselinePositional = [];
+  for (let i = 1; i < argv.length; i += 1) {
+    if (baselineValueFlags.has(argv[i])) {
+      i += 1;
+      continue;
+    }
+    if (argv[i].startsWith("--")) continue;
+    baselinePositional.push(argv[i]);
+  }
+  const baselineRepo = resolve((() => { const idx = argv.indexOf("--repo"); return idx >= 0 ? argv[idx + 1] : process.cwd(); })());
+  const baselineCfgLoaded = await (await import("./config.mjs")).loadProofRunConfig({
+    repo: baselineRepo,
+    configPath: argv.includes("--config") ? argv[argv.indexOf("--config") + 1] : null
+  });
+  const baselineCfg = baselineCfgLoaded.config;
+  const baselineTarget = baselinePositional[0] ?? baselineCfg.beforeUrl ?? baselineCfg.url ?? "";
+  if (/^https?:\/\//i.test(String(baselineTarget))) {
+    const module = await import("./compare.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const collectAll = (name) => {
+      const values = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === name && i + 1 < argv.length) {
+          values.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return values;
+    };
+    const repo = baselineRepo;
+    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "baseline");
+    const mobile = argv.includes("--no-mobile") ? false : (baselineCfg.mobile ?? true);
+    const fullPage = argv.includes("--full-page") ? true : (baselineCfg.fullPage ?? false);
+    const freezeAnimations = argv.includes("--freeze-animations") ? true : (baselineCfg.freezeAnimations ?? false);
+    const cliMasks = collectAll("--mask");
+    const cliClicks = collectAll("--click");
+    const cliSteps = collectAll("--step");
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (baselineCfg.maskSelectors ?? []);
+    const clickSelectors = cliClicks.length > 0 ? cliClicks : (baselineCfg.clickSelectors ?? []);
+    const flowSteps = cliSteps.length > 0 ? cliSteps : (baselineCfg.flowSteps ?? []);
+    const extraHeaders = collectAll("--header");
+    const cookies = collectAll("--cookie");
+    const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (baselineCfg.colorScheme ?? null);
+    const result = await module.captureVisualBaseline(baselineTarget, {
+      repo,
+      outDir,
+      mobile,
+      fullPage,
+      freezeAnimations,
+      maskSelectors,
+      clickSelectors,
+      flowSteps,
+      extraHeaders,
+      cookies,
+      colorScheme
+    });
+    process.stdout.write(`ProofRun baseline saved: ${result.baselinePath} (${result.manifest.surfaces.length} surfaces via ${result.manifest.runtime.browser})\n`);
+    return;
+  }
+  const source = resolve(baselineTarget);
   const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
   const out = resolve(option("--out", "proofrun-output"));
   const format = option("--format", "both");
   const include = list(option("--include", "")); const exclude = list(option("--exclude", ""));
   if (!["json", "html", "both"].includes(format)) throw new Error("--format must be json, html, or both");
-  if (!argv[1] || !(await stat(source).catch(() => false))) throw new Error("source-dir is required and must exist");
+  if (!baselineTarget || !(await stat(source).catch(() => false))) throw new Error("source-dir is required and must exist");
   const allFiles = await walk(source); const files = Object.fromEntries(Object.entries(allFiles).filter(([path]) => selected(path, include, exclude)));
   const graph = { sourceRoot: ".", ...analyze(files), filters: { include, exclude } };
   await mkdir(out, { recursive: true });

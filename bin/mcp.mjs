@@ -1,0 +1,625 @@
+import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { computeFingerprint, recordCommand, verifyRecordedEvidence } from "./record.mjs";
+import { verifyEvidence } from "./journey.mjs";
+import { evaluateClaudeHook } from "./hook.mjs";
+import { gateEvidence } from "./gate.mjs";
+import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
+import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
+import { runSiteAudit } from "./audit.mjs";
+import { loadProofRunConfig } from "./config.mjs";
+
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch {
+    return "0.0.0-unpackaged";
+  }
+})();
+
+const RECORD_KINDS = new Set(["proofrun-command-record", "proofrun-playwright-record", "proofrun-url-check"]);
+
+export const MCP_TOOLS = Object.freeze([
+  {
+    name: "proofrun_record",
+    description:
+      "Execute a verification command (argv array, no shell interpolation) and bind its exit code, output digest, and live Git working-tree fingerprint into .proofrun/evidence.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["command"],
+      properties: {
+        command: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          description: "Command and arguments to execute, e.g. [\"npm\", \"test\"]"
+        },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        out: { type: "string", description: "Output directory (defaults to <repo>/.proofrun)" },
+        name: { type: "string", description: "Optional human-readable label for the recorded verification" },
+        timeoutMs: { type: "number", minimum: 100, description: "Optional command timeout in milliseconds" }
+      }
+    }
+  },
+  {
+    name: "proofrun_status",
+    description:
+      "Inspect .proofrun/evidence.json against the live Git HEAD, tracked diffs, and untracked file contents to report FRESH, STALE, FAILED, or MISSING status.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        evidence: { type: "string", description: "Path to evidence.json (defaults to <repo>/.proofrun/evidence.json)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_gate",
+    description:
+      "Evaluate the deterministic ProofRun verification gate before finishing a task, pushing, or opening a PR.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        evidence: { type: "string", description: "Path to evidence.json (defaults to <repo>/.proofrun/evidence.json)" },
+        requireCleanTree: { type: "boolean", description: "Block if uncommitted changes exist in the working tree" },
+        requireMedia: { type: "boolean", description: "For journey evidence bundles, require verified media on every step (default true)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_pixel_check",
+    description:
+      "Decode a local PNG screenshot with pure Node.js (no external dependencies) and verify it is not a blank or uniform single-color crash screen.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path"],
+      properties: {
+        path: { type: "string", description: "Path to a local PNG file" },
+        blankDominantThreshold: { type: "number", minimum: 0.5, maximum: 1, description: "Dominant color ratio threshold (default 0.985)" },
+        blankStdDevThreshold: { type: "number", minimum: 0, description: "Luminance standard deviation threshold (default 1.5)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_pixel_diff",
+    description:
+      "Compare two local PNG screenshots at the pixel level (dimensions, differing pixel ratio, diffBounds bounding box, top/middle/bottom regionSummary, max RGBA delta, and blank-screen checks).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["beforePath", "afterPath"],
+      properties: {
+        beforePath: { type: "string", description: "Path to baseline PNG file" },
+        afterPath: { type: "string", description: "Path to candidate PNG file" },
+        channelTolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel tolerance 0-255 (default 8)" },
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Allowed differing pixel ratio (default 0.01)" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_baseline",
+    description:
+      "Capture a Before visual baseline of a live URL using your installed Chrome (zero Playwright setup) before editing UI code.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "Target http:// or https:// URL (defaults to url in proofrun.config.json if present)" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
+        mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (shorthand strings like 'fill:#email=a@b.com', 'click:#go', 'wait:100', 'assert-text:#msg=OK' or step objects)" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_compare",
+    description:
+      "Capture Before/After screenshots via zero-install local Chrome CDP, generate pixel-diff heatmaps with spatial diffBounds and regionSummary telemetry, audit DOM geometry (occluded CTAs & clipped text), compile a 1-click AI Fix Prompt on failures, and bind visual proof into .proofrun/evidence.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        beforeUrl: { type: "string", description: "Optional Before URL; omit to compare against the saved proofrun_baseline (or beforeUrl in proofrun.config.json)" },
+        afterUrl: { type: "string", description: "Target After URL to verify (defaults to afterUrl/url in proofrun.config.json if present)" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
+        mobile: { type: "boolean", description: "Also compare mobile viewport (default true)" },
+        maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before DOM audit and capture" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_audit",
+    description:
+      "Run a multi-route full-site visual and DOM geometry QA audit across desktop and mobile viewports, computing a 0-100 Health Score, PBP v1 bundle, Scorecard HTML, and Master 1-Click AI Fix Prompt.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        afterUrl: { type: "string", description: "Target site URL or origin to audit (defaults to afterUrl/url in proofrun.config.json if present)" },
+        beforeUrl: { type: "string", description: "Optional baseline site origin for full-site Before/After visual diff" },
+        routes: { type: "array", items: { type: "string" }, description: "Same-origin route paths to audit (e.g. ['/', '/pricing', '/checkout'])" },
+        discover: { type: "boolean", description: "Auto-discover same-origin links from entry page (default false)" },
+        maxRoutes: { type: "number", minimum: 1, maximum: 20, description: "Max routes to audit when discover is enabled (default 5)" },
+        explore: { type: "boolean", description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, modals, disclosures) while blocking destructive actions" },
+        maxExploreStates: { type: "number", minimum: 1, maximum: 10, description: "Max interactive states to auto-explore per route (default 4)" },
+        themes: { type: "array", items: { type: "string", enum: ["light", "dark"] }, description: "Theme matrix to audit (e.g. ['light', 'dark'])" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
+        mobile: { type: "boolean", description: "Also audit mobile viewport (default true)" },
+        freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
+        clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
+        flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before capture" },
+        headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
+        cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
+      }
+    }
+  }
+]);
+
+export async function inspectEvidenceStatus(options = {}) {
+  const repo = resolve(options.repo ?? process.cwd());
+  const evidencePath = resolve(options.evidence ?? join(repo, ".proofrun", "evidence.json"));
+  const current = await computeFingerprint(repo);
+
+  let evidence;
+  try {
+    evidence = JSON.parse(await readFile(evidencePath, "utf8"));
+  } catch {
+    return {
+      status: "MISSING",
+      evidencePath,
+      repo,
+      reason: `No verification evidence found at ${evidencePath}`,
+      current
+    };
+  }
+
+  const verify = RECORD_KINDS.has(evidence.kind)
+    ? await verifyRecordedEvidence(evidencePath, repo)
+    : await verifyEvidence(evidencePath, repo);
+
+  const changedFiles = (current.workingTreeStatus || "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.slice(3).trim());
+
+  let status = "FRESH";
+  if (evidence.status !== "PASSED") status = "FAILED";
+  else if (verify.status !== "FRESH") status = "STALE";
+
+  return {
+    status,
+    evidenceStatus: evidence.status ?? "UNKNOWN",
+    freshness: verify.status,
+    kind: evidence.kind ?? "unknown",
+    name: evidence.name ?? null,
+    evidencePath,
+    repo,
+    expected: verify.expected,
+    current: verify.current ?? current,
+    changedFiles,
+    summary: evidence.summary ?? null
+  };
+}
+
+export async function callMcpTool(name, args = {}, defaults = {}) {
+  const defaultRepo = resolve(defaults.repo ?? process.cwd());
+
+  if (name === "proofrun_record") {
+    if (!Array.isArray(args.command) || args.command.length === 0 || !args.command.every((x) => typeof x === "string" && x.length > 0)) {
+      throw new Error("proofrun_record requires `command` as a non-empty array of strings");
+    }
+    const repo = resolve(args.repo ?? defaultRepo);
+    const out = resolve(args.out ?? join(repo, ".proofrun"));
+    const { manifest, manifestPath } = await recordCommand(args.command, {
+      repo,
+      out,
+      name: args.name,
+      timeoutMs: args.timeoutMs
+    });
+    const step = manifest.steps?.[0] ?? {};
+    return {
+      status: manifest.status,
+      exitCode: step.exitCode ?? 0,
+      durationMs: step.durationMs ?? 0,
+      mutatedDuringRun: manifest.mutatedDuringRun,
+      evidencePath: manifestPath,
+      fingerprint: manifest.fingerprint,
+      stdoutTail: step.stdoutTail ?? "",
+      stderrTail: step.stderrTail ?? ""
+    };
+  }
+
+  if (name === "proofrun_status") {
+    return inspectEvidenceStatus({
+      repo: args.repo ?? defaultRepo,
+      evidence: args.evidence
+    });
+  }
+
+  if (name === "proofrun_gate") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const evidencePath = resolve(args.evidence ?? join(repo, ".proofrun", "evidence.json"));
+    let parsed = null;
+    try {
+      parsed = JSON.parse(await readFile(evidencePath, "utf8"));
+    } catch {
+      parsed = null;
+    }
+
+    if (!parsed || RECORD_KINDS.has(parsed.kind)) {
+      const verdict = await evaluateClaudeHook(
+        { hook_event_name: "Stop", cwd: repo },
+        { event: "Stop", repo, evidence: evidencePath, strictStop: true, requireCleanTree: Boolean(args.requireCleanTree) }
+      );
+      return {
+        allow: verdict.allow,
+        decision: verdict.allow ? "ALLOW" : "BLOCK",
+        status: verdict.status,
+        reason: verdict.reason,
+        evidencePath
+      };
+    }
+
+    const report = await gateEvidence(evidencePath, repo, {
+      requireFresh: true,
+      requireMedia: args.requireMedia ?? true
+    });
+    return {
+      allow: report.decision === "ALLOW",
+      decision: report.decision,
+      status: report.decision,
+      reason: report.blocking.length ? `Blocked by: ${report.blocking.join(", ")}` : "All gate policies passed",
+      blocking: report.blocking,
+      warnings: report.warnings,
+      checks: report.checks,
+      evidencePath
+    };
+  }
+
+  if (name === "proofrun_pixel_check") {
+    if (typeof args.path !== "string" || !args.path.trim()) {
+      throw new Error("proofrun_pixel_check requires `path`");
+    }
+    return analyzePngFile(resolve(defaultRepo, args.path), {
+      blankDominantThreshold: args.blankDominantThreshold,
+      blankStdDevThreshold: args.blankStdDevThreshold
+    });
+  }
+
+  if (name === "proofrun_pixel_diff") {
+    if (typeof args.beforePath !== "string" || typeof args.afterPath !== "string") {
+      throw new Error("proofrun_pixel_diff requires `beforePath` and `afterPath`");
+    }
+    return diffPngFiles(resolve(defaultRepo, args.beforePath), resolve(defaultRepo, args.afterPath), {
+      channelTolerance: args.channelTolerance,
+      maxDiffRatio: args.maxDiffRatio,
+      ignoreAntialiasing: Boolean(args.ignoreAntialiasing)
+    });
+  }
+
+  if (name === "proofrun_baseline") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const url = typeof args.url === "string" && args.url.trim()
+      ? args.url.trim()
+      : (config.url || config.afterUrl || "");
+    if (!url) {
+      throw new Error("proofrun_baseline requires `url` (or `url` in proofrun.config.json)");
+    }
+    const saved = await captureVisualBaseline(url, {
+      repo,
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
+    });
+    return {
+      ok: true,
+      url: saved.manifest.url,
+      baselinePath: saved.baselinePath,
+      browser: saved.manifest.runtime.browser,
+      surfaces: saved.manifest.surfaces.map((s) => ({ id: s.id, status: s.status, overflowPx: s.overflowPx }))
+    };
+  }
+
+  if (name === "proofrun_compare") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const afterUrl = typeof args.afterUrl === "string" && args.afterUrl.trim()
+      ? args.afterUrl.trim()
+      : (config.afterUrl || config.url || "");
+    if (!afterUrl) {
+      throw new Error("proofrun_compare requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
+    }
+    const result = await runVisualCompare({
+      beforeUrl: args.beforeUrl || config.beforeUrl || null,
+      afterUrl,
+      repo,
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : (config.maxDiffRatio ?? null),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
+    });
+    return {
+      verdict: result.verdict,
+      reportPath: result.reportPath,
+      prPath: result.prPath,
+      prMarkdown: result.prMarkdownEn,
+      fixPrompt: result.manifest.fixPrompt?.en ?? null,
+      surfaces: result.manifest.surfaces.map((s) => ({
+        id: s.id,
+        ok: s.ok,
+        diffPercent: s.diffPercent,
+        aaPixels: s.aaPixels ?? 0,
+        diffBounds: s.diffBounds,
+        diffRegions: s.diffRegions ?? [],
+        regionSummary: s.regionSummary,
+        overflowPx: s.overflowPx,
+        domAudit: s.domAudit,
+        issues: s.issues
+      }))
+    };
+  }
+
+  if (name === "proofrun_audit") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
+    const afterUrl = typeof args.afterUrl === "string" && args.afterUrl.trim()
+      ? args.afterUrl.trim()
+      : (config.afterUrl || config.url || "");
+    if (!afterUrl) {
+      throw new Error("proofrun_audit requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
+    }
+    const result = await runSiteAudit({
+      beforeUrl: args.beforeUrl || config.beforeUrl || null,
+      afterUrl,
+      routes: Array.isArray(args.routes) ? args.routes : (config.routes ?? null),
+      discover: args.discover !== undefined ? Boolean(args.discover) : Boolean(config.discover),
+      maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : (config.maxRoutes ?? 5),
+      explore: args.explore !== undefined ? Boolean(args.explore) : Boolean(config.explore),
+      maxExploreStates: typeof args.maxExploreStates === "number" ? args.maxExploreStates : (config.maxExploreStates ?? 4),
+      themes: args.themes ?? config.themes ?? null,
+      repo,
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
+      freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
+      flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
+      extraHeaders: args.headers ?? args.extraHeaders ?? null,
+      cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
+      colorScheme: args.colorScheme ?? config.colorScheme ?? null,
+      launcher: defaults.launcher ?? null
+    });
+    return {
+      verdict: result.verdict,
+      healthScore: result.healthScore,
+      grade: result.grade,
+      auditPath: result.auditPath,
+      scorecardPath: result.scorecardPath,
+      prPath: result.prPath,
+      fixPrompt: result.manifest.fixPrompt?.en ?? null,
+      routes: result.manifest.routes.map((r) => ({
+        route: r.route,
+        verdict: r.verdict,
+        ...(r.exploreSummary ? { exploreSummary: r.exploreSummary } : {}),
+        surfaces: r.surfaces.map((s) => ({
+          id: s.id,
+          ok: s.ok,
+          diffPercent: s.diffPercent,
+          aaPixels: s.aaPixels ?? 0,
+          diffRegions: s.diffRegions ?? [],
+          overflowPx: s.overflowPx,
+          domAudit: s.domAudit,
+          issues: s.issues,
+          annotations: s.annotations ?? [],
+          annotatedScreenshot: s.annotatedScreenshot ?? null
+        }))
+      }))
+    };
+  }
+
+  const err = new Error(`Unknown tool: ${name}`);
+  err.code = -32602;
+  throw err;
+}
+
+export async function handleJsonRpcMessage(message, defaults = {}) {
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
+    return {
+      jsonrpc: "2.0",
+      id: message?.id ?? null,
+      error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" }
+    };
+  }
+
+  const isNotification = !Object.prototype.hasOwnProperty.call(message, "id");
+  const { id, method, params = {} } = message;
+
+  if (method === "notifications/initialized" || method === "notifications/cancelled") {
+    return null;
+  }
+
+  if (method === "initialize") {
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : "2025-03-26",
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "proofrun", version: VERSION }
+      }
+    };
+  }
+
+  if (method === "ping") {
+    return { jsonrpc: "2.0", id, result: {} };
+  }
+
+  if (method === "tools/list") {
+    return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+  }
+
+  if (method === "tools/call") {
+    const toolName = params?.name;
+    const toolArgs = params?.arguments ?? {};
+    if (typeof toolName !== "string" || !MCP_TOOLS.some((t) => t.name === toolName)) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: `Unknown tool: ${String(toolName)}` }
+      };
+    }
+    try {
+      const result = await callMcpTool(toolName, toolArgs, defaults);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+          structuredContent: result,
+          isError: false
+        }
+      };
+    } catch (error) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify({ error: error.message }) }],
+          isError: true
+        }
+      };
+    }
+  }
+
+  if (isNotification) return null;
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` }
+  };
+}
+
+export function startMcpServer({
+  input = process.stdin,
+  output = process.stdout,
+  repo = process.cwd()
+} = {}) {
+  let buffer = Buffer.alloc(0);
+  let framing = "newline";
+  let pending = Promise.resolve();
+
+  function writeMessage(response) {
+    if (!response) return;
+    const body = JSON.stringify(response);
+    if (framing === "content-length") {
+      const byteLen = Buffer.byteLength(body, "utf8");
+      output.write(`Content-Length: ${byteLen}\r\n\r\n${body}`);
+    } else {
+      output.write(`${body}\n`);
+    }
+  }
+
+  function enqueuePayload(rawJson) {
+    pending = pending.then(async () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        writeMessage({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" }
+        });
+        return;
+      }
+      const response = await handleJsonRpcMessage(parsed, { repo });
+      writeMessage(response);
+    });
+  }
+
+  function drain() {
+    while (buffer.length > 0) {
+      const textStart = buffer.subarray(0, Math.min(32, buffer.length)).toString("utf8");
+      if (/^Content-Length:\s*\d+/i.test(textStart)) {
+        framing = "content-length";
+        const sepIdx = buffer.indexOf("\r\n\r\n");
+        if (sepIdx === -1) return;
+        const header = buffer.subarray(0, sepIdx).toString("utf8");
+        const match = /Content-Length:\s*(\d+)/i.exec(header);
+        if (!match) {
+          buffer = Buffer.alloc(0);
+          return;
+        }
+        const contentLength = Number(match[1]);
+        const bodyStart = sepIdx + 4;
+        if (buffer.length < bodyStart + contentLength) return;
+        const payload = buffer.subarray(bodyStart, bodyStart + contentLength).toString("utf8");
+        buffer = buffer.subarray(bodyStart + contentLength);
+        enqueuePayload(payload);
+        continue;
+      }
+
+      const nlIdx = buffer.indexOf(0x0a);
+      if (nlIdx === -1) return;
+      const line = buffer.subarray(0, nlIdx).toString("utf8").trim();
+      buffer = buffer.subarray(nlIdx + 1);
+      if (!line) continue;
+      enqueuePayload(line);
+    }
+  }
+
+  return new Promise((resolvePromise) => {
+    input.on("data", (chunk) => {
+      buffer = Buffer.concat([buffer, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
+      drain();
+    });
+    input.on("end", () => {
+      const remaining = buffer.toString("utf8").trim();
+      if (remaining && !/^Content-Length:/i.test(remaining)) {
+        enqueuePayload(remaining);
+      }
+      pending.finally(() => resolvePromise());
+    });
+  });
+}

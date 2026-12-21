@@ -1,0 +1,226 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { resolve } from "node:path";
+import { findSystemBrowser } from "./cdp.mjs";
+import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig } from "./config.mjs";
+
+const exec = promisify(execFile);
+
+async function checkCommand(cmd, args, cwd) {
+  try {
+    const { stdout } = await exec(cmd, args, { cwd, timeout: 5000 });
+    return { ok: true, output: stdout.trim() };
+  } catch (err) {
+    return { ok: false, output: err?.message ?? String(err) };
+  }
+}
+
+async function probeTargetUrl(url, timeoutMs = 2500) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { ok: false, status: null, error: "Invalid URL" };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, status: null, error: `Unsupported protocol: ${parsed.protocol}` };
+  }
+  try {
+    const res = await fetch(parsed.toString(), {
+      method: "GET",
+      redirect: "follow",
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    return { ok: res.status >= 200 && res.status < 400, status: res.status, error: null };
+  } catch (err) {
+    return { ok: false, status: null, error: err?.message ?? String(err) };
+  }
+}
+
+export async function runDoctor({
+  repo = process.cwd(),
+  lang = "ko",
+  configPath = null,
+  checkUrl = false,
+  targetUrl = null,
+  nodeVersion = process.versions.node,
+  playwrightProbe = null,
+  browserProbe = null,
+  urlProbe = null
+} = {}) {
+  const absRepo = resolve(repo);
+  const isKo = lang !== "en";
+  const major = Number(String(nodeVersion).split(".")[0] || 0);
+  const nodeOk = Number.isFinite(major) && major >= 22;
+
+  const gitVer = await checkCommand("git", ["--version"], absRepo);
+  const gitRepo = gitVer.ok ? await checkCommand("git", ["rev-parse", "--is-inside-work-tree"], absRepo) : { ok: false };
+
+  const systemBrowser = typeof browserProbe === "function"
+    ? await browserProbe()
+    : await findSystemBrowser();
+
+  let playwrightOk = false;
+  if (typeof playwrightProbe === "function") {
+    playwrightOk = Boolean(await playwrightProbe());
+  } else {
+    try {
+      await import("playwright");
+      playwrightOk = true;
+    } catch {
+      playwrightOk = false;
+    }
+  }
+
+  const detected = await detectProjectDefaults(absRepo);
+  let configCheck;
+  let loadedConfig = {};
+  try {
+    const loaded = await loadProofRunConfig({ repo: absRepo, configPath });
+    loadedConfig = loaded.config;
+    if (loaded.exists) {
+      const cfgUrl = loaded.config.afterUrl || loaded.config.url || null;
+      const routesCount = Array.isArray(loaded.config.routes) && loaded.config.routes.length > 0
+        ? loaded.config.routes.length
+        : 1;
+      const toolLabel = loaded.config.targetTool || "universal";
+      configCheck = {
+        id: "config",
+        status: "PASS",
+        configPath: loaded.path,
+        framework: detected.framework,
+        detail: isKo
+          ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${cfgUrl ?? "URL 미지정"} · 경로 ${routesCount}개 · 도구 ${toolLabel})`
+          : `${DEFAULT_CONFIG_FILENAME} valid (${cfgUrl ?? "no URL"} · ${routesCount} route(s) · tool: ${toolLabel})`,
+        remedy: null
+      };
+    } else {
+      configCheck = {
+        id: "config",
+        status: "INFO",
+        configPath: loaded.path,
+        framework: detected.framework,
+        detail: isKo
+          ? `${DEFAULT_CONFIG_FILENAME} 미생성 (${detected.framework} 기본값: ${detected.url}) — 한 줄 초기화로 무플래그 실행 가능`
+          : `No ${DEFAULT_CONFIG_FILENAME} found (detected ${detected.framework}: ${detected.url}) — initialize once for zero-flag runs`,
+        remedy: `npx proofrun init --url ${detected.url}`
+      };
+    }
+  } catch (err) {
+    configCheck = {
+      id: "config",
+      status: "FAIL",
+      configPath: configPath ? resolve(configPath) : resolve(absRepo, DEFAULT_CONFIG_FILENAME),
+      framework: detected.framework,
+      detail: isKo
+        ? `${DEFAULT_CONFIG_FILENAME} 형식 오류: ${err.message}`
+        : `${DEFAULT_CONFIG_FILENAME} invalid: ${err.message}`,
+      remedy: "npx proofrun init --force"
+    };
+  }
+
+  const checks = [
+    {
+      id: "node",
+      status: nodeOk ? "PASS" : "FAIL",
+      detail: nodeOk
+        ? (isKo ? `Node.js v${nodeVersion} 확인 (요구: v22+)` : `Node.js v${nodeVersion} detected (requires v22+)`)
+        : (isKo ? `Node.js v${nodeVersion}은 낮습니다. v22 이상을 설치해 주세요.` : `Node.js v${nodeVersion} is too old. Install Node.js 22+.`),
+      remedy: nodeOk ? null : "https://nodejs.org/"
+    },
+    {
+      id: "core-zero-dep",
+      status: nodeOk ? "PASS" : "FAIL",
+      detail: isKo
+        ? "설치 없이 바로 실행 가능: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+      remedy: null
+    },
+    configCheck,
+    {
+      id: "git",
+      status: gitVer.ok ? "PASS" : "WARN",
+      detail: gitVer.ok
+        ? (gitRepo.ok
+            ? (isKo ? `${gitVer.output} · 현재 폴더는 Git 저장소입니다 (최신성 자동 추적 가능)` : `${gitVer.output} · inside a Git repository (freshness binding enabled)`)
+            : (isKo ? `${gitVer.output} · 현재 폴더는 일반 폴더입니다 (단독 시각 보고서 생성 가능)` : `${gitVer.output} · not inside a Git repo (standalone visual reports work fine)`))
+        : (isKo ? "Git이 설치되어 있지 않습니다 (단독 demo/report/check는 사용 가능, 최신성 검증은 제한)" : "Git not found (standalone demo/report/check still work; Git freshness disabled)"),
+      remedy: gitVer.ok ? null : "Install Git if you want SHA-256 freshness binding."
+    },
+    {
+      id: "browser",
+      status: systemBrowser ? "PASS" : (playwrightOk ? "PASS" : "INFO"),
+      browserName: systemBrowser?.name ?? (playwrightOk ? "Playwright Chromium" : null),
+      detail: systemBrowser
+        ? (isKo ? `${systemBrowser.name} 감지됨 · 추가 설치 없이 바로 캡처 가능` : `${systemBrowser.name} detected — zero-install capture ready`)
+        : (playwrightOk
+            ? (isKo ? "Playwright Chromium 사용 가능" : "Playwright Chromium ready")
+            : (isKo ? "Chrome/Edge/Brave 미감지 · 설치하거나 Playwright를 추가하세요" : "No Chrome/Edge/Brave detected — install Chrome or Playwright")),
+      remedy: systemBrowser || playwrightOk ? null : "Install Google Chrome or run: npm install -D playwright && npx playwright install chromium"
+    },
+    {
+      id: "playwright",
+      status: playwrightOk ? "PASS" : "INFO",
+      detail: playwrightOk
+        ? (isKo ? "Playwright 감지됨 — `proofrun check <url>` 및 `journey` 바로 실행 가능" : "Playwright detected — `proofrun check <url>` and `journey` ready")
+        : (isKo ? "Playwright 미설치 (선택 사항) — 웹사이트 URL 자동 캡처(`check`/`journey`)를 쓰려면 아래 1줄만 실행하세요." : "Playwright not installed (optional) — install once to enable live URL capture (`check`/`journey`)."),
+      remedy: playwrightOk ? null : "npm install -D playwright && npx playwright install chromium"
+    }
+  ];
+
+  if (checkUrl || Boolean(targetUrl) || typeof urlProbe === "function") {
+    const resolvedTarget = targetUrl || loadedConfig.afterUrl || loadedConfig.url || detected.url;
+    const probed = typeof urlProbe === "function"
+      ? await urlProbe(resolvedTarget)
+      : await probeTargetUrl(resolvedTarget);
+    checks.push({
+      id: "target-url",
+      url: resolvedTarget,
+      httpStatus: probed?.status ?? null,
+      status: probed?.ok ? "PASS" : "WARN",
+      detail: probed?.ok
+        ? (isKo
+            ? `${resolvedTarget} 연결 확인 (HTTP ${probed.status ?? 200})`
+            : `${resolvedTarget} reachable (HTTP ${probed.status ?? 200})`)
+        : (probed?.status
+            ? (isKo
+                ? `${resolvedTarget} 응답 상태 HTTP ${probed.status} — 페이지 오류를 확인하세요`
+                : `${resolvedTarget} returned HTTP ${probed.status} — verify route or server health`)
+            : (isKo
+                ? `${resolvedTarget}에 연결할 수 없습니다 (${probed?.error ?? "연결 거부"})`
+                : `Cannot reach ${resolvedTarget} (${probed?.error ?? "connection failed"})`)),
+      remedy: probed?.ok
+        ? null
+        : (isKo
+            ? "로컬 개발 서버(예: npm run dev)를 먼저 실행한 뒤 `npx proofrun audit`를 실행하세요."
+            : "Start your dev server (e.g. npm run dev) before running `npx proofrun audit`.")
+    });
+  }
+
+  const overall = checks.some((c) => c.status === "FAIL")
+    ? "FAIL"
+    : (checks.some((c) => c.status === "WARN") ? "WARN" : "PASS");
+
+  return {
+    schemaVersion: "0.1",
+    kind: "proofrun-doctor",
+    status: overall,
+    lang: isKo ? "ko" : "en",
+    checks
+  };
+}
+
+export function formatDoctorReport(report) {
+  const isKo = report.lang !== "en";
+  const header = isKo
+    ? `ProofRun 환경 점검 (${report.status})`
+    : `ProofRun Environment Doctor (${report.status})`;
+  const lines = [header, ""];
+  for (const c of report.checks) {
+    const icon = c.status === "PASS" ? "✓" : c.status === "FAIL" ? "✗" : c.status === "WARN" ? "!" : "i";
+    lines.push(`  [${icon}] ${c.id.padEnd(14)} ${c.detail}`);
+    if (c.remedy) lines.push(`      -> ${c.remedy}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}

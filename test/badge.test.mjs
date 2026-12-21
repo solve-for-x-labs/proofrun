@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "../bin/badge.mjs";
+
+const exec = promisify(execFile);
+const CLI = resolve("bin/proofrun.mjs");
+
+test("renderProofBadgeSvg generates accessible, XML-safe badges for site audits and visual compares", () => {
+  const passSvg = renderProofBadgeSvg({
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A"
+  });
+  assert.match(passSvg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.match(passSvg, /100\/100 A/);
+  assert.match(passSvg, /#047857/);
+  assert.match(passSvg, /rx="4"/);
+
+  const warnSvg = renderProofBadgeSvg(
+    { kind: "proofrun-site-audit", verdict: "FAIL", healthScore: 74, grade: "C" },
+    { label: 'UI <QA> & "Check"', style: "flat-square" }
+  );
+  assert.match(warnSvg, /#b45309/);
+  assert.match(warnSvg, /UI &lt;QA&gt; &amp; &quot;Check&quot;/);
+  assert.doesNotMatch(warnSvg, /clip-path/);
+
+  const cmpMetrics = resolveBadgeMetrics({
+    kind: "proofrun-visual-compare",
+    verdict: "PASS",
+    surfaces: [{ id: "desktop", diffPercent: 0.12 }]
+  });
+  assert.equal(cmpMetrics.value, "PASS · 0.12% diff");
+  assert.equal(cmpMetrics.color, "#047857");
+
+  assert.throws(() => renderProofBadgeSvg({ healthScore: 90 }, { style: "pill" }), /flat.*flat-square/);
+});
+
+test("CLI `proofrun badge` writes badge.svg from audit.json and supports stdout mode", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-badge-cli-"));
+  try {
+    const auditPath = join(dir, "audit.json");
+    const outSvg = join(dir, "badges", "health.svg");
+    await writeFile(auditPath, JSON.stringify({
+      kind: "proofrun-site-audit",
+      verdict: "FAIL",
+      healthScore: 58,
+      grade: "F"
+    }), "utf8");
+
+    const fileRes = await generateBadgeFromFile(auditPath, { outPath: outSvg, style: "flat-square" });
+    assert.equal(fileRes.metrics.color, "#c62828");
+    const written = await readFile(outSvg, "utf8");
+    assert.match(written, /58\/100 F/);
+
+    const cliRes = await exec("node", [CLI, "badge", auditPath, "--label", "QA Score"]);
+    assert.match(cliRes.stdout, /<svg /);
+    assert.match(cliRes.stdout, /QA Score/);
+    assert.match(cliRes.stdout, /58\/100 F/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

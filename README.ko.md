@@ -1,0 +1,196 @@
+# ProofRun
+
+**설치 없이 Before / After 시각 비교, WCAG 접근성 진단, 0~100 사이트 건강 점수, 원클릭 AI 수정 프롬프트까지 — 비개발자·바이브 코더·AI 코딩 에이전트를 위한 시각 검증 스튜디오**
+
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
+[![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
+[![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
+[![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
+
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+
+---
+
+<p align="center">
+  <img src="docs/assets/studio-slider.png" alt="ProofRun 실시간 Before / After 슬라이더 스튜디오" width="100%">
+</p>
+
+**ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **Playwright 설치도, 400MB 브라우저 다운로드도, SaaS 회원가입도, 외부 런타임 의존성도 0개**입니다.
+
+**Lovable · v0 · Bolt · Cursor · Claude Code**로 만든 화면을 배포 전에 검증하거나, PM·디자이너가 외주/팀 결과물을 검수하거나, GitHub PR에 실제 화면 증거를 자동으로 붙일 때 — ProofRun은 깨진 UI와 접근성 결함을 자동으로 찾아 **바로 붙여넣는 AI 수정 프롬프트**로 만들어 줍니다.
+
+---
+
+## 10초 만에 시작하기
+
+### 트랙 A — 비개발자 · 바이브 코더 · PM (설치 없이 바로 사용)
+
+1. **브라우저만 열기 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
+   - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` / `audit.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교합니다.
+   - **깨진 UI 진단 체험** 버튼을 눌러 실제 `62/100 (C등급)` QA 리포트(저대비 스와치, `$NaN` 누출, 작은 터치 타깃, 가려진 버튼)를 원클릭으로 확인해 보세요.
+   - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
+   - 검수 완료 시 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
+2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단):
+   ```bash
+   npx proofrun ui
+   ```
+   `http://127.0.0.1:4318`에서 **Before / After 비교**와 **사이트 0~100 진단**, 안티앨리어싱 제외 토글, 단일 HTML 보고서 저장, AI 수정 프롬프트 복사를 클릭만으로 실행합니다.
+
+👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
+
+---
+
+### 트랙 B — 개발자 · CI · AI 코딩 에이전트
+
+#### 1. 1회 초기화 (`proofrun init`) & 다중 경로 사이트 QA 진단
+```bash
+# 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
+npx proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
+
+# 이후 URL/옵션 반복 입력 없이 바로 실행 (안전 자동 탐색 + 라이트/다크 매트릭스 지원)
+npx proofrun audit
+npx proofrun audit http://localhost:3000 --discover --explore --themes light,dark
+
+# 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
+npx proofrun audit http://localhost:3000/dashboard \
+  --header "Authorization: Bearer $PREVIEW_TOKEN" \
+  --cookie "session=$SESSION_ID"
+
+# 진단 결과를 도구별 AI 수정 프롬프트로 컴파일
+npx proofrun fix-prompt .proofrun/audit/audit.json --tool lovable
+```
+
+<p align="center">
+  <img src="docs/assets/audit-scorecard.png" alt="ProofRun 사이트 진단 0~100 건강 점수표 및 WCAG·NaN·터치타깃·가려진 버튼 자동 감지" width="100%">
+</p>
+
+#### 2. YIQ 안티앨리어싱 필터 & 다중 구역 히트맵 비교
+```bash
+# 1px 폰트 렌더링 노이즈를 제외한 정밀 비교
+npx proofrun compare https://your-prod.app http://localhost:3000 --ignore-aa --freeze-animations
+
+# 수정 전 기준 저장 → 수정 후 자동 비교
+npx proofrun baseline http://localhost:3000
+npx proofrun compare http://localhost:3000 --ignore-aa
+
+# 로그인·모달·폼 입력 등 선언형 E2E 단계 실행 후 검증
+npx proofrun compare http://localhost:3000 \
+  --step "fill:#email=demo@example.com" \
+  --step "click:button[type=submit]" \
+  --step "wait:300" \
+  --step "assert-text:h1=Order Summary"
+```
+
+<p align="center">
+  <img src="docs/assets/diff-regions.png" alt="YIQ 안티앨리어싱 필터가 적용된 ProofRun 다중 구역 차이 히트맵" width="100%">
+</p>
+
+#### 3. GitHub Actions (제로 설치 PR 시각 증거)
+`ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전체 예시: [examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)
+
+```yaml
+- uses: solve-for-x-labs/proofrun@v1
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  with:
+    before-url: https://your-prod.example.com
+    after-url: https://your-preview.example.com
+    freeze-animations: "true"
+    ignore-aa: "true"
+    post-comment: "true"
+    attach: "true"
+```
+
+#### 4. 원커맨드 AI IDE & MCP 자동 연동 (`proofrun setup-ai`)
+**Cursor · Claude Code · Windsurf · VS Code**의 MCP 설정과 UI 검증 규칙을 기존 설정을 덮어쓰지 않고 안전하게 자동 병합합니다:
+
+```bash
+npx proofrun setup-ai --tool all
+# 특정 도구만 선택하거나 미리보기: npx proofrun setup-ai --tool cursor,claude --dry-run
+```
+
+수동 설정 예시:
+
+```json
+{
+  "mcpServers": {
+    "proofrun": {
+      "command": "npx",
+      "args": ["-y", "proofrun", "mcp"]
+    }
+  }
+}
+```
+`proofrun_baseline`, `proofrun_compare`, `proofrun_audit`(응답에 `fixPrompt` 포함 · `proofrun.config.json` 기본값 자동 적용), `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공하며 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+
+#### 5. TypeScript / ESM SDK
+```ts
+import { runVisualCompare, runSiteAudit, buildFixPrompt } from "proofrun/sdk";
+
+const audit = await runSiteAudit({
+  afterUrl: "http://localhost:3000",
+  routes: ["/", "/pricing"],
+  ignoreAntialiasing: true,
+  flowSteps: [{ action: "click", selector: "button[data-plan=pro]" }]
+});
+
+console.log(audit.healthScore, audit.grade, audit.verdict);
+const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang: "ko" });
+```
+
+---
+
+## 자동 검증 항목
+
+| 영역 | 자동 감지 항목 |
+| --- | --- |
+| **시각 비교 · 주석 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **순수 Node 결함 번호 핀 PNG(`#1`–`#10`)**, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--themes light,dark` |
+| **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달·메뉴 등 비파괴 UI 상태를 자동 순회하며 숨겨진 결함까지 포착 (삭제·결제·로그아웃·폼 제출은 **Fail-Closed 차단**) |
+| **접근성 (WCAG 2.1 & 2.5.8)** | **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
+| **UI 깨짐 · 레이아웃 기하** | **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
+| **런타임 · 성능 · 보안** | Lighthouse 없는 **`PerformanceResourceTiming` 대용량 에셋 게이트**(`> 500KB` 이미지/JS 번들), **HTTPS Mixed Content** · **CSP 위반** 자동 분류, 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 시크릿 레닥션이 적용된 `--header` / `--cookie` 인증 세션 주입, 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
+| **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
+
+---
+
+## 왜 ProofRun인가? (vs Google Lighthouse · Chrome DevTools MCP)
+
+| 기능 | ProofRun | Google Lighthouse | Chrome DevTools MCP |
+| --- | --- | --- | --- |
+| **결함 위치 번호 핀 스크린샷 (`#1`–`#10`)** | 순수 Node PNG 직접 주석 + HTML 클릭 핀 기본 제공 | 없음 (개발자용 텍스트 나열) | 수동 원본 캡처만 제공 |
+| **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달 자동 순회 + 파괴적 클릭 Fail-Closed 차단 | 초기 정적 화면 1회만 검사 | 에이전트가 매 턴 수동 조작 필요 |
+| **라이트+다크 × 데스크톱+모바일 매트릭스** | 1커맨드 (`--themes light,dark`) | 실행당 단일 뷰포트·테마 | 수동 반복 호출 필요 |
+| **원클릭 AI 수정 프롬프트 (Lovable/v0/Cursor)** | 결정론적 0원 컴파일 (LLM 토큰 0) | 없음 | 매 실행 LLM·비전 토큰 소모 |
+| **Before / After 시각 비교 + Git 최신성** | YIQ AA + `diffRegions` + Git SHA 지문 바인딩 | 없음 | 없음 |
+| **비개발자/클라이언트 승인 영수증 (PBP v1)** | 단일 `scorecard.html` + SHA-256 승인 영수증 | 개발자용 리포트 | 없음 |
+
+<p align="center">
+  <img src="docs/assets/annotated-defects.png" alt="ProofRun 순수 Node 결함 주석 스크린샷: #1 가려진 결제 버튼, #2 $NaN 가격 누출, #3 저대비 VAT 문구 자동 핀 표시" width="100%">
+</p>
+
+---
+
+## 주요 명령
+
+| 명령 | 역할 |
+| --- | --- |
+| `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
+| `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, 설정 자동 프리필·이력 전환·CSV/JSON/MD 내보내기) |
+| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--watch`, `--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`) |
+| `proofrun compare <before> <after>` | 데스크톱·모바일 비교, DOM/WCAG/CLS/죽은 링크 감사, `report.html`, `pr-comment.md` 생성 |
+| `proofrun baseline [url]` | UI 수정 전 기준 화면 저장 |
+| `proofrun compare [after]` | 저장된 기준 화면과 현재 URL 자동 비교 |
+| `proofrun fix-prompt [file]` | AI 빌더용 수정 프롬프트 출력 (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
+| `proofrun pr [--post --attach]` | GitHub PR 시각 증거 마크다운 출력 또는 스크린샷 첨부 코멘트 등록 |
+| `proofrun doctor [--check-url]` | Node 22+, Git, `proofrun.config.json`, 로컬 Chrome/Brave/Edge/Arc 및 개발 서버 연결 점검 |
+| `proofrun mcp` | AI 에이전트용 stdio JSON-RPC 2.0 MCP 서버 실행 |
+| `proofrun hook claude` | 미검증·오래된 증거 상태의 완료/푸시를 차단하는 Fail-Closed 훅 |
+
+---
+
+## 요구 사항 & 라이선스
+
+- **Node.js 22+** (외부 런타임 의존성 0개)
+- 로컬 설치된 **Chrome · Brave · Edge · Arc** (CI에서는 Playwright 자동 폴백)
+- **MIT License** · [변경 이력](CHANGELOG.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)
