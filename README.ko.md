@@ -47,9 +47,9 @@
 # 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
 npx proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
 
-# 이후 URL/옵션 반복 입력 없이 바로 실행 (CLI 플래그로 언제든 덮어쓰기 가능)
+# 이후 URL/옵션 반복 입력 없이 바로 실행 (안전 자동 탐색 + 라이트/다크 매트릭스 지원)
 npx proofrun audit
-npx proofrun audit http://localhost:3000 --discover
+npx proofrun audit http://localhost:3000 --discover --explore --themes light,dark
 
 # 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
 npx proofrun audit http://localhost:3000/dashboard \
@@ -144,11 +144,29 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 | 영역 | 자동 감지 항목 |
 | --- | --- |
-| **시각 비교 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
+| **시각 비교 · 주석 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **순수 Node 결함 번호 핀 PNG(`#1`–`#10`)**, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--themes light,dark` |
+| **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달·메뉴 등 비파괴 UI 상태를 자동 순회하며 숨겨진 결함까지 포착 (삭제·결제·로그아웃·폼 제출은 **Fail-Closed 차단**) |
 | **접근성 (WCAG 2.1 & 2.5.8)** | **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
 | **UI 깨짐 · 레이아웃 기하** | **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
 | **런타임 · 성능 · 보안** | Lighthouse 없는 **`PerformanceResourceTiming` 대용량 에셋 게이트**(`> 500KB` 이미지/JS 번들), **HTTPS Mixed Content** · **CSP 위반** 자동 분류, 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 시크릿 레닥션이 적용된 `--header` / `--cookie` 인증 세션 주입, 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
 | **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
+
+---
+
+## 왜 ProofRun인가? (vs Google Lighthouse · Chrome DevTools MCP)
+
+| 기능 | ProofRun | Google Lighthouse | Chrome DevTools MCP |
+| --- | --- | --- | --- |
+| **결함 위치 번호 핀 스크린샷 (`#1`–`#10`)** | 순수 Node PNG 직접 주석 + HTML 클릭 핀 기본 제공 | 없음 (개발자용 텍스트 나열) | 수동 원본 캡처만 제공 |
+| **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달 자동 순회 + 파괴적 클릭 Fail-Closed 차단 | 초기 정적 화면 1회만 검사 | 에이전트가 매 턴 수동 조작 필요 |
+| **라이트+다크 × 데스크톱+모바일 매트릭스** | 1커맨드 (`--themes light,dark`) | 실행당 단일 뷰포트·테마 | 수동 반복 호출 필요 |
+| **원클릭 AI 수정 프롬프트 (Lovable/v0/Cursor)** | 결정론적 0원 컴파일 (LLM 토큰 0) | 없음 | 매 실행 LLM·비전 토큰 소모 |
+| **Before / After 시각 비교 + Git 최신성** | YIQ AA + `diffRegions` + Git SHA 지문 바인딩 | 없음 | 없음 |
+| **비개발자/클라이언트 승인 영수증 (PBP v1)** | 단일 `scorecard.html` + SHA-256 승인 영수증 | 개발자용 리포트 | 없음 |
+
+<p align="center">
+  <img src="docs/assets/annotated-defects.png" alt="ProofRun 순수 Node 결함 주석 스크린샷: #1 가려진 결제 버튼, #2 $NaN 가격 누출, #3 저대비 VAT 문구 자동 핀 표시" width="100%">
+</p>
 
 ---
 

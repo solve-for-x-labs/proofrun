@@ -47,9 +47,9 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 # Detect your framework port (Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) and create proofrun.config.json once
 npx proofrun init --routes /,/pricing,/checkout --tool cursor
 
-# Run with zero repeated flags (or pass explicit URL/routes to override)
+# Run with zero repeated flags (or pass explicit URL/routes, Safe Auto-Explore, and Light+Dark matrix)
 npx proofrun audit
-npx proofrun audit http://localhost:3000 --discover
+npx proofrun audit http://localhost:3000 --discover --explore --themes light,dark
 
 # Audit behind-login dashboards with fail-closed secret redaction (values never written to disk)
 npx proofrun audit http://localhost:3000/dashboard \
@@ -144,11 +144,29 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 | Category | Checks Included |
 | --- | --- |
-| **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--color-scheme light\|dark` |
+| **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **pure-Node severity-colored defect pin PNGs (`#1`–`#10`)**, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--themes light,dark` |
+| **Safe Auto-Explore** | Non-destructive interactive state discovery (`--explore`: tabs, accordions, disclosures, menus, modals) with **Fail-Closed destructive guard** blocking delete/pay/checkout/logout/form submits |
 | **Accessibility (WCAG 2.1 & 2.5.8)** | **Low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls**, **missing `img[alt]`**, **suppressed focus outlines** (`outline: none` without replacement ring) |
 | **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **launch metadata** (default `vite.svg` favicon, localhost/relative `og:image`, missing description), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
 | **Runtime, Performance & Security** | Zero-Lighthouse **`PerformanceResourceTiming` heavy-asset gate** (`> 500KB` images/JS bundles), **HTTPS Mixed Content** & **CSP violation** classifiers, declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), authenticated `--header` / `--cookie` session injection with fail-closed secret redaction, broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
 | **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
+
+---
+
+## Why ProofRun vs Google Lighthouse & Chrome DevTools MCP
+
+| Capability | ProofRun | Google Lighthouse | Chrome DevTools MCP |
+| --- | --- | --- | --- |
+| **Annotated Defect Screenshots (`#1`–`#10` pins)** | Built-in pure-Node PNG + interactive HTML pins | None (text selectors only) | Manual raw screenshots |
+| **Safe Interactive Auto-Explore (`--explore`)** | Built-in (tabs/modals/accordions, Fail-Closed guard) | Static initial load only | Requires multi-turn LLM scripting |
+| **Light + Dark + Mobile Matrix** | 1 command (`--themes light,dark`) | Single viewport/theme per run | Manual per-step orchestration |
+| **1-Click AI Fix Prompt (Lovable/v0/Cursor/Claude)** | Deterministic, zero LLM token cost | None | Consumes LLM/vision tokens every turn |
+| **Before / After Visual Diff + Git Freshness** | YIQ AA + `diffRegions` + Git SHA binding | None | None |
+| **Offline Client Sign-Off (`scorecard.html` + PBP v1)** | Single-file HTML + SHA-256 receipt | Dev-only JSON/HTML | None |
+
+<p align="center">
+  <img src="docs/assets/annotated-defects.png" alt="ProofRun pure-Node annotated defect screenshot pinning #1 blocked Pay CTA, #2 leaked $NaN price, and #3 low-contrast VAT hint" width="100%">
+</p>
 
 ---
 
