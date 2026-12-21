@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- **Zero-Dependency Sitemap Auto-Discovery (`--sitemap`)**: Added `parseSitemapXml()` and `discoverSitemapRoutes()` across CLI (`proofrun audit --sitemap [path]`), `proofrun.config.json`, Local Studio (`proofrun ui`), MCP (`proofrun_audit`), SDK, and GitHub Action (`action.yml`) with CDATA/XML entity decoding, same-origin SSRF enforcement, static asset skipping, and graceful 404 fallback.
+- **Progressive CI Quality Gate (`--min-score <0-100>` / `--fail-under`)**: Lets teams enforce a minimum 0–100 Health Score gate (recording `minScore` and `gatePassed` in PBP v1 `audit.json`) while keeping strict zero-issue mode as the default when omitted.
+- **Native `audit.json` Support & Annotated Defect PNG Attachment in `proofrun pr`**: `proofrun pr` now auto-falls back to `.proofrun/audit/audit.json` when `compare.json` is absent and uploads severity-colored `#1`–`#10` annotated defect PNGs (`uploadAuditPrVisualAssets`) inline into GitHub PR comments when `--attach` is enabled.
+- **GitHub Composite Action `mode: audit` (`action.yml`, `examples/ci/site-audit-pr.yml`)**: Extends `uses: solve-for-x-labs/proofrun@v1` with `mode: audit` (`compare` remains default), `routes`, `discover`, `sitemap`, `max-routes`, `min-score`, `explore`, `max-explore`, `themes` inputs and `health-score`, `grade`, `audit-path`, `scorecard-path` outputs.
+- **Local Studio 1-Click AI IDE Setup & Web Studio SVG Health Gauge (`bin/ui.mjs`, `docs/index.html`)**: Added Sitemap toggle, Min-Score selector, and CSRF-protected 1-click AI IDE MCP/rules setup (`POST /api/setup-ai`) in `proofrun ui`, plus inline 0–100 SVG ring gauges and severity badges in the zero-install Web Studio.
+- **Scoped Package Docs & Config Completeness**: Synced all CLI/MCP/SDK snippets to `@solve-for-x-labs/proofrun`, preserved `sitemap`/`minScore`/`explore`/`maxExploreStates`/`themes` in `validateProofRunConfig()`, and cleaned up duplicate `publishConfig` metadata.
+
 ## 1.0.0
 
 - **Pure-Node Annotated Defect PNG Engine (`bin/annotate.mjs`) & Interactive Pin Viewer**: Automatically draws severity-colored (`blocker` red, `major` amber, `minor` blue) bounding boxes and `#1`–`#10` pin badges directly onto `*-annotated.png` screenshots (Retina DPR-aware) and overlays clickable pins in `scorecard.html` with per-pin 1-click AI Fix Prompt copy.
