@@ -111,6 +111,8 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
     healthScore,
     grade,
     minScore: typeof m.minScore === "number" ? m.minScore : null,
+    scoreDelta: typeof m.scoreComparison?.overallDelta === "number" ? m.scoreComparison.overallDelta : null,
+    baselineScore: typeof m.scoreComparison?.baselineScore === "number" ? m.scoreComparison.baselineScore : null,
     routeCount: routes.length,
     surfaceCount,
     totalIssues: counts.blocker + counts.major + counts.minor,
@@ -221,6 +223,16 @@ export function renderShareableQaCardSvg(manifest, {
     }).join("");
   }
 
+  const deltaLabel = data.scoreDelta !== null
+    ? `${data.scoreDelta > 0 ? `+${data.scoreDelta}` : data.scoreDelta} pts${data.baselineScore !== null ? ` vs ${data.baselineScore}` : ""}`
+    : null;
+  const deltaBg = data.scoreDelta > 0 ? palette.passBg : (data.scoreDelta < 0 ? palette.failBg : palette.track);
+  const deltaFg = data.scoreDelta > 0 ? palette.pass : (data.scoreDelta < 0 ? palette.fail : palette.muted);
+  const deltaPill = deltaLabel
+    ? `\n  <rect x="144" y="448" width="170" height="26" rx="13" fill="${deltaBg}"/>\n  <text x="229" y="466" text-anchor="middle" font-size="13" font-weight="800" fill="${deltaFg}">${escapeXml(deltaLabel)}</text>`
+    : "";
+  const totalIssuesY = deltaLabel ? 506 : 492;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${safeBrand} QA Verification Card — ${data.verdict} ${data.healthScore}/100 (${escapeXml(data.grade)})">
   <defs>
     <style>
@@ -256,8 +268,8 @@ export function renderShareableQaCardSvg(manifest, {
       transform="rotate(-90)"/>
     <text y="6" text-anchor="middle" font-size="58" font-weight="800" fill="${palette.ink}">${data.healthScore}</text>
     <text y="34" text-anchor="middle" font-size="15" font-weight="700" fill="${palette.muted}">/ 100  ·  GRADE ${escapeXml(data.grade)}</text>
-  </g>
-  <text x="229" y="492" text-anchor="middle" font-size="15" font-weight="700" fill="${scoreColor}">${escapeXml(isKo ? `총 감지 이슈 ${data.totalIssues}건` : `${data.totalIssues} Total Issues`)}</text>
+  </g>${deltaPill}
+  <text x="229" y="${totalIssuesY}" text-anchor="middle" font-size="15" font-weight="700" fill="${scoreColor}">${escapeXml(isKo ? `총 감지 이슈 ${data.totalIssues}건` : `${data.totalIssues} Total Issues`)}</text>
 
   <!-- Right KPI Strip -->
   <rect x="430" y="196" width="160" height="106" rx="16" fill="${palette.bg}" stroke="${palette.line}"/>
