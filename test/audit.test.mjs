@@ -421,6 +421,27 @@ test("runSiteAudit supports --sitemap discovery, --min-score gate, and proofrun 
     assert.match(actionYml, /^\s+sitemap:/m);
     assert.match(actionYml, /^\s+min-score:/m);
     assert.match(actionYml, /^\s+health-score:/m);
+
+    // White-label branding (--brand / --client) flows to audit.json, scorecard.html, qa-card.svg, and PR markdown
+    const brandedRes = await runSiteAudit({
+      afterUrl: "https://site.local",
+      routes: ["/pricing"],
+      repo: repoDir,
+      outDir: join(repoDir, "branded-audit"),
+      mobile: false,
+      waitMs: 0,
+      brand: "Soluni",
+      client: "Acme Corp",
+      launcher: fakeLauncher
+    });
+    assert.deepEqual(brandedRes.manifest.branding, { brand: "Soluni", client: "Acme Corp" });
+    const scorecardHtml = await readFile(brandedRes.scorecardPath, "utf8");
+    assert.match(scorecardHtml, /Soluni Audit/);
+    assert.match(scorecardHtml, /Acme Corp/);
+    const cardSvg = await readFile(brandedRes.cardPath, "utf8");
+    assert.match(cardSvg, /Soluni · Acme Corp/);
+    assert.match(brandedRes.prMarkdownEn, /### Soluni Site Audit/);
+    assert.match(brandedRes.prMarkdownEn, /- Client: `Acme Corp`/);
   } finally {
     await rm(repoDir, { recursive: true, force: true });
   }

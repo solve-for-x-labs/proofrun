@@ -186,6 +186,18 @@ export function validateProofRunConfig(raw) {
     }
     out.outDir = raw.outDir.trim();
   }
+  if (raw.brand !== undefined && raw.brand !== null) {
+    if (typeof raw.brand !== "string" || !raw.brand.trim()) {
+      throw new Error("proofrun.config.json: `brand` must be a non-empty string.");
+    }
+    out.brand = raw.brand.trim().slice(0, 40);
+  }
+  if (raw.client !== undefined && raw.client !== null) {
+    if (typeof raw.client !== "string" || !raw.client.trim()) {
+      throw new Error("proofrun.config.json: `client` must be a non-empty string.");
+    }
+    out.client = raw.client.trim().slice(0, 40);
+  }
 
   return out;
 }

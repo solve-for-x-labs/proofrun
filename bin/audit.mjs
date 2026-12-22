@@ -365,12 +365,17 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
   const deltaHeader = deltaComp
     ? ` · ${deltaComp.overallDelta >= 0 ? "+" : ""}${deltaComp.overallDelta} vs \`${deltaComp.baselineScore}\``
     : "";
+  const headingBrand = String(manifest.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const clientName = String(manifest.branding?.client || "").trim() || null;
   const lines = [
     PR_COMMENT_MARKER,
-    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}${deltaHeader}`,
+    `### ${headingBrand} Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}${deltaHeader}`,
     "",
     `- Target: \`${manifest.afterOrigin}\``
   ];
+  if (clientName) {
+    lines.push(`- ${isKo ? "고객사" : "Client"}: \`${clientName}\``);
+  }
   if (manifest.beforeOrigin) {
     lines.push(`- Baseline: \`${manifest.beforeOrigin}\``);
   }
@@ -562,11 +567,16 @@ export async function uploadAuditPrVisualAssets({
 
 export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
   const initialLang = defaultLang === "en" ? "en" : "ko";
+  const cleanBrand = String(payload.brand || "").trim() || null;
+  const cleanClient = String(payload.client || "").trim() || null;
+  const brandTitle = cleanBrand ? `${cleanBrand} Audit` : "ProofRun Audit";
   const clientData = safeJsonForScript({
     initialLang,
     verdict: payload.verdict,
     healthScore: payload.healthScore,
     grade: payload.grade,
+    brand: cleanBrand,
+    client: cleanClient,
     afterOrigin: payload.afterOrigin,
     beforeOrigin: payload.beforeOrigin || null,
     fixPromptKo: payload.fixPromptKo || null,
@@ -709,7 +719,7 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
 <body>
 <header class="topbar">
   <div class="tb-group">
-    <span class="brand">ProofRun Audit</span>
+    <span class="brand">${escapeHtml(brandTitle)}</span>${cleanClient ? `\n    <span class="client-pill">${escapeHtml(cleanClient)}</span>` : ""}
     <span class="score-pill${payload.verdict === "FAIL" ? " fail" : ""}" id="scorePill">
       <span class="dot${payload.verdict === "FAIL" ? " fail" : ""}"></span>
       <span>${payload.healthScore}/100 · ${payload.grade}</span>
@@ -927,6 +937,8 @@ export async function runSiteAudit({
   baselineAudit = null,
   maxScoreDrop = null,
   sarif = false,
+  brand = null,
+  client = null,
   repo = process.cwd(),
   outDir = null,
   mobile = true,
@@ -972,6 +984,8 @@ export async function runSiteAudit({
   const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
   const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
+  const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
+  const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
   const screensDir = join(absOut, "screens");
@@ -1296,6 +1310,12 @@ export async function runSiteAudit({
     totalIssues: health.totalIssues,
     ...(resolvedMinScore !== null ? { minScore: resolvedMinScore, gatePassed: health.score >= resolvedMinScore } : {}),
     ...(scoreComparison ? { scoreComparison } : {}),
+    ...(cleanBrand || cleanClient ? {
+      branding: {
+        ...(cleanBrand ? { brand: cleanBrand } : {}),
+        ...(cleanClient ? { client: cleanClient } : {})
+      }
+    } : {}),
     ...(sitemapDiscovery ? {
       sitemapDiscovery: {
         attempted: sitemapDiscovery.attempted,
@@ -1338,6 +1358,8 @@ export async function runSiteAudit({
     verdict,
     healthScore: health.score,
     grade: health.grade,
+    brand: cleanBrand,
+    client: cleanClient,
     afterOrigin,
     beforeOrigin,
     fixPromptKo: hasIssues ? fixPromptKo : null,
@@ -1371,7 +1393,7 @@ export async function runSiteAudit({
     writeFile(scorecardPath, scorecardHtml, "utf8"),
     writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8"),
     writeFile(badgePath, renderProofBadgeSvg(manifest), "utf8"),
-    writeFile(cardPath, renderShareableQaCardSvg(manifest, { lang }), "utf8")
+    writeFile(cardPath, renderShareableQaCardSvg(manifest, { lang, brand: cleanBrand, client: cleanClient }), "utf8")
   ];
   if (sarifPath) {
     writes.push(writeFile(sarifPath, json(buildSarifReport(manifest)), "utf8"));
