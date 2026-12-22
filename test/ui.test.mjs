@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
-import { buildRunExportCsv, buildRunExportMarkdown, createUiServer } from "../bin/ui.mjs";
+import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, createUiServer } from "../bin/ui.mjs";
 
 function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -400,8 +400,54 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
     assert.match(demoAudit.routes[0].surfaces[0].annotatedSrc, /^data:image\/png;base64,/);
     assert.match(demoAudit.routes[0].surfaces[0].afterSrc, /^data:image\/png;base64,/);
     assert.ok(demoAudit.fixPrompts?.lovable?.ko);
+
+    // Studio HTML exposes score trend sparkline & delta badge hooks
+    const studioHtml = await (await fetch(`${base}/`)).text();
+    assert.match(studioHtml, /buildAuditScoreTrend/);
+    assert.match(studioHtml, /score-spark/);
+    assert.match(studioHtml, /score-delta/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
   }
+});
+
+test("buildAuditScoreTrend computes chronological sparkline points and run-over-run delta", () => {
+  const runs = [
+    { runId: "audit-4", kind: "proofrun-site-audit", name: "https://app.example", healthScore: 100, grade: "A", mtimeMs: 4000 },
+    { runId: "diff-x", kind: "proofrun-visual-compare", name: "https://app.example", verdict: "PASS", mtimeMs: 3500 },
+    { runId: "audit-3", kind: "proofrun-site-audit", name: "https://app.example", healthScore: 86, grade: "B", mtimeMs: 3000 },
+    { runId: "audit-other", kind: "proofrun-site-audit", name: "https://other.example", healthScore: 40, grade: "F", mtimeMs: 2500 },
+    { runId: "audit-2", kind: "proofrun-site-audit", name: "https://app.example", healthScore: 58, grade: "F", mtimeMs: 2000 }
+  ];
+  const trend = buildAuditScoreTrend(runs, {
+    runId: "audit-4",
+    afterOrigin: "https://app.example",
+    healthScore: 100,
+    grade: "A"
+  });
+  assert.ok(trend);
+  assert.deepEqual(trend.points.map((p) => p.healthScore), [58, 86, 100]);
+  assert.equal(trend.activeIndex, 2);
+  assert.equal(trend.previousScore, 86);
+  assert.equal(trend.delta, 14);
+
+  // When inspecting an earlier run in history, delta is relative to its predecessor
+  const midTrend = buildAuditScoreTrend(runs, {
+    runId: "audit-3",
+    afterOrigin: "https://app.example",
+    healthScore: 86
+  });
+  assert.equal(midTrend.activeIndex, 1);
+  assert.equal(midTrend.previousScore, 58);
+  assert.equal(midTrend.delta, 28);
+
+  // Single run produces 1 point and null delta (no fake trend)
+  const single = buildAuditScoreTrend(runs, {
+    runId: "audit-other",
+    afterOrigin: "https://other.example",
+    healthScore: 40
+  });
+  assert.equal(single.points.length, 1);
+  assert.equal(single.delta, null);
 });

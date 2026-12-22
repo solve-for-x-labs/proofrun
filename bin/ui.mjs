@@ -460,6 +460,58 @@ async function loadAuditPayload(runDir, runId) {
   };
 }
 
+/**
+ * Build chronological health score sparkline points and run-over-run delta for Studio.
+ * Filters to site audits for the active origin when present.
+ */
+export function buildAuditScoreTrend(runs, activeRun, limit = 8) {
+  const list = Array.isArray(runs) ? runs : [];
+  const activeId = typeof activeRun === "string" ? activeRun : (activeRun?.runId ?? null);
+  const activeOrigin = typeof activeRun === "object" && activeRun ? (activeRun.afterOrigin ?? activeRun.name ?? null) : null;
+  const activeScore = typeof activeRun === "object" && activeRun && typeof activeRun.healthScore === "number"
+    ? activeRun.healthScore
+    : null;
+
+  const byId = new Map();
+  for (const r of list) {
+    if (!r || r.kind !== "proofrun-site-audit" || typeof r.healthScore !== "number") continue;
+    const origin = r.afterOrigin ?? r.name ?? null;
+    if (activeOrigin && origin && origin !== activeOrigin) continue;
+    byId.set(r.runId, {
+      runId: r.runId,
+      healthScore: r.healthScore,
+      grade: r.grade ?? "A",
+      capturedAt: r.capturedAt ?? null,
+      mtimeMs: typeof r.mtimeMs === "number" ? r.mtimeMs : Date.parse(r.capturedAt || "") || 0
+    });
+  }
+  if (activeId && activeScore !== null && !byId.has(activeId)) {
+    byId.set(activeId, {
+      runId: activeId,
+      healthScore: activeScore,
+      grade: activeRun.grade ?? "A",
+      capturedAt: activeRun.capturedAt ?? null,
+      mtimeMs: Date.now()
+    });
+  }
+
+  const sorted = [...byId.values()].sort((a, b) => (a.mtimeMs - b.mtimeMs) || a.runId.localeCompare(b.runId));
+  if (sorted.length === 0) return null;
+  const points = sorted.slice(-Math.max(2, limit));
+  let activeIndex = activeId ? points.findIndex((p) => p.runId === activeId) : points.length - 1;
+  if (activeIndex < 0) activeIndex = points.length - 1;
+  const current = points[activeIndex];
+  const prev = activeIndex > 0 ? points[activeIndex - 1] : null;
+  const delta = prev ? current.healthScore - prev.healthScore : null;
+  return {
+    points,
+    activeIndex,
+    activeScore: current.healthScore,
+    previousScore: prev ? prev.healthScore : null,
+    delta
+  };
+}
+
 function escapeCsvCell(value) {
   let text = String(value ?? "");
   if (/^[=+\-@\t\r]/.test(text)) {
@@ -966,6 +1018,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       display: flex; flex-direction: column; gap: 16px;
     }
     .audit-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .score-cluster { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .score-ring {
       display: inline-flex; align-items: baseline; gap: 8px;
       padding: 8px 14px; border-radius: 12px; background: var(--track);
@@ -973,6 +1026,20 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     }
     .score-ring.pass { color: var(--pass); }
     .score-ring.fail { color: var(--fail); background: var(--fail-bg); }
+    .score-spark {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 10px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--stage);
+    }
+    .score-spark-svg { display: block; overflow: visible; }
+    .score-delta {
+      display: inline-flex; align-items: center;
+      font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: var(--track); color: var(--ink-3); white-space: nowrap;
+    }
+    .score-delta.up { color: var(--pass); background: var(--track); }
+    .score-delta.down { color: var(--fail); background: var(--fail-bg); }
+    .score-delta.flat { color: var(--ink-3); background: var(--track); }
     .route-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .route-box {
       border: 1px solid var(--line); border-radius: 12px; padding: 14px;
@@ -1260,7 +1327,9 @@ let splitPct = 50;
 let activeTool = "universal";
 let activeCompare = null;
 let activeAudit = null;
+let auditHistory = [];
 let baselineInfo = null;
+${buildAuditScoreTrend.toString()}
 
 const themeMeta = document.querySelector('meta[name="color-scheme"]');
 function syncThemeIcon() {
@@ -1678,11 +1747,18 @@ function renderAuditView() {
   sub.textContent = (activeAudit.routes || []).length + " route(s) · " + t.auditScore;
   titleWrap.append(h2, sub);
 
+  const scoreCluster = document.createElement("div");
+  scoreCluster.className = "score-cluster";
   const ring = document.createElement("div");
   ring.className = "score-ring " + (ok ? "pass" : "fail");
   ring.textContent = activeAudit.healthScore + "/100 · " + activeAudit.grade;
-  head.append(titleWrap, ring);
+  const trendMount = document.createElement("div");
+  trendMount.id = "scoreTrendMount";
+  trendMount.className = "score-cluster";
+  scoreCluster.append(ring, trendMount);
+  head.append(titleWrap, scoreCluster);
   card.appendChild(head);
+  updateAuditTrendMount(trendMount);
 
   const routeGrid = document.createElement("div");
   routeGrid.className = "route-list";
@@ -1851,6 +1927,69 @@ function renderAuditView() {
   actionRow.appendChild(shareCardBtn);
   card.appendChild(actionRow);
   mount.appendChild(card);
+}
+
+function updateAuditTrendMount(targetMount) {
+  const mount = targetMount || document.getElementById("scoreTrendMount");
+  if (!mount || !activeAudit) return;
+  mount.innerHTML = "";
+  const trend = buildAuditScoreTrend(auditHistory, activeAudit);
+  if (!trend || trend.points.length < 2) return;
+
+  const sparkWrap = document.createElement("div");
+  sparkWrap.id = "scoreTrendWrap";
+  sparkWrap.className = "score-spark";
+  const summary = trend.points.map((p) => p.healthScore).join(" -> ");
+  const deltaText = trend.delta === null ? "" : (trend.delta > 0 ? "+" + trend.delta + " pts" : trend.delta + " pts");
+  sparkWrap.setAttribute("aria-label", deltaText ? summary + " (" + deltaText + ")" : summary);
+
+  const w = 84;
+  const h = 22;
+  const pad = 3;
+  const n = trend.points.length;
+  const coords = trend.points.map((p, idx) => {
+    const x = n === 1 ? w / 2 : pad + (idx * (w - pad * 2)) / (n - 1);
+    const clamped = Math.max(0, Math.min(100, p.healthScore));
+    const y = h - pad - (clamped / 100) * (h - pad * 2);
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), active: idx === trend.activeIndex };
+  });
+
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("class", "score-spark-svg");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+  svg.setAttribute("aria-hidden", "true");
+
+  const poly = document.createElementNS(svgNs, "polyline");
+  poly.setAttribute("fill", "none");
+  poly.setAttribute("stroke", trend.delta !== null && trend.delta < 0 ? "var(--fail)" : "var(--pass)");
+  poly.setAttribute("stroke-width", "1.75");
+  poly.setAttribute("stroke-linecap", "round");
+  poly.setAttribute("stroke-linejoin", "round");
+  poly.setAttribute("points", coords.map((c) => c.x + "," + c.y).join(" "));
+  svg.appendChild(poly);
+
+  for (const c of coords) {
+    const dot = document.createElementNS(svgNs, "circle");
+    dot.setAttribute("cx", String(c.x));
+    dot.setAttribute("cy", String(c.y));
+    dot.setAttribute("r", c.active ? "3" : "1.8");
+    dot.setAttribute("fill", c.active ? (trend.delta !== null && trend.delta < 0 ? "var(--fail)" : "var(--pass)") : "var(--ink-3)");
+    svg.appendChild(dot);
+  }
+  sparkWrap.appendChild(svg);
+
+  if (trend.delta !== null) {
+    const badge = document.createElement("span");
+    badge.id = "scoreDeltaBadge";
+    const cls = trend.delta > 0 ? "up" : trend.delta < 0 ? "down" : "flat";
+    badge.className = "score-delta " + cls;
+    badge.textContent = deltaText;
+    sparkWrap.appendChild(badge);
+  }
+  mount.appendChild(sparkWrap);
 }
 
 function renderCompareView() {
@@ -2176,6 +2315,8 @@ async function refreshHistory(selectedRunId) {
   try {
     const res = await fetch("/api/runs");
     const data = await res.json();
+    auditHistory = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit");
+    if (activeAudit) updateAuditTrendMount();
     const sel = document.getElementById("historySelect");
     const relevant = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit" || r.kind === "proofrun-visual-compare").slice(0, 12);
     if (relevant.length === 0) {
