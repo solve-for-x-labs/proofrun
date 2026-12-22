@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
 import { createHash } from "node:crypto";
-import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, buildSignOffReceipt, createUiServer } from "../bin/ui.mjs";
+import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, buildSignOffReceipt, createUiServer, verifySignOffReceipt } from "../bin/ui.mjs";
 
 function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -508,4 +508,44 @@ test("buildSignOffReceipt produces deterministic tamper-evident SHA-256 PBP v1 r
     { signedAt: fixedTs }
   );
   assert.notEqual(tampered.integrity.digest, receiptA.integrity.digest);
+
+  // verifySignOffReceipt accepts valid receipts and rejects tampered/missing integrity
+  assert.equal(verifySignOffReceipt(receiptA).ok, true);
+  assert.equal(verifySignOffReceipt({ ...receiptA, healthScore: 50 }).ok, false);
+  assert.match(verifySignOffReceipt({ ...receiptA, healthScore: 50 }).reason, /digest mismatch/i);
+  assert.equal(verifySignOffReceipt({ ...receiptA, integrity: null }).ok, false);
+});
+
+test("CLI `proofrun verify-receipt` exits 0 for valid receipt and 3 for tampered receipt", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-verify-receipt-"));
+  try {
+    const receipt = buildSignOffReceipt(
+      { runId: "audit-cli", verdict: "PASS", afterOrigin: "https://soluni.example", healthScore: 100, grade: "A", branding: { brand: "Soluni", client: "Acme" } },
+      { signedAt: "2026-12-22T12:00:00.000Z" }
+    );
+    const validPath = join(dir, "valid-signoff.json");
+    const tamperedPath = join(dir, "tampered-signoff.json");
+    await writeFile(validPath, JSON.stringify(receipt, null, 2), "utf8");
+    await writeFile(tamperedPath, JSON.stringify({ ...receipt, verdict: "FAIL" }, null, 2), "utf8");
+
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const exec = promisify(execFile);
+    const okRes = await exec("node", ["bin/proofrun.mjs", "verify-receipt", validPath, "--json"]);
+    const okJson = JSON.parse(okRes.stdout);
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.branding.brand, "Soluni");
+
+    let exitCode = 0;
+    try {
+      await exec("node", ["bin/proofrun.mjs", "verify-receipt", tamperedPath, "--json"]);
+    } catch (err) {
+      exitCode = err.code;
+      const failJson = JSON.parse(err.stdout);
+      assert.equal(failJson.ok, false);
+    }
+    assert.equal(exitCode, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
