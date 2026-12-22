@@ -9,6 +9,7 @@ import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runSiteAudit } from "./audit.mjs";
 import { loadProofRunConfig } from "./config.mjs";
+import { verifySignOffReceipt } from "./receipt.mjs";
 
 const VERSION = (() => {
   try {
@@ -185,6 +186,19 @@ export const MCP_TOOLS = Object.freeze([
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
+      }
+    }
+  },
+  {
+    name: "proofrun_verify_receipt",
+    description: "Verify the schema and tamper-evident SHA-256 integrity digest of a PBP v1 Sign-Off Receipt (signoff.json).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        receiptPath: { type: "string", description: "Path to a PBP v1 signoff.json file" },
+        receipt: { type: "object", description: "Inline PBP v1 signoff receipt JSON object" },
+        repo: { type: "string", description: "Optional repository base directory for resolving relative receiptPath" }
       }
     }
   }
@@ -479,6 +493,18 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         }))
       }))
     };
+  }
+
+  if (name === "proofrun_verify_receipt") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    let payload = args.receipt;
+    if (payload === undefined) {
+      if (typeof args.receiptPath !== "string" || !args.receiptPath.trim()) {
+        throw new Error("proofrun_verify_receipt requires `receiptPath` or `receipt`");
+      }
+      payload = JSON.parse(await readFile(resolve(repo, args.receiptPath.trim()), "utf8"));
+    }
+    return verifySignOffReceipt(payload);
   }
 
   const err = new Error(`Unknown tool: ${name}`);

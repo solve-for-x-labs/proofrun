@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -384,6 +384,13 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
     assert.match(result.cardPath ?? "", /qa-card\.svg$/);
     assert.match(result.sarifPath ?? "", /results\.sarif$/);
     assert.match(result.receiptPath ?? "", /signoff\.json$/);
+    const verifiedMcp = await callMcpTool("proofrun_verify_receipt", { receiptPath: result.receiptPath }, { repo });
+    assert.equal(verifiedMcp.ok, true);
+    assert.deepEqual(verifiedMcp.branding, { brand: "Soluni", client: "Acme Corp" });
+    const parsedReceipt = JSON.parse(await readFile(result.receiptPath, "utf8"));
+    const tamperedMcp = await callMcpTool("proofrun_verify_receipt", { receipt: { ...parsedReceipt, verdict: "PASS" } }, { repo });
+    assert.equal(tamperedMcp.ok, false);
+    assert.match(tamperedMcp.reason, /digest mismatch/i);
     assert.equal(result.scoreComparison?.gatePassed, false);
     assert.equal(result.scoreComparison?.baselineScore, 100);
     const auditManifest = JSON.parse(await readFile(result.auditPath, "utf8"));
