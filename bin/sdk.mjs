@@ -14,6 +14,7 @@ import {
 } from "./audit.mjs";
 import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
+import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "./card.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
@@ -258,6 +259,9 @@ export {
   renderProofBadgeSvg,
   resolveBadgeMetrics,
   generateBadgeFromFile,
+  extractCardMetrics,
+  renderShareableQaCardSvg,
+  generateCardFromFile,
   startWatchLoop,
   shouldIgnoreWatchPath,
   formatWatchSummary,

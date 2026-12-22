@@ -554,6 +554,35 @@ export function generateBadgeFromFile(manifestPath: string, options?: {
   style?: BadgeStyle;
 }): Promise<{ svg: string; outPath: string | null; metrics: { value: string; color: string; verdict: string } }>;
 
+export interface ShareableCardMetrics {
+  kind: "proofrun-site-audit" | "proofrun-visual-compare";
+  target: string;
+  verdict: string;
+  healthScore: number;
+  grade: HealthGrade;
+  minScore: number | null;
+  routeCount: number;
+  surfaceCount: number;
+  totalIssues: number;
+  counts: { blocker: number; major: number; minor: number };
+  topIssues: Array<{ severity: "blocker" | "major" | "minor"; kind: string; text: string }>;
+  gitSha: string | null;
+  capturedDate: string;
+}
+
+export function extractCardMetrics(manifest: unknown, options?: { lang?: Lang }): ShareableCardMetrics;
+export function renderShareableQaCardSvg(manifest: unknown, options?: {
+  lang?: Lang;
+  theme?: ColorScheme;
+  brand?: string;
+}): string;
+export function generateCardFromFile(manifestPath: string, options?: {
+  outPath?: string | null;
+  lang?: Lang;
+  theme?: ColorScheme;
+  brand?: string;
+}): Promise<{ svg: string; outPath: string | null; metrics: ShareableCardMetrics }>;
+
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;
 export function normalizeRoutes(input?: string[] | string | null): string[];
