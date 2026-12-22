@@ -396,6 +396,7 @@ export interface SiteAuditOptions {
   baselineAudit?: string | Record<string, unknown> | null;
   maxScoreDrop?: number | null;
   sarif?: boolean;
+  receipt?: boolean;
   brand?: string | null;
   client?: string | null;
   explore?: boolean;
@@ -432,6 +433,7 @@ export interface SiteAuditResult {
   badgePath?: string;
   cardPath?: string;
   sarifPath?: string;
+  receiptPath?: string;
   prMarkdownKo: string;
   prMarkdownEn: string;
 }

@@ -8,6 +8,7 @@ import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.m
 
 const exec = promisify(execFile);
 import { renderProofBadgeSvg } from "./badge.mjs";
+import { buildSignOffReceipt } from "./receipt.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
@@ -937,6 +938,7 @@ export async function runSiteAudit({
   baselineAudit = null,
   maxScoreDrop = null,
   sarif = false,
+  receipt = false,
   brand = null,
   client = null,
   repo = process.cwd(),
@@ -1388,6 +1390,7 @@ export async function runSiteAudit({
   const badgePath = join(absOut, "badge.svg");
   const cardPath = join(absOut, "qa-card.svg");
   const sarifPath = sarif ? join(absOut, "results.sarif") : null;
+  const receiptPath = receipt ? join(absOut, "signoff.json") : null;
   const writes = [
     writeFile(auditPath, json(manifest), "utf8"),
     writeFile(scorecardPath, scorecardHtml, "utf8"),
@@ -1397,6 +1400,9 @@ export async function runSiteAudit({
   ];
   if (sarifPath) {
     writes.push(writeFile(sarifPath, json(buildSarifReport(manifest)), "utf8"));
+  }
+  if (receiptPath) {
+    writes.push(writeFile(receiptPath, json(buildSignOffReceipt({ ...manifest, runId: manifest.fingerprint?.gitHead || null })), "utf8"));
   }
   await Promise.all(writes);
 
@@ -1411,6 +1417,7 @@ export async function runSiteAudit({
     badgePath,
     cardPath,
     ...(sarifPath ? { sarifPath } : {}),
+    ...(receiptPath ? { receiptPath } : {}),
     prMarkdownKo,
     prMarkdownEn
   };

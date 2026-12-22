@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { verifySignOffReceipt } from "../bin/sdk.mjs";
 import {
   buildAuditPrMarkdown,
   computeHealthScore,
@@ -432,9 +433,15 @@ test("runSiteAudit supports --sitemap discovery, --min-score gate, and proofrun 
       waitMs: 0,
       brand: "Soluni",
       client: "Acme Corp",
+      receipt: true,
       launcher: fakeLauncher
     });
     assert.deepEqual(brandedRes.manifest.branding, { brand: "Soluni", client: "Acme Corp" });
+    assert.match(brandedRes.receiptPath ?? "", /signoff\.json$/);
+    const signoffJson = JSON.parse(await readFile(brandedRes.receiptPath, "utf8"));
+    const verifiedReceipt = verifySignOffReceipt(signoffJson);
+    assert.equal(verifiedReceipt.ok, true);
+    assert.deepEqual(verifiedReceipt.branding, { brand: "Soluni", client: "Acme Corp" });
     const scorecardHtml = await readFile(brandedRes.scorecardPath, "utf8");
     assert.match(scorecardHtml, /Soluni Audit/);
     assert.match(scorecardHtml, /Acme Corp/);
