@@ -140,6 +140,7 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "step-summary:",
     "lang:",
     "sarif:",
+    "receipt:",
     "brand:",
     "client:",
     "baseline-audit:",
@@ -148,10 +149,10 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
   ]) {
     assert.ok(actionYaml.includes(input), `action.yml missing input ${input}`);
   }
-  for (const envKey of ["INPUT_SARIF:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:"]) {
+  for (const envKey of ["INPUT_SARIF:", "INPUT_RECEIPT:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:"]) {
     assert.ok(actionYaml.includes(envKey), `action.yml missing env mapping ${envKey}`);
   }
-  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:"]) {
+  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:"]) {
     assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
   }
 
@@ -363,6 +364,7 @@ if (argv[0] === "audit") {
         INPUT_MAX_ROUTES: "6",
         INPUT_MIN_SCORE: "85",
         INPUT_SARIF: "true",
+        INPUT_RECEIPT: "true",
         INPUT_BRAND: "Soluni",
         INPUT_CLIENT: "Acme Corp",
         INPUT_BASELINE_AUDIT: "/tmp/base-audit.json",
@@ -397,6 +399,7 @@ if (argv[0] === "audit") {
     assert.equal(auditCall[auditCall.indexOf("--max-routes") + 1], "6");
     assert.equal(auditCall[auditCall.indexOf("--min-score") + 1], "85");
     assert.ok(auditCall.includes("--sarif"));
+    assert.ok(auditCall.includes("--receipt"));
     assert.equal(auditCall[auditCall.indexOf("--brand") + 1], "Soluni");
     assert.equal(auditCall[auditCall.indexOf("--client") + 1], "Acme Corp");
     assert.equal(auditCall[auditCall.indexOf("--baseline-audit") + 1], "/tmp/base-audit.json");
@@ -419,6 +422,7 @@ if (argv[0] === "audit") {
     assert.match(outputs, /^scorecard-path=.*scorecard\.html$/m);
     assert.match(outputs, /^sarif-path=.*results\.sarif$/m);
     assert.match(outputs, /^qa-card-path=.*qa-card\.svg$/m);
+    assert.match(outputs, /^receipt-path=.*signoff\.json$/m);
 
     const summaryMd = await readFile(ghSummary, "utf8");
     assert.match(summaryMd, /ProofRun Site Audit/);

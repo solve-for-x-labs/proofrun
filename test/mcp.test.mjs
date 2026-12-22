@@ -370,6 +370,7 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
         brand: "Soluni",
         client: "Acme Corp",
         sarif: true,
+        receipt: true,
         baselineAudit: baselinePath,
         maxScoreDrop: 0
       },
@@ -382,6 +383,7 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
     assert.deepEqual(result.branding, { brand: "Soluni", client: "Acme Corp" });
     assert.match(result.cardPath ?? "", /qa-card\.svg$/);
     assert.match(result.sarifPath ?? "", /results\.sarif$/);
+    assert.match(result.receiptPath ?? "", /signoff\.json$/);
     assert.equal(result.scoreComparison?.gatePassed, false);
     assert.equal(result.scoreComparison?.baselineScore, 100);
     const auditManifest = JSON.parse(await readFile(result.auditPath, "utf8"));

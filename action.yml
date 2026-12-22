@@ -41,6 +41,10 @@ inputs:
     description: "Write OASIS SARIF 2.1.0 results.sarif in audit mode for GitHub Code Scanning."
     required: false
     default: "false"
+  receipt:
+    description: "Write tamper-evident SHA-256 PBP v1 signoff.json receipt in audit mode."
+    required: false
+    default: "false"
   brand:
     description: "Optional agency/company brand name for white-label scorecard and QA card handoffs."
     required: false
@@ -190,6 +194,9 @@ outputs:
   qa-card-path:
     description: "Absolute path to 1200x630 shareable qa-card.svg in audit mode."
     value: ${{ steps.compare.outputs.qa-card-path }}
+  receipt-path:
+    description: "Absolute path to tamper-evident SHA-256 signoff.json in audit mode when receipt is true."
+    value: ${{ steps.compare.outputs.receipt-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -215,6 +222,7 @@ runs:
         INPUT_MAX_ROUTES: ${{ inputs.max-routes }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_RECEIPT: ${{ inputs.receipt }}
         INPUT_BRAND: ${{ inputs.brand }}
         INPUT_CLIENT: ${{ inputs.client }}
         INPUT_BASELINE_AUDIT: ${{ inputs.baseline-audit }}
@@ -294,6 +302,9 @@ runs:
           fi
           if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
             cmd_args+=(--sarif)
+          fi
+          if [[ "${INPUT_RECEIPT:-false}" == "true" ]]; then
+            cmd_args+=(--receipt)
           fi
           if [[ -n "${INPUT_BRAND:-}" ]]; then
             cmd_args+=(--brand "$INPUT_BRAND")
@@ -423,6 +434,7 @@ runs:
             echo "scorecard-path=${out_dir}/scorecard.html"
             echo "sarif-path=${out_dir}/results.sarif"
             echo "qa-card-path=${out_dir}/qa-card.svg"
+            echo "receipt-path=${out_dir}/signoff.json"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
