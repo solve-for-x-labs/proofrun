@@ -4,14 +4,17 @@
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
 import {
   buildAuditPrMarkdown,
+  computeAuditScoreDelta,
   computeHealthScore,
   discoverSitemapRoutes,
+  normalizeMaxScoreDrop,
   normalizeMinScore,
   normalizeRoutes,
   parseSitemapXml,
   runSiteAudit,
   uploadAuditPrVisualAssets
 } from "./audit.mjs";
+import { PROOFRUN_SARIF_RULES, buildSarifReport, generateSarifFromFile } from "./sarif.mjs";
 import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "./card.mjs";
@@ -272,10 +275,15 @@ export {
   buildFixPrompt as compileFixPrompt,
   normalizeTargetTool,
   normalizeRoutes,
+  normalizeMaxScoreDrop,
   normalizeMinScore,
   parseSitemapXml,
   discoverSitemapRoutes,
+  computeAuditScoreDelta,
   computeHealthScore,
+  PROOFRUN_SARIF_RULES,
+  buildSarifReport,
+  generateSarifFromFile,
   buildAuditPrMarkdown,
   uploadAuditPrVisualAssets,
   buildPrCommentMarkdown,

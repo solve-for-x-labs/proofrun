@@ -393,6 +393,9 @@ export interface SiteAuditOptions {
   sitemap?: boolean | string;
   maxRoutes?: number;
   minScore?: number | null;
+  baselineAudit?: string | Record<string, unknown> | null;
+  maxScoreDrop?: number | null;
+  sarif?: boolean;
   explore?: boolean;
   maxExploreStates?: number;
   themes?: ColorScheme[] | string | null;
@@ -424,6 +427,9 @@ export interface SiteAuditResult {
   auditPath: string;
   scorecardPath: string;
   prPath: string;
+  badgePath?: string;
+  cardPath?: string;
+  sarifPath?: string;
   prMarkdownKo: string;
   prMarkdownEn: string;
 }
@@ -587,6 +593,32 @@ export function validateProofBundle(bundle: unknown): BundleValidationResult;
 export function normalizeTargetTool(value?: string | null): TargetAiTool;
 export function normalizeRoutes(input?: string[] | string | null): string[];
 export function normalizeMinScore(input?: number | string | null): number | null;
+export function normalizeMaxScoreDrop(input?: number | string | null): number | null;
+export interface AuditScoreDeltaEntry {
+  route: string;
+  currentScore: number;
+  previousScore: number | null;
+  delta: number | null;
+}
+export interface AuditScoreComparison {
+  baselineScore: number;
+  currentScore: number;
+  overallDelta: number;
+  maxDropObserved: number;
+  maxScoreDrop?: number;
+  gatePassed?: boolean;
+}
+export function computeAuditScoreDelta(routes: AuditRouteResult[], baselineManifest: { healthScore?: number; routes: AuditRouteResult[] }): AuditScoreComparison & { routeDeltas: AuditScoreDeltaEntry[] };
+export interface SarifReport {
+  $schema: string;
+  version: "2.1.0";
+  runs: Array<{
+    tool: { driver: { name: string; version: string; informationUri: string; rules: Array<Record<string, unknown>> } };
+    results: Array<Record<string, unknown>>;
+  }>;
+}
+export function buildSarifReport(manifest: ProofSiteAuditManifest | ProofCompareManifest, options?: { toolVersion?: string; baseUri?: string | null }): SarifReport;
+export function generateSarifFromFile(inputPath: string, options?: { outPath?: string | null; baseUri?: string | null }): Promise<{ sarif: SarifReport; outPath: string; resultCount: number }>;
 export function parseSitemapXml(xml: string, entryOrigin: string, options?: { maxRoutes?: number }): string[];
 export function discoverSitemapRoutes(entryUrl: string, options?: {
   sitemapUrl?: string | null;

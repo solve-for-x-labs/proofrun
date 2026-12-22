@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -26,6 +26,7 @@ import {
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
+import { buildSarifReport } from "./sarif.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -222,6 +223,62 @@ export function normalizeMinScore(input) {
   return Math.round(n);
 }
 
+export function normalizeMaxScoreDrop(input) {
+  if (input === null || input === undefined || input === "") return null;
+  const n = Number(input);
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    throw new Error(`Invalid maxScoreDrop "${input}". Must be a number between 0 and 100.`);
+  }
+  return Math.round(n);
+}
+
+export function computeAuditScoreDelta(routes, baselineManifest) {
+  if (!baselineManifest || !Array.isArray(baselineManifest.routes)) {
+    throw new Error("Invalid baseline audit manifest: routes array is required.");
+  }
+  const currentOverall = computeHealthScore(routes).score;
+  const baselineScore = typeof baselineManifest.healthScore === "number"
+    ? baselineManifest.healthScore
+    : computeHealthScore(baselineManifest.routes).score;
+
+  const baseByRoute = new Map();
+  for (const r of baselineManifest.routes) {
+    if (r && typeof r.route === "string" && !baseByRoute.has(r.route)) {
+      baseByRoute.set(r.route, r);
+    }
+  }
+
+  let maxDropObserved = Math.max(0, baselineScore - currentOverall);
+  const routeDeltas = [];
+  for (const r of routes ?? []) {
+    const currentRouteScore = typeof r.healthScore === "number"
+      ? r.healthScore
+      : computeHealthScore([r]).score;
+    const prev = baseByRoute.get(r.route);
+    const previousRouteScore = prev
+      ? (typeof prev.healthScore === "number" ? prev.healthScore : computeHealthScore([prev]).score)
+      : null;
+    const delta = previousRouteScore !== null ? currentRouteScore - previousRouteScore : null;
+    if (delta !== null && delta < 0) {
+      maxDropObserved = Math.max(maxDropObserved, -delta);
+    }
+    routeDeltas.push({
+      route: r.route,
+      currentScore: currentRouteScore,
+      previousScore: previousRouteScore,
+      delta
+    });
+  }
+
+  return {
+    baselineScore,
+    currentScore: currentOverall,
+    overallDelta: currentOverall - baselineScore,
+    maxDropObserved,
+    routeDeltas
+  };
+}
+
 export function parseSitemapXml(xml, entryOrigin, { maxRoutes = 5 } = {}) {
   const cap = Math.max(1, Math.min(20, Number(maxRoutes) || 5));
   const origin = new URL(entryOrigin).origin;
@@ -303,8 +360,12 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
   const gateText = typeof manifest.minScore === "number"
     ? ` · ${isKo ? "기준" : "Gate"} \`>= ${manifest.minScore}\``
     : "";
+  const deltaComp = manifest.scoreComparison;
+  const deltaHeader = deltaComp
+    ? ` · ${deltaComp.overallDelta >= 0 ? "+" : ""}${deltaComp.overallDelta} vs \`${deltaComp.baselineScore}\``
+    : "";
   const lines = [
-    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}`,
+    `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}${deltaHeader}`,
     "",
     `- Target: \`${manifest.afterOrigin}\``
   ];
@@ -320,10 +381,16 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
   }
   lines.push(
     "",
-    isKo
-      ? "| 경로 | 판정 | 데스크톱 | 모바일 | 감지된 문제 |"
-      : "| Route | Status | Desktop | Mobile | Issues |",
-    "| --- | --- | --- | --- | --- |"
+    deltaComp
+      ? (isKo
+        ? "| 경로 | 판정 | 델타 | 데스크톱 | 모바일 | 감지된 문제 |"
+        : "| Route | Status | Delta | Desktop | Mobile | Issues |")
+      : (isKo
+        ? "| 경로 | 판정 | 데스크톱 | 모바일 | 감지된 문제 |"
+        : "| Route | Status | Desktop | Mobile | Issues |"),
+    deltaComp
+      ? "| --- | --- | --- | --- | --- | --- |"
+      : "| --- | --- | --- | --- | --- |"
   );
 
   for (const r of manifest.routes ?? []) {
@@ -335,7 +402,14 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
       return typeof s.diffPercent === "number" && manifest.beforeOrigin ? `${badge} (${s.diffPercent}%)` : badge;
     };
     const issueCount = r.surfaces.reduce((sum, s) => sum + (s.issues?.length ?? 0), 0);
-    lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
+    if (deltaComp) {
+      const deltaCell = typeof r.scoreDelta === "number"
+        ? `${r.previousHealthScore}→${r.healthScore} (${r.scoreDelta >= 0 ? "+" : ""}${r.scoreDelta})`
+        : (typeof r.healthScore === "number" ? `${r.healthScore} (new)` : "-");
+      lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${deltaCell} | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
+    } else {
+      lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
+    }
   }
 
   if (imageUrls && typeof imageUrls === "object" && Object.keys(imageUrls).length > 0) {
@@ -848,6 +922,9 @@ export async function runSiteAudit({
   sitemap = false,
   maxRoutes = 5,
   minScore = null,
+  baselineAudit = null,
+  maxScoreDrop = null,
+  sarif = false,
   repo = process.cwd(),
   outDir = null,
   mobile = true,
@@ -878,6 +955,13 @@ export async function runSiteAudit({
   const afterOrigin = new URL(validAfterUrl).origin;
   const beforeOrigin = validBeforeUrl ? new URL(validBeforeUrl).origin : null;
   const resolvedMinScore = normalizeMinScore(minScore);
+  const resolvedMaxScoreDrop = normalizeMaxScoreDrop(maxScoreDrop);
+  let resolvedBaselineAudit = null;
+  if (baselineAudit) {
+    resolvedBaselineAudit = typeof baselineAudit === "string"
+      ? JSON.parse(await readFile(resolve(baselineAudit), "utf8"))
+      : baselineAudit;
+  }
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedThemes = normalizeThemes(themes, resolvedColorScheme);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
@@ -1159,13 +1243,45 @@ export async function runSiteAudit({
   }
 
   const health = computeHealthScore(routeResults);
-  const verdict = resolvedMinScore !== null
-    ? (health.score >= resolvedMinScore ? "PASS" : "FAIL")
-    : (routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL");
   const cleanRoutes = routeResults.map((r) => ({
     ...r,
+    healthScore: computeHealthScore([r]).score,
     surfaces: r.surfaces.map(({ _inline, ...rest }) => rest)
   }));
+
+  let scoreComparison = null;
+  if (resolvedBaselineAudit) {
+    const delta = computeAuditScoreDelta(cleanRoutes, resolvedBaselineAudit);
+    const deltaByRoute = new Map(delta.routeDeltas.map((d) => [d.route, d]));
+    for (const r of cleanRoutes) {
+      const entry = deltaByRoute.get(r.route);
+      if (entry) {
+        r.previousHealthScore = entry.previousScore;
+        r.scoreDelta = entry.delta;
+      }
+    }
+    const dropPassed = resolvedMaxScoreDrop !== null ? delta.maxDropObserved <= resolvedMaxScoreDrop : true;
+    scoreComparison = {
+      baselineScore: delta.baselineScore,
+      currentScore: delta.currentScore,
+      overallDelta: delta.overallDelta,
+      maxDropObserved: delta.maxDropObserved,
+      ...(resolvedMaxScoreDrop !== null ? { maxScoreDrop: resolvedMaxScoreDrop, gatePassed: dropPassed } : {})
+    };
+  }
+
+  const minScoreOk = resolvedMinScore !== null ? health.score >= resolvedMinScore : null;
+  const dropGateOk = scoreComparison && typeof scoreComparison.gatePassed === "boolean"
+    ? scoreComparison.gatePassed
+    : null;
+  let verdict;
+  if (minScoreOk === false || dropGateOk === false) {
+    verdict = "FAIL";
+  } else if (minScoreOk === true || dropGateOk === true) {
+    verdict = "PASS";
+  } else {
+    verdict = routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL";
+  }
 
   const draft = {
     schemaVersion: "1.0",
@@ -1177,6 +1293,7 @@ export async function runSiteAudit({
     grade: health.grade,
     totalIssues: health.totalIssues,
     ...(resolvedMinScore !== null ? { minScore: resolvedMinScore, gatePassed: health.score >= resolvedMinScore } : {}),
+    ...(scoreComparison ? { scoreComparison } : {}),
     ...(sitemapDiscovery ? {
       sitemapDiscovery: {
         attempted: sitemapDiscovery.attempted,
@@ -1246,13 +1363,18 @@ export async function runSiteAudit({
   const prPath = join(absOut, "pr-comment.md");
   const badgePath = join(absOut, "badge.svg");
   const cardPath = join(absOut, "qa-card.svg");
-  await Promise.all([
+  const sarifPath = sarif ? join(absOut, "results.sarif") : null;
+  const writes = [
     writeFile(auditPath, json(manifest), "utf8"),
     writeFile(scorecardPath, scorecardHtml, "utf8"),
     writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8"),
     writeFile(badgePath, renderProofBadgeSvg(manifest), "utf8"),
     writeFile(cardPath, renderShareableQaCardSvg(manifest, { lang }), "utf8")
-  ]);
+  ];
+  if (sarifPath) {
+    writes.push(writeFile(sarifPath, json(buildSarifReport(manifest)), "utf8"));
+  }
+  await Promise.all(writes);
 
   return {
     verdict,
@@ -1264,6 +1386,7 @@ export async function runSiteAudit({
     prPath,
     badgePath,
     cardPath,
+    ...(sarifPath ? { sarifPath } : {}),
     prMarkdownKo,
     prMarkdownEn
   };
