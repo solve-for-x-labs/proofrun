@@ -168,6 +168,7 @@ export const MCP_TOOLS = Object.freeze([
         baselineAudit: { type: "string", description: "Optional path to a baseline audit.json for run-over-run score-delta regression gating" },
         maxScoreDrop: { type: "number", minimum: 0, maximum: 100, description: "Optional max allowed Health Score drop vs baselineAudit (0-100)" },
         sarif: { type: "boolean", description: "Write OASIS SARIF 2.1.0 results.sarif alongside audit.json (default false)" },
+        receipt: { type: "boolean", description: "Write tamper-evident SHA-256 PBP v1 signoff.json alongside audit.json (default false)" },
         brand: { type: "string", description: "Optional agency/company brand name for white-label scorecard and QA card handoffs" },
         client: { type: "string", description: "Optional client/project name for white-label scorecard and QA card handoffs" },
         explore: { type: "boolean", description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, modals, disclosures) while blocking destructive actions" },
@@ -427,6 +428,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       baselineAudit: args.baselineAudit ?? config.baselineAudit ?? null,
       maxScoreDrop: typeof args.maxScoreDrop === "number" ? args.maxScoreDrop : (config.maxScoreDrop ?? null),
       sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(config.sarif),
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : Boolean(config.receipt),
       explore: args.explore !== undefined ? Boolean(args.explore) : Boolean(config.explore),
       maxExploreStates: typeof args.maxExploreStates === "number" ? args.maxExploreStates : (config.maxExploreStates ?? 4),
       themes: args.themes ?? config.themes ?? null,
@@ -456,6 +458,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       scorecardPath: result.scorecardPath,
       cardPath: result.cardPath ?? null,
       ...(result.sarifPath ? { sarifPath: result.sarifPath } : {}),
+      ...(result.receiptPath ? { receiptPath: result.receiptPath } : {}),
       prPath: result.prPath,
       fixPrompt: result.manifest.fixPrompt?.en ?? null,
       routes: result.manifest.routes.map((r) => ({
