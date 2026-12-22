@@ -1,0 +1,294 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch {
+    return "0.0.0";
+  }
+})();
+
+export const PROOFRUN_SARIF_RULES = Object.freeze({
+  blank: {
+    id: "proofrun/blank",
+    name: "BlankScreenDetected",
+    level: "error",
+    shortDescription: "Rendered page appears blank or uniform single-color.",
+    help: "Check for uncaught runtime exceptions, missing root mounts, or blocked stylesheets."
+  },
+  "step-error": {
+    id: "proofrun/step-error",
+    name: "PageLoadOrStepError",
+    level: "error",
+    shortDescription: "Page failed to load or an interactive step failed.",
+    help: "Verify the target URL is reachable and interactive selectors exist before capture."
+  },
+  "cta-occluded": {
+    id: "proofrun/cta-occluded",
+    name: "CtaOccluded",
+    level: "error",
+    shortDescription: "Primary CTA or interactive control is occluded by another element.",
+    help: "Inspect z-index stacking contexts, sticky headers, and modal backdrops overlapping the control."
+  },
+  "broken-copy": {
+    id: "proofrun/broken-copy",
+    name: "BrokenPlaceholderCopy",
+    level: "error",
+    shortDescription: "Unrendered runtime placeholder text (undefined, NaN, [object Object]) is visible.",
+    help: "Guard template interpolation and API responses with fallback values."
+  },
+  "hydration-mismatch": {
+    id: "proofrun/hydration-mismatch",
+    name: "SsrHydrationMismatch",
+    level: "error",
+    shortDescription: "Server-rendered HTML did not match client hydration output.",
+    help: "Avoid non-deterministic values during SSR initial render or defer client-only branches to useEffect."
+  },
+  network: {
+    id: "proofrun/network",
+    name: "NetworkRequestFailure",
+    level: "error",
+    shortDescription: "HTTP 4xx/5xx or failed network request occurred during render.",
+    help: "Fix broken asset/API URLs or handle failed requests gracefully."
+  },
+  overflow: {
+    id: "proofrun/overflow",
+    name: "HorizontalOverflow",
+    level: "error",
+    shortDescription: "Document scrollWidth exceeds viewport width.",
+    help: "Add responsive constraints (max-w-full, overflow-x-hidden, flex-wrap) to wide containers."
+  },
+  "cls-shift": {
+    id: "proofrun/cls-shift",
+    name: "CumulativeLayoutShift",
+    level: "warning",
+    shortDescription: "Measured Cumulative Layout Shift (CLS) exceeded 0.1.",
+    help: "Reserve explicit width/height for images and async containers to prevent layout jumps."
+  },
+  "mixed-content": {
+    id: "proofrun/mixed-content",
+    name: "HttpsMixedContent",
+    level: "error",
+    shortDescription: "Insecure http:// resource requested from an https:// page.",
+    help: "Upgrade subresource URLs to https:// or relative paths."
+  },
+  "csp-violation": {
+    id: "proofrun/csp-violation",
+    name: "ContentSecurityPolicyViolation",
+    level: "error",
+    shortDescription: "Browser blocked a resource or script due to Content Security Policy.",
+    help: "Allow the trusted origin/nonce in Content-Security-Policy or remove inline script usage."
+  },
+  console: {
+    id: "proofrun/console",
+    name: "BrowserConsoleError",
+    level: "error",
+    shortDescription: "JavaScript console error or uncaught pageerror occurred.",
+    help: "Inspect the browser console message and resolve the runtime exception."
+  },
+  "diff-threshold": {
+    id: "proofrun/diff-threshold",
+    name: "VisualDiffThresholdExceeded",
+    level: "warning",
+    shortDescription: "Visual pixel difference exceeded allowed maxDiffRatio.",
+    help: "Review the Before/After diff heatmap to verify whether the visual change is intentional."
+  },
+  "low-contrast": {
+    id: "proofrun/low-contrast",
+    name: "WcgLowContrast",
+    level: "warning",
+    shortDescription: "Text contrast ratio is below WCAG 2.1 AA minimum (4.5:1 normal, 3.0:1 large).",
+    help: "Increase foreground/background color contrast to meet WCAG 2.1 AA."
+  },
+  "unlabeled-control": {
+    id: "proofrun/unlabeled-control",
+    name: "UnlabeledInteractiveControl",
+    level: "warning",
+    shortDescription: "Interactive button, link, or input lacks an accessible name.",
+    help: "Add visible text, aria-label, or an associated <label> element."
+  },
+  "dead-link": {
+    id: "proofrun/dead-link",
+    name: "DeadPlaceholderLink",
+    level: "warning",
+    shortDescription: "Visible anchor uses placeholder href ('#', empty, or javascript:void(0)).",
+    help: "Wire the anchor to a real route or use a <button> for JS-only actions."
+  },
+  "text-clipped": {
+    id: "proofrun/text-clipped",
+    name: "ClippedTextOverflow",
+    level: "warning",
+    shortDescription: "Text content overflows its clipped container.",
+    help: "Allow wrapping, increase container bounds, or use intentional truncation."
+  },
+  "broken-image": {
+    id: "proofrun/broken-image",
+    name: "BrokenImageElement",
+    level: "warning",
+    shortDescription: "One or more <img> elements failed to decode (naturalWidth === 0).",
+    help: "Verify the image asset path and server response."
+  },
+  "small-target": {
+    id: "proofrun/small-target",
+    name: "UndersizedTouchTarget",
+    level: "warning",
+    shortDescription: "Interactive control is smaller than 24x24px (WCAG 2.5.8).",
+    help: "Increase padding or hit area to at least 24x24 CSS pixels."
+  },
+  "missing-alt": {
+    id: "proofrun/missing-alt",
+    name: "MissingImageAltText",
+    level: "warning",
+    shortDescription: "Visible non-decorative <img> is missing an alt attribute.",
+    help: "Add descriptive alt text or alt=\"\" for decorative images."
+  },
+  "focus-outline": {
+    id: "proofrun/focus-outline",
+    name: "MissingFocusOutline",
+    level: "warning",
+    shortDescription: "Focusable control suppresses outline without a replacement focus indicator.",
+    help: "Restore focus-visible outline or ring styling for keyboard users."
+  },
+  "heavy-asset": {
+    id: "proofrun/heavy-asset",
+    name: "HeavyAssetBloat",
+    level: "warning",
+    shortDescription: "Image or JS bundle transferSize exceeded 500 KB.",
+    help: "Compress images (WebP/AVIF) or code-split oversized JavaScript bundles."
+  },
+  "launch-meta": {
+    id: "proofrun/launch-meta",
+    name: "IncompleteLaunchMetadata",
+    level: "warning",
+    shortDescription: "Missing or localhost og:image, meta description, or default scaffold favicon.",
+    help: "Set an absolute HTTPS og:image, meta description, and custom favicon before launch."
+  },
+  "template-title": {
+    id: "proofrun/template-title",
+    name: "BoilerplateDocumentTitle",
+    level: "warning",
+    shortDescription: "Page <title> still uses default framework boilerplate.",
+    help: "Replace the scaffold title with your product or page title."
+  }
+});
+
+function toSarifUri(routeOrUrl, fallback = "index.html") {
+  const raw = String(routeOrUrl ?? "").trim();
+  if (!raw) return fallback;
+  if (raw.startsWith("/")) {
+    return raw === "/" ? "index.html" : raw.slice(1);
+  }
+  try {
+    const parsed = new URL(raw);
+    const p = parsed.pathname || "/";
+    return p === "/" ? "index.html" : p.replace(/^\/+/, "");
+  } catch {
+    return raw.replace(/^\/+/, "") || fallback;
+  }
+}
+
+function resolveRule(kind) {
+  const key = String(kind ?? "unknown").trim();
+  return PROOFRUN_SARIF_RULES[key] ?? {
+    id: `proofrun/${key || "issue"}`,
+    name: "ProofRunIssue",
+    level: "warning",
+    shortDescription: `ProofRun detected a ${key || "visual/DOM"} issue.`,
+    help: "Inspect the ProofRun report for full diagnostic details."
+  };
+}
+
+export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = null } = {}) {
+  if (!manifest || typeof manifest !== "object") {
+    throw new Error("Invalid ProofRun manifest for SARIF export.");
+  }
+
+  const ruleMap = new Map();
+  const results = [];
+
+  const recordSurfaceIssues = (surface, routePath, targetUrl) => {
+    const uri = toSarifUri(baseUri ?? routePath ?? targetUrl);
+    for (const issue of surface?.issues ?? []) {
+      const rule = resolveRule(issue.kind);
+      if (!ruleMap.has(rule.id)) {
+        ruleMap.set(rule.id, {
+          id: rule.id,
+          name: rule.name,
+          shortDescription: { text: rule.shortDescription },
+          help: { text: rule.help },
+          defaultConfiguration: { level: rule.level }
+        });
+      }
+      const title = issue.titleEn || issue.titleKo || issue.kind;
+      const msg = issue.raw ? `[${surface.id}] ${title}: ${issue.raw}` : `[${surface.id}] ${title}`;
+      results.push({
+        ruleId: rule.id,
+        level: rule.level,
+        message: { text: msg },
+        locations: [
+          {
+            physicalLocation: {
+              artifactLocation: {
+                uri,
+                uriBaseId: "%SRCROOT%"
+              }
+            }
+          }
+        ],
+        properties: {
+          surfaceId: surface.id,
+          ...(routePath ? { route: routePath } : {}),
+          ...(targetUrl ? { url: targetUrl } : {}),
+          kind: issue.kind
+        }
+      });
+    }
+  };
+
+  if (Array.isArray(manifest.routes)) {
+    for (const route of manifest.routes) {
+      for (const surface of route.surfaces ?? []) {
+        recordSurfaceIssues(surface, route.route, route.afterUrl ?? manifest.afterOrigin);
+      }
+    }
+  } else if (Array.isArray(manifest.surfaces)) {
+    for (const surface of manifest.surfaces) {
+      recordSurfaceIssues(surface, null, manifest.afterUrl ?? surface.after?.url);
+    }
+  } else {
+    throw new Error("Manifest must contain `routes` (audit.json) or `surfaces` (compare.json).");
+  }
+
+  return {
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "ProofRun",
+            version: toolVersion,
+            informationUri: "https://github.com/solve-for-x-labs/proofrun",
+            rules: [...ruleMap.values()]
+          }
+        },
+        results
+      }
+    ]
+  };
+}
+
+export async function generateSarifFromFile(inputPath, { outPath = null, baseUri = null } = {}) {
+  const absInput = resolve(inputPath);
+  const manifest = JSON.parse(await readFile(absInput, "utf8"));
+  const sarif = buildSarifReport(manifest, { baseUri });
+  const resolvedOut = outPath ? resolve(outPath) : join(dirname(absInput), "results.sarif");
+  await writeFile(resolvedOut, JSON.stringify(sarif, null, 2) + "\n", "utf8");
+  return {
+    sarif,
+    outPath: resolvedOut,
+    resultCount: sarif.runs[0].results.length
+  };
+}

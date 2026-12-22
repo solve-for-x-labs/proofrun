@@ -37,6 +37,10 @@ inputs:
     description: "Optional Health Score CI gate threshold (0-100) in audit mode. Passes if healthScore >= min-score."
     required: false
     default: ""
+  sarif:
+    description: "Write OASIS SARIF 2.1.0 results.sarif in audit mode for GitHub Code Scanning."
+    required: false
+    default: "false"
   explore:
     description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, disclosures, menus) in audit mode."
     required: false
@@ -160,6 +164,9 @@ outputs:
   scorecard-path:
     description: "Absolute path to self-contained scorecard.html in audit mode."
     value: ${{ steps.compare.outputs.scorecard-path }}
+  sarif-path:
+    description: "Absolute path to results.sarif in audit mode when sarif is true."
+    value: ${{ steps.compare.outputs.sarif-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -255,6 +262,9 @@ runs:
           fi
           if [[ -n "${INPUT_MIN_SCORE:-}" ]]; then
             cmd_args+=(--min-score "$INPUT_MIN_SCORE")
+          fi
+          if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
+            cmd_args+=(--sarif)
           fi
           if [[ "${INPUT_EXPLORE:-false}" == "true" ]]; then
             cmd_args+=(--explore)
@@ -370,6 +380,7 @@ runs:
             echo "audit-path=${out_dir}/audit.json"
             echo "report-path=${report_html}"
             echo "scorecard-path=${out_dir}/scorecard.html"
+            echo "sarif-path=${out_dir}/results.sarif"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
