@@ -497,6 +497,9 @@ export function initProofRunConfig(options?: {
   routes?: string[] | string | null;
   lang?: Lang;
   targetTool?: TargetAiTool;
+  brand?: string | null;
+  client?: string | null;
+  minScore?: number | null;
   force?: boolean;
 }): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
 

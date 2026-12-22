@@ -94,10 +94,13 @@ test("CLI `proofrun init` scaffolds proofrun.config.json and prevents accidental
       /Config already exists/
     );
 
-    const second = await exec("node", [CLI, "init", "--repo", dir, "--url", "http://localhost:4000", "--force"]);
+    const second = await exec("node", [CLI, "init", "--repo", dir, "--url", "http://localhost:4000", "--brand", "Soluni", "--client", "Acme Corp", "--min-score", "90", "--force"]);
     assert.match(second.stdout, /http:\/\/localhost:4000/);
     const overwritten = JSON.parse(await readFile(join(dir, DEFAULT_CONFIG_FILENAME), "utf8"));
     assert.equal(overwritten.url, "http://localhost:4000");
+    assert.equal(overwritten.brand, "Soluni");
+    assert.equal(overwritten.client, "Acme Corp");
+    assert.equal(overwritten.minScore, 90);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -194,12 +197,17 @@ test("MCP proofrun_audit honors proofrun.config.json defaults with empty argumen
     await initProofRunConfig({
       repo: dir,
       url: "https://config-app.local",
-      routes: ["/", "/billing"]
+      routes: ["/", "/billing"],
+      brand: "Soluni",
+      client: "Acme Corp",
+      minScore: 90
     });
 
     const fromConfig = await callMcpTool("proofrun_audit", { mobile: false }, { repo: dir, launcher: fakeLauncher });
     assert.equal(fromConfig.verdict, "PASS");
     assert.deepEqual(fromConfig.routes.map((r) => r.route), ["/", "/billing"]);
+    assert.deepEqual(fromConfig.branding, { brand: "Soluni", client: "Acme Corp" });
+    assert.equal(fromConfig.minScore, 90);
     assert.ok(visited.includes("https://config-app.local/billing"));
 
     const overridden = await callMcpTool(
