@@ -8,6 +8,7 @@ import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.m
 
 const exec = promisify(execFile);
 import { renderProofBadgeSvg } from "./badge.mjs";
+import { renderShareableQaCardSvg } from "./card.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
@@ -1244,11 +1245,13 @@ export async function runSiteAudit({
   const scorecardPath = join(absOut, "scorecard.html");
   const prPath = join(absOut, "pr-comment.md");
   const badgePath = join(absOut, "badge.svg");
+  const cardPath = join(absOut, "qa-card.svg");
   await Promise.all([
     writeFile(auditPath, json(manifest), "utf8"),
     writeFile(scorecardPath, scorecardHtml, "utf8"),
     writeFile(prPath, lang === "en" ? prMarkdownEn : prMarkdownKo, "utf8"),
-    writeFile(badgePath, renderProofBadgeSvg(manifest), "utf8")
+    writeFile(badgePath, renderProofBadgeSvg(manifest), "utf8"),
+    writeFile(cardPath, renderShareableQaCardSvg(manifest, { lang }), "utf8")
   ]);
 
   return {
@@ -1260,6 +1263,7 @@ export async function runSiteAudit({
     scorecardPath,
     prPath,
     badgePath,
+    cardPath,
     prMarkdownKo,
     prMarkdownEn
   };

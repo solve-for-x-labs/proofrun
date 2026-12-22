@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { runSiteAudit } from "./audit.mjs";
+import { renderShareableQaCardSvg } from "./card.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
@@ -923,6 +924,8 @@ const COPY = {
     copyFix: "AI 수정 프롬프트 복사",
     saveReceipt: "승인 영수증 저장",
     receiptSaved: "승인 영수증 저장됨",
+    saveShareCard: "공유 카드 PNG 저장",
+    shareCardSaved: "공유 QA 카드 저장됨",
     fixCopied: "AI 수정 프롬프트 복사됨",
     copyFailed: "복사 실패",
     downloadHtml: "HTML 저장",
@@ -975,6 +978,8 @@ const COPY = {
     copyFix: "Copy AI Fix Prompt",
     saveReceipt: "Save Sign-Off Receipt",
     receiptSaved: "Sign-off receipt saved",
+    saveShareCard: "Save Share Card PNG",
+    shareCardSaved: "Shareable QA card saved",
     fixCopied: "AI Fix Prompt copied",
     copyFailed: "Copy failed",
     downloadHtml: "Save HTML",
@@ -1469,7 +1474,48 @@ function renderAuditView() {
   } else {
     appendIssueRows(card, allIssues, firstDomAudit);
   }
-  card.appendChild(buildPromptActionRow(activeAudit, () => saveSignOffReceipt(activeAudit)));
+  const actionRow = buildPromptActionRow(activeAudit, () => saveSignOffReceipt(activeAudit));
+  const shareCardBtn = document.createElement("button");
+  shareCardBtn.type = "button";
+  shareCardBtn.id = "saveShareCardBtn";
+  shareCardBtn.className = "btn-outline";
+  shareCardBtn.textContent = t.saveShareCard;
+  shareCardBtn.addEventListener("click", async () => {
+    const isDark = themeMeta.content === "dark";
+    const svgUrl = "/runs/" + encodeURIComponent(activeAudit.runId) + "/export.svg?lang=" + encodeURIComponent(lang) + "&theme=" + (isDark ? "dark" : "light");
+    try {
+      const svgText = await (await fetch(svgUrl)).text();
+      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const objUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1200;
+        canvas.height = 630;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, 1200, 630);
+        URL.revokeObjectURL(objUrl);
+        const a = document.createElement("a");
+        a.href = canvas.toDataURL("image/png");
+        a.download = activeAudit.runId + "-qa-card.png";
+        a.click();
+        showToast(COPY[lang].shareCardSaved);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        const a = document.createElement("a");
+        a.href = svgUrl;
+        a.download = activeAudit.runId + "-qa-card.svg";
+        a.click();
+        showToast(COPY[lang].shareCardSaved);
+      };
+      img.src = objUrl;
+    } catch (err) {
+      showError(String(err));
+    }
+  });
+  actionRow.appendChild(shareCardBtn);
+  card.appendChild(actionRow);
   mount.appendChild(card);
 }
 
@@ -2161,7 +2207,7 @@ export async function createUiServer({
         }
       }
 
-      const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json)$/.exec(pathname);
+      const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json|svg)$/.exec(pathname);
       if (req.method === "GET" && exportMatch) {
         const [, runId, fmt] = exportMatch;
         const runDir = join(runsDir, runId);
@@ -2176,6 +2222,19 @@ export async function createUiServer({
           return sendJson(res, 404, { error: "Run manifest not found" });
         }
         const safeId = basename(runId);
+        if (fmt === "svg") {
+          const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
+          const reqTheme = reqUrl.searchParams.get("theme") === "dark" ? "dark" : "light";
+          const svg = renderShareableQaCardSvg(manifest, { lang: reqLang, theme: reqTheme });
+          res.writeHead(200, {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Content-Disposition": `inline; filename="${safeId}-qa-card.svg"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(svg);
+          return;
+        }
         if (fmt === "csv") {
           const csv = buildRunExportCsv(manifest);
           res.writeHead(200, {

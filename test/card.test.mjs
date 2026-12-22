@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "../bin/card.mjs";
+import { encodePngRgba } from "../bin/png-pixel.mjs";
+import { createUiServer } from "../bin/ui.mjs";
+
+const exec = promisify(execFile);
+
+test("extractCardMetrics and renderShareableQaCardSvg generate XML-safe 1200x630 cards for light/dark and audit/compare bundles", () => {
+  const auditManifest = {
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    healthScore: 72,
+    grade: "C",
+    minScore: 85,
+    afterOrigin: "https://app.example.com/?q=<script>&x=1",
+    capturedAt: "2026-12-22T02:00:00.000Z",
+    fingerprint: { gitHead: "f05f6d39793fb6a9" },
+    routes: [
+      {
+        route: "/",
+        surfaces: [{ id: "desktop", ok: true, issues: [] }]
+      },
+      {
+        route: "/checkout",
+        surfaces: [
+          {
+            id: "mobile",
+            ok: false,
+            issues: [
+              { kind: "cta-occluded", titleKo: "결제 버튼 가려짐", titleEn: "Checkout CTA occluded by <banner>" },
+              { kind: "low-contrast", titleKo: "대비 부족", titleEn: "Low text contrast" },
+              { kind: "missing-alt", titleKo: "alt 누락", titleEn: "Missing image alt" }
+            ]
+          }
+        ]
+      }
+    ]
+  };
+
+  const metrics = extractCardMetrics(auditManifest, { lang: "en" });
+  assert.equal(metrics.healthScore, 72);
+  assert.equal(metrics.grade, "C");
+  assert.equal(metrics.routeCount, 2);
+  assert.equal(metrics.surfaceCount, 2);
+  assert.deepEqual(metrics.counts, { blocker: 1, major: 1, minor: 1 });
+  assert.equal(metrics.topIssues[0].severity, "blocker");
+
+  const svgEn = renderShareableQaCardSvg(auditManifest, { lang: "en", theme: "dark", brand: "Soluni <QA>" });
+  assert.match(svgEn, /width="1200" height="630"/);
+  assert.match(svgEn, /GRADE C/);
+  assert.match(svgEn, /gate &gt;= 85/);
+  assert.match(svgEn, /Soluni &lt;QA&gt;/);
+  assert.ok(!svgEn.includes("<script>"), "untrusted XML characters must be escaped");
+  assert.ok(!svgEn.includes("<banner>"), "issue titles must be XML-escaped");
+
+  const cleanCompare = {
+    kind: "proofrun-visual-compare",
+    verdict: "PASS",
+    afterUrl: "https://clean.example.com",
+    surfaces: [{ id: "desktop", ok: true, issues: [] }]
+  };
+  const svgClean = renderShareableQaCardSvg(cleanCompare, { lang: "ko", theme: "light" });
+  assert.match(svgClean, /GRADE A/);
+  assert.match(svgClean, /총 감지 이슈 0건/);
+});
+
+test("CLI `proofrun card` writes qa-card.svg and Studio `/runs/:id/export.svg` serves token-free SVG card", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-card-cli-"));
+  const fakeLauncher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          on() {},
+          async goto(url) { this._url = url; return { status: () => 200 }; },
+          async waitForTimeout() {},
+          async title() { return "Card App"; },
+          url() { return this._url; },
+          async evaluate() { return 0; },
+          async content() { return "<html><body><h1>Clean</h1></body></html>"; },
+          async screenshot({ path }) {
+            const w = 40; const h = 30;
+            const rgba = Buffer.alloc(w * h * 4, 240);
+            for (let x = 0; x < w; x += 1) {
+              rgba[x * 4] = 27; rgba[x * 4 + 1] = 100; rgba[x * 4 + 2] = 218; rgba[x * 4 + 3] = 255;
+            }
+            await writeFile(path, encodePngRgba(w, h, rgba));
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  const studio = await createUiServer({ repo: dir, port: 0, launcher: fakeLauncher, playwrightProbe: async () => true });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/"], mobile: false, lang: "en" })
+    })).json();
+    assert.equal(auditRes.verdict, "PASS");
+
+    const svgRes = await fetch(`${base}/runs/${auditRes.runId}/export.svg?lang=en&theme=dark`);
+    assert.equal(svgRes.status, 200);
+    assert.match(svgRes.headers.get("content-type") || "", /image\/svg\+xml/);
+    const svgBody = await svgRes.text();
+    assert.match(svgBody, /width="1200" height="630"/);
+    assert.ok(!svgBody.includes(studio.token), "exported SVG card must NEVER leak local CSRF token");
+
+    const outSvg = join(dir, "custom-card.svg");
+    const cliOut = await exec(process.execPath, [
+      join(process.cwd(), "bin/proofrun.mjs"),
+      "card",
+      auditRes.auditPath,
+      "--out",
+      outSvg,
+      "--lang",
+      "en",
+      "--theme",
+      "dark"
+    ]);
+    assert.match(cliOut.stdout, /100\/100 A/);
+    const written = await readFile(outSvg, "utf8");
+    assert.match(written, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+
+    const built = await generateCardFromFile(auditRes.auditPath, { lang: "ko" });
+    assert.equal(built.metrics.healthScore, 100);
+
+    const docsHtml = await readFile(join(process.cwd(), "docs/index.html"), "utf8");
+    assert.match(docsHtml, /id="bundleShareCardBtn"/);
+    assert.equal((docsHtml.match(/getElementById\("bundleShareCardBtn"\)/g) || []).length, 1);
+  } finally {
+    await studio.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

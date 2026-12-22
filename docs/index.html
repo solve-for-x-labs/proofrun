@@ -376,6 +376,7 @@
         </div>
         <div class="studio-group">
           <button type="button" id="bundleCopyFixBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+          <button type="button" id="bundleShareCardBtn" class="btn-outline" data-i18n="saveShareCard">공유 카드 PNG 저장</button>
           <button type="button" id="bundleSignOffBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
         </div>
       </div>
@@ -433,6 +434,8 @@ const COPY = {
     tryAuditDemo: "깨진 UI 진단 체험",
     resetSample: "샘플 복원",
     copyFix: "AI 수정 프롬프트 복사",
+    saveShareCard: "공유 카드 PNG 저장",
+    shareCardSaved: "공유 QA 카드 PNG 저장됨",
     saveReceipt: "승인 영수증 저장",
     unchanged: "변경 없음",
     changed: "변경",
@@ -464,6 +467,8 @@ const COPY = {
     tryAuditDemo: "Try Bug Audit Demo",
     resetSample: "Reset sample",
     copyFix: "Copy AI Fix Prompt",
+    saveShareCard: "Save Share Card PNG",
+    shareCardSaved: "Shareable QA card PNG saved",
     saveReceipt: "Save Sign-Off Receipt",
     unchanged: "No visual change",
     changed: "changed",
@@ -1304,6 +1309,111 @@ document.getElementById("bundleSignOffBtn").addEventListener("click", async () =
   a.download = "proofrun-signoff.json";
   a.click();
   showToast(COPY[lang].receiptSaved);
+});
+
+document.getElementById("bundleShareCardBtn").addEventListener("click", () => {
+  if (!loadedBundle) return;
+  const isKo = lang !== "en";
+  const isDark = themeMeta.content === "dark";
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext("2d");
+  const bg = isDark ? "#0f1419" : "#f8fafc";
+  const panel = isDark ? "#171d24" : "#ffffff";
+  const line = isDark ? "#2d3744" : "#e2e8f0";
+  const ink = isDark ? "#f3f6fa" : "#191f28";
+  const muted = isDark ? "#94a3b8" : "#596574";
+  const accent = isDark ? "#60a5fa" : "#1b64da";
+  const score = typeof loadedBundle.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(loadedBundle.healthScore))) : (loadedBundle.verdict === "PASS" ? 100 : 50);
+  const grade = loadedBundle.grade || (score >= 90 ? "A" : (score >= 75 ? "B" : (score >= 55 ? "C" : "F")));
+  const scoreColor = score >= 90 ? (isDark ? "#34d399" : "#047857") : (score >= 75 ? (isDark ? "#fbbf24" : "#b45309") : (isDark ? "#f87171" : "#c62828"));
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1200, 630);
+  ctx.fillStyle = panel;
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(28, 28, 1144, 574, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.font = "800 24px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("ProofRun", 64, 88);
+  ctx.fillStyle = muted;
+  ctx.font = "500 15px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(isKo ? "자동 시각·접근성·런타임 QA 검증 카드" : "Automated Visual, WCAG & Runtime QA Card", 64, 112);
+
+  ctx.fillStyle = scoreColor;
+  ctx.font = "800 20px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(String(loadedBundle.verdict || "PASS"), 1132, 92);
+  ctx.textAlign = "left";
+
+  const target = String(loadedBundle.afterOrigin || loadedBundle.afterUrl || loadedBundle.afterLabel || "ProofRun Verification").slice(0, 62);
+  ctx.fillStyle = ink;
+  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(target, 64, 170);
+
+  // Score ring
+  ctx.beginPath();
+  ctx.arc(220, 350, 84, 0, Math.PI * 2);
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 16;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(220, 350, 84, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score / 100));
+  ctx.strokeStyle = scoreColor;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = ink;
+  ctx.font = "800 56px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(String(score), 220, 360);
+  ctx.fillStyle = muted;
+  ctx.font = "700 15px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`/ 100 · GRADE ${grade}`, 220, 390);
+  ctx.textAlign = "left";
+
+  const surfs = Array.isArray(loadedBundle.routes)
+    ? loadedBundle.routes.flatMap((r) => r.surfaces || [])
+    : (loadedBundle.surfaces || []);
+  const issues = surfs.flatMap((s) => s.issues || []);
+  ctx.fillStyle = ink;
+  ctx.font = "700 17px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(isKo ? `감지 항목 (${issues.length}건)` : `Detected Findings (${issues.length})`, 410, 240);
+  if (issues.length === 0) {
+    ctx.fillStyle = scoreColor;
+    ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(isKo ? "차단할 레이아웃·접근성·런타임 결함이 없습니다." : "Zero blocking layout, WCAG, or runtime defects found.", 410, 290);
+  } else {
+    issues.slice(0, 4).forEach((iss, i) => {
+      const y = 285 + i * 54;
+      const label = String((isKo ? (iss.titleKo || iss.titleEn) : (iss.titleEn || iss.titleKo)) || iss.raw || iss.kind).slice(0, 62);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(410, y - 28, 720, 42, 10);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      ctx.font = "600 16px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`• ${label}`, 428, y - 1);
+    });
+  }
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("Verified with ProofRun · Zero-Install Chrome CDP Visual & WCAG QA", 64, 576);
+  ctx.fillStyle = accent;
+  ctx.textAlign = "right";
+  ctx.fillText("solve-for-x-labs.github.io/proofrun", 1136, 576);
+
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = "proofrun-qa-card.png";
+  link.click();
+  showToast(COPY[lang].shareCardSaved);
 });
 
 document.getElementById("resetSampleBtn").addEventListener("click", () => {

@@ -184,7 +184,8 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | `proofrun baseline [url]` | UI 수정 전 기준 화면 저장 |
 | `proofrun compare [after]` | 저장된 기준 화면과 현재 URL 자동 비교 |
 | `proofrun fix-prompt [file]` | AI 빌더용 수정 프롬프트 출력 (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
-| `proofrun pr [--post --attach]` | GitHub PR 시각 증거 마크다운 출력 또는 스크린샷 첨부 코멘트 등록 |
+| `proofrun card [file]` | 1200×630 공유용 QA 검증 카드 SVG 생성 (`--theme light\|dark`, `--lang ko\|en`, `qa-card.svg` 자동 생성) |
+| `proofrun pr [--post --attach]` | GitHub PR 시각 증거 마크다운 출력 또는 스크린샷 첨부 코멘트 등록 (`compare.json` · `audit.json` 모두 지원) |
 | `proofrun doctor [--check-url]` | Node 22+, Git, `proofrun.config.json`, 로컬 Chrome/Brave/Edge/Arc 및 개발 서버 연결 점검 |
 | `proofrun mcp` | AI 에이전트용 stdio JSON-RPC 2.0 MCP 서버 실행 |
 | `proofrun hook claude` | 미검증·오래된 증거 상태의 완료/푸시를 차단하는 Fail-Closed 훅 |
@@ -195,4 +196,4 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 - **Node.js 22+** (외부 런타임 의존성 0개)
 - 로컬 설치된 **Chrome · Brave · Edge · Arc** (CI에서는 Playwright 자동 폴백)
-- **MIT License** · [변경 이력](CHANGELOG.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)
+- **MIT License** · [변경 이력](CHANGELOG.md) · [에이전시·클라이언트 검수 플레이북](docs/AGENCY-QA-PLAYBOOK.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)

@@ -184,7 +184,8 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | `proofrun baseline [url]` | Save a local Before baseline before editing UI |
 | `proofrun compare [after]` | Compare current URL against the saved baseline |
 | `proofrun fix-prompt [file]` | Compile 1-click AI fix prompt (`--tool universal\|lovable\|v0\|cursor\|claude-code`) |
-| `proofrun pr [--post --attach]` | Output or post GitHub PR visual proof comment with attached screenshots |
+| `proofrun card [file]` | Generate 1200×630 shareable QA Verification Card SVG (`--theme light\|dark`, `--lang ko\|en`, auto-saved as `qa-card.svg`) |
+| `proofrun pr [--post --attach]` | Output or post GitHub PR visual proof comment with attached screenshots (`compare.json` & `audit.json`) |
 | `proofrun doctor [--check-url]` | Check Node 22+, Git, `proofrun.config.json`, system Chrome/Brave/Edge/Arc, and optional dev-server reachability |
 | `proofrun mcp` | Start stdio JSON-RPC 2.0 MCP server for AI coding agents |
 | `proofrun hook claude` | Fail-closed Stop / PreToolUse guard blocking unverified or stale commits/pushes |
@@ -195,4 +196,4 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 
 - **Node.js 22+** (uses built-in WebSocket, `node:test`, `node:zlib`, `node:crypto` — 0 runtime dependencies)
 - **Chrome, Brave, Edge, or Arc** installed locally (or optional Playwright fallback in CI)
-- **MIT License** · [CHANGELOG](CHANGELOG.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)
+- **MIT License** · [CHANGELOG](CHANGELOG.md) · [Agency & Client QA Playbook](docs/AGENCY-QA-PLAYBOOK.md) · [Open Proof Bundle Protocol v1](schemas/pbp-v1.schema.json)
