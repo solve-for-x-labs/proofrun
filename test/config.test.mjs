@@ -56,16 +56,25 @@ test("validateProofRunConfig enforces schema bounds and loadProofRunConfig handl
       targetTool: "lovable",
       maskSelectors: [".clock"],
       brand: "Soluni",
-      client: "Acme Corp"
+      client: "Acme Corp",
+      baselineAudit: ".proofrun/baseline/audit.json",
+      maxScoreDrop: 5,
+      sarif: true,
+      receipt: true
     });
     assert.deepEqual(valid.routes, ["/", "/pricing"]);
     assert.equal(valid.targetTool, "lovable");
     assert.equal(valid.colorScheme, "dark");
     assert.equal(valid.brand, "Soluni");
     assert.equal(valid.client, "Acme Corp");
+    assert.equal(valid.baselineAudit, ".proofrun/baseline/audit.json");
+    assert.equal(valid.maxScoreDrop, 5);
+    assert.equal(valid.sarif, true);
+    assert.equal(valid.receipt, true);
 
     assert.throws(() => validateProofRunConfig([]), /JSON object/);
     assert.throws(() => validateProofRunConfig({ maxRoutes: 99 }), /between 1 and 20/);
+    assert.throws(() => validateProofRunConfig({ maxScoreDrop: 150 }), /between 0 and 100/);
     assert.throws(() => validateProofRunConfig({ maxDiffRatio: 2 }), /between 0 and 1/);
     assert.throws(() => validateProofRunConfig({ colorScheme: "sepia" }), /light.*dark/);
     assert.throws(() => validateProofRunConfig({ targetTool: "unknown-tool" }), /targetTool/);

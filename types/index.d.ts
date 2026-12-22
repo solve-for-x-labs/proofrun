@@ -474,6 +474,13 @@ export interface ProofRunConfig {
   routes?: string[];
   discover?: boolean;
   maxRoutes?: number;
+  minScore?: number;
+  baselineAudit?: string;
+  maxScoreDrop?: number;
+  sarif?: boolean;
+  receipt?: boolean;
+  brand?: string;
+  client?: string;
   mobile?: boolean;
   fullPage?: boolean;
   freezeAnimations?: boolean;
