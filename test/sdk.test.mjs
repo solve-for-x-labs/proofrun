@@ -8,10 +8,13 @@ import { join, resolve } from "node:path";
 import {
   PBP_PROTOCOL_VERSION,
   auditSite,
+  buildAuditScoreTrend,
+  buildSignOffReceipt,
   compileFixPrompt,
   diffPng,
   inspectPng,
-  validateProofBundle
+  validateProofBundle,
+  verifySignOffReceipt
 } from "../bin/sdk.mjs";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
 
@@ -125,6 +128,26 @@ test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with stri
   assert.equal(typeof compileFixPrompt, "function");
   assert.equal(typeof auditSite, "function");
 
+  const receipt = buildSignOffReceipt({
+    runId: "sdk-audit-1",
+    verdict: "PASS",
+    afterOrigin: "https://sdk.example",
+    healthScore: 100,
+    grade: "A",
+    branding: { brand: "Soluni", client: "Acme" }
+  });
+  assert.equal(verifySignOffReceipt(receipt).ok, true);
+  assert.equal(verifySignOffReceipt({ ...receipt, healthScore: 42 }).ok, false);
+
+  const trend = buildAuditScoreTrend(
+    [
+      { runId: "a1", kind: "proofrun-site-audit", name: "https://sdk.example", healthScore: 72, grade: "C", mtimeMs: 1000 },
+      { runId: "a2", kind: "proofrun-site-audit", name: "https://sdk.example", healthScore: 100, grade: "A", mtimeMs: 2000 }
+    ],
+    { runId: "a2", afterOrigin: "https://sdk.example", healthScore: 100 }
+  );
+  assert.equal(trend?.delta, 28);
+
   const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   assert.equal(pkg.types, "./types/index.d.ts");
   assert.ok(pkg.files.includes("types"));
@@ -165,12 +188,20 @@ test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with stri
   SiteAuditResult,
   FixPromptResult,
   BundleValidationResult,
+  SignOffReceipt,
+  SignOffReceiptVerification,
   TargetAiTool
 } from ${JSON.stringify(typesPath)};
 
 const tool: TargetAiTool = "lovable";
-const check = (res: SiteAuditResult, v: BundleValidationResult, fp: FixPromptResult): number => {
-  if (!v.valid || !fp.hasIssues || !tool) return res.healthScore;
+const check = (
+  res: SiteAuditResult,
+  v: BundleValidationResult,
+  fp: FixPromptResult,
+  receipt: SignOffReceipt,
+  rv: SignOffReceiptVerification
+): number => {
+  if (!v.valid || !fp.hasIssues || !tool || !rv.ok || !receipt.integrity.digest) return res.healthScore;
   const bundle: ProofBundleV1 = res.manifest;
   return bundle.verdict === "PASS" ? 100 : res.healthScore;
 };

@@ -674,6 +674,59 @@ export function isSafeExploreCandidate(candidate: Record<string, unknown>): {
   reason: string;
   category: "tab" | "accordion" | "disclosure" | "menu" | "theme" | "blocked";
 };
+
+export interface SignOffReceipt {
+  schemaVersion: string;
+  protocol: "pbp/1.0";
+  kind: "proofrun-signoff-receipt";
+  verdict: Verdict;
+  status: "PASSED" | "FAILED";
+  runId: string | null;
+  target: string | null;
+  healthScore?: number;
+  grade?: HealthGrade;
+  branding?: ProofBranding;
+  signedAt: string;
+  integrity: {
+    algorithm: "sha256";
+    digest: string;
+  };
+}
+
+export interface SignOffReceiptVerification {
+  ok: boolean;
+  reason: string;
+  verdict?: Verdict | null;
+  status?: "PASSED" | "FAILED" | null;
+  runId?: string | null;
+  target?: string | null;
+  healthScore?: number | null;
+  grade?: HealthGrade | null;
+  branding?: ProofBranding | null;
+  signedAt?: string | null;
+  digest?: string | null;
+}
+
+export interface AuditScoreTrend {
+  points: Array<{ runId: string; healthScore: number; grade: HealthGrade; capturedAt: string | null; mtimeMs: number }>;
+  activeIndex: number;
+  activeScore: number;
+  previousScore: number | null;
+  delta: number | null;
+}
+
+export function buildSignOffReceipt(
+  payload: Partial<ProofSiteAuditManifest> & Partial<ProofCompareManifest> & { runId?: string | null },
+  options?: { signedAt?: string | null }
+): SignOffReceipt;
+
+export function verifySignOffReceipt(receipt: unknown): SignOffReceiptVerification;
+
+export function buildAuditScoreTrend(
+  runs: Array<Record<string, unknown>>,
+  activeRun: string | { runId?: string | null; afterOrigin?: string | null; name?: string | null; healthScore?: number; grade?: HealthGrade; capturedAt?: string | null },
+  limit?: number
+): AuditScoreTrend | null;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;
