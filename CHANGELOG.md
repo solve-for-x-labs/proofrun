@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- **1200×630 Shareable QA Verification Cards (`bin/card.mjs`, `proofrun card`, `./card`, `./sdk`)**: Generates XML-safe, editorial Light/Dark bilingual SVG summary cards (0–100 ring gauge, route/surface/severity KPI strip, top findings, Git SHA) and auto-writes `.proofrun/audit/qa-card.svg` on every site audit.
+- **1-Click Share Card PNG Export in Web Studio & Local Studio (`docs/index.html`, `bin/ui.mjs`)**: Adds token-free `GET /runs/:runId/export.svg` and 1-click Canvas PNG downloads in both the browser Web Studio and Local Studio.
+- **Agency & Team Client QA Playbook (`docs/AGENCY-QA-PLAYBOOK.md`)**: Step-by-step non-developer and agency handoff workflow combining `proofrun ui`, `qa-card.png`, `scorecard.html`, and SHA-256 Sign-Off Receipts.
+
 ## 1.1.0
 
 - **Zero-Dependency Sitemap Auto-Discovery (`--sitemap`)**: Added `parseSitemapXml()` and `discoverSitemapRoutes()` across CLI (`proofrun audit --sitemap [path]`), `proofrun.config.json`, Local Studio (`proofrun ui`), MCP (`proofrun_audit`), SDK, and GitHub Action (`action.yml`) with CDATA/XML entity decoding, same-origin SSRF enforcement, static asset skipping, and graceful 404 fallback.
