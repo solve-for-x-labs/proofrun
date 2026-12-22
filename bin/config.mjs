@@ -235,6 +235,9 @@ export async function initProofRunConfig({
   routes = null,
   lang = "en",
   targetTool = "universal",
+  brand = null,
+  client = null,
+  minScore = null,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -262,7 +265,10 @@ export async function initProofRunConfig({
     maskSelectors: [],
     flowSteps: [],
     lang: lang === "ko" ? "ko" : "en",
-    targetTool
+    targetTool,
+    ...(brand ? { brand } : {}),
+    ...(client ? { client } : {}),
+    ...(minScore !== null && minScore !== undefined && minScore !== "" ? { minScore: Number(minScore) } : {})
   };
 
   validateProofRunConfig(payload);
