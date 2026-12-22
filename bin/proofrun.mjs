@@ -467,7 +467,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const input = resolve(positional ?? join(repo, ".proofrun", "audit", "audit.json"));
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
-    const label = option("--label", "ProofRun");
+    const label = argv.includes("--label") ? option("--label", null) : null;
     const style = option("--style", "flat");
     const built = await generateBadgeFromFile(input, { outPath, label, style });
     if (built.outPath) {

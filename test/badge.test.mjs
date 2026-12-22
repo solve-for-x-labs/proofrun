@@ -22,6 +22,21 @@ test("renderProofBadgeSvg generates accessible, XML-safe badges for site audits 
   assert.match(passSvg, /#047857/);
   assert.match(passSvg, /rx="4"/);
 
+  const brandedSvg = renderProofBadgeSvg({
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 98,
+    grade: "A",
+    branding: { brand: "Soluni", client: "Acme" }
+  });
+  assert.match(brandedSvg, />Soluni</);
+  assert.doesNotMatch(brandedSvg, />ProofRun</);
+  const overrideSvg = renderProofBadgeSvg(
+    { kind: "proofrun-site-audit", verdict: "PASS", healthScore: 98, grade: "A", branding: { brand: "Soluni" } },
+    { label: "CustomQA" }
+  );
+  assert.match(overrideSvg, />CustomQA</);
+
   const warnSvg = renderProofBadgeSvg(
     { kind: "proofrun-site-audit", verdict: "FAIL", healthScore: 74, grade: "C" },
     { label: 'UI <QA> & "Check"', style: "flat-square" }
