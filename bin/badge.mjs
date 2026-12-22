@@ -57,14 +57,14 @@ export function resolveBadgeMetrics(manifest) {
 }
 
 export function renderProofBadgeSvg(manifest, {
-  label = "ProofRun",
+  label = null,
   style = "flat"
 } = {}) {
   if (style !== "flat" && style !== "flat-square") {
     throw new Error('Badge style must be "flat" or "flat-square".');
   }
   const { value, color } = resolveBadgeMetrics(manifest);
-  const safeLabel = String(label || "ProofRun").trim() || "ProofRun";
+  const safeLabel = String(label || manifest?.branding?.brand || "ProofRun").trim() || "ProofRun";
   const leftW = Math.max(58, estimateTextWidth(safeLabel) + 18);
   const rightW = Math.max(54, estimateTextWidth(value) + 18);
   const totalW = leftW + rightW;
@@ -94,7 +94,7 @@ export function renderProofBadgeSvg(manifest, {
 
 export async function generateBadgeFromFile(manifestPath, {
   outPath = null,
-  label = "ProofRun",
+  label = null,
   style = "flat"
 } = {}) {
   const absInput = resolve(manifestPath);
