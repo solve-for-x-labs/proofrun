@@ -377,6 +377,8 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
         afterUrl: "https://example.local",
         sitemap: true,
         minScore: 90,
+        brand: "Soluni",
+        client: "ClientX",
         mobile: false,
         lang: "en"
       })
@@ -384,8 +386,15 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
     assert.equal(auditRes.verdict, "PASS");
     assert.equal(auditRes.minScore, 90);
     assert.equal(auditRes.gatePassed, true);
+    assert.deepEqual(auditRes.branding, { brand: "Soluni", client: "ClientX" });
     assert.equal(auditRes.sitemapDiscovery?.foundCount, 2);
     assert.deepEqual(auditRes.routes.map((r) => r.route), ["/", "/about"]);
+
+    const loadedAudit = await (await fetch(`${base}/api/audits/${encodeURIComponent(auditRes.runId)}`)).json();
+    assert.deepEqual(loadedAudit.branding, { brand: "Soluni", client: "ClientX" });
+    const exportedSvg = await (await fetch(`${base}/runs/${encodeURIComponent(auditRes.runId)}/export.svg?lang=en`)).text();
+    assert.match(exportedSvg, /Soluni/);
+    assert.match(exportedSvg, /ClientX/);
 
     // 1-second instant Audit Demo requires no Chrome/server and returns annotated defect PNGs + clickable pins
     const demoAudit = await (await fetch(`${base}/api/audit-demo`, {

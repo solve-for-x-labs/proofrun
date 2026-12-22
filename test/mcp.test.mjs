@@ -360,13 +360,16 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
 
     const result = await callMcpTool(
       "proofrun_audit",
-      { afterUrl: "https://after.local", routes: ["/", "/pricing"], mobile: false },
+      { afterUrl: "https://after.local", routes: ["/", "/pricing"], mobile: false, brand: "Soluni", client: "Acme Corp" },
       { repo, launcher: fakeLauncher }
     );
     assert.equal(result.verdict, "FAIL");
     assert.equal(result.routes.length, 2);
     assert.ok(typeof result.healthScore === "number" && result.healthScore < 100);
     assert.match(result.fixPrompt, /\/pricing/);
+    assert.deepEqual(result.branding, { brand: "Soluni", client: "Acme Corp" });
+    const auditManifest = JSON.parse(await readFile(result.auditPath, "utf8"));
+    assert.deepEqual(auditManifest.branding, { brand: "Soluni", client: "Acme Corp" });
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

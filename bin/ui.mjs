@@ -450,6 +450,7 @@ async function loadAuditPayload(runDir, runId) {
     healthScore: manifest.healthScore,
     grade: manifest.grade,
     ...(typeof manifest.minScore === "number" ? { minScore: manifest.minScore, gatePassed: manifest.gatePassed } : {}),
+    ...(manifest.branding ? { branding: manifest.branding } : {}),
     ...(manifest.sitemapDiscovery ? { sitemapDiscovery: manifest.sitemapDiscovery } : {}),
     afterOrigin: manifest.afterOrigin,
     auditPath,
@@ -1744,7 +1745,8 @@ function renderAuditView() {
   h2.textContent = activeAudit.afterOrigin || "Site Audit";
   const sub = document.createElement("div");
   sub.style.cssText = "font-size:13px;color:var(--ink-3);margin-top:2px";
-  sub.textContent = (activeAudit.routes || []).length + " route(s) · " + t.auditScore;
+  const brandLabel = activeAudit.branding ? [activeAudit.branding.brand, activeAudit.branding.client].filter(Boolean).join(" · ") : "";
+  sub.textContent = (brandLabel ? brandLabel + " · " : "") + (activeAudit.routes || []).length + " route(s) · " + t.auditScore;
   titleWrap.append(h2, sub);
 
   const scoreCluster = document.createElement("div");
@@ -2626,6 +2628,10 @@ export async function createUiServer({
         const runLang = body.lang === "en" ? "en" : "ko";
         const runId = makeRunId("audit");
         const outDir = join(runsDir, runId);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
         try {
           const result = await runSiteAudit({
             beforeUrl: body.beforeUrl || null,
@@ -2635,6 +2641,8 @@ export async function createUiServer({
             sitemap: body.sitemap ?? false,
             maxRoutes: typeof body.maxRoutes === "number" ? body.maxRoutes : 5,
             minScore: body.minScore ?? null,
+            brand: body.brand ?? projectCfg.brand ?? null,
+            client: body.client ?? projectCfg.client ?? null,
             repo: absRepo,
             outDir,
             mobile: body.mobile !== false,
@@ -2668,6 +2676,7 @@ export async function createUiServer({
             healthScore: result.healthScore,
             grade: result.grade,
             ...(typeof result.manifest.minScore === "number" ? { minScore: result.manifest.minScore, gatePassed: result.manifest.gatePassed } : {}),
+            ...(result.manifest.branding ? { branding: result.manifest.branding } : {}),
             ...(result.manifest.sitemapDiscovery ? { sitemapDiscovery: result.manifest.sitemapDiscovery } : {}),
             afterOrigin: result.manifest.afterOrigin,
             auditPath: result.auditPath,
