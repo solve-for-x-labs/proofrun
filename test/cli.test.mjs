@@ -138,11 +138,20 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "max-diff:",
     "fail-on-diff:",
     "step-summary:",
-    "lang:"
+    "lang:",
+    "sarif:",
+    "brand:",
+    "client:",
+    "baseline-audit:",
+    "max-score-drop:",
+    "sticky:"
   ]) {
     assert.ok(actionYaml.includes(input), `action.yml missing input ${input}`);
   }
-  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:"]) {
+  for (const envKey of ["INPUT_SARIF:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:"]) {
+    assert.ok(actionYaml.includes(envKey), `action.yml missing env mapping ${envKey}`);
+  }
+  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:"]) {
     assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
   }
 
@@ -353,6 +362,12 @@ if (argv[0] === "audit") {
         INPUT_SITEMAP: "true",
         INPUT_MAX_ROUTES: "6",
         INPUT_MIN_SCORE: "85",
+        INPUT_SARIF: "true",
+        INPUT_BRAND: "Soluni",
+        INPUT_CLIENT: "Acme Corp",
+        INPUT_BASELINE_AUDIT: "/tmp/base-audit.json",
+        INPUT_MAX_SCORE_DROP: "5",
+        INPUT_STICKY: "false",
         INPUT_EXPLORE: "true",
         INPUT_MAX_EXPLORE: "3",
         INPUT_THEMES: "light,dark",
@@ -381,6 +396,11 @@ if (argv[0] === "audit") {
     assert.ok(auditCall.includes("--sitemap"));
     assert.equal(auditCall[auditCall.indexOf("--max-routes") + 1], "6");
     assert.equal(auditCall[auditCall.indexOf("--min-score") + 1], "85");
+    assert.ok(auditCall.includes("--sarif"));
+    assert.equal(auditCall[auditCall.indexOf("--brand") + 1], "Soluni");
+    assert.equal(auditCall[auditCall.indexOf("--client") + 1], "Acme Corp");
+    assert.equal(auditCall[auditCall.indexOf("--baseline-audit") + 1], "/tmp/base-audit.json");
+    assert.equal(auditCall[auditCall.indexOf("--max-score-drop") + 1], "5");
     assert.ok(auditCall.includes("--explore"));
     assert.equal(auditCall[auditCall.indexOf("--max-explore") + 1], "3");
     assert.equal(auditCall[auditCall.indexOf("--themes") + 1], "light,dark");
@@ -389,6 +409,7 @@ if (argv[0] === "audit") {
     assert.equal(prCall[1], resolve(outDir, "audit.json"));
     assert.ok(prCall.includes("--post"));
     assert.ok(prCall.includes("--attach"));
+    assert.ok(prCall.includes("--no-sticky"));
 
     const outputs = await readFile(ghOutput, "utf8");
     assert.match(outputs, /^verdict=PASS$/m);
@@ -396,6 +417,8 @@ if (argv[0] === "audit") {
     assert.match(outputs, /^grade=A$/m);
     assert.match(outputs, /^audit-path=.*audit\.json$/m);
     assert.match(outputs, /^scorecard-path=.*scorecard\.html$/m);
+    assert.match(outputs, /^sarif-path=.*results\.sarif$/m);
+    assert.match(outputs, /^qa-card-path=.*qa-card\.svg$/m);
 
     const summaryMd = await readFile(ghSummary, "utf8");
     assert.match(summaryMd, /ProofRun Site Audit/);
