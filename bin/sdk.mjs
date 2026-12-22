@@ -25,6 +25,7 @@ import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFix
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
+import { buildAuditScoreTrend, buildSignOffReceipt, verifySignOffReceipt } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
 
@@ -297,5 +298,8 @@ export {
   discoverSafeExploreTargets,
   explainEvidenceModel as explainDiagnostics,
   formatExplanationsText,
-  translateDiagnostic
+  translateDiagnostic,
+  buildAuditScoreTrend,
+  buildSignOffReceipt,
+  verifySignOffReceipt
 };
