@@ -336,6 +336,9 @@ test("buildRunExportCsv neutralizes spreadsheet formula injection and buildRunEx
     verdict: "FAIL",
     healthScore: 76,
     grade: "C",
+    minScore: 90,
+    branding: { brand: "Soluni", client: "Shop Corp" },
+    scoreComparison: { baselineScore: 88, currentScore: 76, overallDelta: -12, maxDropObserved: 12 },
     routes: [{
       route: "/checkout",
       surfaces: [{
@@ -351,6 +354,10 @@ test("buildRunExportCsv neutralizes spreadsheet formula injection and buildRunEx
   const csv = buildRunExportCsv(manifest);
   assert.match(csv, /'=CMD\|' \/C calc'!A0/, "formula-prefixed cells must be escaped with leading apostrophe");
   const md = buildRunExportMarkdown(manifest);
+  assert.match(md, /^# Soluni Site Audit — https:\/\/shop\.example\.com/m);
+  assert.match(md, /\*\*Client\*\*: Shop Corp/);
+  assert.match(md, /\*\*Score Delta\*\*: -12 pts \(vs baseline 88\)/);
+  assert.match(md, /\*\*Min Score Gate\*\*: 90/);
   assert.match(md, /76\/100 \(Grade C\)/);
   assert.match(md, /`broken-copy`/);
   assert.match(md, /Fix broken copy on \/checkout/);
