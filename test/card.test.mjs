@@ -137,6 +137,27 @@ test("CLI `proofrun card` writes qa-card.svg and Studio `/runs/:id/export.svg` s
     const docsHtml = await readFile(join(process.cwd(), "docs/index.html"), "utf8");
     assert.match(docsHtml, /id="bundleShareCardBtn"/);
     assert.equal((docsHtml.match(/getElementById\("bundleShareCardBtn"\)/g) || []).length, 1);
+
+    // Branded client handoff card falls back to manifest.branding and accepts --client override
+    const brandedAudit = {
+      ...JSON.parse(await readFile(auditRes.auditPath, "utf8")),
+      branding: { brand: "Soluni", client: "Acme Corp" }
+    };
+    const brandedSvg = renderShareableQaCardSvg(brandedAudit, { lang: "en" });
+    assert.match(brandedSvg, /Soluni · Acme Corp/);
+    const cliBrandedOut = join(dir, "branded-card.svg");
+    await exec(process.execPath, [
+      join(process.cwd(), "bin/proofrun.mjs"),
+      "card",
+      auditRes.auditPath,
+      "--out",
+      cliBrandedOut,
+      "--brand",
+      "Soluni",
+      "--client",
+      "Beta LLC"
+    ]);
+    assert.match(await readFile(cliBrandedOut, "utf8"), /Soluni · Beta LLC/);
   } finally {
     await studio.close();
     await rm(dir, { recursive: true, force: true });

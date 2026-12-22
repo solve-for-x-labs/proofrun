@@ -124,11 +124,14 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
 export function renderShareableQaCardSvg(manifest, {
   lang = "ko",
   theme = "light",
-  brand = "ProofRun"
+  brand = null,
+  client = null
 } = {}) {
   const isKo = lang !== "en";
   const isDark = theme === "dark";
   const data = extractCardMetrics(manifest, { lang });
+  const resolvedBrand = String(brand || manifest?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const resolvedClient = String(client || manifest?.branding?.client || "").trim() || null;
 
   const palette = isDark
     ? {
@@ -170,7 +173,7 @@ export function renderShareableQaCardSvg(manifest, {
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - data.healthScore / 100);
 
-  const safeBrand = escapeXml(truncate(brand || "ProofRun", 28));
+  const safeBrand = escapeXml(truncate(resolvedClient ? `${resolvedBrand} · ${resolvedClient}` : resolvedBrand, 36));
   const safeTarget = escapeXml(data.target);
   const metaRight = escapeXml([
     data.gitSha ? `git ${data.gitSha}` : null,
@@ -290,12 +293,13 @@ export async function generateCardFromFile(manifestPath, {
   outPath = null,
   lang = "ko",
   theme = "light",
-  brand = "ProofRun"
+  brand = null,
+  client = null
 } = {}) {
   const absIn = resolve(manifestPath);
   const manifest = JSON.parse(await readFile(absIn, "utf8"));
   const metrics = extractCardMetrics(manifest, { lang });
-  const svg = renderShareableQaCardSvg(manifest, { lang, theme, brand });
+  const svg = renderShareableQaCardSvg(manifest, { lang, theme, brand, client });
   let writtenPath = null;
   if (outPath) {
     writtenPath = resolve(outPath);

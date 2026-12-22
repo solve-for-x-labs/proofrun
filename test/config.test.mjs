@@ -54,11 +54,15 @@ test("validateProofRunConfig enforces schema bounds and loadProofRunConfig handl
       colorScheme: "dark",
       lang: "ko",
       targetTool: "lovable",
-      maskSelectors: [".clock"]
+      maskSelectors: [".clock"],
+      brand: "Soluni",
+      client: "Acme Corp"
     });
     assert.deepEqual(valid.routes, ["/", "/pricing"]);
     assert.equal(valid.targetTool, "lovable");
     assert.equal(valid.colorScheme, "dark");
+    assert.equal(valid.brand, "Soluni");
+    assert.equal(valid.client, "Acme Corp");
 
     assert.throws(() => validateProofRunConfig([]), /JSON object/);
     assert.throws(() => validateProofRunConfig({ maxRoutes: 99 }), /between 1 and 20/);

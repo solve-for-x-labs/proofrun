@@ -396,6 +396,8 @@ export interface SiteAuditOptions {
   baselineAudit?: string | Record<string, unknown> | null;
   maxScoreDrop?: number | null;
   sarif?: boolean;
+  brand?: string | null;
+  client?: string | null;
   explore?: boolean;
   maxExploreStates?: number;
   themes?: ColorScheme[] | string | null;
@@ -580,13 +582,15 @@ export function extractCardMetrics(manifest: unknown, options?: { lang?: Lang })
 export function renderShareableQaCardSvg(manifest: unknown, options?: {
   lang?: Lang;
   theme?: ColorScheme;
-  brand?: string;
+  brand?: string | null;
+  client?: string | null;
 }): string;
 export function generateCardFromFile(manifestPath: string, options?: {
   outPath?: string | null;
   lang?: Lang;
   theme?: ColorScheme;
-  brand?: string;
+  brand?: string | null;
+  client?: string | null;
 }): Promise<{ svg: string; outPath: string | null; metrics: ShareableCardMetrics }>;
 
 export function validateProofBundle(bundle: unknown): BundleValidationResult;
