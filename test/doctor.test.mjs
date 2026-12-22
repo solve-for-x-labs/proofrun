@@ -47,9 +47,22 @@ test("runDoctor validates proofrun.config.json, detects framework defaults, and 
     assert.match(missingCfg?.remedy ?? "", /npx @solve-for-x-labs\/proofrun init --url http:\/\/localhost:5173/);
 
     // 2. Valid config + live reachable URL via --check-url -> PASS
-    await initProofRunConfig({ repo: dir, url: `http://127.0.0.1:${port}/`, routes: ["/", "/pricing"], targetTool: "lovable" });
+    await initProofRunConfig({
+      repo: dir,
+      url: `http://127.0.0.1:${port}/`,
+      routes: ["/", "/pricing"],
+      targetTool: "lovable",
+      brand: "Soluni",
+      client: "Acme Corp",
+      minScore: 90
+    });
     const validReport = await runDoctor({ repo: dir, lang: "en", checkUrl: true, playwrightProbe: async () => false });
-    assert.equal(validReport.checks.find((c) => c.id === "config")?.status, "PASS");
+    const cfgCheck = validReport.checks.find((c) => c.id === "config");
+    assert.equal(cfgCheck?.status, "PASS");
+    assert.match(cfgCheck?.detail ?? "", /Soluni · Acme Corp/);
+    assert.match(cfgCheck?.detail ?? "", /minScore 90/);
+    assert.deepEqual(cfgCheck?.branding, { brand: "Soluni", client: "Acme Corp" });
+    assert.equal(cfgCheck?.gates?.minScore, 90);
     const urlCheck = validReport.checks.find((c) => c.id === "target-url");
     assert.equal(urlCheck?.status, "PASS");
     assert.equal(urlCheck?.httpStatus, 200);
