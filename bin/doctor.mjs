@@ -84,14 +84,35 @@ export async function runDoctor({
         ? loaded.config.routes.length
         : 1;
       const toolLabel = loaded.config.targetTool || "universal";
+      const brandLabel = [loaded.config.brand, loaded.config.client].filter(Boolean).join(" · ");
+      const gateTokens = [
+        typeof loaded.config.minScore === "number" ? `minScore ${loaded.config.minScore}` : null,
+        typeof loaded.config.maxScoreDrop === "number" ? `maxDrop ${loaded.config.maxScoreDrop}` : null,
+        loaded.config.sarif ? "sarif" : null,
+        loaded.config.receipt ? "receipt" : null
+      ].filter(Boolean);
+      const summaryParts = isKo
+        ? [cfgUrl ?? "URL 미지정", `경로 ${routesCount}개`, `도구 ${toolLabel}`, brandLabel || null, ...gateTokens].filter(Boolean)
+        : [cfgUrl ?? "no URL", `${routesCount} route(s)`, `tool: ${toolLabel}`, brandLabel || null, ...gateTokens].filter(Boolean);
+      const hasBranding = Boolean(loaded.config.brand || loaded.config.client);
+      const hasGates = gateTokens.length > 0;
       configCheck = {
         id: "config",
         status: "PASS",
         configPath: loaded.path,
         framework: detected.framework,
+        ...(hasBranding ? { branding: { ...(loaded.config.brand ? { brand: loaded.config.brand } : {}), ...(loaded.config.client ? { client: loaded.config.client } : {}) } } : {}),
+        ...(hasGates ? {
+          gates: {
+            ...(typeof loaded.config.minScore === "number" ? { minScore: loaded.config.minScore } : {}),
+            ...(typeof loaded.config.maxScoreDrop === "number" ? { maxScoreDrop: loaded.config.maxScoreDrop } : {}),
+            ...(loaded.config.sarif ? { sarif: true } : {}),
+            ...(loaded.config.receipt ? { receipt: true } : {})
+          }
+        } : {}),
         detail: isKo
-          ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${cfgUrl ?? "URL 미지정"} · 경로 ${routesCount}개 · 도구 ${toolLabel})`
-          : `${DEFAULT_CONFIG_FILENAME} valid (${cfgUrl ?? "no URL"} · ${routesCount} route(s) · tool: ${toolLabel})`,
+          ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${summaryParts.join(" · ")})`
+          : `${DEFAULT_CONFIG_FILENAME} valid (${summaryParts.join(" · ")})`,
         remedy: null
       };
     } else {
