@@ -1857,6 +1857,8 @@ function formatDiffRegionCell(surface, isKo) {
   return parts.length > 0 ? `${box} · ${parts.join(" · ")}` : box;
 }
 
+export const PR_COMMENT_MARKER = "<!-- proofrun-pr-comment -->";
+
 export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const statusTag = manifest.verdict === "PASS"
@@ -1867,6 +1869,7 @@ export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null
   );
 
   const lines = [
+    PR_COMMENT_MARKER,
     `### ProofRun Visual Diff — \`${statusTag}\``,
     "",
     `- Before: \`${manifest.beforeLabel}\``,
@@ -2393,6 +2396,31 @@ export async function uploadPrVisualAssets({
   }
 }
 
+async function findStickyPrComment({ ghExec, pr, marker = PR_COMMENT_MARKER }) {
+  const repoRes = await ghExec(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+  const repoSlug = String(repoRes?.stdout ?? "").trim();
+  if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repoSlug)) return null;
+
+  let prNumber = pr ? String(pr).replace(/^#/, "").trim() : "";
+  if (!prNumber) {
+    const prRes = await ghExec(["pr", "view", "--json", "number", "--jq", ".number"]);
+    prNumber = String(prRes?.stdout ?? "").trim();
+  }
+  if (!prNumber || !/^\d+$/.test(prNumber)) return null;
+
+  const listRes = await ghExec(["api", `repos/${repoSlug}/issues/${prNumber}/comments`, "--paginate"]);
+  const comments = JSON.parse(String(listRes?.stdout ?? "[]"));
+  if (!Array.isArray(comments)) return null;
+
+  for (let i = comments.length - 1; i >= 0; i -= 1) {
+    const c = comments[i];
+    if (c && typeof c.body === "string" && c.body.includes(marker) && c.id) {
+      return { repoSlug, prNumber, commentId: c.id };
+    }
+  }
+  return { repoSlug, prNumber, commentId: null };
+}
+
 export async function postPrComment({
   repo = process.cwd(),
   pr = null,
@@ -2402,6 +2430,7 @@ export async function postPrComment({
   comparePath = null,
   lang = "ko",
   assetTag = "proofrun-assets",
+  sticky = true,
   runGh = null
 } = {}) {
   const absRepo = resolve(repo);
@@ -2431,12 +2460,50 @@ export async function postPrComment({
     }
   }
 
+  if (finalMarkdown && !finalMarkdown.includes(PR_COMMENT_MARKER)) {
+    finalMarkdown = `${PR_COMMENT_MARKER}\n${finalMarkdown}`;
+  }
+
+  if (sticky) {
+    try {
+      const existing = await findStickyPrComment({ ghExec, pr, marker: PR_COMMENT_MARKER });
+      if (existing?.commentId) {
+        const { stdout } = await ghExec([
+          "api",
+          "-X",
+          "PATCH",
+          `repos/${existing.repoSlug}/issues/comments/${existing.commentId}`,
+          "-f",
+          `body=${finalMarkdown}`
+        ]);
+        let outputUrl = "";
+        try {
+          const parsed = JSON.parse(String(stdout ?? "{}"));
+          outputUrl = String(parsed?.html_url ?? "").trim();
+        } catch {
+          outputUrl = String(stdout ?? "").trim();
+        }
+        return {
+          posted: true,
+          updated: true,
+          commentId: existing.commentId,
+          output: outputUrl,
+          attached: Boolean(attach),
+          imageUrls: uploaded?.imageUrls ?? null
+        };
+      }
+    } catch {
+      // Fall back cleanly to creating a new PR comment when comment lookup is unavailable
+    }
+  }
+
   const args = ["pr", "comment"];
   if (pr) args.push(String(pr));
   args.push("--body", finalMarkdown);
   const { stdout } = await ghExec(args);
   return {
     posted: true,
+    updated: false,
     output: String(stdout ?? "").trim(),
     attached: Boolean(attach),
     imageUrls: uploaded?.imageUrls ?? null
