@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- **Local Studio Interactive Annotated Defect Pin Gallery & Per-Pin AI Fix Prompts (`bin/ui.mjs`)**: Upgrades `proofrun ui` Site Audit view with inline Desktop & Mobile screenshots (`POST /api/audit` & `GET /api/audits/:runId`), severity-colored clickable `#1`–`#N` pins (`blocker`/`major`/`minor`), `Defect pins / Raw image` toggle, `<dialog>` zoom lightbox, and 1-click single-defect AI Fix Prompt copy per pin.
+- **1-Second Zero-Browser Instant Audit Demo (`POST /api/audit-demo`, `Try 1s Audit Demo`)**: Pure-Node checkout demo with painted `#1`–`#3` annotated defect PNGs (occluded CTA, `$NaN` leak, low-contrast VAT note, `+42px` mobile overflow) so non-developers can experience full ProofRun Studio workflows immediately without a running dev server.
+- **1200×630 Shareable QA Verification Cards (`bin/card.mjs`, `proofrun card`) & Agency QA Playbook (`docs/AGENCY-QA-PLAYBOOK.md`)**: Auto-generates `qa-card.svg` and 1-click Canvas PNG downloads in both Web Studio and Local Studio.
+
 ## 1.1.1
 
 - **1200×630 Shareable QA Verification Cards (`bin/card.mjs`, `proofrun card`, `./card`, `./sdk`)**: Generates XML-safe, editorial Light/Dark bilingual SVG summary cards (0–100 ring gauge, route/surface/severity KPI strip, top findings, Git SHA) and auto-writes `.proofrun/audit/qa-card.svg` on every site audit.

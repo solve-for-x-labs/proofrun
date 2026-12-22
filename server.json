@@ -3,7 +3,7 @@
   "name": "io.github.solve-for-x-labs/proofrun",
   "title": "ProofRun",
   "description": "Zero-install Chrome CDP Before/After visual diff, WCAG accessibility & dead-link audit, 0-100 site health scorecard, and 1-click AI fix prompt verifier.",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "websiteUrl": "https://solve-for-x-labs.github.io/proofrun/",
   "repository": {
     "url": "https://github.com/solve-for-x-labs/proofrun",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@solve-for-x-labs/proofrun",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
