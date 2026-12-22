@@ -68,6 +68,32 @@ test("extractCardMetrics and renderShareableQaCardSvg generate XML-safe 1200x630
   const svgClean = renderShareableQaCardSvg(cleanCompare, { lang: "ko", theme: "light" });
   assert.match(svgClean, /GRADE A/);
   assert.match(svgClean, /총 감지 이슈 0건/);
+  assert.doesNotMatch(svgClean, /pts vs/);
+
+  const improvedAudit = {
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A",
+    afterOrigin: "https://improved.example.com",
+    scoreComparison: { baselineScore: 86, currentScore: 100, overallDelta: 14, maxDropObserved: 0 },
+    routes: [{ route: "/", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+  };
+  const improvedMetrics = extractCardMetrics(improvedAudit, { lang: "en" });
+  assert.equal(improvedMetrics.scoreDelta, 14);
+  assert.equal(improvedMetrics.baselineScore, 86);
+  const svgImproved = renderShareableQaCardSvg(improvedAudit, { lang: "en", theme: "light" });
+  assert.match(svgImproved, /\+14 pts vs 86/);
+
+  const regressedAudit = {
+    ...improvedAudit,
+    verdict: "FAIL",
+    healthScore: 86,
+    grade: "B",
+    scoreComparison: { baselineScore: 92, currentScore: 86, overallDelta: -6, maxDropObserved: 6 }
+  };
+  const svgRegressed = renderShareableQaCardSvg(regressedAudit, { lang: "en", theme: "dark" });
+  assert.match(svgRegressed, /-6 pts vs 92/);
 });
 
 test("CLI `proofrun card` writes qa-card.svg and Studio `/runs/:id/export.svg` serves token-free SVG card", async () => {
