@@ -113,6 +113,21 @@ export function validateProofRunConfig(raw) {
     }
     out.minScore = Math.round(n);
   }
+  if (raw.baselineAudit !== undefined && raw.baselineAudit !== null && raw.baselineAudit !== "") {
+    if (typeof raw.baselineAudit !== "string") {
+      throw new Error("proofrun.config.json: `baselineAudit` must be a file path string.");
+    }
+    out.baselineAudit = raw.baselineAudit.trim();
+  }
+  if (raw.maxScoreDrop !== undefined && raw.maxScoreDrop !== null) {
+    const n = Number(raw.maxScoreDrop);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      throw new Error("proofrun.config.json: `maxScoreDrop` must be a number between 0 and 100.");
+    }
+    out.maxScoreDrop = Math.round(n);
+  }
+  if (raw.sarif !== undefined) out.sarif = Boolean(raw.sarif);
+  if (raw.receipt !== undefined) out.receipt = Boolean(raw.receipt);
   if (raw.explore !== undefined) out.explore = Boolean(raw.explore);
   if (raw.maxExploreStates !== undefined) {
     const n = Number(raw.maxExploreStates);

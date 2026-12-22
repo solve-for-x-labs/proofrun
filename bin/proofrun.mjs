@@ -280,10 +280,14 @@ async function main(argv) {
     const minScore = argv.includes("--min-score")
       ? Number(option("--min-score", 0))
       : (argv.includes("--fail-under") ? Number(option("--fail-under", 0)) : (cfg.minScore ?? null));
-    const baselineAudit = argv.includes("--baseline-audit") ? resolve(option("--baseline-audit", "")) : null;
-    const maxScoreDrop = argv.includes("--max-score-drop") ? Number(option("--max-score-drop", 0)) : null;
-    const sarif = argv.includes("--sarif");
-    const receipt = argv.includes("--receipt");
+    const baselineAudit = argv.includes("--baseline-audit")
+      ? resolve(option("--baseline-audit", ""))
+      : (cfg.baselineAudit ? resolve(repo, cfg.baselineAudit) : null);
+    const maxScoreDrop = argv.includes("--max-score-drop")
+      ? Number(option("--max-score-drop", 0))
+      : (cfg.maxScoreDrop ?? null);
+    const sarif = argv.includes("--sarif") ? true : Boolean(cfg.sarif);
+    const receipt = argv.includes("--receipt") ? true : Boolean(cfg.receipt);
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const client = argv.includes("--client") ? option("--client", null) : (cfg.client ?? null);
     const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
