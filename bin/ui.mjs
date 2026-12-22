@@ -591,12 +591,22 @@ export function buildRunExportCsv(manifest) {
 
 export function buildRunExportMarkdown(manifest) {
   const kind = manifest?.kind ?? "proofrun-visual-compare";
+  const brand = manifest?.branding?.brand || "ProofRun";
+  const client = manifest?.branding?.client || null;
   const lines = [];
   if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
-    lines.push(`# ProofRun Site Audit — ${manifest.afterOrigin ?? "Site"}`);
+    lines.push(`# ${brand} Site Audit — ${manifest.afterOrigin ?? "Site"}`);
     lines.push("");
+    if (client) lines.push(`- **Client**: ${client}`);
     lines.push(`- **Verdict**: ${manifest.verdict ?? "UNKNOWN"}`);
     lines.push(`- **Health Score**: ${manifest.healthScore ?? 0}/100 (Grade ${manifest.grade ?? "?"})`);
+    if (typeof manifest.minScore === "number") lines.push(`- **Min Score Gate**: ${manifest.minScore}`);
+    if (typeof manifest.scoreComparison?.overallDelta === "number") {
+      const d = manifest.scoreComparison.overallDelta;
+      const deltaStr = `${d > 0 ? `+${d}` : d} pts`;
+      const baseNote = typeof manifest.scoreComparison.baselineScore === "number" ? ` (vs baseline ${manifest.scoreComparison.baselineScore})` : "";
+      lines.push(`- **Score Delta**: ${deltaStr}${baseNote}`);
+    }
     lines.push(`- **Routes**: ${manifest.routes.length}`);
     lines.push("");
     lines.push("| Route | Surface | Status | Diff % | Overflow | Issues |");
