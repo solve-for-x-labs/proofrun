@@ -358,9 +358,21 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
       })
     });
 
+    const baselinePath = join(repo, "baseline-audit.json");
+    await writeFile(baselinePath, JSON.stringify({ kind: "proofrun-site-audit", healthScore: 100, grade: "A", routes: [] }), "utf8");
+
     const result = await callMcpTool(
       "proofrun_audit",
-      { afterUrl: "https://after.local", routes: ["/", "/pricing"], mobile: false, brand: "Soluni", client: "Acme Corp" },
+      {
+        afterUrl: "https://after.local",
+        routes: ["/", "/pricing"],
+        mobile: false,
+        brand: "Soluni",
+        client: "Acme Corp",
+        sarif: true,
+        baselineAudit: baselinePath,
+        maxScoreDrop: 0
+      },
       { repo, launcher: fakeLauncher }
     );
     assert.equal(result.verdict, "FAIL");
@@ -368,6 +380,10 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
     assert.ok(typeof result.healthScore === "number" && result.healthScore < 100);
     assert.match(result.fixPrompt, /\/pricing/);
     assert.deepEqual(result.branding, { brand: "Soluni", client: "Acme Corp" });
+    assert.match(result.cardPath ?? "", /qa-card\.svg$/);
+    assert.match(result.sarifPath ?? "", /results\.sarif$/);
+    assert.equal(result.scoreComparison?.gatePassed, false);
+    assert.equal(result.scoreComparison?.baselineScore, 100);
     const auditManifest = JSON.parse(await readFile(result.auditPath, "utf8"));
     assert.deepEqual(auditManifest.branding, { brand: "Soluni", client: "Acme Corp" });
   } finally {
