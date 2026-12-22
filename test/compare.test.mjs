@@ -215,6 +215,7 @@ test("uploadPrVisualAssets and postPrComment attach screenshots via gh release o
       pr: 42,
       markdown: res.prMarkdownEn,
       attach: false,
+      sticky: false,
       runGh: fakeGhNoAttach
     });
     assert.equal(postedText.attached, false);
@@ -1104,4 +1105,53 @@ test("live Chrome CDP injects extraHeaders and cookies for authenticated routes 
     server.close();
     await rm(repoDir, { recursive: true, force: true });
   }
+});
+
+test("postPrComment upserts existing <!-- proofrun-pr-comment --> in-place and respects sticky: false", async () => {
+  const compareMd = buildPrCommentMarkdown({
+    verdict: "PASS",
+    beforeLabel: "https://prod.example.com",
+    afterLabel: "https://pr-48.example.com",
+    surfaces: [{ id: "desktop", labelEn: "Desktop", ok: true, diffPercent: 0, overflowPx: 0, issues: [] }]
+  }, { lang: "en" });
+  assert.match(compareMd, /^<!-- proofrun-pr-comment -->/);
+
+  const calls = [];
+  let existingComments = [{ id: 901, body: "unrelated comment" }, { id: 902, body: "<!-- proofrun-pr-comment -->\nold body" }];
+  const fakeGh = async (args) => {
+    calls.push(args);
+    if (args[0] === "repo" && args[1] === "view") return { stdout: "solve-for-x-labs/proofrun\n" };
+    if (args[0] === "api" && args[1] === "repos/solve-for-x-labs/proofrun/issues/48/comments") {
+      return { stdout: JSON.stringify(existingComments) };
+    }
+    if (args[0] === "api" && args[1] === "-X" && args[2] === "PATCH") {
+      assert.equal(args[3], "repos/solve-for-x-labs/proofrun/issues/comments/902");
+      return { stdout: JSON.stringify({ html_url: "https://github.com/solve-for-x-labs/proofrun/pull/48#issuecomment-902" }) };
+    }
+    if (args[0] === "pr" && args[1] === "comment") {
+      return { stdout: "https://github.com/solve-for-x-labs/proofrun/pull/48#issuecomment-903\n" };
+    }
+    throw new Error(`Unexpected gh args: ${args.join(" ")}`);
+  };
+
+  // 1) Sticky upsert updates comment 902 via PATCH without calling `gh pr comment`
+  const updatedRes = await postPrComment({ pr: 48, markdown: compareMd, runGh: fakeGh });
+  assert.equal(updatedRes.posted, true);
+  assert.equal(updatedRes.updated, true);
+  assert.equal(updatedRes.commentId, 902);
+  assert.equal(calls.some((a) => a[0] === "pr" && a[1] === "comment"), false);
+
+  // 2) When no sticky comment exists, falls back to `gh pr comment`
+  existingComments = [{ id: 901, body: "unrelated comment" }];
+  const createdRes = await postPrComment({ pr: 48, markdown: compareMd, runGh: fakeGh });
+  assert.equal(createdRes.posted, true);
+  assert.equal(createdRes.updated, false);
+
+  // 3) sticky: false bypasses lookup and posts a new comment directly
+  calls.length = 0;
+  existingComments = [{ id: 902, body: "<!-- proofrun-pr-comment -->\nold body" }];
+  const noStickyRes = await postPrComment({ pr: 48, markdown: compareMd, sticky: false, runGh: fakeGh });
+  assert.equal(noStickyRes.updated, false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "pr");
 });

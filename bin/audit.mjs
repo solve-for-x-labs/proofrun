@@ -16,6 +16,7 @@ import {
   DEFAULT_SURFACES,
   capturePageSurface,
   collectSurfaceIssues,
+  PR_COMMENT_MARKER,
   normalizeClickSelectors,
   normalizeColorScheme,
   normalizeCookies,
@@ -365,6 +366,7 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
     ? ` · ${deltaComp.overallDelta >= 0 ? "+" : ""}${deltaComp.overallDelta} vs \`${deltaComp.baselineScore}\``
     : "";
   const lines = [
+    PR_COMMENT_MARKER,
     `### ProofRun Site Audit — \`${manifest.verdict}\` · Health Score \`${manifest.healthScore}/100 (${manifest.grade})\`${gateText}${deltaHeader}`,
     "",
     `- Target: \`${manifest.afterOrigin}\``
