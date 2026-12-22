@@ -513,6 +513,34 @@ export function buildAuditScoreTrend(runs, activeRun, limit = 8) {
   };
 }
 
+/**
+ * Build a tamper-evident SHA-256 PBP v1 Sign-Off Receipt from an audit or compare payload.
+ */
+export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
+  const verdict = payload?.verdict || "PASS";
+  const core = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict,
+    status: verdict === "PASS" ? "PASSED" : "FAILED",
+    runId: payload?.runId || null,
+    target: payload?.afterUrl || payload?.afterOrigin || null,
+    ...(typeof payload?.healthScore === "number" ? { healthScore: payload.healthScore } : {}),
+    ...(typeof payload?.grade === "string" ? { grade: payload.grade } : {}),
+    ...(payload?.branding ? { branding: payload.branding } : {}),
+    signedAt: signedAt || new Date().toISOString()
+  };
+  const hex = createHash("sha256").update(JSON.stringify(core)).digest("hex");
+  return {
+    ...core,
+    integrity: {
+      algorithm: "sha256",
+      digest: `sha256-${hex}`
+    }
+  };
+}
+
 function escapeCsvCell(value) {
   let text = String(value ?? "");
   if (/^[=+\-@\t\r]/.test(text)) {
@@ -1645,16 +1673,28 @@ async function saveSignOffReceipt(payload) {
       })
     });
   } catch {}
-  const receipt = {
+  const core = {
     schemaVersion: "1.0",
     protocol: "pbp/1.0",
     kind: "proofrun-signoff-receipt",
     verdict: payload.verdict || "PASS",
-    status: payload.verdict === "PASS" ? "PASSED" : "FAILED",
+    status: (payload.verdict || "PASS") === "PASS" ? "PASSED" : "FAILED",
     runId: payload.runId || null,
     target: payload.afterUrl || payload.afterOrigin || null,
+    ...(typeof payload.healthScore === "number" ? { healthScore: payload.healthScore } : {}),
+    ...(typeof payload.grade === "string" ? { grade: payload.grade } : {}),
+    ...(payload.branding ? { branding: payload.branding } : {}),
     signedAt: new Date().toISOString()
   };
+  let integrity = null;
+  if (window.crypto && window.crypto.subtle) {
+    try {
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(core)));
+      const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      integrity = { algorithm: "sha256", digest: "sha256-" + hex };
+    } catch {}
+  }
+  const receipt = integrity ? { ...core, integrity } : core;
   const blob = new Blob([JSON.stringify(receipt, null, 2) + "\\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2715,6 +2755,32 @@ export async function createUiServer({
         } catch {
           return sendJson(res, 404, { error: "Site audit not found" });
         }
+      }
+
+      const receiptMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/receipt\.json$/.exec(pathname);
+      if (req.method === "GET" && receiptMatch) {
+        const [, runId] = receiptMatch;
+        const runDir = join(runsDir, runId);
+        let manifest = null;
+        for (const candidate of ["audit.json", "compare.json"]) {
+          try {
+            manifest = JSON.parse(await readFile(join(runDir, candidate), "utf8"));
+            break;
+          } catch {}
+        }
+        if (!manifest) {
+          return sendJson(res, 404, { error: "Run manifest not found" });
+        }
+        const safeId = basename(runId);
+        const receipt = buildSignOffReceipt({ ...manifest, runId });
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${safeId}-signoff.json"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        });
+        res.end(JSON.stringify(receipt, null, 2) + "\n");
+        return;
       }
 
       const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json|svg)$/.exec(pathname);

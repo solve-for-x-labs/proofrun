@@ -5,7 +5,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
-import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, createUiServer } from "../bin/ui.mjs";
+import { createHash } from "node:crypto";
+import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, buildSignOffReceipt, createUiServer } from "../bin/ui.mjs";
 
 function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -396,6 +397,14 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
     assert.match(exportedSvg, /Soluni/);
     assert.match(exportedSvg, /ClientX/);
 
+    const receiptRes = await fetch(`${base}/runs/${encodeURIComponent(auditRes.runId)}/receipt.json`);
+    assert.equal(receiptRes.status, 200);
+    const receipt = await receiptRes.json();
+    assert.equal(receipt.protocol, "pbp/1.0");
+    assert.equal(receipt.kind, "proofrun-signoff-receipt");
+    assert.deepEqual(receipt.branding, { brand: "Soluni", client: "ClientX" });
+    assert.match(receipt.integrity?.digest ?? "", /^sha256-[a-f0-9]{64}$/);
+
     // 1-second instant Audit Demo requires no Chrome/server and returns annotated defect PNGs + clickable pins
     const demoAudit = await (await fetch(`${base}/api/audit-demo`, {
       method: "POST",
@@ -459,4 +468,44 @@ test("buildAuditScoreTrend computes chronological sparkline points and run-over-
   });
   assert.equal(single.points.length, 1);
   assert.equal(single.delta, null);
+});
+
+test("buildSignOffReceipt produces deterministic tamper-evident SHA-256 PBP v1 receipt", () => {
+  const fixedTs = "2026-12-22T10:00:00.000Z";
+  const receiptA = buildSignOffReceipt(
+    {
+      runId: "audit-123",
+      verdict: "PASS",
+      afterOrigin: "https://client.example",
+      healthScore: 100,
+      grade: "A",
+      branding: { brand: "Soluni", client: "Acme" }
+    },
+    { signedAt: fixedTs }
+  );
+  assert.equal(receiptA.protocol, "pbp/1.0");
+  assert.equal(receiptA.status, "PASSED");
+  assert.equal(receiptA.target, "https://client.example");
+  assert.equal(receiptA.healthScore, 100);
+  assert.equal(receiptA.grade, "A");
+  assert.deepEqual(receiptA.branding, { brand: "Soluni", client: "Acme" });
+  assert.equal(receiptA.integrity.algorithm, "sha256");
+  assert.match(receiptA.integrity.digest, /^sha256-[a-f0-9]{64}$/);
+
+  const { integrity, ...core } = receiptA;
+  const expectedHex = createHash("sha256").update(JSON.stringify(core)).digest("hex");
+  assert.equal(integrity.digest, `sha256-${expectedHex}`);
+
+  const tampered = buildSignOffReceipt(
+    {
+      runId: "audit-123",
+      verdict: "PASS",
+      afterOrigin: "https://client.example",
+      healthScore: 99,
+      grade: "A",
+      branding: { brand: "Soluni", client: "Acme" }
+    },
+    { signedAt: fixedTs }
+  );
+  assert.notEqual(tampered.integrity.digest, receiptA.integrity.digest);
 });
