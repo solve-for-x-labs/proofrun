@@ -113,6 +113,8 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /id="sitemapOpt"/);
     assert.match(homeHtml, /id="minScoreSelect"/);
     assert.match(homeHtml, /id="setupAiBtn"/);
+    assert.match(homeHtml, /pin-stage/);
+    assert.match(homeHtml, /pin-inspector/);
     assert.match(homeHtml, /id="ignoreAaOpt"[^>]*switch/);
     assert.match(homeHtml, /copyFixPromptBtn/);
     assert.match(homeHtml, /fixToolSelect/);
@@ -219,6 +221,8 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.equal(auditRes.verdict, "PASS");
     assert.equal(auditRes.healthScore, 100);
     assert.equal(auditRes.routes.length, 2);
+    assert.match(auditRes.routes[0].surfaces[0].afterSrc, /^data:image\/png;base64,/, "Studio /api/audit must hydrate inline screenshot PNGs");
+    assert.ok(Array.isArray(auditRes.routes[0].surfaces[0].annotations));
     assert.ok(auditRes.fixPrompts?.lovable?.en, "Studio audit API must include per-tool AI fix prompts");
 
     const auditDownload = await (await fetch(`${base}/runs/${auditRes.runId}/download`)).text();
@@ -304,6 +308,7 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.equal(auditReload.runId, auditRes.runId);
     assert.equal(auditReload.healthScore, 100);
     assert.equal(auditReload.routes.length, 2);
+    assert.match(auditReload.routes[0].surfaces[0].afterSrc, /^data:image\/png;base64,/, "Reloaded audit history must include inline screenshots");
 
     const [csvText, mdText, jsonText] = await Promise.all([
       (await fetch(`${base}/runs/${auditRes.runId}/export.csv`)).text(),

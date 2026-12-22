@@ -215,10 +215,34 @@ async function listRuns(runsDir) {
   }
 }
 
+async function hydrateAuditRoutesWithImages(runDir, routes) {
+  const out = [];
+  for (const r of routes ?? []) {
+    const surfaces = [];
+    for (const s of r.surfaces ?? []) {
+      const [afterBuf, annotatedBuf, diffBuf] = await Promise.all([
+        s.after?.screenshot ? readFile(join(runDir, s.after.screenshot)).catch(() => null) : null,
+        s.annotatedScreenshot ? readFile(join(runDir, s.annotatedScreenshot)).catch(() => null) : null,
+        s.diffScreenshot ? readFile(join(runDir, s.diffScreenshot)).catch(() => null) : null
+      ]);
+      surfaces.push({
+        ...s,
+        annotations: Array.isArray(s.annotations) ? s.annotations : [],
+        afterSrc: afterBuf ? `data:image/png;base64,${afterBuf.toString("base64")}` : null,
+        annotatedSrc: annotatedBuf ? `data:image/png;base64,${annotatedBuf.toString("base64")}` : null,
+        diffSrc: diffBuf ? `data:image/png;base64,${diffBuf.toString("base64")}` : null
+      });
+    }
+    out.push({ ...r, surfaces });
+  }
+  return out;
+}
+
 async function loadAuditPayload(runDir, runId) {
   const auditPath = join(runDir, "audit.json");
   const manifest = JSON.parse(await readFile(auditPath, "utf8"));
-  const mergedSurfaces = (manifest.routes ?? []).flatMap((r) =>
+  const hydratedRoutes = await hydrateAuditRoutesWithImages(runDir, manifest.routes ?? []);
+  const mergedSurfaces = hydratedRoutes.flatMap((r) =>
     (r.surfaces ?? []).map((s) => ({
       ...s,
       labelKo: `${r.route} · ${s.labelKo}`,
@@ -243,7 +267,7 @@ async function loadAuditPayload(runDir, runId) {
     scorecardPath: join(runDir, "scorecard.html"),
     fixPrompt: manifest.fixPrompt ?? fixPrompts.universal,
     fixPrompts,
-    routes: manifest.routes ?? []
+    routes: hydratedRoutes
   };
 }
 
@@ -760,12 +784,35 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     }
     .score-ring.pass { color: var(--pass); }
     .score-ring.fail { color: var(--fail); background: var(--fail-bg); }
-    .route-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .route-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .route-box {
-      border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
-      background: var(--stage); display: flex; flex-direction: column; gap: 8px;
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+      background: var(--stage); display: flex; flex-direction: column; gap: 10px;
     }
     .route-box-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+    .surf-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .surf-shot-card {
+      border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+      padding: 8px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .surf-shot-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+    .pin-stage { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--stage); }
+    .pin-stage img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+    .pin-dot {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; min-inline-size: 24px; min-block-size: 24px;
+      padding: 0; border-radius: 999px; border: 2px solid #ffffff;
+      color: #ffffff; font-size: 11px; font-weight: 800; justify-content: center;
+      background: #c62828; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); cursor: pointer;
+    }
+    .pin-dot.major { background: #b45309; }
+    .pin-dot.minor { background: #1b64da; }
+    .pin-dot[aria-pressed="true"] { transform: translate(-50%, -50%) scale(1.18); box-shadow: 0 0 0 3px var(--accent-ink); }
+    .pin-inspector {
+      border: 1px solid var(--line); border-left: 3px solid var(--fail); border-radius: 8px;
+      background: var(--stage); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+    }
+    .pin-inspector code { font: 11.5px ui-monospace, monospace; color: var(--ink-3); overflow-wrap: anywhere; }
     .prompt-row {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line);
@@ -926,6 +973,10 @@ const COPY = {
     receiptSaved: "승인 영수증 저장됨",
     saveShareCard: "공유 카드 PNG 저장",
     shareCardSaved: "공유 QA 카드 저장됨",
+    showRaw: "원본 보기",
+    showAnnotated: "결함 핀 보기",
+    copyPinFix: "이 결함만 AI 프롬프트 복사",
+    pinFixCopied: "선택한 결함 수정 프롬프트 복사됨",
     fixCopied: "AI 수정 프롬프트 복사됨",
     copyFailed: "복사 실패",
     downloadHtml: "HTML 저장",
@@ -980,6 +1031,10 @@ const COPY = {
     receiptSaved: "Sign-off receipt saved",
     saveShareCard: "Save Share Card PNG",
     shareCardSaved: "Shareable QA card saved",
+    showRaw: "Raw image",
+    showAnnotated: "Defect pins",
+    copyPinFix: "Copy pin fix prompt",
+    pinFixCopied: "Pin fix prompt copied",
     fixCopied: "AI Fix Prompt copied",
     copyFailed: "Copy failed",
     downloadHtml: "Save HTML",
@@ -1453,15 +1508,102 @@ function renderAuditView() {
     rBadge.textContent = r.verdict;
     rHead.append(rName, rBadge);
     box.appendChild(rHead);
+    const gallery = document.createElement("div");
+    gallery.className = "surf-gallery";
     for (const s of r.surfaces || []) {
-      const sLine = document.createElement("div");
-      sLine.style.cssText = "font-size:12.5px;color:var(--ink-2)";
       const cnt = (s.issues || []).length;
-      sLine.textContent = (lang === "ko" ? s.labelKo : s.labelEn) + ": " + (cnt === 0 ? "PASS" : cnt + " " + t.errors);
-      box.appendChild(sLine);
       if (!firstDomAudit && s.domAudit) firstDomAudit = s.domAudit;
       for (const iss of s.issues || []) allIssues.push(iss);
+
+      const sCard = document.createElement("div");
+      sCard.className = "surf-shot-card";
+      const sHead = document.createElement("div");
+      sHead.className = "surf-shot-head";
+      const sTitle = document.createElement("span");
+      sTitle.textContent = (lang === "ko" ? s.labelKo : s.labelEn) + " · " + (cnt === 0 ? "PASS" : cnt + " " + t.errors);
+      sHead.appendChild(sTitle);
+
+      let showingAnnotated = Boolean(s.annotatedSrc);
+      const toggleBtn = s.annotatedSrc && s.afterSrc ? document.createElement("button") : null;
+      if (toggleBtn) {
+        toggleBtn.type = "button";
+        toggleBtn.className = "btn-outline";
+        toggleBtn.style.cssText = "padding:2px 8px;font-size:11px;min-block-size:24px";
+        toggleBtn.textContent = t.showRaw;
+        sHead.appendChild(toggleBtn);
+      }
+      sCard.appendChild(sHead);
+
+      const imgSrc = showingAnnotated ? s.annotatedSrc : s.afterSrc;
+      if (imgSrc) {
+        const stage = document.createElement("div");
+        stage.className = "pin-stage";
+        const img = document.createElement("img");
+        img.src = imgSrc;
+        img.alt = (r.route || "/") + " " + (lang === "ko" ? s.labelKo : s.labelEn);
+        img.addEventListener("click", () => openLightbox(img.alt, img.src));
+        stage.appendChild(img);
+
+        const inspector = document.createElement("div");
+        inspector.className = "pin-inspector";
+        inspector.hidden = true;
+
+        const pins = Array.isArray(s.annotations) ? s.annotations : [];
+        const vw = s.viewport?.width || 1280;
+        const vh = s.viewport?.height || 800;
+        const pinBtns = [];
+        pins.forEach((ann, pIdx) => {
+          if (!ann.rect) return;
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "pin-dot " + (ann.severity || "blocker");
+          pin.setAttribute("aria-pressed", "false");
+          pin.setAttribute("aria-label", "#" + (ann.id || pIdx + 1) + " " + (lang === "ko" ? (ann.labelKo || ann.kind) : (ann.labelEn || ann.kind)));
+          const cx = Math.max(4, Math.min(96, ((ann.rect.x + ann.rect.width / 2) / vw) * 100));
+          const cy = Math.max(4, Math.min(96, ((ann.rect.y + ann.rect.height / 2) / vh) * 100));
+          pin.style.left = cx.toFixed(1) + "%";
+          pin.style.top = cy.toFixed(1) + "%";
+          pin.textContent = String(ann.id || pIdx + 1);
+          pin.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            pinBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === pin)));
+            inspector.hidden = false;
+            inspector.innerHTML = "";
+            const titleEl = document.createElement("strong");
+            titleEl.textContent = "#" + (ann.id || pIdx + 1) + " [" + String(ann.severity || "blocker").toUpperCase() + "] " + (lang === "ko" ? (ann.labelKo || ann.kind) : (ann.labelEn || ann.kind));
+            const selEl = document.createElement("code");
+            selEl.textContent = ann.selector || ann.detail || "";
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "btn-accent";
+            copyBtn.style.cssText = "align-self:flex-start;padding:4px 10px;font-size:11.5px;min-block-size:28px";
+            copyBtn.textContent = t.copyPinFix;
+            copyBtn.addEventListener("click", async () => {
+              const singlePrompt = lang === "ko"
+                ? "[" + activeTool + "] " + (activeAudit.afterOrigin || "") + r.route + " (" + s.labelKo + ") 화면의 결함 #" + (ann.id || pIdx + 1) + " (" + (ann.labelKo || ann.kind) + ")을 수정해 주세요.\\n- 대상 셀렉터: " + (ann.selector || "N/A") + "\\n- 상세: " + (ann.detail || "") + "\\n수정 후 모바일·데스크톱에서 레이아웃과 접근성이 깨지지 않는지 확인해 주세요."
+                : "[" + activeTool + "] Fix defect #" + (ann.id || pIdx + 1) + " (" + (ann.labelEn || ann.kind) + ") on " + (activeAudit.afterOrigin || "") + r.route + " (" + s.labelEn + ").\\n- Selector: " + (ann.selector || "N/A") + "\\n- Detail: " + (ann.detail || "") + "\\nVerify desktop and mobile layout/accessibility after the fix.";
+              const copied = await copyTextSafe(singlePrompt);
+              showToast(copied ? t.pinFixCopied : t.copyFailed);
+            });
+            inspector.append(titleEl, selEl, copyBtn);
+          });
+          pinBtns.push(pin);
+          stage.appendChild(pin);
+        });
+
+        if (toggleBtn) {
+          toggleBtn.addEventListener("click", () => {
+            showingAnnotated = !showingAnnotated;
+            img.src = showingAnnotated ? s.annotatedSrc : s.afterSrc;
+            toggleBtn.textContent = showingAnnotated ? t.showRaw : t.showAnnotated;
+          });
+        }
+        sCard.appendChild(stage);
+        if (pins.length > 0) sCard.appendChild(inspector);
+      }
+      gallery.appendChild(sCard);
     }
+    box.appendChild(gallery);
     routeGrid.appendChild(box);
   }
   card.appendChild(routeGrid);
@@ -2161,6 +2303,7 @@ export async function createUiServer({
             afterLabel: result.manifest.afterOrigin,
             surfaces: mergedSurfaces
           });
+          const hydratedRoutes = await hydrateAuditRoutesWithImages(outDir, result.manifest.routes);
           return sendJson(res, 200, {
             runId,
             verdict: result.verdict,
@@ -2173,7 +2316,7 @@ export async function createUiServer({
             scorecardPath: result.scorecardPath,
             fixPrompt: result.manifest.fixPrompt ?? fixPrompts.universal,
             fixPrompts,
-            routes: result.manifest.routes
+            routes: hydratedRoutes
           });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
