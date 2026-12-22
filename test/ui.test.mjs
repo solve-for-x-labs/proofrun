@@ -386,6 +386,20 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
     assert.equal(auditRes.gatePassed, true);
     assert.equal(auditRes.sitemapDiscovery?.foundCount, 2);
     assert.deepEqual(auditRes.routes.map((r) => r.route), ["/", "/about"]);
+
+    // 1-second instant Audit Demo requires no Chrome/server and returns annotated defect PNGs + clickable pins
+    const demoAudit = await (await fetch(`${base}/api/audit-demo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ lang: "ko" })
+    })).json();
+    assert.equal(demoAudit.demoSample, true);
+    assert.equal(demoAudit.verdict, "FAIL");
+    assert.ok(demoAudit.healthScore < 100);
+    assert.equal(demoAudit.routes[0].surfaces[0].annotations.length, 3);
+    assert.match(demoAudit.routes[0].surfaces[0].annotatedSrc, /^data:image\/png;base64,/);
+    assert.match(demoAudit.routes[0].surfaces[0].afterSrc, /^data:image\/png;base64,/);
+    assert.ok(demoAudit.fixPrompts?.lovable?.ko);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

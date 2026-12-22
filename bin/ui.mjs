@@ -1,9 +1,10 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { runSiteAudit } from "./audit.mjs";
+import { renderAnnotatedDefectPng } from "./annotate.mjs";
+import { computeHealthScore, runSiteAudit } from "./audit.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
@@ -12,6 +13,7 @@ import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
+import { encodePngRgba } from "./png-pixel.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { setupAiIntegrations } from "./setup-ai.mjs";
 
@@ -213,6 +215,193 @@ async function listRuns(runsDir) {
   } catch {
     return [];
   }
+}
+
+function paintRect(rgba, w, h, rx, ry, rw, rh, [r, g, b]) {
+  const x0 = Math.max(0, Math.floor(rx));
+  const y0 = Math.max(0, Math.floor(ry));
+  const x1 = Math.min(w, Math.ceil(rx + rw));
+  const y1 = Math.min(h, Math.ceil(ry + rh));
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = (y * w + x) * 4;
+      rgba[i] = r;
+      rgba[i + 1] = g;
+      rgba[i + 2] = b;
+      rgba[i + 3] = 255;
+    }
+  }
+}
+
+async function generateInstantAuditDemo({ outDir, lang = "ko" }) {
+  const screensDir = join(outDir, "screens");
+  await mkdir(screensDir, { recursive: true });
+
+  const dW = 640;
+  const dH = 400;
+  const dRgba = Buffer.alloc(dW * dH * 4, 248);
+  paintRect(dRgba, dW, dH, 0, 0, dW, 48, [25, 31, 40]);
+  paintRect(dRgba, dW, dH, 40, 72, 560, 140, [255, 255, 255]);
+  paintRect(dRgba, dW, dH, 60, 108, 220, 32, [254, 226, 226]);
+  paintRect(dRgba, dW, dH, 60, 158, 320, 22, [229, 231, 235]);
+  paintRect(dRgba, dW, dH, 40, 250, 200, 48, [27, 100, 218]);
+  paintRect(dRgba, dW, dH, 0, 272, dW, 128, [30, 41, 59]);
+  const desktopPng = encodePngRgba(dW, dH, dRgba);
+
+  const desktopAnnotations = [
+    {
+      id: 1,
+      severity: "blocker",
+      kind: "cta-occluded",
+      labelKo: "결제 CTA 버튼이 쿠키 배너에 가려짐",
+      labelEn: "Checkout CTA button occluded by sticky cookie banner",
+      selector: "button#pay-now",
+      detail: "button#pay-now covered by div.cookie-banner at 140,274",
+      rect: { x: 40, y: 250, width: 200, height: 48 }
+    },
+    {
+      id: 2,
+      severity: "blocker",
+      kind: "broken-copy",
+      labelKo: "가격 영역에 $NaN 토큰 노출",
+      labelEn: "Leaked $NaN runtime token in price summary",
+      selector: ".price-total",
+      detail: 'Leaked "$NaN" in "Total: $NaN / mo"',
+      rect: { x: 60, y: 108, width: 220, height: 32 }
+    },
+    {
+      id: 3,
+      severity: "major",
+      kind: "low-contrast",
+      labelKo: "부가세 안내 텍스트 WCAG 대비 부족 (2.1:1)",
+      labelEn: "VAT helper text fails WCAG AA contrast (2.1:1 < 4.5:1)",
+      selector: "p.vat-note",
+      detail: "ratio 2.1:1 < 4.5:1 (#b8c0cc on #ffffff)",
+      rect: { x: 60, y: 158, width: 320, height: 22 }
+    }
+  ];
+  const desktopAnnotated = renderAnnotatedDefectPng(desktopPng, desktopAnnotations, { viewport: { width: dW, height: dH } }).pngBuffer;
+
+  const mW = 390;
+  const mH = 520;
+  const mRgba = Buffer.alloc(mW * mH * 4, 248);
+  paintRect(mRgba, mW, mH, 0, 0, mW, 52, [25, 31, 40]);
+  paintRect(mRgba, mW, mH, 20, 80, 350, 180, [255, 255, 255]);
+  paintRect(mRgba, mW, mH, 24, 300, 366, 56, [254, 226, 226]);
+  const mobilePng = encodePngRgba(mW, mH, mRgba);
+
+  const mobileAnnotations = [
+    {
+      id: 1,
+      severity: "blocker",
+      kind: "overflow",
+      labelKo: "모바일 가로 넘침 +42px",
+      labelEn: "Mobile horizontal overflow +42px",
+      selector: "section.pricing-table",
+      detail: "scrollWidth exceeds 390px viewport by 42px",
+      rect: { x: 24, y: 300, width: 350, height: 56 }
+    }
+  ];
+  const mobileAnnotated = renderAnnotatedDefectPng(mobilePng, mobileAnnotations, { viewport: { width: mW, height: mH } }).pngBuffer;
+
+  await Promise.all([
+    writeFile(join(screensDir, "01-checkout-desktop-after.png"), desktopPng),
+    writeFile(join(screensDir, "01-checkout-desktop-annotated.png"), desktopAnnotated),
+    writeFile(join(screensDir, "01-checkout-mobile-after.png"), mobilePng),
+    writeFile(join(screensDir, "01-checkout-mobile-annotated.png"), mobileAnnotated)
+  ]);
+
+  const routes = [{
+    route: "/checkout",
+    afterUrl: "https://demo-shop.proofrun.dev/checkout",
+    beforeUrl: null,
+    verdict: "FAIL",
+    surfaces: [
+      {
+        id: "desktop",
+        labelKo: "데스크톱 (데모)",
+        labelEn: "Desktop (Demo)",
+        viewport: { width: dW, height: dH },
+        ok: false,
+        diffPixels: 0,
+        totalPixels: dW * dH,
+        diffRatio: 0,
+        diffPercent: 0,
+        overflowPx: 0,
+        brokenImages: 0,
+        domAudit: defaultDomAudit({
+          occludedCount: 1,
+          occludedCtas: [{ tag: "button", selector: "button#pay-now", text: "Pay Now", occludedBy: "div.cookie-banner", rect: { x: 40, y: 250, width: 200, height: 48 } }],
+          brokenCopyCount: 1,
+          brokenCopyElements: [{ selector: ".price-total", token: "$NaN", text: "Total: $NaN / mo" }],
+          lowContrastCount: 1,
+          lowContrastElements: [{ selector: "p.vat-note", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#b8c0cc", background: "#ffffff" }]
+        }),
+        issues: [
+          { kind: "cta-occluded", titleKo: "클릭 버튼 가려짐 1개", titleEn: "1 occluded CTA button", raw: "cta-occluded: button#pay-now covered by div.cookie-banner at 140,274" },
+          { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: 'broken-copy: .price-total leaked "$NaN" in "Total: $NaN / mo"' },
+          { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개", titleEn: "1 low-contrast text element", raw: "low-contrast: p.vat-note ratio 2.1:1 < 4.5:1 (#b8c0cc on #ffffff)" }
+        ],
+        annotations: desktopAnnotations,
+        after: { url: "https://demo-shop.proofrun.dev/checkout", status: "FAILED", screenshot: "screens/01-checkout-desktop-after.png" },
+        annotatedScreenshot: "screens/01-checkout-desktop-annotated.png"
+      },
+      {
+        id: "mobile",
+        labelKo: "모바일 (데모)",
+        labelEn: "Mobile (Demo)",
+        viewport: { width: mW, height: mH },
+        ok: false,
+        diffPixels: 0,
+        totalPixels: mW * mH,
+        diffRatio: 0,
+        diffPercent: 0,
+        overflowPx: 42,
+        brokenImages: 0,
+        domAudit: defaultDomAudit(),
+        issues: [
+          { kind: "overflow", titleKo: "가로 레이아웃 넘침 +42px", titleEn: "Horizontal overflow +42px", raw: "scrollWidth exceeds viewport 390px by 42px" }
+        ],
+        annotations: mobileAnnotations,
+        after: { url: "https://demo-shop.proofrun.dev/checkout", status: "FAILED", screenshot: "screens/01-checkout-mobile-after.png" },
+        annotatedScreenshot: "screens/01-checkout-mobile-annotated.png"
+      }
+    ]
+  }];
+
+  const health = computeHealthScore(routes);
+  const flatSurfaces = routes.flatMap((r) => r.surfaces.map((s) => ({ ...s, labelKo: `${r.route} · ${s.labelKo}`, labelEn: `${r.route} · ${s.labelEn}` })));
+  const fixPrompts = buildToolPrompts({
+    verdict: "FAIL",
+    afterUrl: "https://demo-shop.proofrun.dev",
+    afterLabel: "https://demo-shop.proofrun.dev (DEMO_SAMPLE)",
+    surfaces: flatSurfaces
+  });
+  const body = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-site-audit",
+    demoSample: true,
+    verdict: "FAIL",
+    status: "FAILED",
+    healthScore: health.score,
+    grade: health.grade,
+    totalIssues: health.totalIssues,
+    afterOrigin: "https://demo-shop.proofrun.dev",
+    mode: "site-audit",
+    capturedAt: new Date().toISOString(),
+    fingerprint: { gitHead: null, dirty: false, capturedAt: new Date().toISOString() },
+    routes,
+    fixPrompt: fixPrompts.universal
+  };
+  const manifest = { ...body, artifactSha256: createHash("sha256").update(JSON.stringify(body)).digest("hex") };
+  const auditPath = join(outDir, "audit.json");
+  const cardPath = join(outDir, "qa-card.svg");
+  await Promise.all([
+    writeFile(auditPath, JSON.stringify(manifest, null, 2) + "\n", "utf8"),
+    writeFile(cardPath, renderShareableQaCardSvg(manifest, { lang }), "utf8")
+  ]);
+  return { manifest, auditPath, cardPath, fixPrompts };
 }
 
 async function hydrateAuditRoutesWithImages(runDir, routes) {
@@ -914,6 +1103,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
         <label for="minScoreSelect" id="minScoreWrap" class="chk" hidden><span data-i18n="minScoreLabel">합격 기준</span> <select id="minScoreSelect" class="tool-select" aria-label="Minimum Health Score"><option value="">100</option><option value="90">90+</option><option value="85">85+</option><option value="80">80+</option><option value="70">70+</option></select></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
+        <button type="button" id="auditDemoBtn" class="base-pill" hidden data-i18n="tryAuditDemo">1초 샘플 진단 체험</button>
         <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
         <button type="button" id="setupAiBtn" class="base-pill" data-i18n="setupAi">AI 도구 연결</button>
       </div>
@@ -957,6 +1147,7 @@ const COPY = {
     sitemapOpt: "Sitemap 자동 탐색",
     minScoreLabel: "합격 기준",
     saveBaseline: "현재 화면 기준 저장",
+    tryAuditDemo: "1초 샘플 진단 체험",
     saveBaselineShort: "기준 저장",
     saveConfig: "설정 저장",
     setupAi: "AI 도구 연결",
@@ -1015,6 +1206,7 @@ const COPY = {
     sitemapOpt: "Sitemap auto-discover",
     minScoreLabel: "Min score",
     saveBaseline: "Save baseline",
+    tryAuditDemo: "Try 1s Audit Demo",
     saveBaselineShort: "Baseline",
     saveConfig: "Save config",
     setupAi: "Connect AI IDEs",
@@ -1836,6 +2028,7 @@ document.querySelectorAll("[data-launch]").forEach((btn) => {
     document.getElementById("auditForm").hidden = !isAudit;
     document.getElementById("ignoreAaWrap").hidden = isAudit;
     document.getElementById("baselineBtn").hidden = isAudit;
+    document.getElementById("auditDemoBtn").hidden = !isAudit;
     document.getElementById("exploreWrap").hidden = !isAudit;
     document.getElementById("bothThemesWrap").hidden = !isAudit;
     document.getElementById("sitemapWrap").hidden = !isAudit;
@@ -1863,6 +2056,30 @@ document.getElementById("dockAuditBtn").addEventListener("click", () => {
 document.getElementById("baselineBtn").addEventListener("click", () => {
   const url = document.getElementById("beforeInput").value.trim() || document.getElementById("afterInput").value.trim();
   saveBaselineAction(url);
+});
+document.getElementById("auditDemoBtn").addEventListener("click", async () => {
+  showError("");
+  setBusy(true, COPY[lang].auditing);
+  try {
+    const res = await fetch("/api/audit-demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({ lang })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Demo audit failed");
+      return;
+    }
+    activeAudit = data;
+    activeCompare = null;
+    renderAuditView();
+    refreshHistory(activeAudit.runId);
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
 });
 document.getElementById("saveConfigBtn").addEventListener("click", async () => {
   const url = document.getElementById("auditUrlInput").value.trim()
@@ -2437,6 +2654,28 @@ export async function createUiServer({
         const outDir = join(runsDir, runId);
         const result = await runDemo({ outDir, lang: runLang });
         return sendJson(res, 200, { runId, verdict: result.verdict, reportPath: result.reportPath });
+      }
+
+      if (req.method === "POST" && pathname === "/api/audit-demo") {
+        const body = await readJsonBody(req);
+        const runLang = body.lang === "en" ? "en" : "ko";
+        const runId = makeRunId("demo-audit");
+        const outDir = join(runsDir, runId);
+        const demo = await generateInstantAuditDemo({ outDir, lang: runLang });
+        const hydratedRoutes = await hydrateAuditRoutesWithImages(outDir, demo.manifest.routes);
+        return sendJson(res, 200, {
+          runId,
+          demoSample: true,
+          verdict: demo.manifest.verdict,
+          healthScore: demo.manifest.healthScore,
+          grade: demo.manifest.grade,
+          afterOrigin: demo.manifest.afterOrigin,
+          auditPath: demo.auditPath,
+          cardPath: demo.cardPath,
+          fixPrompt: demo.manifest.fixPrompt,
+          fixPrompts: demo.fixPrompts,
+          routes: hydratedRoutes
+        });
       }
 
       if (req.method === "POST" && pathname === "/api/check") {
