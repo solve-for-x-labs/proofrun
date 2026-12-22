@@ -165,6 +165,8 @@ export const MCP_TOOLS = Object.freeze([
         sitemap: { description: "Auto-discover same-origin routes from /sitemap.xml (true) or a custom same-origin sitemap path/URL string" },
         maxRoutes: { type: "number", minimum: 1, maximum: 20, description: "Max routes to audit when discover or sitemap is enabled (default 5)" },
         minScore: { type: "number", minimum: 0, maximum: 100, description: "Optional CI Health Score threshold (0-100); when set, verdict passes if healthScore >= minScore" },
+        brand: { type: "string", description: "Optional agency/company brand name for white-label scorecard and QA card handoffs" },
+        client: { type: "string", description: "Optional client/project name for white-label scorecard and QA card handoffs" },
         explore: { type: "boolean", description: "Safely auto-explore non-destructive interactive UI states (tabs, accordions, modals, disclosures) while blocking destructive actions" },
         maxExploreStates: { type: "number", minimum: 1, maximum: 10, description: "Max interactive states to auto-explore per route (default 4)" },
         themes: { type: "array", items: { type: "string", enum: ["light", "dark"] }, description: "Theme matrix to audit (e.g. ['light', 'dark'])" },
@@ -432,12 +434,15 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
       ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
+      brand: args.brand ?? config.brand ?? null,
+      client: args.client ?? config.client ?? null,
       launcher: defaults.launcher ?? null
     });
     return {
       verdict: result.verdict,
       healthScore: result.healthScore,
       grade: result.grade,
+      ...(result.manifest.branding ? { branding: result.manifest.branding } : {}),
       ...(typeof result.manifest.minScore === "number" ? { minScore: result.manifest.minScore, gatePassed: result.manifest.gatePassed } : {}),
       ...(result.manifest.sitemapDiscovery ? { sitemapDiscovery: result.manifest.sitemapDiscovery } : {}),
       auditPath: result.auditPath,
