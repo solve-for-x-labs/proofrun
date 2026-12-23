@@ -761,6 +761,56 @@ export function sendWebhookNotification(
     timeoutMs?: number;
   }
 ): Promise<{ sent: boolean; skipped: boolean; status?: number; format: "slack" | "discord" | "generic"; reason?: string }>;
+
+export interface PortfolioProjectSummary {
+  client: string;
+  brand: string;
+  target: string;
+  verdict: Verdict;
+  healthScore: number;
+  grade: HealthGrade;
+  scoreDelta: number | null;
+  baselineScore: number | null;
+  routeCount: number;
+  surfaceCount: number;
+  totalIssues: number;
+  counts: { blocker: number; major: number; minor: number };
+  receiptStatus: "VERIFIED" | "INVALID" | "NONE";
+  receiptDigest: string | null;
+  capturedAt: string | null;
+  sourcePath: string | null;
+}
+
+export interface PortfolioReport {
+  schemaVersion: string;
+  protocol: "pbp/1.0";
+  kind: "proofrun-portfolio-rollup";
+  brand: string;
+  title: string;
+  verdict: Verdict;
+  projectCount: number;
+  passCount: number;
+  failCount: number;
+  passRate: number;
+  averageScore: number;
+  overallGrade: HealthGrade;
+  verifiedReceiptsCount: number;
+  invalidReceiptsCount: number;
+  generatedAt: string;
+  projects: PortfolioProjectSummary[];
+}
+
+export function buildPortfolioReport(
+  entries: Array<Record<string, unknown>>,
+  options?: { brand?: string | null; title?: string | null; lang?: Lang; generatedAt?: string | null }
+): PortfolioReport;
+
+export function renderPortfolioHtml(report: PortfolioReport, options?: { lang?: Lang }): string;
+
+export function generatePortfolioFromPaths(
+  inputPaths: string[],
+  options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang }
+): Promise<{ report: PortfolioReport; html: string; jsonPath: string | null; htmlPath: string | null }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;

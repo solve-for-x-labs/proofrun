@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { buildSignOffReceipt } from "../bin/receipt.mjs";
+import { buildPortfolioReport, generatePortfolioFromPaths, renderPortfolioHtml } from "../bin/portfolio.mjs";
+
+const exec = promisify(execFile);
+const CLI = resolve("bin/proofrun.mjs");
+
+test("buildPortfolioReport aggregates multi-client audits, verifies SHA-256 receipts, and renders safe HTML", () => {
+  const auditA = {
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A",
+    afterOrigin: "https://acme.example.com",
+    branding: { brand: "Soluni", client: "Acme Corp" },
+    scoreComparison: { baselineScore: 88, currentScore: 100, overallDelta: 12 },
+    routes: [{ route: "/", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+  };
+  const receiptA = buildSignOffReceipt({ ...auditA, runId: "acme-1" });
+
+  const auditB = {
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    healthScore: 76,
+    grade: "C",
+    afterOrigin: "https://beta.example.com",
+    branding: { brand: "Soluni", client: "Beta <Labs>" },
+    routes: [{
+      route: "/checkout",
+      surfaces: [{ id: "mobile", ok: false, issues: [{ kind: "overflow" }] }]
+    }]
+  };
+  const tamperedReceiptB = { ...buildSignOffReceipt({ ...auditB, runId: "beta-1" }), healthScore: 100 };
+
+  const report = buildPortfolioReport(
+    [
+      { audit: auditA, receipt: receiptA, sourcePath: "acme/audit.json" },
+      { audit: auditB, receipt: tamperedReceiptB, sourcePath: "beta/audit.json" }
+    ],
+    { brand: "Soluni", lang: "en" }
+  );
+
+  assert.equal(report.brand, "Soluni");
+  assert.equal(report.verdict, "FAIL");
+  assert.equal(report.projectCount, 2);
+  assert.equal(report.passCount, 1);
+  assert.equal(report.failCount, 1);
+  assert.equal(report.averageScore, 88);
+  assert.equal(report.verifiedReceiptsCount, 1);
+  assert.equal(report.invalidReceiptsCount, 1);
+  assert.equal(report.projects[0].receiptStatus, "VERIFIED");
+  assert.equal(report.projects[1].receiptStatus, "INVALID");
+
+  const html = renderPortfolioHtml(report, { lang: "en" });
+  assert.match(html, /Soluni/);
+  assert.match(html, /Acme Corp/);
+  assert.match(html, /Beta &lt;Labs&gt;/);
+  assert.ok(!html.includes("<Labs>"), "HTML must escape client names");
+  assert.match(html, /VERIFIED/);
+  assert.match(html, /INVALID/);
+});
+
+test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.html and portfolio.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-portfolio-cli-"));
+  try {
+    const dirA = join(dir, "client-a");
+    const dirB = join(dir, "client-b");
+    const outDir = join(dir, "rollup");
+    await mkdir(dirA, { recursive: true });
+    await mkdir(dirB, { recursive: true });
+
+    const auditA = {
+      kind: "proofrun-site-audit",
+      verdict: "PASS",
+      healthScore: 96,
+      grade: "A",
+      afterOrigin: "https://a.example.com",
+      branding: { brand: "Soluni", client: "Client A" },
+      routes: [{ route: "/", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    };
+    const auditB = {
+      kind: "proofrun-site-audit",
+      verdict: "PASS",
+      healthScore: 92,
+      grade: "A",
+      afterOrigin: "https://b.example.com",
+      branding: { brand: "Soluni", client: "Client B" },
+      routes: [{ route: "/", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    };
+    await writeFile(join(dirA, "audit.json"), JSON.stringify(auditA), "utf8");
+    await writeFile(join(dirA, "signoff.json"), JSON.stringify(buildSignOffReceipt({ ...auditA, runId: "a1" })), "utf8");
+    await writeFile(join(dirB, "audit.json"), JSON.stringify(auditB), "utf8");
+
+    const cliRes = await exec("node", [CLI, "portfolio", dirA, dirB, "--out", outDir, "--brand", "Soluni", "--json"]);
+    const parsed = JSON.parse(cliRes.stdout);
+    assert.equal(parsed.verdict, "PASS");
+    assert.equal(parsed.projectCount, 2);
+    assert.equal(parsed.averageScore, 94);
+    assert.equal(parsed.verifiedReceiptsCount, 1);
+
+    const html = await readFile(join(outDir, "portfolio.html"), "utf8");
+    const jsonOut = JSON.parse(await readFile(join(outDir, "portfolio.json"), "utf8"));
+    assert.match(html, /Client A/);
+    assert.match(html, /Client B/);
+    assert.equal(jsonOut.projectCount, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
