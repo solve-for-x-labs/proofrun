@@ -2,12 +2,13 @@
 
 **Zero-install visual QA, WCAG accessibility audit, 0–100 site health scorecard, and 1-click AI fix prompts — built for non-developers, vibe-coders, and AI coding agents.**
 
+[![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.0.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.0.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -89,7 +90,7 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
 Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. Supports both Before/After visual diff ([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)) and full-site Health Score + Annotated Defect PNG audits ([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)):
 
 ```yaml
-- uses: solve-for-x-labs/proofrun@v1
+- uses: solve-for-x-labs/proofrun@v2
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
@@ -99,8 +100,26 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no extern
     explore: "true"
     themes: "light,dark"
     min-score: "85"
+    receipt: "true"
     post-comment: "true"
     attach: "true"
+```
+
+#### 3b. Agency & Multi-Client Delivery (New in v2.0)
+Ship white-labeled client scorecards, tamper-evident SHA-256 receipts, multi-client portfolio rollups, and webhook alerts with zero external services:
+
+```bash
+# White-label audit with SHA-256 sign-off receipt + score-delta gate + SARIF 2.1.0
+npx @solve-for-x-labs/proofrun audit https://client.example.com \
+  --brand "Your Agency" --client "Acme Corp" \
+  --min-score 85 --max-score-drop 5 --baseline-audit ./prev/audit.json \
+  --receipt --sarif --viewports 390x844,768x1024,1440x900
+
+# Verify a client sign-off receipt offline
+npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
+
+# Roll up multiple client audits into portfolio.html, portfolio.md & qa-card.svg
+npx @solve-for-x-labs/proofrun portfolio ./clients/* --brand "Your Agency" --out ./portfolio-out
 ```
 
 #### 4. One-Command AI IDE & MCP Setup (`proofrun setup-ai`)
@@ -179,7 +198,10 @@ const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang:
 | `proofrun init` | Auto-detect framework port and create `proofrun.config.json` for zero-flag CLI, Studio & MCP runs |
 | `proofrun setup-ai` | Non-destructively wire ProofRun MCP & QA rules into Cursor, Claude Code, Windsurf, and VS Code |
 | `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`, config auto-prefill, run history, 1-click CSV/JSON/MD exports) |
-| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--watch`, `--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`) |
+| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun portfolio <audit-or-dir...>` | Roll up multiple client/project audits into `portfolio.html`, `portfolio.md`, and 1200×630 `qa-card.svg` |
+| `proofrun verify-receipt <signoff.json>` | Offline SHA-256 integrity verification for tamper-evident client sign-off receipts |
+| `proofrun sarif [audit.json\|compare.json]` | Export OASIS SARIF 2.1.0 (`results.sarif`) for GitHub Code Scanning / CI security tabs |
 | `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG/CLS/dead-link audit, `report.html`, `pr-comment.md` |
 | `proofrun baseline [url]` | Save a local Before baseline before editing UI |
 | `proofrun compare [after]` | Compare current URL against the saved baseline |
