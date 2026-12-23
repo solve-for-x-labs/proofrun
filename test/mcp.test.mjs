@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -469,6 +469,32 @@ test("callMcpTool proofrun_portfolio aggregates client audit bundles into portfo
     assert.match(toolRes.jsonPath, /portfolio\.json$/);
     const html = await readFile(toolRes.htmlPath, "utf8");
     assert.match(html, /Soluni Client QA/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_doctor inspects environment, proofrun.config.json, and optional target URL", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: "http://127.0.0.1:3000",
+      brand: "Soluni",
+      minScore: 90,
+      viewports: ["mobile:375x812", "desktop:1440x900"]
+    }), "utf8");
+
+    const res = await callMcpTool(
+      "proofrun_doctor",
+      { lang: "en" },
+      { repo }
+    );
+    assert.equal(res.kind, "proofrun-doctor");
+    assert.ok(Array.isArray(res.checks));
+    const cfg = res.checks.find((c) => c.id === "config");
+    assert.equal(cfg?.status, "PASS");
+    assert.match(cfg?.detail ?? "", /2 viewports/);
+    assert.equal(typeof res.summary, "string");
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

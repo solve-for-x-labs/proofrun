@@ -9,6 +9,7 @@ import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runSiteAudit } from "./audit.mjs";
 import { loadProofRunConfig } from "./config.mjs";
+import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
@@ -228,6 +229,22 @@ export const MCP_TOOLS = Object.freeze([
         webhookUrl: { type: "string", description: "Optional Slack, Discord, or generic webhook URL for portfolio alerts" },
         notifyOn: { type: "string", enum: ["fail", "always", "never"], description: "When to send portfolio webhook alerts (default fail)" },
         repo: { type: "string", description: "Optional repository base directory for resolving relative paths" }
+      }
+    }
+  },
+  {
+    name: "proofrun_doctor",
+    description:
+      "Check Node.js, Git freshness, local Chrome/Playwright availability, proofrun.config.json validity (branding, CI gates, viewports, webhook format), and optional target URL reachability.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        configPath: { type: "string", description: "Optional path to proofrun.config.json" },
+        checkUrl: { type: "boolean", description: "Probe targetUrl or configured url/afterUrl reachability (default false)" },
+        targetUrl: { type: "string", description: "Optional URL to probe for HTTP reachability" },
+        lang: { type: "string", enum: ["ko", "en"], description: "Diagnostic output language (default en)" }
       }
     }
   }
@@ -581,6 +598,21 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       ...(res.receiptPath ? { receiptPath: res.receiptPath } : {}),
       ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
+    };
+  }
+
+  if (name === "proofrun_doctor") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const report = await runDoctor({
+      repo,
+      configPath: args.configPath ?? null,
+      checkUrl: Boolean(args.checkUrl),
+      targetUrl: args.targetUrl ?? null,
+      lang: args.lang === "ko" ? "ko" : "en"
+    });
+    return {
+      ...report,
+      summary: formatDoctorReport(report)
     };
   }
 
