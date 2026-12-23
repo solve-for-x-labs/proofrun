@@ -35,9 +35,11 @@ export function resolveBadgeMetrics(manifest) {
     throw new Error("Badge generator requires a ProofRun audit.json or compare.json manifest object.");
   }
 
-  if (manifest.kind === "proofrun-site-audit" || typeof manifest.healthScore === "number") {
-    const score = Math.max(0, Math.min(100, Math.round(Number(manifest.healthScore ?? 0))));
-    const grade = String(manifest.grade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
+  if (manifest.kind === "proofrun-site-audit" || manifest.kind === "proofrun-portfolio-rollup" || typeof manifest.healthScore === "number") {
+    const rawScore = manifest.kind === "proofrun-portfolio-rollup" ? manifest.averageScore : manifest.healthScore;
+    const rawGrade = manifest.kind === "proofrun-portfolio-rollup" ? manifest.overallGrade : manifest.grade;
+    const score = Math.max(0, Math.min(100, Math.round(Number(rawScore ?? 0))));
+    const grade = String(rawGrade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
     const color = score >= 85 ? "#047857" : score >= 70 ? "#b45309" : "#c62828";
     return {
       value: `${score}/100 ${grade}`,
@@ -64,7 +66,7 @@ export function renderProofBadgeSvg(manifest, {
     throw new Error('Badge style must be "flat" or "flat-square".');
   }
   const { value, color } = resolveBadgeMetrics(manifest);
-  const safeLabel = String(label || manifest?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const safeLabel = String(label || manifest?.branding?.brand || manifest?.brand || "ProofRun").trim() || "ProofRun";
   const leftW = Math.max(58, estimateTextWidth(safeLabel) + 18);
   const rightW = Math.max(54, estimateTextWidth(value) + 18);
   const totalW = leftW + rightW;
