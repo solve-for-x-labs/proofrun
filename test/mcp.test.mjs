@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -495,6 +495,110 @@ test("callMcpTool proofrun_doctor inspects environment, proofrun.config.json, an
     assert.equal(cfg?.status, "PASS");
     assert.match(cfg?.detail ?? "", /2 viewports/);
     assert.equal(typeof res.summary, "string");
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_check verifies a URL with viewports and proofrun.config.json fallback", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: "https://check.local/",
+      viewports: ["mobile:375x812", "tablet:768x1024"],
+      lang: "en"
+    }), "utf8");
+
+    const visitedViewports = [];
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async (opts) => {
+          visitedViewports.push(opts?.viewport);
+          return {
+            newPage: async () => ({
+              on() {},
+              async goto() { return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Check MCP"; },
+              url() { return "https://check.local/"; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = makeUiPng();
+                await writeFile(path, png);
+                return png;
+              }
+            }),
+            async close() {}
+          };
+        },
+        async close() {}
+      })
+    });
+
+    const res = await callMcpTool(
+      "proofrun_check",
+      {},
+      { repo, launcher: fakeLauncher }
+    );
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.url, "https://check.local/");
+    assert.deepEqual(visitedViewports, [
+      { width: 375, height: 812 },
+      { width: 768, height: 1024 }
+    ]);
+    assert.match(res.evidencePath, /evidence\.json$/);
+    assert.match(res.reportPath, /report\.html$/);
+    assert.equal(res.steps.length, 2);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_fix_prompt compiles tool-specific prompt with default manifest fallback", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      targetTool: "cursor",
+      lang: "en"
+    }), "utf8");
+    const auditDir = join(repo, ".proofrun", "audit");
+    await mkdir(auditDir, { recursive: true });
+    await writeFile(join(auditDir, "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      verdict: "FAIL",
+      afterOrigin: "https://app.local",
+      routes: [
+        {
+          route: "/pricing",
+          verdict: "FAIL",
+          surfaces: [
+            {
+              id: "mobile",
+              labelEn: "Mobile",
+              ok: false,
+              viewport: { width: 390, height: 844 },
+              overflowPx: 24,
+              issues: ["Horizontal overflow (24px)"],
+              domAudit: {
+                clippedCount: 0,
+                occludedCount: 1,
+                clippedElements: [],
+                occludedCtas: [{ tag: "button", selector: "button#cta", text: "Upgrade", occludedBy: "div.sticky-bar" }]
+              }
+            }
+          ]
+        }
+      ]
+    }), "utf8");
+
+    const res = await callMcpTool("proofrun_fix_prompt", {}, { repo });
+    assert.equal(res.verdict, "FAIL");
+    assert.equal(res.targetTool, "cursor");
+    assert.equal(res.lang, "en");
+    assert.match(res.manifestPath, /\.proofrun\/audit\/audit\.json$/);
+    assert.match(res.prompt, /In Cursor/);
+    assert.match(res.prompt, /button#cta/);
+    assert.match(res.prompt, /\/pricing/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
