@@ -395,6 +395,8 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
     assert.equal(result.scoreComparison?.baselineScore, 100);
     const auditManifest = JSON.parse(await readFile(result.auditPath, "utf8"));
     assert.deepEqual(auditManifest.branding, { brand: "Soluni", client: "Acme Corp" });
+    assert.match(result.badgePath ?? "", /badge\.svg$/);
+    assert.match(result.cardPath ?? "", /qa-card\.svg$/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
