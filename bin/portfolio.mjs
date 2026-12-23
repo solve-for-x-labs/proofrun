@@ -3,7 +3,7 @@
  */
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { extractCardMetrics } from "./card.mjs";
+import { extractCardMetrics, renderShareableQaCardSvg } from "./card.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
@@ -246,24 +246,28 @@ export async function generatePortfolioFromPaths(inputPaths, {
   const report = buildPortfolioReport(entries, { brand, title, lang });
   const html = renderPortfolioHtml(report, { lang });
   const markdown = renderPortfolioMarkdown(report, { lang });
+  const cardSvg = renderShareableQaCardSvg(report, { lang, brand: report.brand });
   let jsonPath = null;
   let htmlPath = null;
   let markdownPath = null;
+  let cardPath = null;
   if (outDir) {
     const absOut = resolve(outDir);
     await mkdir(absOut, { recursive: true });
     jsonPath = join(absOut, "portfolio.json");
     htmlPath = join(absOut, "portfolio.html");
     markdownPath = join(absOut, "portfolio.md");
+    cardPath = join(absOut, "portfolio-card.svg");
     await Promise.all([
       writeFile(jsonPath, JSON.stringify(report, null, 2) + "\n", "utf8"),
       writeFile(htmlPath, html, "utf8"),
-      writeFile(markdownPath, markdown, "utf8")
+      writeFile(markdownPath, markdown, "utf8"),
+      writeFile(cardPath, cardSvg, "utf8")
     ]);
   }
   let notification = null;
   if (webhookUrl) {
     notification = await sendWebhookNotification(report, { webhookUrl, notifyOn, lang, fetchImpl });
   }
-  return { report, html, markdown, jsonPath, htmlPath, markdownPath, ...(notification ? { notification } : {}) };
+  return { report, html, markdown, cardSvg, jsonPath, htmlPath, markdownPath, cardPath, ...(notification ? { notification } : {}) };
 }

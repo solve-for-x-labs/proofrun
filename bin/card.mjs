@@ -60,6 +60,50 @@ function classifySeverity(kind) {
 export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
   const isKo = lang !== "en";
   const m = manifest && typeof manifest === "object" ? manifest : {};
+  if (m.kind === "proofrun-portfolio-rollup") {
+    const projects = Array.isArray(m.projects) ? m.projects : [];
+    const counts = { blocker: 0, major: 0, minor: 0 };
+    const flagged = [];
+    let surfaceCount = 0;
+    for (const p of projects) {
+      surfaceCount += Number(p.surfaceCount ?? 0);
+      counts.blocker += Number(p.counts?.blocker ?? 0);
+      counts.major += Number(p.counts?.major ?? 0);
+      counts.minor += Number(p.counts?.minor ?? 0);
+      if (p.verdict !== "PASS" || p.receiptStatus === "INVALID") {
+        const sev = Number(p.counts?.blocker ?? 0) > 0 || p.receiptStatus === "INVALID" ? "blocker" : "major";
+        const label = isKo
+          ? `${p.client} · ${p.healthScore}/100 (${p.grade}) · 이슈 ${p.totalIssues}건`
+          : `${p.client} · ${p.healthScore}/100 (${p.grade}) · ${p.totalIssues} issues`;
+        flagged.push({ severity: sev, kind: "portfolio-project", text: truncate(label, 68) });
+      }
+    }
+    const totalIssues = counts.blocker + counts.major + counts.minor;
+    const healthScore = typeof m.averageScore === "number" ? Math.max(0, Math.min(100, Math.round(m.averageScore))) : 100;
+    const grade = typeof m.overallGrade === "string" && m.overallGrade
+      ? m.overallGrade
+      : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
+    const verdict = String(m.verdict || "FAIL").toUpperCase();
+    const target = String(m.title || `${m.brand || "ProofRun"} QA Portfolio (${m.passCount ?? 0}/${projects.length})`);
+    const capturedDate = m.generatedAt ? String(m.generatedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return {
+      kind: "proofrun-portfolio-rollup",
+      target: truncate(target, 56),
+      verdict,
+      healthScore,
+      grade,
+      minScore: null,
+      scoreDelta: null,
+      baselineScore: null,
+      routeCount: projects.length,
+      surfaceCount,
+      totalIssues,
+      counts,
+      topIssues: flagged.slice(0, 3),
+      gitSha: null,
+      capturedDate
+    };
+  }
   const isAudit = m.kind === "proofrun-site-audit" || Array.isArray(m.routes);
   const routes = isAudit && Array.isArray(m.routes)
     ? m.routes
@@ -132,7 +176,7 @@ export function renderShareableQaCardSvg(manifest, {
   const isKo = lang !== "en";
   const isDark = theme === "dark";
   const data = extractCardMetrics(manifest, { lang });
-  const resolvedBrand = String(brand || manifest?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const resolvedBrand = String(brand || manifest?.branding?.brand || manifest?.brand || "ProofRun").trim() || "ProofRun";
   const resolvedClient = String(client || manifest?.branding?.client || "").trim() || null;
 
   const palette = isDark

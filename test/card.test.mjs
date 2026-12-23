@@ -189,3 +189,41 @@ test("CLI `proofrun card` writes qa-card.svg and Studio `/runs/:id/export.svg` s
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("extractCardMetrics and renderShareableQaCardSvg support proofrun-portfolio-rollup bundles", () => {
+  const portfolioManifest = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    title: "Soluni Q4 Client QA",
+    verdict: "FAIL",
+    projectCount: 2,
+    passCount: 1,
+    failCount: 1,
+    passRate: 50,
+    averageScore: 84,
+    overallGrade: "B",
+    verifiedReceiptsCount: 1,
+    invalidReceiptsCount: 0,
+    generatedAt: "2026-12-23T06:00:00.000Z",
+    projects: [
+      { client: "Client A", target: "https://a.example.com", verdict: "PASS", healthScore: 98, grade: "A", surfaceCount: 2, totalIssues: 0, counts: { blocker: 0, major: 0, minor: 0 }, receiptStatus: "VERIFIED" },
+      { client: "Client B", target: "https://b.example.com", verdict: "FAIL", healthScore: 70, grade: "C", surfaceCount: 2, totalIssues: 3, counts: { blocker: 1, major: 2, minor: 0 }, receiptStatus: "NONE" }
+    ]
+  };
+
+  const metrics = extractCardMetrics(portfolioManifest, { lang: "en" });
+  assert.equal(metrics.kind, "proofrun-portfolio-rollup");
+  assert.equal(metrics.healthScore, 84);
+  assert.equal(metrics.grade, "B");
+  assert.equal(metrics.verdict, "FAIL");
+  assert.equal(metrics.totalIssues, 3);
+  assert.equal(metrics.routeCount, 2);
+  assert.equal(metrics.surfaceCount, 4);
+  assert.match(metrics.topIssues[0].text, /Client B/);
+
+  const svg = renderShareableQaCardSvg(portfolioManifest, { lang: "en" });
+  assert.match(svg, /Soluni/);
+  assert.match(svg, /Soluni Q4 Client QA/);
+  assert.match(svg, /84/);
+  assert.match(svg, /Client B/);
+});

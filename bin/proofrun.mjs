@@ -140,7 +140,7 @@ async function main(argv) {
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nJSON: ${res.jsonPath}\n`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nJSON: ${res.jsonPath}\n`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);
