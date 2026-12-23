@@ -232,3 +232,32 @@ test("MCP proofrun_audit honors proofrun.config.json defaults with empty argumen
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("initProofRunConfig and CLI `proofrun init` persist --sarif, --webhook, and --notify-on", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-sarif-"));
+  try {
+    await exec("node", [
+      CLI,
+      "init",
+      "--repo",
+      dir,
+      "--url",
+      "https://client.local",
+      "--brand",
+      "Soluni",
+      "--sarif",
+      "--webhook",
+      "https://hooks.slack.com/services/T000/B000/TEST",
+      "--notify-on",
+      "always"
+    ]);
+    const loaded = await loadProofRunConfig({ repo: dir });
+    assert.equal(loaded.exists, true);
+    assert.equal(loaded.config.sarif, true);
+    assert.equal(loaded.config.webhookUrl, "https://hooks.slack.com/services/T000/B000/TEST");
+    assert.equal(loaded.config.notifyOn, "always");
+    assert.equal(loaded.config.brand, "Soluni");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
