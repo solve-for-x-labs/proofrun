@@ -26,6 +26,7 @@ import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } fro
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { buildWebhookPayload, detectWebhookFormat, sendWebhookNotification, shouldNotifyVerdict, validateWebhookUrl } from "./notify.mjs";
+import { buildPortfolioReport, generatePortfolioFromPaths, renderPortfolioHtml } from "./portfolio.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
@@ -308,5 +309,8 @@ export {
   detectWebhookFormat,
   shouldNotifyVerdict,
   buildWebhookPayload,
-  sendWebhookNotification
+  sendWebhookNotification,
+  buildPortfolioReport,
+  renderPortfolioHtml,
+  generatePortfolioFromPaths
 };
