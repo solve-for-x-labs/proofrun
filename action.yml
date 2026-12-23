@@ -45,6 +45,14 @@ inputs:
     description: "Write tamper-evident SHA-256 PBP v1 signoff.json receipt in audit mode."
     required: false
     default: "false"
+  webhook-url:
+    description: "Optional Slack, Discord, or generic webhook URL for audit verdict notifications."
+    required: false
+    default: ""
+  notify-on:
+    description: "When to send webhook alerts in audit mode: 'fail' (default), 'always', or 'never'."
+    required: false
+    default: "fail"
   brand:
     description: "Optional agency/company brand name for white-label scorecard and QA card handoffs."
     required: false
@@ -223,6 +231,8 @@ runs:
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_RECEIPT: ${{ inputs.receipt }}
+        INPUT_WEBHOOK_URL: ${{ inputs.webhook-url }}
+        INPUT_NOTIFY_ON: ${{ inputs.notify-on }}
         INPUT_BRAND: ${{ inputs.brand }}
         INPUT_CLIENT: ${{ inputs.client }}
         INPUT_BASELINE_AUDIT: ${{ inputs.baseline-audit }}
@@ -305,6 +315,9 @@ runs:
           fi
           if [[ "${INPUT_RECEIPT:-false}" == "true" ]]; then
             cmd_args+=(--receipt)
+          fi
+          if [[ -n "${INPUT_WEBHOOK_URL:-}" ]]; then
+            cmd_args+=(--webhook "$INPUT_WEBHOOK_URL" --notify-on "${INPUT_NOTIFY_ON:-fail}")
           fi
           if [[ -n "${INPUT_BRAND:-}" ]]; then
             cmd_args+=(--brand "$INPUT_BRAND")

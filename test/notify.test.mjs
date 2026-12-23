@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { validateProofRunConfig } from "../bin/config.mjs";
+import {
+  buildWebhookPayload,
+  detectWebhookFormat,
+  sendWebhookNotification,
+  shouldNotifyVerdict,
+  validateWebhookUrl
+} from "../bin/notify.mjs";
+
+test("detectWebhookFormat and validateWebhookUrl classify Slack, Discord, and generic endpoints safely", () => {
+  assert.equal(detectWebhookFormat("https://hooks.slack.com/services/T000/B000/XXXX"), "slack");
+  assert.equal(detectWebhookFormat("https://discord.com/api/webhooks/12345/token"), "discord");
+  assert.equal(detectWebhookFormat("https://discordapp.com/api/webhooks/12345/token"), "discord");
+  assert.equal(detectWebhookFormat("https://alerts.soluni.dev/hooks/proofrun"), "generic");
+  assert.equal(detectWebhookFormat("https://alerts.soluni.dev/hooks/proofrun", "slack"), "slack");
+
+  assert.equal(validateWebhookUrl("https://hooks.slack.com/services/T/B/X"), "https://hooks.slack.com/services/T/B/X");
+  assert.throws(() => validateWebhookUrl("file:///etc/passwd"), /http|https/i);
+  assert.throws(() => validateWebhookUrl("not-a-url"), /Invalid webhook URL/i);
+
+  assert.equal(shouldNotifyVerdict("FAIL", "fail"), true);
+  assert.equal(shouldNotifyVerdict("PASS", "fail"), false);
+  assert.equal(shouldNotifyVerdict("PASS", "always"), true);
+  assert.equal(shouldNotifyVerdict("FAIL", "never"), false);
+});
+
+test("buildWebhookPayload formats Slack, Discord, and generic payloads with branding, scoreDelta, and receipt digest", () => {
+  const manifest = {
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    healthScore: 82,
+    grade: "B",
+    minScore: 90,
+    afterOrigin: "https://client.example.com",
+    branding: { brand: "Soluni", client: "Acme Corp" },
+    scoreComparison: { baselineScore: 94, currentScore: 82, overallDelta: -12, maxDropObserved: 12 },
+    routes: [{
+      route: "/pricing",
+      verdict: "FAIL",
+      surfaces: [{
+        id: "mobile",
+        ok: false,
+        issues: [{ kind: "overflow", titleEn: "Mobile horizontal overflow (24px)" }]
+      }]
+    }]
+  };
+
+  const slack = buildWebhookPayload(manifest, {
+    format: "slack",
+    lang: "en",
+    receiptDigest: "sha256-" + "a".repeat(64)
+  });
+  assert.match(slack.text, /Soluni/);
+  assert.match(slack.text, /Acme Corp/);
+  assert.match(slack.text, /82\/100/);
+  assert.equal(slack.attachments[0].color, "#c62828");
+  const slackJson = JSON.stringify(slack);
+  assert.match(slackJson, /-12 pts vs 94/);
+  assert.match(slackJson, /overflow/);
+  assert.match(slackJson, /sha256-aaaaaaaa/);
+
+  const discord = buildWebhookPayload(manifest, { format: "discord", lang: "en" });
+  assert.equal(discord.username, "Soluni");
+  assert.equal(discord.embeds[0].color, 0xc62828);
+  assert.match(discord.embeds[0].title, /Acme Corp/);
+
+  const generic = buildWebhookPayload(manifest, { format: "generic", lang: "en" });
+  assert.equal(generic.protocol, "pbp/1.0");
+  assert.equal(generic.kind, "proofrun-webhook-event");
+  assert.equal(generic.brand, "Soluni");
+  assert.equal(generic.client, "Acme Corp");
+  assert.equal(generic.scoreDelta, -12);
+});
+
+test("sendWebhookNotification respects notifyOn policy and signs generic payloads when secret is provided", async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200, text: async () => "ok" };
+  };
+
+  const passManifest = {
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A",
+    afterOrigin: "https://clean.example.com",
+    routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+  };
+
+  const skipped = await sendWebhookNotification(passManifest, {
+    webhookUrl: "https://alerts.soluni.dev/hooks/proofrun",
+    notifyOn: "fail",
+    fetchImpl: fakeFetch
+  });
+  assert.equal(skipped.sent, false);
+  assert.equal(calls.length, 0);
+
+  const sent = await sendWebhookNotification(passManifest, {
+    webhookUrl: "https://alerts.soluni.dev/hooks/proofrun",
+    notifyOn: "always",
+    secret: "top-secret-key",
+    fetchImpl: fakeFetch
+  });
+  assert.equal(sent.sent, true);
+  assert.equal(sent.status, 200);
+  assert.equal(sent.format, "generic");
+  assert.equal(calls.length, 1);
+
+  const req = calls[0];
+  const expectedSig = "sha256-" + createHmac("sha256", "top-secret-key").update(req.init.body).digest("hex");
+  assert.equal(req.init.headers["X-ProofRun-Signature"], expectedSig);
+
+  const cfg = validateProofRunConfig({ webhookUrl: "https://hooks.slack.com/services/T/B/X", notifyOn: "always" });
+  assert.equal(cfg.webhookUrl, "https://hooks.slack.com/services/T/B/X");
+  assert.equal(cfg.notifyOn, "always");
+  assert.throws(() => validateProofRunConfig({ notifyOn: "hourly" }), /notifyOn/);
+});

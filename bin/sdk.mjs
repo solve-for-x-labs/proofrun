@@ -25,6 +25,7 @@ import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFix
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
+import { buildWebhookPayload, detectWebhookFormat, sendWebhookNotification, shouldNotifyVerdict, validateWebhookUrl } from "./notify.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
@@ -302,5 +303,10 @@ export {
   translateDiagnostic,
   buildAuditScoreTrend,
   buildSignOffReceipt,
-  verifySignOffReceipt
+  verifySignOffReceipt,
+  validateWebhookUrl,
+  detectWebhookFormat,
+  shouldNotifyVerdict,
+  buildWebhookPayload,
+  sendWebhookNotification
 };
