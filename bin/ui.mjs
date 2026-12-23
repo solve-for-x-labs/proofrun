@@ -3017,6 +3017,32 @@ export async function createUiServer({
         }
       }
 
+      if (req.method === "POST" && pathname === "/api/fix-prompt") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        try {
+          let manifest = body.manifest;
+          if (manifest === undefined) {
+            if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
+              manifest = await loadRunManifest(body.runId);
+              if (!manifest) return sendJson(res, 404, { error: "Run manifest not found" });
+            } else if (typeof body.manifestPath === "string" && body.manifestPath.trim()) {
+              manifest = JSON.parse(await readFile(resolve(absRepo, body.manifestPath.trim()), "utf8"));
+            } else {
+              return sendJson(res, 400, { error: "Provide `manifest`, `runId`, or `manifestPath`" });
+            }
+          }
+          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+          const targetTool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
+          return sendJson(res, 200, buildFixPrompt(manifest, { lang, targetTool }));
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
       if (req.method === "POST" && pathname === "/api/portfolio") {
         const body = await readJsonBody(req);
         let projectCfg = {};

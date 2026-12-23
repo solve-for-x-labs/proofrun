@@ -757,3 +757,62 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/fix-prompt compiles tool-specific prompt from runId or inline manifest", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-fixprompt-"));
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/"], lang: "en" })
+    })).json();
+    assert.ok(auditRes.runId);
+
+    const byRun = await (await fetch(`${base}/api/fix-prompt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ runId: auditRes.runId, tool: "cursor", lang: "en" })
+    })).json();
+    assert.equal(byRun.verdict, "PASS");
+    assert.equal(byRun.targetTool, "cursor");
+    assert.equal(byRun.lang, "en");
+    assert.equal(typeof byRun.prompt, "string");
+
+    const inlineFail = await (await fetch(`${base}/api/fix-prompt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({
+        tool: "lovable",
+        lang: "en",
+        manifest: {
+          kind: "proofrun-visual-compare",
+          verdict: "FAIL",
+          afterUrl: "https://app.local",
+          surfaces: [
+            {
+              id: "mobile",
+              labelEn: "Mobile",
+              ok: false,
+              issues: ["Horizontal overflow (16px)"],
+              overflowPx: 16,
+              domAudit: { clippedCount: 0, occludedCount: 0, clippedElements: [], occludedCtas: [] }
+            }
+          ]
+        }
+      })
+    })).json();
+    assert.equal(inlineFail.verdict, "FAIL");
+    assert.equal(inlineFail.targetTool, "lovable");
+    assert.match(inlineFail.prompt, /In Lovable/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

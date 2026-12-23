@@ -123,13 +123,13 @@ npx @solve-for-x-labs/proofrun setup-ai --tool all
   }
 }
 ```
-`proofrun_baseline`, `proofrun_compare`, `proofrun_audit`(응답에 `fixPrompt` 포함 · `proofrun.config.json` 기본값 자동 적용), `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공하며 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
-import { runVisualCompare, runSiteAudit, buildFixPrompt } from "@solve-for-x-labs/proofrun/sdk";
+import { auditSite, compareUrls, compileFixPrompt } from "@solve-for-x-labs/proofrun/sdk";
 
-const audit = await runSiteAudit({
+const audit = await auditSite({
   afterUrl: "http://localhost:3000",
   routes: ["/", "/pricing"],
   ignoreAntialiasing: true,
@@ -137,7 +137,7 @@ const audit = await runSiteAudit({
 });
 
 console.log(audit.healthScore, audit.grade, audit.verdict);
-const { prompt } = buildFixPrompt(audit.manifest, { targetTool: "lovable", lang: "ko" });
+const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lang: "ko" });
 ```
 
 ---
