@@ -4,6 +4,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { extractCardMetrics } from "./card.mjs";
+import { sendWebhookNotification } from "./notify.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
 function escapeHtml(value) {
@@ -223,7 +224,10 @@ export async function generatePortfolioFromPaths(inputPaths, {
   outDir = null,
   brand = null,
   title = null,
-  lang = "ko"
+  lang = "ko",
+  webhookUrl = null,
+  notifyOn = "fail",
+  fetchImpl = globalThis.fetch
 } = {}) {
   const entries = [];
   for (const raw of inputPaths ?? []) {
@@ -257,5 +261,9 @@ export async function generatePortfolioFromPaths(inputPaths, {
       writeFile(markdownPath, markdown, "utf8")
     ]);
   }
-  return { report, html, markdown, jsonPath, htmlPath, markdownPath };
+  let notification = null;
+  if (webhookUrl) {
+    notification = await sendWebhookNotification(report, { webhookUrl, notifyOn, lang, fetchImpl });
+  }
+  return { report, html, markdown, jsonPath, htmlPath, markdownPath, ...(notification ? { notification } : {}) };
 }

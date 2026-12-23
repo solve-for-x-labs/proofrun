@@ -114,7 +114,7 @@ async function main(argv) {
   if (argv[0] === "portfolio") {
     const { generatePortfolioFromPaths } = await import("./portfolio.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo"]);
+    const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo", "--webhook", "--notify-on"]);
     const paths = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -132,7 +132,9 @@ async function main(argv) {
     const brand = argv.includes("--brand") ? option("--brand", null) : null;
     const title = argv.includes("--title") ? option("--title", null) : null;
     const lang = option("--lang", "ko");
-    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang });
+    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : null;
+    const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : "fail";
+    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.report, null, 2) + "\n");
     } else {

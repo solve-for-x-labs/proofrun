@@ -812,8 +812,8 @@ export function renderPortfolioMarkdown(report: PortfolioReport, options?: { lan
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],
-  options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang }
-): Promise<{ report: PortfolioReport; html: string; markdown: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null }>;
+  options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang; webhookUrl?: string | null; notifyOn?: "fail" | "always" | "never" }
+): Promise<{ report: PortfolioReport; html: string; markdown: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null; notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string } }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];

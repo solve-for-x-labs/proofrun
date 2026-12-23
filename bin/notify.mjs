@@ -45,12 +45,88 @@ export function shouldNotifyVerdict(verdict, notifyOn = "fail") {
   return String(verdict ?? "").toUpperCase() !== "PASS";
 }
 
+function buildPortfolioWebhookPayload(m, format) {
+  const brand = String(m.brand || "ProofRun").trim() || "ProofRun";
+  const title = String(m.title || `${brand} QA Portfolio`).trim();
+  const verdict = String(m.verdict || "FAIL").toUpperCase();
+  const passSummary = `${m.passRate ?? 0}% (${m.passCount ?? 0}/${m.projectCount ?? 0})`;
+  const scoreSummary = `${m.averageScore ?? 0}/100 (${m.overallGrade || "F"})`;
+  const receiptSummary = `${m.verifiedReceiptsCount ?? 0}/${m.projectCount ?? 0}`;
+  const headline = `${title} ${verdict} — ${scoreSummary} · Pass ${passSummary}`;
+  const flaggedLines = (m.projects ?? [])
+    .filter((p) => p.verdict !== "PASS" || p.receiptStatus === "INVALID")
+    .slice(0, 5)
+    .map((p) => `[${p.verdict}] ${p.client} (${p.healthScore}/100 ${p.grade}, ${p.totalIssues} issues, receipt:${p.receiptStatus})`);
+
+  if (format === "slack") {
+    const color = verdict === "PASS" ? "#047857" : "#c62828";
+    const fields = [
+      { type: "mrkdwn", text: `*Verdict*\n${verdict}` },
+      { type: "mrkdwn", text: `*Average Score*\n${scoreSummary}` },
+      { type: "mrkdwn", text: `*Pass Rate*\n${passSummary}` },
+      { type: "mrkdwn", text: `*Verified Receipts*\n${receiptSummary}` }
+    ];
+    const blocks = [{ type: "section", text: { type: "mrkdwn", text: `*${headline}*` }, fields }];
+    if (flaggedLines.length > 0) {
+      blocks.push({
+        type: "section",
+        text: { type: "mrkdwn", text: `*Flagged Projects*\n${flaggedLines.map((l) => `• ${l}`).join("\n")}` }
+      });
+    }
+    return { text: headline, attachments: [{ color, blocks }] };
+  }
+
+  if (format === "discord") {
+    const color = verdict === "PASS" ? 0x047857 : 0xc62828;
+    const fields = [
+      { name: "Verdict", value: verdict, inline: true },
+      { name: "Average Score", value: scoreSummary, inline: true },
+      { name: "Pass Rate", value: passSummary, inline: true },
+      { name: "Verified Receipts", value: receiptSummary, inline: true }
+    ];
+    if (flaggedLines.length > 0) {
+      fields.push({ name: "Flagged Projects", value: flaggedLines.join("\n").slice(0, 1000), inline: false });
+    }
+    return {
+      username: brand,
+      embeds: [{
+        title: `${title} — ${verdict} (${scoreSummary})`,
+        description: `${m.projectCount ?? 0} client project(s)`,
+        color,
+        fields,
+        footer: { text: "ProofRun · Zero-Install Chrome CDP QA" }
+      }]
+    };
+  }
+
+  return {
+    protocol: "pbp/1.0",
+    kind: "proofrun-portfolio-webhook-event",
+    brand,
+    title,
+    verdict,
+    averageScore: m.averageScore ?? 0,
+    overallGrade: m.overallGrade || "F",
+    projectCount: m.projectCount ?? 0,
+    passCount: m.passCount ?? 0,
+    failCount: m.failCount ?? 0,
+    passRate: m.passRate ?? 0,
+    verifiedReceiptsCount: m.verifiedReceiptsCount ?? 0,
+    invalidReceiptsCount: m.invalidReceiptsCount ?? 0,
+    flaggedProjects: flaggedLines,
+    sentAt: new Date().toISOString()
+  };
+}
+
 export function buildWebhookPayload(manifest, {
   format = "generic",
   lang = "en",
   receiptDigest = null
 } = {}) {
   const m = manifest && typeof manifest === "object" ? manifest : {};
+  if (m.kind === "proofrun-portfolio-rollup") {
+    return buildPortfolioWebhookPayload(m, format);
+  }
   const metrics = extractCardMetrics(m, { lang });
   const brand = String(m.branding?.brand || "ProofRun").trim() || "ProofRun";
   const client = String(m.branding?.client || "").trim() || null;
