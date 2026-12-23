@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0
+
+- **Multi-Client Agency Portfolio Rollup (`bin/portfolio.mjs`, `proofrun portfolio`, `proofrun_portfolio` MCP)**: Aggregates multiple client `audit.json` + `signoff.json` bundles into a single self-contained `portfolio.html`, `portfolio.md`, and `portfolio.json` with SHA-256 receipt integrity badges, white-label branding, and optional Slack/Discord/signed webhook alerts (`PR #68`, `#70`, `#71`, `#72`).
+- **Zero-Dependency Slack, Discord & Signed Webhook Notifier (`bin/notify.mjs`, `--webhook`, `--notify-on`)**: Sends single-audit, visual-compare, and multi-client portfolio QA/regression alerts with HMAC-SHA256 signatures and redacted config reporting (`PR #67`, `#71`, `#72`).
+- **Custom Responsive Breakpoint Matrix (`--viewports`)**: Tests arbitrary viewport lists (e.g. `375x812,768x1024,1440x900`) across `compare`, `audit`, `config`, `init`, `doctor`, Local Studio, MCP, PR markdown/attachments, and GitHub Composite Action (`PR #69`, `#70`, `#71`).
+- **Tamper-Evident SHA-256 PBP v1 Sign-Off Receipts (`bin/receipt.mjs`, `--receipt`, `proofrun verify-receipt`, `proofrun_verify_receipt` MCP)**: Generates and verifies cryptographic client handoff receipts across CLI, Local Studio (`/runs/:id/receipt.json`), GitHub Action, MCP, and TypeScript SDK (`PR #54`, `#56`, `#57`, `#60`, `#61`, `#63`).
+- **Relative Score Delta Gates (`--baseline-audit`, `--max-score-drop`) & OASIS SARIF 2.1.0 Exporter (`bin/sarif.mjs`)**: Catches per-route score regressions, surfaces `+N pts` trend sparklines/pills in Local Studio and `qa-card.svg`, and exports UI/WCAG/security defects directly to GitHub Code Scanning (`PR #48`, `#51`, `#58`, `#59`, `#62`).
+- **White-Label Branding (`--brand`, `--client`) & Sticky PR Comment Upsert (`<!-- proofrun-pr-comment -->`)**: End-to-end agency/Soluni branding across scorecards, QA cards, SVG badges, Markdown exports, `doctor`, and `init`, plus idempotent zero-spam PR comment updates and full GitHub Composite Action parity (`PR #49`, `#50`, `#52`, `#53`, `#55`, `#64`, `#65`, `#66`).
+
 ## 1.2.0
 
 - **Local Studio Interactive Annotated Defect Pin Gallery & Per-Pin AI Fix Prompts (`bin/ui.mjs`)**: Upgrades `proofrun ui` Site Audit view with inline Desktop & Mobile screenshots (`POST /api/audit` & `GET /api/audits/:runId`), severity-colored clickable `#1`–`#N` pins (`blocker`/`major`/`minor`), `Defect pins / Raw image` toggle, `<dialog>` zoom lightbox, and 1-click single-defect AI Fix Prompt copy per pin.
