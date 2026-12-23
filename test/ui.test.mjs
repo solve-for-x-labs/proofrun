@@ -598,3 +598,35 @@ test("proofrun ui /api/audit honors proofrun.config.json gates (minScore, receip
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui /api/compare honors proofrun.config.json defaults (beforeUrl, afterUrl, viewports, maxDiffRatio)", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-cmp-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    beforeUrl: "https://before.local/",
+    afterUrl: "https://after.local/",
+    viewports: ["mobile:375x812", "desktop:1440x900"],
+    maxDiffRatio: 0.05
+  }), "utf8");
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const cmpRes = await (await fetch(`${base}/api/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ lang: "en" })
+    })).json();
+    assert.equal(cmpRes.verdict, "PASS");
+    assert.equal(cmpRes.report.beforeUrl, "https://before.local/");
+    assert.equal(cmpRes.report.afterUrl, "https://after.local/");
+    assert.deepEqual(cmpRes.report.surfaces.map((s) => s.id), ["mobile", "desktop"]);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

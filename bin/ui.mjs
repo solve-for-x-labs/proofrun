@@ -2595,20 +2595,28 @@ export async function createUiServer({
         const runLang = body.lang === "en" ? "en" : "ko";
         const runId = makeRunId("diff");
         const outDir = join(runsDir, runId);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
         try {
           const result = await runVisualCompare({
-            beforeUrl: body.beforeUrl || null,
-            afterUrl: body.afterUrl,
+            beforeUrl: body.beforeUrl || projectCfg.beforeUrl || null,
+            afterUrl: body.afterUrl || projectCfg.afterUrl || projectCfg.url,
             baselinePath: join(baselineDir, "baseline.json"),
             repo: absRepo,
             outDir,
-            mobile: body.mobile !== false,
-            viewports: body.viewports ?? null,
-            ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== undefined ? projectCfg.mobile : true),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
+            maxDiffRatio: typeof body.maxDiffRatio === "number" ? body.maxDiffRatio : (projectCfg.maxDiffRatio ?? null),
+            freezeAnimations: body.freezeAnimations !== undefined ? Boolean(body.freezeAnimations) : Boolean(projectCfg.freezeAnimations),
+            ignoreAntialiasing: body.ignoreAntialiasing !== undefined ? Boolean(body.ignoreAntialiasing) : Boolean(projectCfg.ignoreAntialiasing),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
-            colorScheme: body.colorScheme ?? null,
-            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
+            colorScheme: body.colorScheme ?? projectCfg.colorScheme ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) ? body.maskSelectors : (projectCfg.maskSelectors ?? []),
+            clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
+            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             lang: runLang,
             launcher,
             writeRepoEvidence: false
