@@ -132,15 +132,16 @@ async function main(argv) {
     const brand = argv.includes("--brand") ? option("--brand", null) : null;
     const title = argv.includes("--title") ? option("--title", null) : null;
     const lang = option("--lang", "ko");
+    const sarif = argv.includes("--sarif");
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : null;
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : "fail";
-    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, webhookUrl, notifyOn });
+    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, sarif, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.report, null, 2) + "\n");
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);

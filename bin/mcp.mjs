@@ -220,6 +220,7 @@ export const MCP_TOOLS = Object.freeze([
         brand: { type: "string", description: "Optional agency/company brand name for white-label portfolio header" },
         title: { type: "string", description: "Optional portfolio report title" },
         lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
+        sarif: { type: "boolean", description: "Write OASIS SARIF 2.1.0 portfolio.sarif alongside portfolio.json" },
         webhookUrl: { type: "string", description: "Optional Slack, Discord, or generic webhook URL for portfolio alerts" },
         notifyOn: { type: "string", enum: ["fail", "always", "never"], description: "When to send portfolio webhook alerts (default fail)" },
         repo: { type: "string", description: "Optional repository base directory for resolving relative paths" }
@@ -546,6 +547,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       brand: args.brand ?? null,
       title: args.title ?? null,
       lang: args.lang === "ko" ? "ko" : "en",
+      sarif: Boolean(args.sarif),
       webhookUrl: args.webhookUrl ?? null,
       notifyOn: args.notifyOn ?? "fail"
     });
@@ -564,6 +566,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       markdownPath: res.markdownPath,
       cardPath: res.cardPath,
       badgePath: res.badgePath,
+      ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
       ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
     };
