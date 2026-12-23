@@ -9,6 +9,7 @@ import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runSiteAudit } from "./audit.mjs";
 import { loadProofRunConfig } from "./config.mjs";
+import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
 const VERSION = (() => {
@@ -202,6 +203,24 @@ export const MCP_TOOLS = Object.freeze([
         receiptPath: { type: "string", description: "Path to a PBP v1 signoff.json file" },
         receipt: { type: "object", description: "Inline PBP v1 signoff receipt JSON object" },
         repo: { type: "string", description: "Optional repository base directory for resolving relative receiptPath" }
+      }
+    }
+  },
+  {
+    name: "proofrun_portfolio",
+    description:
+      "Aggregate multiple client or project ProofRun audit.json bundles (and verify attached SHA-256 signoff.json receipts) into a single-file executive portfolio.html and portfolio.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["paths"],
+      properties: {
+        paths: { type: "array", items: { type: "string" }, description: "Paths to audit.json files or directories containing ProofRun audit outputs" },
+        outDir: { type: "string", description: "Optional output directory (defaults to .proofrun/portfolio)" },
+        brand: { type: "string", description: "Optional agency/company brand name for white-label portfolio header" },
+        title: { type: "string", description: "Optional portfolio report title" },
+        lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
+        repo: { type: "string", description: "Optional repository base directory for resolving relative paths" }
       }
     }
   }
@@ -511,6 +530,35 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       payload = JSON.parse(await readFile(resolve(repo, args.receiptPath.trim()), "utf8"));
     }
     return verifySignOffReceipt(payload);
+  }
+
+  if (name === "proofrun_portfolio") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const inputPaths = Array.isArray(args.paths) ? args.paths.map((p) => resolve(repo, String(p))) : [];
+    if (inputPaths.length === 0) {
+      throw new Error("proofrun_portfolio requires a non-empty `paths` array");
+    }
+    const outDir = args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "portfolio");
+    const res = await generatePortfolioFromPaths(inputPaths, {
+      outDir,
+      brand: args.brand ?? null,
+      title: args.title ?? null,
+      lang: args.lang === "ko" ? "ko" : "en"
+    });
+    return {
+      verdict: res.report.verdict,
+      averageScore: res.report.averageScore,
+      overallGrade: res.report.overallGrade,
+      projectCount: res.report.projectCount,
+      passCount: res.report.passCount,
+      failCount: res.report.failCount,
+      passRate: res.report.passRate,
+      verifiedReceiptsCount: res.report.verifiedReceiptsCount,
+      invalidReceiptsCount: res.report.invalidReceiptsCount,
+      jsonPath: res.jsonPath,
+      htmlPath: res.htmlPath,
+      projects: res.report.projects
+    };
   }
 
   const err = new Error(`Unknown tool: ${name}`);

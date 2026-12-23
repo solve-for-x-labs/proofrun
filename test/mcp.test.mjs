@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -422,4 +422,52 @@ test("root server.json satisfies MCP Registry manifest contract and stays synced
   assert.equal(npmPkg.version, pkg.version);
   assert.equal(npmPkg.transport?.type, "stdio");
   assert.deepEqual(npmPkg.packageArguments, [{ type: "positional", value: "mcp" }]);
+});
+
+test("callMcpTool proofrun_portfolio aggregates client audit bundles into portfolio.html and portfolio.json", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const clientDir = join(repo, "clients", "acme");
+    await mkdir(clientDir, { recursive: true });
+    await writeFile(
+      join(clientDir, "audit.json"),
+      JSON.stringify({
+        kind: "proofrun-site-audit",
+        verdict: "PASS",
+        healthScore: 96,
+        grade: "A",
+        afterOrigin: "https://acme.example.com",
+        branding: { brand: "Soluni", client: "Acme" },
+        routes: [
+          {
+            route: "/",
+            verdict: "PASS",
+            surfaces: [{ id: "desktop", ok: true, issues: [] }]
+          }
+        ]
+      })
+    );
+
+    const toolRes = await callMcpTool(
+      "proofrun_portfolio",
+      {
+        paths: ["clients/acme/audit.json"],
+        brand: "Soluni",
+        title: "Soluni Client QA",
+        lang: "en",
+        outDir: ".proofrun/portfolio-out"
+      },
+      { repo }
+    );
+    assert.equal(toolRes.verdict, "PASS");
+    assert.equal(toolRes.averageScore, 96);
+    assert.equal(toolRes.overallGrade, "A");
+    assert.equal(toolRes.projectCount, 1);
+    assert.match(toolRes.htmlPath, /portfolio\.html$/);
+    assert.match(toolRes.jsonPath, /portfolio\.json$/);
+    const html = await readFile(toolRes.htmlPath, "utf8");
+    assert.match(html, /Soluni Client QA/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
 });
