@@ -157,3 +157,33 @@ test("runUrlCheck catches blank mobile screen and HTTP 500 errors as FAIL", asyn
     await rm(outHttp, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck supports custom --viewports breakpoint matrix", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-vp-"));
+  try {
+    const res = await runUrlCheck("https://example.local/", {
+      outDir: join(dir, "out"),
+      repo: resolve("."),
+      viewports: "mobile:375x812,tablet:768x1024,desktop:1440x900",
+      lang: "en",
+      waitMs: 0,
+      launcher: makeFakeLauncher()
+    });
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.manifest.steps.length, 3);
+    assert.deepEqual(
+      res.manifest.runtime.viewports,
+      [
+        { width: 375, height: 812 },
+        { width: 768, height: 1024 },
+        { width: 1440, height: 900 }
+      ]
+    );
+    assert.deepEqual(
+      res.manifest.steps.map((s) => s.id),
+      ["01-mobile", "02-tablet", "03-desktop"]
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
+import { normalizeViewportSurfaces } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -145,6 +146,7 @@ export async function runUrlCheck(rawUrl, {
   outDir = null,
   repo = process.cwd(),
   mobile = true,
+  viewports = null,
   lang = "ko",
   timeoutMs = 20_000,
   waitMs = 300,
@@ -167,12 +169,17 @@ export async function runUrlCheck(rawUrl, {
   const chromium = await resolvedBrowser.launcher();
   const browser = await chromium.launch({ headless: true });
 
-  const surfaces = [
-    { id: "01-desktop", label: lang === "en" ? "Desktop" : "데스크톱", viewport: { width: 1280, height: 800 }, recordVideo: true }
-  ];
-  if (mobile) {
-    surfaces.push({ id: "02-mobile", label: lang === "en" ? "Mobile" : "모바일", viewport: { width: 390, height: 844 }, recordVideo: false });
-  }
+  const surfaces = viewports !== null && viewports !== undefined && viewports !== ""
+    ? normalizeViewportSurfaces(viewports, { mobile }).map((s, idx) => ({
+      id: `${String(idx + 1).padStart(2, "0")}-${s.id}`,
+      label: lang === "en" ? s.labelEn : s.labelKo,
+      viewport: s.viewport,
+      recordVideo: idx === 0
+    }))
+    : [
+      { id: "01-desktop", label: lang === "en" ? "Desktop" : "데스크톱", viewport: { width: 1280, height: 800 }, recordVideo: true },
+      ...(mobile ? [{ id: "02-mobile", label: lang === "en" ? "Mobile" : "모바일", viewport: { width: 390, height: 844 }, recordVideo: false }] : [])
+    ];
 
   const steps = [];
   const consoleEvents = [];
