@@ -562,6 +562,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       jsonPath: res.jsonPath,
       htmlPath: res.htmlPath,
       markdownPath: res.markdownPath,
+      cardPath: res.cardPath,
       ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
     };
