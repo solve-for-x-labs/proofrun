@@ -359,6 +359,32 @@ export async function discoverSitemapRoutes(entryUrl, {
   }
 }
 
+function baseSurfaceColumnId(surface) {
+  return String(surface?.id ?? "").replace(/-(light|dark)$/, "");
+}
+
+function collectAuditSurfaceColumns(routes) {
+  const seen = [];
+  for (const r of routes ?? []) {
+    for (const s of r.surfaces ?? []) {
+      const col = baseSurfaceColumnId(s);
+      if (col && !seen.includes(col)) seen.push(col);
+    }
+  }
+  const defaultOnly = seen.length === 0 || seen.every((c) => c === "desktop" || c === "mobile");
+  return {
+    columns: defaultOnly ? ["desktop", "mobile"] : seen,
+    defaultOnly
+  };
+}
+
+function findRouteSurfaceForColumn(route, colId) {
+  return (route?.surfaces ?? []).find((s) => {
+    const id = String(s?.id ?? "");
+    return id === colId || id.startsWith(`${colId}-`);
+  });
+}
+
 export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const gateText = typeof manifest.minScore === "number"
@@ -389,37 +415,46 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
         : `- Sitemap discovery: \`${manifest.sitemapDiscovery.url}\` (${manifest.sitemapDiscovery.foundCount} routes found)`
     );
   }
+  const { columns, defaultOnly } = collectAuditSurfaceColumns(manifest.routes);
+  const colLabel = (colId) => {
+    if (defaultOnly) {
+      if (colId === "desktop") return isKo ? "데스크톱" : "Desktop";
+      if (colId === "mobile") return isKo ? "모바일" : "Mobile";
+    }
+    return colId;
+  };
+  const headerCols = [
+    isKo ? "경로" : "Route",
+    isKo ? "판정" : "Status",
+    ...(deltaComp ? [isKo ? "델타" : "Delta"] : []),
+    ...columns.map(colLabel),
+    isKo ? "감지된 문제" : "Issues"
+  ];
   lines.push(
     "",
-    deltaComp
-      ? (isKo
-        ? "| 경로 | 판정 | 델타 | 데스크톱 | 모바일 | 감지된 문제 |"
-        : "| Route | Status | Delta | Desktop | Mobile | Issues |")
-      : (isKo
-        ? "| 경로 | 판정 | 데스크톱 | 모바일 | 감지된 문제 |"
-        : "| Route | Status | Desktop | Mobile | Issues |"),
-    deltaComp
-      ? "| --- | --- | --- | --- | --- | --- |"
-      : "| --- | --- | --- | --- | --- |"
+    `| ${headerCols.join(" | ")} |`,
+    `| ${headerCols.map(() => "---").join(" | ")} |`
   );
 
   for (const r of manifest.routes ?? []) {
-    const d = r.surfaces.find((s) => s.id === "desktop" || s.id.startsWith("desktop-"));
-    const m = r.surfaces.find((s) => s.id === "mobile" || s.id.startsWith("mobile-"));
     const fmt = (s) => {
       if (!s) return "-";
       const badge = s.ok ? "`PASS`" : "`FAIL`";
       return typeof s.diffPercent === "number" && manifest.beforeOrigin ? `${badge} (${s.diffPercent}%)` : badge;
     };
     const issueCount = r.surfaces.reduce((sum, s) => sum + (s.issues?.length ?? 0), 0);
-    if (deltaComp) {
-      const deltaCell = typeof r.scoreDelta === "number"
-        ? `${r.previousHealthScore}→${r.healthScore} (${r.scoreDelta >= 0 ? "+" : ""}${r.scoreDelta})`
-        : (typeof r.healthScore === "number" ? `${r.healthScore} (new)` : "-");
-      lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${deltaCell} | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
-    } else {
-      lines.push(`| \`${r.route}\` | \`${r.verdict}\` | ${fmt(d)} | ${fmt(m)} | ${issueCount} |`);
-    }
+    const cells = [
+      `\`${r.route}\``,
+      `\`${r.verdict}\``,
+      ...(deltaComp
+        ? [typeof r.scoreDelta === "number"
+          ? `${r.previousHealthScore}→${r.healthScore} (${r.scoreDelta >= 0 ? "+" : ""}${r.scoreDelta})`
+          : (typeof r.healthScore === "number" ? `${r.healthScore} (new)` : "-")]
+        : []),
+      ...columns.map((colId) => fmt(findRouteSurfaceForColumn(r, colId))),
+      String(issueCount)
+    ];
+    lines.push(`| ${cells.join(" | ")} |`);
   }
 
   if (imageUrls && typeof imageUrls === "object" && Object.keys(imageUrls).length > 0) {
@@ -427,23 +462,22 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
     for (const r of manifest.routes ?? []) {
       const routeImgs = imageUrls[r.route];
       if (!routeImgs) continue;
-      const dCell = routeImgs.desktop?.url
-        ? `![${r.route} desktop](${routeImgs.desktop.url})`
-        : "-";
-      const mCell = routeImgs.mobile?.url
-        ? `![${r.route} mobile](${routeImgs.mobile.url})`
-        : "-";
-      imgRows.push(`| \`${r.route}\` | ${dCell} | ${mCell} |`);
+      const cells = columns.map((colId) => {
+        const entry = routeImgs[colId];
+        return entry?.url ? `![${r.route} ${colId}](${entry.url})` : "-";
+      });
+      imgRows.push(`| \`${r.route}\` | ${cells.join(" | ")} |`);
     }
     if (imgRows.length > 0) {
+      const imgHeaders = [isKo ? "경로" : "Route", ...columns.map(colLabel)];
       lines.push(
         "",
         isKo
           ? "#### 시각 증거 스냅샷 (결함 핀 주석 포함)"
           : "#### Visual Proof Snapshots (with Annotated Defect Pins)",
         "",
-        isKo ? "| 경로 | 데스크톱 | 모바일 |" : "| Route | Desktop | Mobile |",
-        "| --- | --- | --- |",
+        `| ${imgHeaders.join(" | ")} |`,
+        `| ${imgHeaders.map(() => "---").join(" | ")} |`,
         ...imgRows
       );
     }
@@ -510,15 +544,15 @@ export async function uploadAuditPrVisualAssets({
   const stagedPaths = [];
   const imageUrls = {};
 
+  const { columns } = collectAuditSurfaceColumns(manifest.routes);
   try {
     for (let idx = 0; idx < manifest.routes.length; idx += 1) {
       const route = manifest.routes[idx];
       const slug = slugRoute(route.route, idx);
-      const desktopSurf = route.surfaces.find((s) => s.id === "desktop" || s.id.startsWith("desktop-"));
-      const mobileSurf = route.surfaces.find((s) => s.id === "mobile" || s.id.startsWith("mobile-"));
       const routeEntry = {};
 
-      for (const [slotName, surf] of [["desktop", desktopSurf], ["mobile", mobileSurf]]) {
+      for (const slotName of columns) {
+        const surf = findRouteSurfaceForColumn(route, slotName);
         if (!surf) continue;
         const preferredRel = surf.annotatedScreenshot || surf.after?.screenshot;
         if (!preferredRel) continue;

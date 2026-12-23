@@ -453,3 +453,79 @@ test("runSiteAudit supports --sitemap discovery, --min-score gate, and proofrun 
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("buildAuditPrMarkdown and uploadAuditPrVisualAssets include custom --viewports columns (e.g. tablet)", async () => {
+  const tmpDir = await mkdtemp(join(tmpdir(), "proofrun-audit-viewports-pr-"));
+  try {
+    const tabletShot = join(tmpDir, "tablet.png");
+    const desktopShot = join(tmpDir, "desktop.png");
+    await writeFile(tabletShot, makeShot(48, 36, [49, 130, 246]));
+    await writeFile(desktopShot, makeShot(48, 36, [49, 130, 246]));
+
+    const manifest = {
+      kind: "proofrun-site-audit",
+      verdict: "FAIL",
+      healthScore: 82,
+      grade: "B",
+      afterOrigin: "https://site.local",
+      totalIssues: 1,
+      routes: [
+        {
+          route: "/pricing",
+          verdict: "FAIL",
+          healthScore: 82,
+          surfaces: [
+            {
+              id: "mobile",
+              labelEn: "mobile (375×812)",
+              labelKo: "mobile (375×812)",
+              ok: true,
+              issues: []
+            },
+            {
+              id: "tablet",
+              labelEn: "tablet (768×1024)",
+              labelKo: "tablet (768×1024)",
+              ok: false,
+              after: { screenshot: "tablet.png" },
+              issues: [{ severity: "major", code: "occluded-cta" }]
+            },
+            {
+              id: "desktop",
+              labelEn: "desktop (1440×900)",
+              labelKo: "desktop (1440×900)",
+              ok: true,
+              after: { screenshot: "desktop.png" },
+              issues: []
+            }
+          ]
+        }
+      ]
+    };
+
+    const md = buildAuditPrMarkdown(manifest, { lang: "en" });
+    assert.match(md, /\| Route \| Status \| mobile \| tablet \| desktop \| Issues \|/);
+    assert.match(md, /\| `\/pricing` \| `FAIL` \| `PASS` \| `FAIL` \| `PASS` \| 1 \|/);
+
+    const uploaded = await uploadAuditPrVisualAssets({
+      manifest,
+      auditPath: join(tmpDir, "audit.json"),
+      repo: tmpDir,
+      pr: 70,
+      runGh: async (args) => {
+        if (args[0] === "repo") return { stdout: "solve-for-x-labs/proofrun\n" };
+        if (args[0] === "release" && args[1] === "view") return { stdout: "{}" };
+        return { stdout: "" };
+      }
+    });
+    assert.equal(uploaded.uploadedCount, 2);
+    assert.ok(uploaded.imageUrls["/pricing"]?.tablet?.url, "custom tablet viewport screenshot must be uploaded");
+    assert.ok(uploaded.imageUrls["/pricing"]?.desktop?.url, "desktop viewport screenshot must be uploaded");
+
+    const mdWithImgs = buildAuditPrMarkdown(manifest, { lang: "en", imageUrls: uploaded.imageUrls });
+    assert.match(mdWithImgs, /\| Route \| mobile \| tablet \| desktop \|/);
+    assert.match(mdWithImgs, /!\[\/pricing tablet\]\(/);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
