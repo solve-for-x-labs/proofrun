@@ -113,6 +113,21 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.match(md, /Client A/);
     assert.match(md, /VERIFIED/);
     assert.equal(jsonOut.projectCount, 2);
+
+    const posted = [];
+    const notified = await generatePortfolioFromPaths([dirA, dirB], {
+      brand: "Soluni",
+      webhookUrl: "https://hooks.slack.com/services/T000/B000/TEST",
+      notifyOn: "always",
+      fetchImpl: async (url, init) => {
+        posted.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 200 };
+      }
+    });
+    assert.equal(notified.notification?.sent, true);
+    assert.equal(notified.notification?.format, "slack");
+    assert.equal(posted.length, 1);
+    assert.match(JSON.stringify(posted[0].body), /Soluni QA Portfolio/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

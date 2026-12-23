@@ -220,6 +220,8 @@ export const MCP_TOOLS = Object.freeze([
         brand: { type: "string", description: "Optional agency/company brand name for white-label portfolio header" },
         title: { type: "string", description: "Optional portfolio report title" },
         lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
+        webhookUrl: { type: "string", description: "Optional Slack, Discord, or generic webhook URL for portfolio alerts" },
+        notifyOn: { type: "string", enum: ["fail", "always", "never"], description: "When to send portfolio webhook alerts (default fail)" },
         repo: { type: "string", description: "Optional repository base directory for resolving relative paths" }
       }
     }
@@ -543,7 +545,9 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       outDir,
       brand: args.brand ?? null,
       title: args.title ?? null,
-      lang: args.lang === "ko" ? "ko" : "en"
+      lang: args.lang === "ko" ? "ko" : "en",
+      webhookUrl: args.webhookUrl ?? null,
+      notifyOn: args.notifyOn ?? "fail"
     });
     return {
       verdict: res.report.verdict,
@@ -558,6 +562,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       jsonPath: res.jsonPath,
       htmlPath: res.htmlPath,
       markdownPath: res.markdownPath,
+      ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
     };
   }

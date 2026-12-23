@@ -119,3 +119,41 @@ test("sendWebhookNotification respects notifyOn policy and signs generic payload
   assert.equal(cfg.notifyOn, "always");
   assert.throws(() => validateProofRunConfig({ notifyOn: "hourly" }), /notifyOn/);
 });
+
+test("buildWebhookPayload formats proofrun-portfolio-rollup for Slack, Discord, and generic webhooks", () => {
+  const portfolioReport = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    title: "Soluni Client QA Portfolio",
+    verdict: "FAIL",
+    projectCount: 2,
+    passCount: 1,
+    failCount: 1,
+    passRate: 50,
+    averageScore: 84,
+    overallGrade: "B",
+    verifiedReceiptsCount: 1,
+    invalidReceiptsCount: 0,
+    projects: [
+      { client: "Client A", target: "https://a.example.com", verdict: "PASS", healthScore: 98, grade: "A", totalIssues: 0, receiptStatus: "VERIFIED" },
+      { client: "Client B", target: "https://b.example.com", verdict: "FAIL", healthScore: 70, grade: "C", totalIssues: 3, receiptStatus: "NONE" }
+    ]
+  };
+
+  const slack = buildWebhookPayload(portfolioReport, { format: "slack" });
+  const slackStr = JSON.stringify(slack);
+  assert.match(slackStr, /Soluni Client QA Portfolio/);
+  assert.match(slackStr, /84\/100 \(B\)/);
+  assert.match(slackStr, /50% \(1\/2\)/);
+  assert.match(slackStr, /Client B/);
+
+  const discord = buildWebhookPayload(portfolioReport, { format: "discord" });
+  assert.equal(discord.username, "Soluni");
+  assert.equal(discord.embeds[0].color, 0xc62828);
+  assert.match(discord.embeds[0].title, /Soluni Client QA Portfolio/);
+
+  const generic = buildWebhookPayload(portfolioReport, { format: "generic" });
+  assert.equal(generic.kind, "proofrun-portfolio-webhook-event");
+  assert.equal(generic.averageScore, 84);
+  assert.equal(generic.projectCount, 2);
+});
