@@ -146,6 +146,24 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.equal(verified.healthScore, 94);
     assert.deepEqual(verified.branding, { brand: "Soluni" });
 
+    // Zero-positional-arg fallback to .proofrun/portfolio/portfolio.json
+    const fallbackRepo = join(dir, "fallback-repo");
+    await generatePortfolioFromPaths([dirA, dirB], {
+      outDir: join(fallbackRepo, ".proofrun", "portfolio"),
+      brand: "Soluni",
+      lang: "en"
+    });
+    const [badgeCli, cardCli, sarifCli, prCli] = await Promise.all([
+      exec("node", [CLI, "badge", "--repo", fallbackRepo]),
+      exec("node", [CLI, "card", "--repo", fallbackRepo, "--lang", "en"]),
+      exec("node", [CLI, "sarif", "--repo", fallbackRepo, "--json"]),
+      exec("node", [CLI, "pr", "--repo", fallbackRepo, "--lang", "en"])
+    ]);
+    assert.match(badgeCli.stdout, /94\/100 A/);
+    assert.match(cardCli.stdout, /Soluni/);
+    assert.equal(JSON.parse(sarifCli.stdout).version, "2.1.0");
+    assert.match(prCli.stdout, /### Soluni QA Portfolio/);
+
     const posted = [];
     const notified = await generatePortfolioFromPaths([dirA, dirB], {
       brand: "Soluni",
