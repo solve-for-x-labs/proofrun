@@ -404,6 +404,18 @@ test("proofrun ui /api/audit wires sitemap auto-discovery and minScore gate clea
     assert.match(exportedSvg, /Soluni/);
     assert.match(exportedSvg, /ClientX/);
 
+    const sarifRes = await fetch(`${base}/runs/${encodeURIComponent(auditRes.runId)}/export.sarif`);
+    assert.equal(sarifRes.status, 200);
+    const sarifJson = await sarifRes.json();
+    assert.equal(sarifJson.version, "2.1.0");
+    assert.equal(sarifJson.runs[0].tool.driver.name, "ProofRun");
+
+    const badgeRes = await fetch(`${base}/runs/${encodeURIComponent(auditRes.runId)}/badge.svg`);
+    assert.equal(badgeRes.status, 200);
+    const badgeSvg = await badgeRes.text();
+    assert.match(badgeSvg, /<svg /);
+    assert.match(badgeSvg, /Soluni/);
+
     const receiptRes = await fetch(`${base}/runs/${encodeURIComponent(auditRes.runId)}/receipt.json`);
     assert.equal(receiptRes.status, 200);
     const receipt = await receiptRes.json();
