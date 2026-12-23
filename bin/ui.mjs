@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promi
 import { basename, join, resolve } from "node:path";
 import { renderAnnotatedDefectPng } from "./annotate.mjs";
 import { computeHealthScore, runSiteAudit } from "./audit.mjs";
+import { renderProofBadgeSvg } from "./badge.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
@@ -16,6 +17,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
+import { buildSarifReport } from "./sarif.mjs";
 import { setupAiIntegrations } from "./setup-ai.mjs";
 
 const FIX_PROMPT_TOOLS = ["universal", "lovable", "v0", "cursor", "claude-code"];
@@ -2764,17 +2766,41 @@ export async function createUiServer({
         }
       }
 
+      const loadRunManifest = async (runId) => {
+        const runDir = join(runsDir, runId);
+        for (const candidate of ["audit.json", "compare.json"]) {
+          try {
+            return JSON.parse(await readFile(join(runDir, candidate), "utf8"));
+          } catch {}
+        }
+        return null;
+      };
+
+      const badgeMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/badge\.svg$/.exec(pathname);
+      if (req.method === "GET" && badgeMatch) {
+        const [, runId] = badgeMatch;
+        const manifest = await loadRunManifest(runId);
+        if (!manifest) {
+          return sendJson(res, 404, { error: "Run manifest not found" });
+        }
+        const safeId = basename(runId);
+        const reqLabel = reqUrl.searchParams.get("label") || null;
+        const reqStyle = reqUrl.searchParams.get("style") === "flat-square" ? "flat-square" : "flat";
+        const svg = renderProofBadgeSvg(manifest, { label: reqLabel, style: reqStyle });
+        res.writeHead(200, {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Content-Disposition": `inline; filename="${safeId}-badge.svg"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        });
+        res.end(svg);
+        return;
+      }
+
       const receiptMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/receipt\.json$/.exec(pathname);
       if (req.method === "GET" && receiptMatch) {
         const [, runId] = receiptMatch;
-        const runDir = join(runsDir, runId);
-        let manifest = null;
-        for (const candidate of ["audit.json", "compare.json"]) {
-          try {
-            manifest = JSON.parse(await readFile(join(runDir, candidate), "utf8"));
-            break;
-          } catch {}
-        }
+        const manifest = await loadRunManifest(runId);
         if (!manifest) {
           return sendJson(res, 404, { error: "Run manifest not found" });
         }
@@ -2790,21 +2816,25 @@ export async function createUiServer({
         return;
       }
 
-      const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json|svg)$/.exec(pathname);
+      const exportMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/export\.(csv|md|json|svg|sarif)$/.exec(pathname);
       if (req.method === "GET" && exportMatch) {
         const [, runId, fmt] = exportMatch;
-        const runDir = join(runsDir, runId);
-        let manifest = null;
-        for (const candidate of ["audit.json", "compare.json"]) {
-          try {
-            manifest = JSON.parse(await readFile(join(runDir, candidate), "utf8"));
-            break;
-          } catch {}
-        }
+        const manifest = await loadRunManifest(runId);
         if (!manifest) {
           return sendJson(res, 404, { error: "Run manifest not found" });
         }
         const safeId = basename(runId);
+        if (fmt === "sarif") {
+          const sarif = buildSarifReport(manifest);
+          res.writeHead(200, {
+            "Content-Type": "application/sarif+json; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${safeId}.sarif"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(JSON.stringify(sarif, null, 2) + "\n");
+          return;
+        }
         if (fmt === "svg") {
           const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
           const reqTheme = reqUrl.searchParams.get("theme") === "dark" ? "dark" : "light";
