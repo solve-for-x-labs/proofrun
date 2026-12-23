@@ -80,8 +80,10 @@ async function main(argv) {
     const brand = argv.includes("--brand") ? option("--brand", null) : null;
     const client = argv.includes("--client") ? option("--client", null) : null;
     const minScore = argv.includes("--min-score") ? Number(option("--min-score", null)) : null;
+    const viewports = argv.includes("--viewports") ? option("--viewports", null) : null;
+    const receipt = argv.includes("--receipt");
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
@@ -136,7 +138,7 @@ async function main(argv) {
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nJSON: ${res.jsonPath}\n`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nJSON: ${res.jsonPath}\n`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);

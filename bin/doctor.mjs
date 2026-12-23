@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { findSystemBrowser } from "./cdp.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig } from "./config.mjs";
+import { detectWebhookFormat } from "./notify.mjs";
 
 const exec = promisify(execFile);
 
@@ -85,9 +86,13 @@ export async function runDoctor({
         : 1;
       const toolLabel = loaded.config.targetTool || "universal";
       const brandLabel = [loaded.config.brand, loaded.config.client].filter(Boolean).join(" · ");
+      const viewportCount = Array.isArray(loaded.config.viewports) ? loaded.config.viewports.length : 0;
+      const webhookFormat = loaded.config.webhookUrl ? detectWebhookFormat(loaded.config.webhookUrl) : null;
       const gateTokens = [
         typeof loaded.config.minScore === "number" ? `minScore ${loaded.config.minScore}` : null,
         typeof loaded.config.maxScoreDrop === "number" ? `maxDrop ${loaded.config.maxScoreDrop}` : null,
+        viewportCount > 0 ? (isKo ? `뷰포트 ${viewportCount}개` : `${viewportCount} viewports`) : null,
+        webhookFormat ? `webhook:${webhookFormat}` : null,
         loaded.config.sarif ? "sarif" : null,
         loaded.config.receipt ? "receipt" : null
       ].filter(Boolean);

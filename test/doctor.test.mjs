@@ -109,3 +109,22 @@ test("CLI `proofrun doctor --json` outputs valid JSON", async () => {
   assert.ok(Array.isArray(parsed.checks));
   assert.ok(parsed.checks.some((c) => c.id === "config"));
 });
+
+test("runDoctor surfaces configured viewports and redacted webhook provider without leaking secret URLs", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-vw-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: "http://127.0.0.1:3000",
+      viewports: ["mobile:375x812", "tablet:768x1024", "desktop:1440x900"],
+      webhookUrl: "https://hooks.slack.com/services/T000/B000/SECRET_TOKEN"
+    }), "utf8");
+    const report = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfg = report.checks.find((c) => c.id === "config");
+    assert.equal(cfg?.status, "PASS");
+    assert.match(cfg?.detail ?? "", /3 viewports/);
+    assert.match(cfg?.detail ?? "", /webhook:slack/);
+    assert.doesNotMatch(cfg?.detail ?? "", /SECRET_TOKEN/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

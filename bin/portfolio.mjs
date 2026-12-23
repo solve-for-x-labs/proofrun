@@ -193,6 +193,32 @@ export function renderPortfolioHtml(report, { lang = "ko" } = {}) {
 `;
 }
 
+export function renderPortfolioMarkdown(report, { lang = "ko" } = {}) {
+  const isKo = lang !== "en";
+  const title = report?.title || `${report?.brand || "ProofRun"} QA Portfolio`;
+  const lines = [
+    `### ${title} — \`${report.verdict}\` · ${report.averageScore}/100 (${report.overallGrade})`,
+    "",
+    `- ${isKo ? "브랜드" : "Brand"}: \`${report.brand || "ProofRun"}\``,
+    `- ${isKo ? "통과율" : "Pass Rate"}: \`${report.passRate}%\` (${report.passCount}/${report.projectCount})`,
+    `- ${isKo ? "SHA-256 영수증 검증" : "Verified Receipts"}: \`${report.verifiedReceiptsCount}/${report.projectCount}\``,
+    "",
+    isKo
+      ? "| 클라이언트 / 대상 | 판정 | 건강 점수 | 이슈 | 승인 영수증 |"
+      : "| Client / Target | Verdict | Health Score | Issues | Receipt |",
+    "| --- | --- | --- | --- | --- |"
+  ];
+  for (const p of report.projects ?? []) {
+    const delta = p.scoreDelta !== null ? ` (${p.scoreDelta >= 0 ? "+" : ""}${p.scoreDelta})` : "";
+    const receiptCell = p.receiptStatus === "VERIFIED"
+      ? `VERIFIED (\`${String(p.receiptDigest || "").slice(0, 8)}\`)`
+      : p.receiptStatus;
+    lines.push(`| ${p.client} (\`${p.target}\`) | \`${p.verdict}\` | ${p.healthScore}/100 (${p.grade})${delta} | ${p.totalIssues} | ${receiptCell} |`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
 export async function generatePortfolioFromPaths(inputPaths, {
   outDir = null,
   brand = null,
@@ -215,17 +241,21 @@ export async function generatePortfolioFromPaths(inputPaths, {
 
   const report = buildPortfolioReport(entries, { brand, title, lang });
   const html = renderPortfolioHtml(report, { lang });
+  const markdown = renderPortfolioMarkdown(report, { lang });
   let jsonPath = null;
   let htmlPath = null;
+  let markdownPath = null;
   if (outDir) {
     const absOut = resolve(outDir);
     await mkdir(absOut, { recursive: true });
     jsonPath = join(absOut, "portfolio.json");
     htmlPath = join(absOut, "portfolio.html");
+    markdownPath = join(absOut, "portfolio.md");
     await Promise.all([
       writeFile(jsonPath, JSON.stringify(report, null, 2) + "\n", "utf8"),
-      writeFile(htmlPath, html, "utf8")
+      writeFile(htmlPath, html, "utf8"),
+      writeFile(markdownPath, markdown, "utf8")
     ]);
   }
-  return { report, html, jsonPath, htmlPath };
+  return { report, html, markdown, jsonPath, htmlPath, markdownPath };
 }

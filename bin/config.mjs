@@ -269,6 +269,8 @@ export async function initProofRunConfig({
   brand = null,
   client = null,
   minScore = null,
+  viewports = null,
+  receipt = false,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -299,14 +301,16 @@ export async function initProofRunConfig({
     targetTool,
     ...(brand ? { brand } : {}),
     ...(client ? { client } : {}),
-    ...(minScore !== null && minScore !== undefined && minScore !== "" ? { minScore: Number(minScore) } : {})
+    ...(minScore !== null && minScore !== undefined && minScore !== "" ? { minScore: Number(minScore) } : {}),
+    ...(viewports !== null && viewports !== undefined && viewports !== "" ? { viewports } : {}),
+    ...(receipt ? { receipt: true } : {})
   };
 
-  validateProofRunConfig(payload);
-  await writeFile(targetPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+  const normalized = validateProofRunConfig(payload);
+  await writeFile(targetPath, JSON.stringify(normalized, null, 2) + "\n", "utf8");
   return {
     configPath: targetPath,
     framework: detected.framework,
-    config: payload
+    config: normalized
   };
 }

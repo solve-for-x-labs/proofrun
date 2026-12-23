@@ -808,11 +808,12 @@ export function buildPortfolioReport(
 ): PortfolioReport;
 
 export function renderPortfolioHtml(report: PortfolioReport, options?: { lang?: Lang }): string;
+export function renderPortfolioMarkdown(report: PortfolioReport, options?: { lang?: Lang }): string;
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],
   options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang }
-): Promise<{ report: PortfolioReport; html: string; jsonPath: string | null; htmlPath: string | null }>;
+): Promise<{ report: PortfolioReport; html: string; markdown: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];

@@ -103,13 +103,15 @@ test("CLI `proofrun init` scaffolds proofrun.config.json and prevents accidental
       /Config already exists/
     );
 
-    const second = await exec("node", [CLI, "init", "--repo", dir, "--url", "http://localhost:4000", "--brand", "Soluni", "--client", "Acme Corp", "--min-score", "90", "--force"]);
+    const second = await exec("node", [CLI, "init", "--repo", dir, "--url", "http://localhost:4000", "--brand", "Soluni", "--client", "Acme Corp", "--min-score", "90", "--viewports", "mobile:375x812,tablet:768x1024", "--receipt", "--force"]);
     assert.match(second.stdout, /http:\/\/localhost:4000/);
     const overwritten = JSON.parse(await readFile(join(dir, DEFAULT_CONFIG_FILENAME), "utf8"));
     assert.equal(overwritten.url, "http://localhost:4000");
     assert.equal(overwritten.brand, "Soluni");
     assert.equal(overwritten.client, "Acme Corp");
     assert.equal(overwritten.minScore, 90);
+    assert.deepEqual(overwritten.viewports, ["mobile:375x812", "tablet:768x1024"]);
+    assert.equal(overwritten.receipt, true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
