@@ -630,3 +630,31 @@ test("proofrun ui /api/compare honors proofrun.config.json defaults (beforeUrl, 
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui /api/check honors proofrun.config.json url and viewports defaults", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-chk-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://example.local/",
+    viewports: ["mobile:375x812", "tablet:768x1024", "desktop:1440x900"]
+  }), "utf8");
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const chkRes = await (await fetch(`${base}/api/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ lang: "en" })
+    })).json();
+    assert.equal(chkRes.verdict, "PASS");
+    assert.match(chkRes.runId ?? "", /^check-/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

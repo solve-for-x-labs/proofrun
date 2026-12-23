@@ -158,8 +158,8 @@ export async function runDoctor({
       id: "core-zero-dep",
       status: nodeOk ? "PASS" : "FAIL",
       detail: isKo
-        ? "설치 없이 바로 실행 가능: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
-        : "Zero-dependency commands ready: init, ui, audit, compare, baseline, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
       remedy: null
     },
     configCheck,
