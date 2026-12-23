@@ -140,7 +140,7 @@ async function main(argv) {
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nJSON: ${res.jsonPath}\n`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);
@@ -445,17 +445,24 @@ async function main(argv) {
       }
     }
     const manifest = JSON.parse(await readFile(input, "utf8"));
+    const isPortfolio = manifest?.kind === "proofrun-portfolio-rollup";
     const isSiteAudit = manifest?.kind === "proofrun-site-audit";
     let imageUrls = null;
-    if (attach && !argv.includes("--post")) {
+    if (attach && !argv.includes("--post") && !isPortfolio) {
       const uploaded = isSiteAudit
         ? await auditModule.uploadAuditPrVisualAssets({ manifest, auditPath: input, repo, pr: prNum, assetTag })
         : await module.uploadPrVisualAssets({ manifest, comparePath: input, repo, pr: prNum, assetTag });
       imageUrls = uploaded.imageUrls;
     }
-    const markdown = isSiteAudit
-      ? auditModule.buildAuditPrMarkdown(manifest, { lang, imageUrls })
-      : module.buildPrCommentMarkdown(manifest, { lang, imageUrls });
+    let markdown;
+    if (isPortfolio) {
+      const { renderPortfolioMarkdown } = await import("./portfolio.mjs");
+      markdown = `<!-- proofrun-pr-comment -->\n${renderPortfolioMarkdown(manifest, { lang })}`;
+    } else {
+      markdown = isSiteAudit
+        ? auditModule.buildAuditPrMarkdown(manifest, { lang, imageUrls })
+        : module.buildPrCommentMarkdown(manifest, { lang, imageUrls });
+    }
     if (argv.includes("--post")) {
       const posted = await module.postPrComment({
         repo,

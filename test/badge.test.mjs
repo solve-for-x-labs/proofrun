@@ -81,3 +81,23 @@ test("CLI `proofrun badge` writes badge.svg from audit.json and supports stdout 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-portfolio-rollup manifests", () => {
+  const portfolioManifest = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    verdict: "PASS",
+    averageScore: 94,
+    overallGrade: "A",
+    projectCount: 2,
+    passCount: 2
+  };
+  const metrics = resolveBadgeMetrics(portfolioManifest);
+  assert.equal(metrics.value, "94/100 A");
+  assert.equal(metrics.color, "#047857");
+  assert.equal(metrics.verdict, "PASS");
+
+  const svg = renderProofBadgeSvg(portfolioManifest);
+  assert.match(svg, /Soluni/);
+  assert.match(svg, /94\/100 A/);
+});
