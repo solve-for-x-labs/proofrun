@@ -21,6 +21,70 @@ export const DEFAULT_SURFACES = [
   { id: "mobile", labelKo: "모바일", labelEn: "Mobile", viewport: { width: 390, height: 844 } }
 ];
 
+const MAX_VIEWPORTS = 8;
+
+export function normalizeViewportSurfaces(viewports, { mobile = true } = {}) {
+  if (viewports === undefined || viewports === null || viewports === "") {
+    return mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  }
+  const rawItems = Array.isArray(viewports)
+    ? viewports
+    : (typeof viewports === "string" ? viewports.split(",").map((v) => v.trim()).filter(Boolean) : null);
+  if (!rawItems) {
+    throw new Error("Invalid viewports: expected comma-separated string or array.");
+  }
+  if (rawItems.length === 0) {
+    return mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  }
+  if (rawItems.length > MAX_VIEWPORTS) {
+    throw new Error(`Too many viewports (max ${MAX_VIEWPORTS}).`);
+  }
+
+  const seenIds = new Set();
+  const surfaces = [];
+  for (const item of rawItems) {
+    let rawId = "";
+    let width;
+    let height;
+    if (typeof item === "string") {
+      const m = /^(?:([a-zA-Z0-9_-]+):)?(\d+)[x×](\d+)$/i.exec(item.trim());
+      if (!m) {
+        throw new Error(`Invalid viewport "${item}". Expected "<WxH>" or "<name>:<WxH>" (e.g. "tablet:768x1024").`);
+      }
+      width = Number(m[2]);
+      height = Number(m[3]);
+      rawId = (m[1] || `${width}x${height}`).toLowerCase();
+    } else if (item && typeof item === "object") {
+      const vp = item.viewport && typeof item.viewport === "object" ? item.viewport : item;
+      width = Number(vp.width);
+      height = Number(vp.height);
+      rawId = String(item.id || `${width}x${height}`).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+    } else {
+      throw new Error("Invalid viewport entry.");
+    }
+    if (!Number.isInteger(width) || width < 240 || width > 3840) {
+      throw new Error(`Invalid viewport width ${width}: must be an integer between 240 and 3840.`);
+    }
+    if (!Number.isInteger(height) || height < 240 || height > 4320) {
+      throw new Error(`Invalid viewport height ${height}: must be an integer between 240 and 4320.`);
+    }
+    let id = rawId || `${width}x${height}`;
+    if (seenIds.has(id)) {
+      let n = 2;
+      while (seenIds.has(`${id}-${n}`)) n += 1;
+      id = `${id}-${n}`;
+    }
+    seenIds.add(id);
+    surfaces.push({
+      id,
+      labelKo: `${id} (${width}×${height})`,
+      labelEn: `${id} (${width}x${height})`,
+      viewport: { width, height }
+    });
+  }
+  return surfaces;
+}
+
 export const CLS_THRESHOLD = 0.1;
 export const HEAVY_ASSET_BYTES = 500_000;
 
@@ -1527,6 +1591,7 @@ export async function captureVisualBaseline(rawUrl, {
   extraHeaders = null,
   headers = null,
   cookies = [],
+  viewports = null,
   launcher = null,
   browserPath = null
 } = {}) {
@@ -1553,7 +1618,7 @@ export async function captureVisualBaseline(rawUrl, {
   const chromium = await resolvedBrowser.launcher();
   const browser = await chromium.launch({ headless: true });
 
-  const targets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const targets = normalizeViewportSurfaces(viewports, { mobile });
   const surfaces = [];
   try {
     for (const s of targets) {
@@ -1978,6 +2043,7 @@ export async function runVisualCompare({
   extraHeaders = null,
   headers = null,
   cookies = [],
+  viewports = null,
   launcher = null,
   browserPath = null,
   writeRepoEvidence = true
@@ -2018,7 +2084,7 @@ export async function runVisualCompare({
   const chromium = await resolvedBrowser.launcher();
   const browser = await chromium.launch({ headless: true });
 
-  const targets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const targets = normalizeViewportSurfaces(viewports, { mobile });
   const surfaceResults = [];
 
   try {

@@ -20,6 +20,7 @@ import {
   collectSurfaceIssues,
   PR_COMMENT_MARKER,
   normalizeClickSelectors,
+  normalizeViewportSurfaces,
   normalizeColorScheme,
   normalizeCookies,
   normalizeExtraHeaders,
@@ -947,6 +948,7 @@ export async function runSiteAudit({
   repo = process.cwd(),
   outDir = null,
   mobile = true,
+  viewports = null,
   fullPage = false,
   channelTolerance = 10,
   maxDiffRatio = null,
@@ -1008,7 +1010,7 @@ export async function runSiteAudit({
 
   const initialRoutes = routes ? normalizeRoutes(routes) : [new URL(validAfterUrl).pathname || "/"];
   const routeList = [...initialRoutes];
-  const baseTargets = mobile ? DEFAULT_SURFACES : [DEFAULT_SURFACES[0]];
+  const baseTargets = normalizeViewportSurfaces(viewports, { mobile });
   const multiTheme = resolvedThemes.length > 1;
   const targets = [];
   for (const theme of resolvedThemes) {

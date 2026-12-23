@@ -407,6 +407,7 @@ export interface SiteAuditOptions {
   repo?: string;
   outDir?: string | null;
   mobile?: boolean;
+  viewports?: string | string[] | null;
   fullPage?: boolean;
   channelTolerance?: number;
   maxDiffRatio?: number | null;
@@ -487,6 +488,7 @@ export interface ProofRunConfig {
   brand?: string;
   client?: string;
   mobile?: boolean;
+  viewports?: string | string[] | null;
   fullPage?: boolean;
   freezeAnimations?: boolean;
   ignoreAntialiasing?: boolean;
@@ -812,5 +814,6 @@ export function generatePortfolioFromPaths(
   options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang }
 ): Promise<{ report: PortfolioReport; html: string; jsonPath: string | null; htmlPath: string | null }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
+export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;

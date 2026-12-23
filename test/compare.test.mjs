@@ -13,6 +13,7 @@ import {
   captureVisualBaseline,
   classifyDeadLinkHref,
   collectSurfaceIssues,
+  normalizeViewportSurfaces,
   computeClsFromEntries,
   computeWcagContrast,
   compositeRgba,
@@ -1154,4 +1155,22 @@ test("postPrComment upserts existing <!-- proofrun-pr-comment --> in-place and r
   assert.equal(noStickyRes.updated, false);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "pr");
+});
+
+test("normalizeViewportSurfaces parses custom breakpoint matrices and rejects out-of-bounds dimensions", () => {
+  const defaultTwo = normalizeViewportSurfaces(null, { mobile: true });
+  assert.deepEqual(defaultTwo.map((s) => s.id), ["desktop", "mobile"]);
+
+  const desktopOnly = normalizeViewportSurfaces(null, { mobile: false });
+  assert.deepEqual(desktopOnly.map((s) => s.id), ["desktop"]);
+
+  const matrix = normalizeViewportSurfaces("mobile:375x812,tablet:768x1024,1440x900");
+  assert.deepEqual(matrix.map((s) => [s.id, s.viewport.width, s.viewport.height]), [
+    ["mobile", 375, 812],
+    ["tablet", 768, 1024],
+    ["1440x900", 1440, 900]
+  ]);
+
+  assert.throws(() => normalizeViewportSurfaces("100x800"), /width/i);
+  assert.throws(() => normalizeViewportSurfaces("bad-spec"), /Invalid viewport/i);
 });

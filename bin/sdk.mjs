@@ -18,7 +18,7 @@ import { PROOFRUN_SARIF_RULES, buildSarifReport, generateSarifFromFile } from ".
 import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "./card.mjs";
-import { buildPrCommentMarkdown, captureVisualBaseline, runVisualCompare } from "./compare.mjs";
+import { buildPrCommentMarkdown, captureVisualBaseline, normalizeViewportSurfaces, runVisualCompare } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
 import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFixPrompt } from "./watch.mjs";
@@ -275,6 +275,7 @@ export {
   writeLiveFixPrompt,
   runVisualCompare as compareUrls,
   captureVisualBaseline as captureBaseline,
+  normalizeViewportSurfaces,
   runSiteAudit as auditSite,
   buildFixPrompt as compileFixPrompt,
   normalizeTargetTool,
