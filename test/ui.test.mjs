@@ -556,3 +556,45 @@ test("CLI `proofrun verify-receipt` exits 0 for valid receipt and 3 for tampered
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui /api/audit honors proofrun.config.json gates (minScore, receipt, sarif, brand, client) and surfaces artifact paths", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-cfg-gates-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://example.local",
+    brand: "Soluni",
+    client: "BetaCorp",
+    minScore: 95,
+    sarif: true,
+    receipt: true
+  }), "utf8");
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({
+        afterUrl: "https://example.local",
+        mobile: false,
+        lang: "en"
+      })
+    })).json();
+    assert.equal(auditRes.verdict, "PASS");
+    assert.equal(auditRes.minScore, 95);
+    assert.equal(auditRes.gatePassed, true);
+    assert.deepEqual(auditRes.branding, { brand: "Soluni", client: "BetaCorp" });
+    assert.match(auditRes.sarifPath ?? "", /results\.sarif$/);
+    assert.match(auditRes.receiptPath ?? "", /signoff\.json$/);
+    assert.match(auditRes.badgePath ?? "", /badge\.svg$/);
+    assert.match(auditRes.cardPath ?? "", /qa-card\.svg$/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
