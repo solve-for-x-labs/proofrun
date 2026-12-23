@@ -10,9 +10,13 @@ import {
   auditSite,
   buildAuditScoreTrend,
   buildSignOffReceipt,
+  checkUrl,
   compileFixPrompt,
   diffPng,
+  formatDoctorReport,
   inspectPng,
+  runDoctor,
+  validateCheckUrl,
   validateProofBundle,
   verifySignOffReceipt
 } from "../bin/sdk.mjs";
@@ -223,5 +227,20 @@ export { check };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("SDK exports checkUrl, validateCheckUrl, runDoctor, and formatDoctorReport", async () => {
+  assert.equal(typeof checkUrl, "function");
+  assert.equal(validateCheckUrl("https://example.com"), "https://example.com/");
+  assert.throws(() => validateCheckUrl("ftp://example.com"), /Unsupported URL protocol/);
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-sdk-doctor-"));
+  try {
+    const report = await runDoctor({ repo: dir, lang: "en" });
+    assert.equal(report.kind, "proofrun-doctor");
+    const text = formatDoctorReport(report);
+    assert.match(text, /ProofRun Environment Doctor/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

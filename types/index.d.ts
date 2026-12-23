@@ -820,3 +820,48 @@ export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackC
 export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;
+
+export interface DoctorCheckItem {
+  id: string;
+  label: string;
+  status: "PASS" | "WARN" | "FAIL";
+  detail: string;
+}
+
+export interface DoctorReport {
+  schemaVersion: string;
+  kind: "proofrun-doctor";
+  repo: string;
+  ok: boolean;
+  checks: DoctorCheckItem[];
+}
+
+export function validateCheckUrl(rawUrl: string): string;
+export function checkUrl(
+  rawUrl: string,
+  options?: {
+    outDir?: string | null;
+    repo?: string;
+    mobile?: boolean;
+    viewports?: string | string[] | null;
+    lang?: Lang;
+    timeoutMs?: number;
+    waitMs?: number;
+    launcher?: unknown;
+  }
+): Promise<{
+  manifest: Record<string, unknown>;
+  evidencePath: string;
+  reportPath: string;
+  summaryPath: string;
+  verdict: Verdict;
+  counts: Record<string, unknown>;
+}>;
+export function runDoctor(options?: {
+  repo?: string;
+  configPath?: string | null;
+  checkUrl?: boolean;
+  targetUrl?: string | null;
+  lang?: Lang;
+}): Promise<DoctorReport>;
+export function formatDoctorReport(report: DoctorReport): string;
