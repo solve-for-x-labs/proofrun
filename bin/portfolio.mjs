@@ -7,6 +7,7 @@ import { renderProofBadgeSvg } from "./badge.mjs";
 import { extractCardMetrics, renderShareableQaCardSvg } from "./card.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
+import { buildSarifReport } from "./sarif.mjs";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -226,6 +227,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
   brand = null,
   title = null,
   lang = "ko",
+  sarif = false,
   webhookUrl = null,
   notifyOn = "fail",
   fetchImpl = globalThis.fetch
@@ -249,11 +251,13 @@ export async function generatePortfolioFromPaths(inputPaths, {
   const markdown = renderPortfolioMarkdown(report, { lang });
   const cardSvg = renderShareableQaCardSvg(report, { lang, brand: report.brand });
   const badgeSvg = renderProofBadgeSvg(report, { label: report.brand });
+  const sarifReport = sarif ? buildSarifReport(report) : null;
   let jsonPath = null;
   let htmlPath = null;
   let markdownPath = null;
   let cardPath = null;
   let badgePath = null;
+  let sarifPath = null;
   if (outDir) {
     const absOut = resolve(outDir);
     await mkdir(absOut, { recursive: true });
@@ -262,17 +266,22 @@ export async function generatePortfolioFromPaths(inputPaths, {
     markdownPath = join(absOut, "portfolio.md");
     cardPath = join(absOut, "portfolio-card.svg");
     badgePath = join(absOut, "portfolio-badge.svg");
-    await Promise.all([
+    const writes = [
       writeFile(jsonPath, JSON.stringify(report, null, 2) + "\n", "utf8"),
       writeFile(htmlPath, html, "utf8"),
       writeFile(markdownPath, markdown, "utf8"),
       writeFile(cardPath, cardSvg, "utf8"),
       writeFile(badgePath, badgeSvg, "utf8")
-    ]);
+    ];
+    if (sarifReport) {
+      sarifPath = join(absOut, "portfolio.sarif");
+      writes.push(writeFile(sarifPath, JSON.stringify(sarifReport, null, 2) + "\n", "utf8"));
+    }
+    await Promise.all(writes);
   }
   let notification = null;
   if (webhookUrl) {
     notification = await sendWebhookNotification(report, { webhookUrl, notifyOn, lang, fetchImpl });
   }
-  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(notification ? { notification } : {}) };
+  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(sarifPath ? { sarifPath } : {}), ...(notification ? { notification } : {}) };
 }

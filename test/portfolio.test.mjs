@@ -97,7 +97,7 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     await writeFile(join(dirA, "signoff.json"), JSON.stringify(buildSignOffReceipt({ ...auditA, runId: "a1" })), "utf8");
     await writeFile(join(dirB, "audit.json"), JSON.stringify(auditB), "utf8");
 
-    const cliRes = await exec("node", [CLI, "portfolio", dirA, dirB, "--out", outDir, "--brand", "Soluni", "--json"]);
+    const cliRes = await exec("node", [CLI, "portfolio", dirA, dirB, "--out", outDir, "--brand", "Soluni", "--sarif", "--json"]);
     const parsed = JSON.parse(cliRes.stdout);
     assert.equal(parsed.verdict, "PASS");
     assert.equal(parsed.projectCount, 2);
@@ -108,7 +108,10 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     const md = await readFile(join(outDir, "portfolio.md"), "utf8");
     const cardSvg = await readFile(join(outDir, "portfolio-card.svg"), "utf8");
     const badgeSvg = await readFile(join(outDir, "portfolio-badge.svg"), "utf8");
+    const sarifOut = JSON.parse(await readFile(join(outDir, "portfolio.sarif"), "utf8"));
     const jsonOut = JSON.parse(await readFile(join(outDir, "portfolio.json"), "utf8"));
+    assert.equal(sarifOut.version, "2.1.0");
+    assert.equal(sarifOut.runs[0].results.length, 0);
     assert.match(html, /Client A/);
     assert.match(html, /Client B/);
     assert.match(cardSvg, /<svg[^>]*viewBox="0 0 1200 630"/);

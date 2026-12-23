@@ -171,6 +171,20 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     level: "warning",
     shortDescription: "Page <title> still uses default framework boilerplate.",
     help: "Replace the scaffold title with your product or page title."
+  },
+  "portfolio-project-fail": {
+    id: "proofrun/portfolio-project-fail",
+    name: "PortfolioProjectFailed",
+    level: "error",
+    shortDescription: "A client project in the ProofRun portfolio rollup failed its visual or QA audit.",
+    help: "Inspect the project's audit scorecard and fix all blocking issues."
+  },
+  "invalid-receipt": {
+    id: "proofrun/invalid-receipt",
+    name: "InvalidSignOffReceipt",
+    level: "error",
+    shortDescription: "Attached PBP v1 SHA-256 sign-off receipt failed cryptographic integrity verification.",
+    help: "Re-run the audit with --receipt to regenerate a valid tamper-evident signoff.json."
   }
 });
 
@@ -208,19 +222,23 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
   const ruleMap = new Map();
   const results = [];
 
+  const registerRule = (rule) => {
+    if (!ruleMap.has(rule.id)) {
+      ruleMap.set(rule.id, {
+        id: rule.id,
+        name: rule.name,
+        shortDescription: { text: rule.shortDescription },
+        help: { text: rule.help },
+        defaultConfiguration: { level: rule.level }
+      });
+    }
+  };
+
   const recordSurfaceIssues = (surface, routePath, targetUrl) => {
     const uri = toSarifUri(baseUri ?? routePath ?? targetUrl);
     for (const issue of surface?.issues ?? []) {
       const rule = resolveRule(issue.kind);
-      if (!ruleMap.has(rule.id)) {
-        ruleMap.set(rule.id, {
-          id: rule.id,
-          name: rule.name,
-          shortDescription: { text: rule.shortDescription },
-          help: { text: rule.help },
-          defaultConfiguration: { level: rule.level }
-        });
-      }
+      registerRule(rule);
       const title = issue.titleEn || issue.titleKo || issue.kind;
       const msg = issue.raw ? `[${surface.id}] ${title}: ${issue.raw}` : `[${surface.id}] ${title}`;
       results.push({
@@ -247,7 +265,34 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
     }
   };
 
-  if (Array.isArray(manifest.routes)) {
+  if (manifest.kind === "proofrun-portfolio-rollup" && Array.isArray(manifest.projects)) {
+    const pushPortfolioFinding = (ruleKey, p, text) => {
+      const rule = resolveRule(ruleKey);
+      registerRule(rule);
+      results.push({
+        ruleId: rule.id,
+        level: rule.level,
+        message: { text },
+        locations: [{ physicalLocation: { artifactLocation: { uri: toSarifUri(baseUri ?? p.sourcePath ?? p.target), uriBaseId: "%SRCROOT%" } } }],
+        properties: {
+          client: p.client,
+          url: p.target,
+          healthScore: p.healthScore,
+          grade: p.grade,
+          totalIssues: p.totalIssues,
+          receiptStatus: p.receiptStatus
+        }
+      });
+    };
+    for (const p of manifest.projects) {
+      if (p.verdict !== "PASS") {
+        pushPortfolioFinding("portfolio-project-fail", p, `[${p.client}] ${p.verdict} (${p.healthScore}/100 ${p.grade}, ${p.totalIssues} issues)`);
+      }
+      if (p.receiptStatus === "INVALID") {
+        pushPortfolioFinding("invalid-receipt", p, `[${p.client}] Invalid PBP v1 SHA-256 sign-off receipt`);
+      }
+    }
+  } else if (Array.isArray(manifest.routes)) {
     for (const route of manifest.routes) {
       for (const surface of route.surfaces ?? []) {
         recordSurfaceIssues(surface, route.route, route.afterUrl ?? manifest.afterOrigin);

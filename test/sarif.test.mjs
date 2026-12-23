@@ -210,3 +210,21 @@ test("computeAuditScoreDelta and runSiteAudit enforce --max-score-drop and write
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("buildSarifReport maps proofrun-portfolio-rollup failing projects and invalid receipts into SARIF 2.1.0", () => {
+  const portfolioManifest = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    verdict: "FAIL",
+    projects: [
+      { client: "Client A", target: "https://a.example.com", verdict: "PASS", healthScore: 98, grade: "A", totalIssues: 0, receiptStatus: "VERIFIED" },
+      { client: "Client B", target: "https://b.example.com", verdict: "FAIL", healthScore: 72, grade: "C", totalIssues: 3, receiptStatus: "INVALID" }
+    ]
+  };
+  const sarif = buildSarifReport(portfolioManifest, { toolVersion: "2.0.0" });
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].results.length, 2);
+  assert.equal(sarif.runs[0].results[0].ruleId, "proofrun/portfolio-project-fail");
+  assert.equal(sarif.runs[0].results[1].ruleId, "proofrun/invalid-receipt");
+  assert.equal(sarif.runs[0].results[1].level, "error");
+});
