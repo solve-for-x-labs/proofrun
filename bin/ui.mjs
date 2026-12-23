@@ -831,6 +831,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent;
       color: var(--ink-2); border-radius: 7px; padding: 5px 11px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      transition: none;
     }
     .seg-btn[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-pill); }
 
@@ -2903,9 +2904,13 @@ export async function createUiServer({
       if (req.method === "POST" && pathname === "/api/check") {
         const body = await readJsonBody(req);
         const runLang = body.lang === "en" ? "en" : "ko";
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
         let validUrl;
         try {
-          validUrl = validateCheckUrl(body.url);
+          validUrl = validateCheckUrl(body.url || projectCfg.afterUrl || projectCfg.url);
         } catch (err) {
           return sendJson(res, 400, {
             error: err.message,
@@ -2918,7 +2923,8 @@ export async function createUiServer({
           const result = await runUrlCheck(validUrl, {
             outDir,
             repo: absRepo,
-            mobile: body.mobile !== false,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== undefined ? projectCfg.mobile : true),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
             lang: runLang,
             launcher
           });
