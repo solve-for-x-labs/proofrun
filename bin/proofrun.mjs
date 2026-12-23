@@ -114,7 +114,7 @@ async function main(argv) {
   if (argv[0] === "portfolio") {
     const { generatePortfolioFromPaths } = await import("./portfolio.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo", "--webhook", "--notify-on"]);
+    const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo", "--min-score", "--webhook", "--notify-on"]);
     const paths = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -132,16 +132,18 @@ async function main(argv) {
     const brand = argv.includes("--brand") ? option("--brand", null) : null;
     const title = argv.includes("--title") ? option("--title", null) : null;
     const lang = option("--lang", "ko");
+    const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : null;
+    const receipt = argv.includes("--receipt");
     const sarif = argv.includes("--sarif");
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : null;
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : "fail";
-    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, sarif, webhookUrl, notifyOn });
+    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, minScore, receipt, sarif, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.report, null, 2) + "\n");
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);

@@ -5,6 +5,13 @@ import { createHash, timingSafeEqual } from "node:crypto";
  */
 export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
   const verdict = payload?.verdict || "PASS";
+  const resolvedScore = typeof payload?.healthScore === "number"
+    ? payload.healthScore
+    : (typeof payload?.averageScore === "number" ? payload.averageScore : null);
+  const resolvedGrade = typeof payload?.grade === "string"
+    ? payload.grade
+    : (typeof payload?.overallGrade === "string" ? payload.overallGrade : null);
+  const resolvedBranding = payload?.branding || (payload?.brand ? { brand: payload.brand } : null);
   const core = {
     schemaVersion: "1.0",
     protocol: "pbp/1.0",
@@ -12,10 +19,10 @@ export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
     verdict,
     status: verdict === "PASS" ? "PASSED" : "FAILED",
     runId: payload?.runId || null,
-    target: payload?.afterUrl || payload?.afterOrigin || null,
-    ...(typeof payload?.healthScore === "number" ? { healthScore: payload.healthScore } : {}),
-    ...(typeof payload?.grade === "string" ? { grade: payload.grade } : {}),
-    ...(payload?.branding ? { branding: payload.branding } : {}),
+    target: payload?.afterUrl || payload?.afterOrigin || payload?.title || null,
+    ...(resolvedScore !== null ? { healthScore: resolvedScore } : {}),
+    ...(resolvedGrade !== null ? { grade: resolvedGrade } : {}),
+    ...(resolvedBranding ? { branding: resolvedBranding } : {}),
     signedAt: signedAt || new Date().toISOString()
   };
   const hex = createHash("sha256").update(JSON.stringify(core)).digest("hex");

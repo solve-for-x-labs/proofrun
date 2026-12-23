@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { extractCardMetrics, renderShareableQaCardSvg } from "./card.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
-import { verifySignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 
 function escapeHtml(value) {
@@ -31,7 +31,8 @@ export function buildPortfolioReport(entries, {
   brand = null,
   title = null,
   lang = "ko",
-  generatedAt = null
+  generatedAt = null,
+  minScore = null
 } = {}) {
   const list = Array.isArray(entries) ? entries : [];
   if (list.length === 0) {
@@ -91,7 +92,16 @@ export function buildPortfolioReport(entries, {
   const passRate = Math.round((passCount / projectCount) * 100);
   const overallGrade = gradeFromScore(averageScore);
   const finalBrand = resolvedBrand || "ProofRun";
-  const verdict = failCount === 0 && invalidReceiptsCount === 0 ? "PASS" : "FAIL";
+  let resolvedMinScore = null;
+  if (minScore !== null && minScore !== undefined && minScore !== "") {
+    const n = Number(minScore);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      throw new Error(`Invalid minScore: ${minScore}. Expected a number between 0 and 100.`);
+    }
+    resolvedMinScore = Math.round(n);
+  }
+  const gatePassed = resolvedMinScore === null ? null : averageScore >= resolvedMinScore;
+  const verdict = failCount === 0 && invalidReceiptsCount === 0 && gatePassed !== false ? "PASS" : "FAIL";
 
   return {
     schemaVersion: "1.0",
@@ -100,6 +110,7 @@ export function buildPortfolioReport(entries, {
     brand: finalBrand,
     title: title || `${finalBrand} QA Portfolio`,
     verdict,
+    ...(resolvedMinScore !== null ? { minScore: resolvedMinScore, gatePassed } : {}),
     projectCount,
     passCount,
     failCount,
@@ -227,6 +238,8 @@ export async function generatePortfolioFromPaths(inputPaths, {
   brand = null,
   title = null,
   lang = "ko",
+  minScore = null,
+  receipt = false,
   sarif = false,
   webhookUrl = null,
   notifyOn = "fail",
@@ -246,18 +259,20 @@ export async function generatePortfolioFromPaths(inputPaths, {
     entries.push({ audit, receipt, sourcePath: auditPath });
   }
 
-  const report = buildPortfolioReport(entries, { brand, title, lang });
+  const report = buildPortfolioReport(entries, { brand, title, lang, minScore });
   const html = renderPortfolioHtml(report, { lang });
   const markdown = renderPortfolioMarkdown(report, { lang });
   const cardSvg = renderShareableQaCardSvg(report, { lang, brand: report.brand });
   const badgeSvg = renderProofBadgeSvg(report, { label: report.brand });
   const sarifReport = sarif ? buildSarifReport(report) : null;
+  const receiptObj = receipt ? buildSignOffReceipt(report) : null;
   let jsonPath = null;
   let htmlPath = null;
   let markdownPath = null;
   let cardPath = null;
   let badgePath = null;
   let sarifPath = null;
+  let receiptPath = null;
   if (outDir) {
     const absOut = resolve(outDir);
     await mkdir(absOut, { recursive: true });
@@ -277,11 +292,15 @@ export async function generatePortfolioFromPaths(inputPaths, {
       sarifPath = join(absOut, "portfolio.sarif");
       writes.push(writeFile(sarifPath, JSON.stringify(sarifReport, null, 2) + "\n", "utf8"));
     }
+    if (receiptObj) {
+      receiptPath = join(absOut, "portfolio-signoff.json");
+      writes.push(writeFile(receiptPath, JSON.stringify(receiptObj, null, 2) + "\n", "utf8"));
+    }
     await Promise.all(writes);
   }
   let notification = null;
   if (webhookUrl) {
     notification = await sendWebhookNotification(report, { webhookUrl, notifyOn, lang, fetchImpl });
   }
-  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(sarifPath ? { sarifPath } : {}), ...(notification ? { notification } : {}) };
+  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(sarifPath ? { sarifPath } : {}), ...(receiptPath ? { receiptPath } : {}), ...(notification ? { notification } : {}) };
 }

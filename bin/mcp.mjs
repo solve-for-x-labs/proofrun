@@ -220,6 +220,8 @@ export const MCP_TOOLS = Object.freeze([
         brand: { type: "string", description: "Optional agency/company brand name for white-label portfolio header" },
         title: { type: "string", description: "Optional portfolio report title" },
         lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
+        minScore: { type: "number", minimum: 0, maximum: 100, description: "Optional portfolio averageScore gate threshold (0-100)" },
+        receipt: { type: "boolean", description: "Write tamper-evident SHA-256 PBP v1 portfolio-signoff.json receipt" },
         sarif: { type: "boolean", description: "Write OASIS SARIF 2.1.0 portfolio.sarif alongside portfolio.json" },
         webhookUrl: { type: "string", description: "Optional Slack, Discord, or generic webhook URL for portfolio alerts" },
         notifyOn: { type: "string", enum: ["fail", "always", "never"], description: "When to send portfolio webhook alerts (default fail)" },
@@ -547,12 +549,15 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       brand: args.brand ?? null,
       title: args.title ?? null,
       lang: args.lang === "ko" ? "ko" : "en",
+      minScore: typeof args.minScore === "number" ? args.minScore : null,
+      receipt: Boolean(args.receipt),
       sarif: Boolean(args.sarif),
       webhookUrl: args.webhookUrl ?? null,
       notifyOn: args.notifyOn ?? "fail"
     });
     return {
       verdict: res.report.verdict,
+      ...(typeof res.report.minScore === "number" ? { minScore: res.report.minScore, gatePassed: res.report.gatePassed } : {}),
       averageScore: res.report.averageScore,
       overallGrade: res.report.overallGrade,
       projectCount: res.report.projectCount,
@@ -567,6 +572,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       cardPath: res.cardPath,
       badgePath: res.badgePath,
       ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      ...(res.receiptPath ? { receiptPath: res.receiptPath } : {}),
       ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
     };
