@@ -670,3 +670,90 @@ test("proofrun ui /api/check honors proofrun.config.json url and viewports defau
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/verify-receipt verifies valid and tampered PBP v1 receipts", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-verify-"));
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://example.local", routes: ["/"], receipt: true, lang: "en" })
+    })).json();
+    assert.ok(auditRes.runId);
+    assert.ok(auditRes.receiptPath);
+
+    // Verify by runId
+    const validByRun = await (await fetch(`${base}/api/verify-receipt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ runId: auditRes.runId })
+    })).json();
+    assert.equal(validByRun.ok, true);
+    assert.equal(validByRun.status, "PASSED");
+    assert.match(validByRun.reason, /Verified SHA-256/);
+
+    // Tamper inline receipt and verify rejection
+    const receiptJson = JSON.parse(await readFile(auditRes.receiptPath, "utf8"));
+    receiptJson.healthScore = 1;
+    receiptJson.verdict = "FAIL";
+    const tamperedRes = await (await fetch(`${base}/api/verify-receipt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ receipt: receiptJson })
+    })).json();
+    assert.equal(tamperedRes.ok, false);
+    assert.match(tamperedRes.reason, /mismatch/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json branding and gates", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-portfolio-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    brand: "Soluni",
+    minScore: 80,
+    receipt: true,
+    sarif: true
+  }), "utf8");
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://client-a.local", routes: ["/"], lang: "en" })
+    })).json();
+    assert.ok(auditRes.runId);
+
+    const portRes = await (await fetch(`${base}/api/portfolio`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ runIds: [auditRes.runId], title: "Soluni Q4 Portfolio", lang: "en" })
+    })).json();
+    assert.equal(portRes.verdict, "PASS");
+    assert.equal(portRes.projectCount, 1);
+    assert.equal(portRes.gatePassed, true);
+    assert.match(portRes.htmlPath, /portfolio\.html$/);
+    assert.match(portRes.receiptPath ?? "", /portfolio-signoff\.json$/);
+    assert.match(portRes.sarifPath ?? "", /portfolio\.sarif$/);
+    const html = await readFile(portRes.htmlPath, "utf8");
+    assert.match(html, /Soluni Q4 Portfolio/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

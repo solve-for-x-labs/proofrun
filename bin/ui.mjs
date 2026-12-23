@@ -16,6 +16,7 @@ import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
+import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 import { setupAiIntegrations } from "./setup-ai.mjs";
@@ -2990,6 +2991,93 @@ export async function createUiServer({
         existing.unshift(entry);
         await atomicWriteJson(decisionsPath, { schemaVersion: "0.1", decisions: existing.slice(0, 200) });
         return sendJson(res, 200, { ok: true, saved: entry, decisionsPath });
+      }
+
+      if (req.method === "POST" && pathname === "/api/verify-receipt") {
+        const body = await readJsonBody(req);
+        try {
+          let payload = body.receipt;
+          if (payload === undefined) {
+            if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
+              const runDir = join(runsDir, body.runId);
+              try {
+                payload = JSON.parse(await readFile(join(runDir, "signoff.json"), "utf8"));
+              } catch {
+                payload = JSON.parse(await readFile(join(runDir, "portfolio-signoff.json"), "utf8"));
+              }
+            } else if (typeof body.receiptPath === "string" && body.receiptPath.trim()) {
+              payload = JSON.parse(await readFile(resolve(absRepo, body.receiptPath.trim()), "utf8"));
+            } else {
+              return sendJson(res, 400, { error: "Provide `receipt`, `runId`, or `receiptPath`" });
+            }
+          }
+          return sendJson(res, 200, verifySignOffReceipt(payload));
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/portfolio") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        const inputPaths = [];
+        if (Array.isArray(body.runIds)) {
+          for (const id of body.runIds) {
+            if (typeof id === "string" && RUN_ID_RE.test(id)) {
+              inputPaths.push(join(runsDir, id, "audit.json"));
+            }
+          }
+        }
+        if (Array.isArray(body.paths)) {
+          for (const p of body.paths) {
+            if (typeof p === "string" && p.trim()) {
+              inputPaths.push(resolve(absRepo, p.trim()));
+            }
+          }
+        }
+        if (inputPaths.length === 0) {
+          return sendJson(res, 400, { error: "Provide non-empty `runIds` or `paths`" });
+        }
+        const outDir = body.outDir ? resolve(absRepo, String(body.outDir)) : join(absRepo, ".proofrun", "portfolio");
+        try {
+          const resPort = await generatePortfolioFromPaths(inputPaths, {
+            outDir,
+            brand: body.brand ?? projectCfg.brand ?? null,
+            title: body.title ?? null,
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko")),
+            minScore: body.minScore ?? projectCfg.minScore ?? null,
+            receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
+            sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? null,
+            notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail"
+          });
+          return sendJson(res, 200, {
+            verdict: resPort.report.verdict,
+            ...(typeof resPort.report.minScore === "number" ? { minScore: resPort.report.minScore, gatePassed: resPort.report.gatePassed } : {}),
+            averageScore: resPort.report.averageScore,
+            overallGrade: resPort.report.overallGrade,
+            projectCount: resPort.report.projectCount,
+            passCount: resPort.report.passCount,
+            failCount: resPort.report.failCount,
+            passRate: resPort.report.passRate,
+            verifiedReceiptsCount: resPort.report.verifiedReceiptsCount,
+            invalidReceiptsCount: resPort.report.invalidReceiptsCount,
+            jsonPath: resPort.jsonPath,
+            htmlPath: resPort.htmlPath,
+            markdownPath: resPort.markdownPath,
+            cardPath: resPort.cardPath,
+            badgePath: resPort.badgePath,
+            ...(resPort.sarifPath ? { sarifPath: resPort.sarifPath } : {}),
+            ...(resPort.receiptPath ? { receiptPath: resPort.receiptPath } : {}),
+            ...(resPort.notification ? { notification: resPort.notification } : {}),
+            projects: resPort.report.projects
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
       }
 
       const runMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/(view|download)$/.exec(pathname);
