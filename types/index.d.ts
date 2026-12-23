@@ -790,6 +790,8 @@ export interface PortfolioReport {
   brand: string;
   title: string;
   verdict: Verdict;
+  minScore?: number;
+  gatePassed?: boolean;
   projectCount: number;
   passCount: number;
   failCount: number;
@@ -804,7 +806,7 @@ export interface PortfolioReport {
 
 export function buildPortfolioReport(
   entries: Array<Record<string, unknown>>,
-  options?: { brand?: string | null; title?: string | null; lang?: Lang; generatedAt?: string | null }
+  options?: { brand?: string | null; title?: string | null; lang?: Lang; generatedAt?: string | null; minScore?: number | null }
 ): PortfolioReport;
 
 export function renderPortfolioHtml(report: PortfolioReport, options?: { lang?: Lang }): string;
@@ -812,8 +814,8 @@ export function renderPortfolioMarkdown(report: PortfolioReport, options?: { lan
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],
-  options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang; sarif?: boolean; webhookUrl?: string | null; notifyOn?: "fail" | "always" | "never" }
-): Promise<{ report: PortfolioReport; html: string; markdown: string; cardSvg: string; badgeSvg: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null; cardPath: string | null; badgePath: string | null; sarifPath?: string | null; notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string } }>;
+  options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang; minScore?: number | null; receipt?: boolean; sarif?: boolean; webhookUrl?: string | null; notifyOn?: "fail" | "always" | "never" }
+): Promise<{ report: PortfolioReport; html: string; markdown: string; cardSvg: string; badgeSvg: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null; cardPath: string | null; badgePath: string | null; sarifPath?: string | null; receiptPath?: string | null; notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string } }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];

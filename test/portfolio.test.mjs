@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { buildSignOffReceipt } from "../bin/receipt.mjs";
+import { buildSignOffReceipt, verifySignOffReceipt } from "../bin/receipt.mjs";
 import { buildPortfolioReport, generatePortfolioFromPaths, renderPortfolioHtml } from "../bin/portfolio.mjs";
 
 const exec = promisify(execFile);
@@ -127,6 +127,24 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.match(prRes.stdout, /<!-- proofrun-pr-comment -->/);
     assert.match(prRes.stdout, /### Soluni QA Portfolio/);
     assert.match(prRes.stdout, /\| Client \/ Target \| Verdict \| Health Score \| Issues \| Receipt \|/);
+
+    const gatedFail = await generatePortfolioFromPaths([dirA, dirB], {
+      outDir: join(dir, "gated-fail"),
+      brand: "Soluni",
+      minScore: 95,
+      receipt: true
+    });
+    assert.equal(gatedFail.report.averageScore, 94);
+    assert.equal(gatedFail.report.minScore, 95);
+    assert.equal(gatedFail.report.gatePassed, false);
+    assert.equal(gatedFail.report.verdict, "FAIL");
+    assert.match(gatedFail.receiptPath ?? "", /portfolio-signoff\.json$/);
+    const receiptJson = JSON.parse(await readFile(gatedFail.receiptPath, "utf8"));
+    const verified = verifySignOffReceipt(receiptJson);
+    assert.equal(verified.ok, true);
+    assert.equal(verified.verdict, "FAIL");
+    assert.equal(verified.healthScore, 94);
+    assert.deepEqual(verified.branding, { brand: "Soluni" });
 
     const posted = [];
     const notified = await generatePortfolioFromPaths([dirA, dirB], {
