@@ -271,6 +271,9 @@ export async function initProofRunConfig({
   minScore = null,
   viewports = null,
   receipt = false,
+  sarif = false,
+  webhookUrl = null,
+  notifyOn = null,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -303,7 +306,10 @@ export async function initProofRunConfig({
     ...(client ? { client } : {}),
     ...(minScore !== null && minScore !== undefined && minScore !== "" ? { minScore: Number(minScore) } : {}),
     ...(viewports !== null && viewports !== undefined && viewports !== "" ? { viewports } : {}),
-    ...(receipt ? { receipt: true } : {})
+    ...(receipt ? { receipt: true } : {}),
+    ...(sarif ? { sarif: true } : {}),
+    ...(webhookUrl ? { webhookUrl } : {}),
+    ...(notifyOn ? { notifyOn } : {})
   };
 
   const normalized = validateProofRunConfig(payload);
