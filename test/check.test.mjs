@@ -187,3 +187,22 @@ test("runUrlCheck supports custom --viewports breakpoint matrix", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI `proofrun check` falls back to proofrun.config.json url when omitted", async () => {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const exec = promisify(execFile);
+  const CLI = resolve("bin/proofrun.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-cfg-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: "ftp://from-config.local/"
+    }), "utf8");
+    await assert.rejects(
+      () => exec("node", [CLI, "check", "--repo", dir]),
+      (err) => /Unsupported URL protocol/.test(err.stderr || err.message)
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
