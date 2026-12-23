@@ -124,6 +124,7 @@ async function main(argv) {
   }
   if (argv[0] === "portfolio") {
     const { generatePortfolioFromPaths } = await import("./portfolio.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo", "--min-score", "--webhook", "--notify-on"]);
     const paths = [];
@@ -135,19 +136,20 @@ async function main(argv) {
       if (!argv[i].startsWith("--")) paths.push(argv[i]);
     }
     if (paths.length === 0) {
-      process.stderr.write("Usage: proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--lang ko|en] [--json]\n");
+      process.stderr.write("Usage: proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]\n");
       process.exit(1);
     }
     const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "portfolio");
-    const brand = argv.includes("--brand") ? option("--brand", null) : null;
+    const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const title = argv.includes("--title") ? option("--title", null) : null;
-    const lang = option("--lang", "ko");
-    const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : null;
-    const receipt = argv.includes("--receipt");
-    const sarif = argv.includes("--sarif");
-    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : null;
-    const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : "fail";
+    const lang = option("--lang", cfg.lang ?? "ko");
+    const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : (cfg.minScore ?? null);
+    const receipt = argv.includes("--receipt") || Boolean(cfg.receipt);
+    const sarif = argv.includes("--sarif") || Boolean(cfg.sarif);
+    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? null);
+    const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail");
     const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, minScore, receipt, sarif, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.report, null, 2) + "\n");
@@ -689,9 +691,10 @@ async function main(argv) {
         break;
       }
     }
-    if (!targetUrl) throw new Error("check requires a URL, e.g. `proofrun check https://example.com`");
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    targetUrl = targetUrl ?? cfg.url ?? cfg.afterUrl ?? null;
+    if (!targetUrl) throw new Error("check requires a URL, e.g. `proofrun check https://example.com`");
     const out = argv.includes("--out") ? resolve(option("--out", "proofrun-check")) : join(repo, ".proofrun", "check");
     const lang = option("--lang", cfg.lang ?? "ko");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);

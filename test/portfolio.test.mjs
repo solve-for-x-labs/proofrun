@@ -178,6 +178,26 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.equal(notified.notification?.format, "slack");
     assert.equal(posted.length, 1);
     assert.match(JSON.stringify(posted[0].body), /Soluni QA Portfolio/);
+
+    // CLI `proofrun portfolio` inherits proofrun.config.json defaults (brand, minScore, receipt, sarif, lang)
+    const cfgRepo = join(dir, "cfg-repo");
+    await mkdir(cfgRepo, { recursive: true });
+    await writeFile(join(cfgRepo, "proofrun.config.json"), JSON.stringify({
+      brand: "SoluniCfg",
+      minScore: 90,
+      receipt: true,
+      sarif: true,
+      lang: "en"
+    }), "utf8");
+    const cfgCli = await exec("node", [CLI, "portfolio", dirA, "--repo", cfgRepo, "--json"]);
+    const cfgReport = JSON.parse(cfgCli.stdout);
+    assert.equal(cfgReport.brand, "SoluniCfg");
+    assert.equal(cfgReport.minScore, 90);
+    assert.equal(cfgReport.gatePassed, true);
+    const cfgReceipt = JSON.parse(await readFile(join(cfgRepo, ".proofrun", "portfolio", "portfolio-signoff.json"), "utf8"));
+    assert.equal(verifySignOffReceipt(cfgReceipt).ok, true);
+    const cfgSarif = JSON.parse(await readFile(join(cfgRepo, ".proofrun", "portfolio", "portfolio.sarif"), "utf8"));
+    assert.equal(cfgSarif.version, "2.1.0");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
