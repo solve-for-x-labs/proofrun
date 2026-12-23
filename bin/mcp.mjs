@@ -1,5 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { computeFingerprint, recordCommand, verifyRecordedEvidence } from "./record.mjs";
 import { verifyEvidence } from "./journey.mjs";
@@ -8,8 +8,10 @@ import { gateEvidence } from "./gate.mjs";
 import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
 import { runSiteAudit } from "./audit.mjs";
+import { runUrlCheck } from "./check.mjs";
 import { loadProofRunConfig } from "./config.mjs";
 import { formatDoctorReport, runDoctor } from "./doctor.mjs";
+import { buildFixPrompt } from "./fix-prompt.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
@@ -245,6 +247,47 @@ export const MCP_TOOLS = Object.freeze([
         checkUrl: { type: "boolean", description: "Probe targetUrl or configured url/afterUrl reachability (default false)" },
         targetUrl: { type: "string", description: "Optional URL to probe for HTTP reachability" },
         lang: { type: "string", enum: ["ko", "en"], description: "Diagnostic output language (default en)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_check",
+    description:
+      "Run a zero-config single-URL visual load, HTTP status, broken image, horizontal overflow, console/network, and non-blank pixel check using local Chrome CDP.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "Target http/https URL (defaults to url/afterUrl in proofrun.config.json)" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        outDir: { type: "string", description: "Optional output directory (defaults to .proofrun/check)" },
+        mobile: { type: "boolean", description: "Include mobile viewport (390x844) when viewports is omitted (default true)" },
+        viewports: {
+          oneOf: [
+            { type: "string" },
+            { type: "array", items: { type: "string" } }
+          ],
+          description: "Optional custom viewport matrix (e.g. 'mobile:375x812,tablet:768x1024,1440x900')"
+        },
+        lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
+        waitMs: { type: "number", minimum: 0, description: "Optional post-load settle wait in milliseconds" },
+        timeoutMs: { type: "number", minimum: 1000, description: "Optional navigation timeout in milliseconds" }
+      }
+    }
+  },
+  {
+    name: "proofrun_fix_prompt",
+    description:
+      "Compile a deterministic, pixel-coordinate and selector-grounded AI Fix Prompt from a ProofRun compare.json, audit.json, or portfolio.json manifest.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        manifestPath: { type: "string", description: "Optional path to compare.json, audit.json, or portfolio.json (falls back to .proofrun/*)" },
+        manifest: { type: "object", description: "Optional inline ProofRun compare/audit/portfolio manifest object" },
+        tool: { type: "string", enum: ["universal", "cursor", "lovable", "v0", "claude-code"], description: "Target AI coding assistant format" },
+        lang: { type: "string", enum: ["ko", "en"], description: "Prompt language (default from config or en)" },
+        repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" }
       }
     }
   }
@@ -613,6 +656,73 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     return {
       ...report,
       summary: formatDoctorReport(report)
+    };
+  }
+
+  if (name === "proofrun_check") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    let cfg = {};
+    try {
+      cfg = (await loadProofRunConfig({ repo })).config || {};
+    } catch {}
+    const targetUrl = args.url ?? cfg.url ?? cfg.afterUrl ?? null;
+    if (!targetUrl) {
+      throw new Error("proofrun_check requires `url` (or `url`/`afterUrl` in proofrun.config.json)");
+    }
+    const outDir = args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "check");
+    const res = await runUrlCheck(targetUrl, {
+      repo,
+      outDir,
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (cfg.mobile !== false),
+      viewports: args.viewports ?? cfg.viewports ?? null,
+      lang: args.lang ?? cfg.lang ?? "en",
+      waitMs: typeof args.waitMs === "number" ? args.waitMs : 0,
+      timeoutMs: typeof args.timeoutMs === "number" ? args.timeoutMs : 30000,
+      launcher: defaults.launcher
+    });
+    return {
+      verdict: res.verdict,
+      status: res.manifest.status,
+      url: res.manifest.url,
+      evidencePath: res.evidencePath,
+      reportPath: res.reportPath,
+      summaryPath: res.summaryPath,
+      counts: res.counts,
+      steps: res.manifest.steps
+    };
+  }
+
+  if (name === "proofrun_fix_prompt") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    let cfg = {};
+    try {
+      cfg = (await loadProofRunConfig({ repo })).config || {};
+    } catch {}
+    let manifest = args.manifest;
+    let manifestPath = null;
+    if (manifest === undefined) {
+      if (typeof args.manifestPath === "string" && args.manifestPath.trim()) {
+        manifestPath = resolve(repo, args.manifestPath.trim());
+      } else {
+        const candidates = [
+          join(repo, ".proofrun", "compare", "compare.json"),
+          join(repo, ".proofrun", "audit", "audit.json"),
+          join(repo, ".proofrun", "portfolio", "portfolio.json")
+        ];
+        manifestPath = candidates.find((p) => existsSync(p)) ?? null;
+      }
+      if (!manifestPath) {
+        throw new Error("proofrun_fix_prompt could not find a manifest; pass `manifestPath` or `manifest`");
+      }
+      manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    }
+    const compiled = buildFixPrompt(manifest, {
+      lang: args.lang ?? cfg.lang ?? "en",
+      targetTool: args.tool ?? cfg.targetTool ?? cfg.tool ?? "universal"
+    });
+    return {
+      ...compiled,
+      ...(manifestPath ? { manifestPath } : {})
     };
   }
 

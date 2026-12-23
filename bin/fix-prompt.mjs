@@ -141,16 +141,30 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   if (manifest?.kind === "proofrun-portfolio-rollup") {
     return buildPortfolioFixPrompt(manifest, { isKo, toolId, toolMeta });
   }
-  const surfaces = Array.isArray(manifest?.surfaces) ? manifest.surfaces : [];
+  const normalizedManifest = !Array.isArray(manifest?.surfaces) && Array.isArray(manifest?.routes)
+    ? {
+        ...manifest,
+        afterUrl: manifest.afterUrl ?? manifest.afterOrigin,
+        afterLabel: manifest.afterLabel ?? manifest.afterOrigin,
+        surfaces: manifest.routes.flatMap((r) =>
+          (r.surfaces ?? []).map((s) => ({
+            ...s,
+            labelKo: `${r.route} · ${s.labelKo || s.id}`,
+            labelEn: `${r.route} · ${s.labelEn || s.id}`
+          }))
+        )
+      }
+    : manifest;
+  const surfaces = Array.isArray(normalizedManifest?.surfaces) ? normalizedManifest.surfaces : [];
 
   const failingSurfaces = surfaces.filter((s) => !s.ok || (Array.isArray(s.issues) && s.issues.length > 0));
   const issueCount = failingSurfaces.reduce((sum, s) => sum + (Array.isArray(s.issues) ? s.issues.length : 0), 0);
-  const verdict = manifest?.verdict === "FAIL" || issueCount > 0 ? "FAIL" : "PASS";
+  const verdict = normalizedManifest?.verdict === "FAIL" || issueCount > 0 ? "FAIL" : "PASS";
 
   if (verdict === "PASS" && issueCount === 0) {
     const prompt = isKo
-      ? `ProofRun 검증 결과 차단할 UI 문제가 없습니다 (PASS). 대상: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`
-      : `No blocking UI issues detected by ProofRun (PASS). Target: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`;
+      ? `ProofRun 검증 결과 차단할 UI 문제가 없습니다 (PASS). 대상: ${normalizedManifest?.afterLabel || normalizedManifest?.afterUrl || "-"}`
+      : `No blocking UI issues detected by ProofRun (PASS). Target: ${normalizedManifest?.afterLabel || normalizedManifest?.afterUrl || "-"}`;
     return {
       verdict: "PASS",
       lang: isKo ? "ko" : "en",
