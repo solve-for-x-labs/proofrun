@@ -97,6 +97,10 @@ inputs:
     description: "Capture and verify mobile viewport (390x844) in addition to desktop."
     required: false
     default: "true"
+  viewports:
+    description: "Optional custom responsive viewport matrix (e.g. 'mobile:375x812,tablet:768x1024,1440x900'). Overrides default desktop+mobile."
+    required: false
+    default: ""
   full-page:
     description: "Capture full scrollable page height instead of viewport."
     required: false
@@ -254,6 +258,7 @@ runs:
         INPUT_HEADERS: ${{ inputs.headers }}
         INPUT_COOKIES: ${{ inputs.cookies }}
         INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
+        INPUT_VIEWPORTS: ${{ inputs.viewports }}
         INPUT_LANG: ${{ inputs.lang }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
         INPUT_ATTACH: ${{ inputs.attach }}
@@ -344,6 +349,9 @@ runs:
 
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
           cmd_args+=(--no-mobile)
+        fi
+        if [[ -n "${INPUT_VIEWPORTS:-}" ]]; then
+          cmd_args+=(--viewports "$INPUT_VIEWPORTS")
         fi
         if [[ "${INPUT_FULL_PAGE:-false}" == "true" ]]; then
           cmd_args+=(--full-page)

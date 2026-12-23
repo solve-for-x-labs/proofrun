@@ -8,6 +8,7 @@
  */
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { normalizeViewportSurfaces } from "./compare.mjs";
 import { validateWebhookUrl } from "./notify.mjs";
 
 export const DEFAULT_CONFIG_FILENAME = "proofrun.config.json";
@@ -160,6 +161,10 @@ export function validateProofRunConfig(raw) {
   }
   if (raw.mobile !== undefined) out.mobile = Boolean(raw.mobile);
   if (raw.fullPage !== undefined) out.fullPage = Boolean(raw.fullPage);
+  if (raw.viewports !== undefined && raw.viewports !== null) {
+    const surfaces = normalizeViewportSurfaces(raw.viewports);
+    out.viewports = surfaces.map((s) => `${s.id}:${s.viewport.width}x${s.viewport.height}`);
+  }
   if (raw.freezeAnimations !== undefined) out.freezeAnimations = Boolean(raw.freezeAnimations);
   if (raw.ignoreAntialiasing !== undefined) out.ignoreAntialiasing = Boolean(raw.ignoreAntialiasing);
   if (raw.maxDiffRatio !== undefined && raw.maxDiffRatio !== null) {
