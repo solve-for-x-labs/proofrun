@@ -397,6 +397,8 @@ export interface SiteAuditOptions {
   maxScoreDrop?: number | null;
   sarif?: boolean;
   receipt?: boolean;
+  webhookUrl?: string | null;
+  notifyOn?: "fail" | "always" | "never";
   brand?: string | null;
   client?: string | null;
   explore?: boolean;
@@ -434,6 +436,7 @@ export interface SiteAuditResult {
   cardPath?: string;
   sarifPath?: string;
   receiptPath?: string;
+  notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string; error?: string };
   prMarkdownKo: string;
   prMarkdownEn: string;
 }
@@ -479,6 +482,8 @@ export interface ProofRunConfig {
   maxScoreDrop?: number;
   sarif?: boolean;
   receipt?: boolean;
+  webhookUrl?: string;
+  notifyOn?: "fail" | "always" | "never";
   brand?: string;
   client?: string;
   mobile?: boolean;
@@ -736,6 +741,26 @@ export function buildAuditScoreTrend(
   activeRun: string | { runId?: string | null; afterOrigin?: string | null; name?: string | null; healthScore?: number; grade?: HealthGrade; capturedAt?: string | null },
   limit?: number
 ): AuditScoreTrend | null;
+
+export function validateWebhookUrl(rawUrl: string): string;
+export function detectWebhookFormat(rawUrl: string, format?: "auto" | "slack" | "discord" | "generic"): "slack" | "discord" | "generic";
+export function shouldNotifyVerdict(verdict: string, notifyOn?: "fail" | "always" | "never"): boolean;
+export function buildWebhookPayload(
+  manifest: Record<string, unknown>,
+  options?: { format?: "slack" | "discord" | "generic"; lang?: Lang; receiptDigest?: string | null }
+): Record<string, unknown>;
+export function sendWebhookNotification(
+  manifest: Record<string, unknown>,
+  options: {
+    webhookUrl: string;
+    notifyOn?: "fail" | "always" | "never";
+    format?: "auto" | "slack" | "discord" | "generic";
+    lang?: Lang;
+    receiptDigest?: string | null;
+    secret?: string | null;
+    timeoutMs?: number;
+  }
+): Promise<{ sent: boolean; skipped: boolean; status?: number; format: "slack" | "discord" | "generic"; reason?: string }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];
 export function renderAnnotatedDefectPng(pngBuffer: Uint8Array, annotations: DefectAnnotation[], options?: { viewport?: { width: number; height: number } | null }): AnnotatedPngResult;

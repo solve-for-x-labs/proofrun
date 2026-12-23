@@ -8,6 +8,7 @@ import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.m
 
 const exec = promisify(execFile);
 import { renderProofBadgeSvg } from "./badge.mjs";
+import { sendWebhookNotification } from "./notify.mjs";
 import { buildSignOffReceipt } from "./receipt.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
@@ -939,6 +940,8 @@ export async function runSiteAudit({
   maxScoreDrop = null,
   sarif = false,
   receipt = false,
+  webhookUrl = null,
+  notifyOn = "fail",
   brand = null,
   client = null,
   repo = process.cwd(),
@@ -1401,10 +1404,28 @@ export async function runSiteAudit({
   if (sarifPath) {
     writes.push(writeFile(sarifPath, json(buildSarifReport(manifest)), "utf8"));
   }
+  let receiptDigest = null;
   if (receiptPath) {
-    writes.push(writeFile(receiptPath, json(buildSignOffReceipt({ ...manifest, runId: manifest.fingerprint?.gitHead || null })), "utf8"));
+    const signedReceipt = buildSignOffReceipt({ ...manifest, runId: manifest.fingerprint?.gitHead || null });
+    receiptDigest = signedReceipt.integrity?.digest ?? null;
+    writes.push(writeFile(receiptPath, json(signedReceipt), "utf8"));
   }
   await Promise.all(writes);
+
+  let notification = null;
+  if (webhookUrl) {
+    try {
+      notification = await sendWebhookNotification(manifest, {
+        webhookUrl,
+        notifyOn,
+        lang,
+        receiptDigest,
+        fetchImpl
+      });
+    } catch (err) {
+      notification = { sent: false, skipped: false, error: err?.message ?? String(err) };
+    }
+  }
 
   return {
     verdict,
@@ -1418,6 +1439,7 @@ export async function runSiteAudit({
     cardPath,
     ...(sarifPath ? { sarifPath } : {}),
     ...(receiptPath ? { receiptPath } : {}),
+    ...(notification ? { notification } : {}),
     prMarkdownKo,
     prMarkdownEn
   };

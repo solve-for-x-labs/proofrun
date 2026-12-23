@@ -8,6 +8,7 @@
  */
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { validateWebhookUrl } from "./notify.mjs";
 
 export const DEFAULT_CONFIG_FILENAME = "proofrun.config.json";
 
@@ -128,6 +129,16 @@ export function validateProofRunConfig(raw) {
   }
   if (raw.sarif !== undefined) out.sarif = Boolean(raw.sarif);
   if (raw.receipt !== undefined) out.receipt = Boolean(raw.receipt);
+  if (raw.webhookUrl !== undefined && raw.webhookUrl !== null && raw.webhookUrl !== "") {
+    out.webhookUrl = validateWebhookUrl(raw.webhookUrl);
+  }
+  if (raw.notifyOn !== undefined && raw.notifyOn !== null) {
+    const mode = String(raw.notifyOn).trim().toLowerCase();
+    if (mode !== "fail" && mode !== "always" && mode !== "never") {
+      throw new Error('proofrun.config.json: `notifyOn` must be "fail", "always", or "never".');
+    }
+    out.notifyOn = mode;
+  }
   if (raw.explore !== undefined) out.explore = Boolean(raw.explore);
   if (raw.maxExploreStates !== undefined) {
     const n = Number(raw.maxExploreStates);
