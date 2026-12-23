@@ -28,6 +28,8 @@ import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pi
 import { buildWebhookPayload, detectWebhookFormat, sendWebhookNotification, shouldNotifyVerdict, validateWebhookUrl } from "./notify.mjs";
 import { buildPortfolioReport, generatePortfolioFromPaths, renderPortfolioHtml, renderPortfolioMarkdown } from "./portfolio.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
+import { runUrlCheck, validateCheckUrl } from "./check.mjs";
+import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -314,5 +316,9 @@ export {
   buildPortfolioReport,
   renderPortfolioHtml,
   renderPortfolioMarkdown,
-  generatePortfolioFromPaths
+  generatePortfolioFromPaths,
+  runUrlCheck as checkUrl,
+  validateCheckUrl,
+  runDoctor,
+  formatDoctorReport
 };

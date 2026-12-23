@@ -95,7 +95,13 @@ test("setupAiIntegrations rules document --viewports, proofrun_portfolio, and pr
     const claudeMd = await readFile(join(dir, "CLAUDE.md"), "utf8");
     assert.match(mdc, /--viewports/);
     assert.match(mdc, /proofrun_portfolio/);
+    assert.match(mdc, /proofrun_doctor/);
+    assert.match(mdc, /proofrun_check/);
+    assert.match(mdc, /proofrun_fix_prompt/);
     assert.match(claudeMd, /proofrun_verify_receipt/);
+    assert.match(claudeMd, /proofrun_doctor/);
+    assert.match(claudeMd, /proofrun_check/);
+    assert.match(claudeMd, /proofrun_fix_prompt/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
