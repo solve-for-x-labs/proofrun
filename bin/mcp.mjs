@@ -557,6 +557,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       invalidReceiptsCount: res.report.invalidReceiptsCount,
       jsonPath: res.jsonPath,
       htmlPath: res.htmlPath,
+      markdownPath: res.markdownPath,
       projects: res.report.projects
     };
   }

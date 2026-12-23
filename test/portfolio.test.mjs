@@ -105,9 +105,13 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.equal(parsed.verifiedReceiptsCount, 1);
 
     const html = await readFile(join(outDir, "portfolio.html"), "utf8");
+    const md = await readFile(join(outDir, "portfolio.md"), "utf8");
     const jsonOut = JSON.parse(await readFile(join(outDir, "portfolio.json"), "utf8"));
     assert.match(html, /Client A/);
     assert.match(html, /Client B/);
+    assert.match(md, /\| 클라이언트 \/ 대상 \| 판정 \| 건강 점수 \| 이슈 \| 승인 영수증 \|/);
+    assert.match(md, /Client A/);
+    assert.match(md, /VERIFIED/);
     assert.equal(jsonOut.projectCount, 2);
   } finally {
     await rm(dir, { recursive: true, force: true });
