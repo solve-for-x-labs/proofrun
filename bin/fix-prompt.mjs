@@ -75,10 +75,72 @@ function toolGuidanceLine(toolId, isKo) {
     : "Fix the verified UI and layout issues detected by ProofRun below.";
 }
 
+function buildPortfolioFixPrompt(manifest, { isKo, toolId, toolMeta }) {
+  const projects = Array.isArray(manifest?.projects) ? manifest.projects : [];
+  const flagged = projects.filter((p) => p.verdict !== "PASS" || p.receiptStatus === "INVALID");
+  const issueCount = flagged.reduce((sum, p) => sum + Number(p.totalIssues ?? 0), 0);
+  const verdict = manifest?.verdict === "FAIL" || flagged.length > 0 ? "FAIL" : "PASS";
+  const title = manifest?.title || `${manifest?.brand || "ProofRun"} QA Portfolio`;
+  if (verdict === "PASS" && issueCount === 0) {
+    const prompt = isKo
+      ? `ProofRun 포트폴리오 검증 결과 모든 프로젝트가 통과했습니다 (PASS). 대상: ${title}`
+      : `No blocking issues across ProofRun portfolio (PASS). Target: ${title}`;
+    return {
+      verdict: "PASS",
+      lang: isKo ? "ko" : "en",
+      targetTool: toolId,
+      hasIssues: false,
+      issueCount: 0,
+      summary: isKo ? "차단 문제 없음" : "No blocking issues",
+      prompt
+    };
+  }
+  const lines = [
+    toolGuidanceLine(toolId, isKo),
+    "",
+    `${isKo ? "포트폴리오" : "Portfolio"}: ${title} (${manifest?.averageScore ?? 0}/100 ${manifest?.overallGrade ?? "F"})`,
+    ""
+  ];
+  for (const p of flagged) {
+    lines.push(`### ${p.client} (${p.target})`);
+    lines.push(`- ${isKo ? "판정" : "Verdict"}: ${p.verdict} · ${p.healthScore}/100 (${p.grade}) · ${isKo ? "이슈" : "Issues"}: ${p.totalIssues} · receipt:${p.receiptStatus}`);
+    if (p.sourcePath) {
+      lines.push(
+        isKo
+          ? `  - 세부 수정 프롬프트 확인: \`npx @solve-for-x-labs/proofrun fix-prompt ${p.sourcePath}\``
+          : `  - Inspect project fix prompt: \`npx @solve-for-x-labs/proofrun fix-prompt ${p.sourcePath}\``
+      );
+    }
+    if (p.receiptStatus === "INVALID") {
+      lines.push(
+        isKo
+          ? "  - SHA-256 승인 영수증(signoff.json) 무결성 검증 실패 — 감사 재실행(--receipt) 필요"
+          : "  - SHA-256 signoff.json integrity check failed — re-run audit with --receipt"
+      );
+    }
+    lines.push("");
+  }
+  const toolLabel = isKo ? toolMeta.labelKo : toolMeta.labelEn;
+  return {
+    verdict: "FAIL",
+    lang: isKo ? "ko" : "en",
+    targetTool: toolId,
+    hasIssues: true,
+    issueCount,
+    summary: isKo
+      ? `${toolLabel}용 포트폴리오 수정 프롬프트 생성 완료 (${flagged.length}개 프로젝트, ${issueCount}개 문제)`
+      : `Compiled ${toolLabel} portfolio fix prompt (${flagged.length} project(s), ${issueCount} issue(s))`,
+    prompt: lines.join("\n").trimEnd() + "\n"
+  };
+}
+
 export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
   const toolMeta = VALID_TOOLS.get(toolId);
+  if (manifest?.kind === "proofrun-portfolio-rollup") {
+    return buildPortfolioFixPrompt(manifest, { isKo, toolId, toolMeta });
+  }
   const surfaces = Array.isArray(manifest?.surfaces) ? manifest.surfaces : [];
 
   const failingSurfaces = surfaces.filter((s) => !s.ok || (Array.isArray(s.issues) && s.issues.length > 0));

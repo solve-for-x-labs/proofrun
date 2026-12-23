@@ -172,3 +172,29 @@ test("schemas/pbp-v1.schema.json is a valid Draft 2020-12 JSON Schema covering P
   assert.equal(pkg.exports["./fix-prompt"], "./bin/fix-prompt.mjs");
   assert.equal(pkg.exports["./schemas/pbp-v1.schema.json"], "./schemas/pbp-v1.schema.json");
 });
+
+test("buildFixPrompt compiles a Master Portfolio Fix Prompt for failing proofrun-portfolio-rollup manifests", () => {
+  const portfolioManifest = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    title: "Soluni Client QA Portfolio",
+    verdict: "FAIL",
+    averageScore: 84,
+    overallGrade: "B",
+    projectCount: 2,
+    passCount: 1,
+    projects: [
+      { client: "Client A", target: "https://a.example.com", verdict: "PASS", healthScore: 98, grade: "A", totalIssues: 0, receiptStatus: "VERIFIED" },
+      { client: "Client B", target: "https://b.example.com", verdict: "FAIL", healthScore: 70, grade: "C", totalIssues: 3, receiptStatus: "INVALID", sourcePath: "/tmp/client-b/audit.json" }
+    ]
+  };
+  const compiled = buildFixPrompt(portfolioManifest, { lang: "en", targetTool: "cursor" });
+  assert.equal(compiled.verdict, "FAIL");
+  assert.equal(compiled.hasIssues, true);
+  assert.equal(compiled.issueCount, 3);
+  assert.match(compiled.prompt, /Cursor/);
+  assert.match(compiled.prompt, /Soluni Client QA Portfolio/);
+  assert.match(compiled.prompt, /Client B/);
+  assert.match(compiled.prompt, /proofrun fix-prompt/);
+  assert.match(compiled.prompt, /receipt:INVALID/);
+});
