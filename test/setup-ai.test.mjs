@@ -86,3 +86,17 @@ test("CLI `proofrun setup-ai` runs cleanly with --tool and --json", async () => 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("setupAiIntegrations rules document --viewports, proofrun_portfolio, and proofrun_verify_receipt", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-setup-rules-"));
+  try {
+    await setupAiIntegrations({ repo: dir, target: "cursor,claude" });
+    const mdc = await readFile(join(dir, ".cursor/rules/proofrun.mdc"), "utf8");
+    const claudeMd = await readFile(join(dir, "CLAUDE.md"), "utf8");
+    assert.match(mdc, /--viewports/);
+    assert.match(mdc, /proofrun_portfolio/);
+    assert.match(claudeMd, /proofrun_verify_receipt/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
