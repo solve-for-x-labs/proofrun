@@ -134,12 +134,80 @@ function buildPortfolioFixPrompt(manifest, { isKo, toolId, toolMeta }) {
   };
 }
 
+function buildMonitorFixPrompt(manifest, { isKo, toolId, toolMeta }) {
+  const sla = manifest?.sla || {};
+  const latest = manifest?.latest || {};
+  const target = manifest?.target || latest?.target || "-";
+  const verdict = String(sla.latestVerdict || latest.verdict || "PASS").toUpperCase();
+  const consecutiveFailures = Number(sla.consecutiveFailures ?? 0);
+  const recentFailures = (Array.isArray(manifest?.recentEntries) ? manifest.recentEntries : [])
+    .filter((e) => String(e?.verdict || "").toUpperCase() !== "PASS")
+    .slice(-5)
+    .reverse();
+  const issueCount = Math.max(consecutiveFailures, recentFailures.length, verdict === "FAIL" ? 1 : 0);
+
+  if (verdict === "PASS" && consecutiveFailures === 0) {
+    const prompt = isKo
+      ? `ProofRun SLA 모니터 검증 결과 정상 통과했습니다 (PASS). 대상: ${target} (SLA ${sla.slaPercent ?? 100}%)`
+      : `No blocking issues in ProofRun SLA monitor (PASS). Target: ${target} (SLA ${sla.slaPercent ?? 100}%)`;
+    return {
+      verdict: "PASS",
+      lang: isKo ? "ko" : "en",
+      targetTool: toolId,
+      hasIssues: false,
+      issueCount: 0,
+      summary: isKo ? "차단 문제 없음" : "No blocking issues",
+      prompt
+    };
+  }
+
+  const latestScore = typeof latest.healthScore === "number"
+    ? `${latest.healthScore}/100 (${latest.grade || "-"})`
+    : "-";
+  const lines = [
+    toolGuidanceLine(toolId, isKo),
+    "",
+    `${isKo ? "SLA 모니터 대상" : "SLA Monitor Target"}: ${target}`,
+    `- ${isKo ? "판정" : "Verdict"}: ${verdict} · ${latestScore} · SLA ${sla.slaPercent ?? 0}% (${sla.passRuns ?? 0}/${sla.totalRuns ?? 0}) · ${isKo ? "연속 실패" : "Consecutive Failures"}: ${consecutiveFailures}`
+  ];
+  if (latest.auditPath) {
+    lines.push(
+      isKo
+        ? `- 최신 감사 상세 수정 프롬프트 확인: \`npx @solve-for-x-labs/proofrun fix-prompt ${latest.auditPath}\``
+        : `- Inspect latest audit fix prompt: \`npx @solve-for-x-labs/proofrun fix-prompt ${latest.auditPath}\``
+    );
+  }
+  if (recentFailures.length > 0) {
+    lines.push("", isKo ? "최근 실패 이력:" : "Recent Failing Checks:");
+    for (const entry of recentFailures) {
+      const ts = String(entry?.checkedAt || "-").replace("T", " ").slice(0, 19);
+      const score = typeof entry?.healthScore === "number" ? `${entry.healthScore}/100 (${entry.grade || "-"})` : "-";
+      lines.push(`- ${ts} · ${score}`);
+    }
+  }
+  const toolLabel = isKo ? toolMeta.labelKo : toolMeta.labelEn;
+  return {
+    verdict: "FAIL",
+    lang: isKo ? "ko" : "en",
+    targetTool: toolId,
+    hasIssues: true,
+    issueCount,
+    summary: isKo
+      ? `${toolLabel}용 SLA 모니터 수정 프롬프트 생성 완료 (${issueCount}건 실패)`
+      : `Compiled ${toolLabel} SLA monitor fix prompt (${issueCount} failure(s))`,
+    prompt: lines.join("\n").trimEnd() + "\n"
+  };
+}
+
 export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
   const toolMeta = VALID_TOOLS.get(toolId);
   if (manifest?.kind === "proofrun-portfolio-rollup") {
     return buildPortfolioFixPrompt(manifest, { isKo, toolId, toolMeta });
+  }
+  if (manifest?.kind === "proofrun-monitor-ledger") {
+    return buildMonitorFixPrompt(manifest, { isKo, toolId, toolMeta });
   }
   const normalizedManifest = !Array.isArray(manifest?.surfaces) && Array.isArray(manifest?.routes)
     ? {

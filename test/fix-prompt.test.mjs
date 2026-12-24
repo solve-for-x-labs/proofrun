@@ -198,3 +198,51 @@ test("buildFixPrompt compiles a Master Portfolio Fix Prompt for failing proofrun
   assert.match(compiled.prompt, /proofrun fix-prompt/);
   assert.match(compiled.prompt, /receipt:INVALID/);
 });
+
+test("buildFixPrompt compiles targeted fix prompt for proofrun-monitor-ledger manifests", () => {
+  const failingMonitor = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://app.example.com",
+    branding: { brand: "Soluni", client: "Acme" },
+    sla: {
+      totalRuns: 5,
+      passRuns: 3,
+      failRuns: 2,
+      slaPercent: 60,
+      meanHealthScore: 82,
+      consecutiveFailures: 2,
+      latestVerdict: "FAIL",
+      transition: "STEADY_FAIL"
+    },
+    latest: {
+      checkedAt: "2026-12-24T13:00:00.000Z",
+      verdict: "FAIL",
+      healthScore: 64,
+      grade: "D",
+      auditPath: "/tmp/monitor/runs/run-5/audit.json"
+    },
+    recentEntries: [
+      { checkedAt: "2026-12-24T12:00:00.000Z", verdict: "FAIL", healthScore: 70, grade: "C" },
+      { checkedAt: "2026-12-24T13:00:00.000Z", verdict: "FAIL", healthScore: 64, grade: "D" }
+    ]
+  };
+  const compiled = buildFixPrompt(failingMonitor, { lang: "en", targetTool: "cursor" });
+  assert.equal(compiled.verdict, "FAIL");
+  assert.equal(compiled.hasIssues, true);
+  assert.equal(compiled.issueCount, 2);
+  assert.match(compiled.prompt, /Cursor/);
+  assert.match(compiled.prompt, /60%/);
+  assert.match(compiled.prompt, /64\/100 \(D\)/);
+  assert.match(compiled.prompt, /\/tmp\/monitor\/runs\/run-5\/audit\.json/);
+
+  const passingMonitor = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://app.example.com",
+    sla: { totalRuns: 4, passRuns: 4, failRuns: 0, slaPercent: 100, consecutiveFailures: 0, latestVerdict: "PASS" },
+    latest: { verdict: "PASS", healthScore: 98, grade: "A" }
+  };
+  const passCompiled = buildFixPrompt(passingMonitor, { lang: "ko", targetTool: "claude-code" });
+  assert.equal(passCompiled.verdict, "PASS");
+  assert.equal(passCompiled.hasIssues, false);
+  assert.equal(passCompiled.issueCount, 0);
+});
