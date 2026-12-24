@@ -902,6 +902,7 @@ export function runMonitorCheck(options?: {
   repo?: string;
   mobile?: boolean;
   viewports?: string | string[] | null;
+  storageState?: string | Record<string, unknown> | null;
   lang?: Lang;
   maxHistory?: number;
   launcher?: unknown;
@@ -909,6 +910,7 @@ export function runMonitorCheck(options?: {
 }): Promise<{
   monitorPath: string;
   historyPath: string;
+  htmlPath: string;
   auditPath: string;
   scorecardPath: string;
   verdict: Verdict;
@@ -918,3 +920,4 @@ export function runMonitorCheck(options?: {
   latest: Record<string, unknown>;
   notification: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string };
 }>;
+export function renderMonitorHtml(ledger: Record<string, unknown>, options?: { lang?: Lang }): string;

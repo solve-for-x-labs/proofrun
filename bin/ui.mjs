@@ -3081,6 +3081,7 @@ export async function createUiServer({
             client: body.client,
             mobile: body.mobile,
             viewports: body.viewports,
+            storageState: body.storageState,
             receipt: body.receipt,
             sarif: body.sarif,
             webhookUrl: body.webhookUrl,
