@@ -35,6 +35,18 @@ export function resolveBadgeMetrics(manifest) {
     throw new Error("Badge generator requires a ProofRun audit.json or compare.json manifest object.");
   }
 
+  if (manifest.kind === "proofrun-monitor-ledger") {
+    const latest = manifest.latest && typeof manifest.latest === "object" ? manifest.latest : {};
+    const sla = manifest.sla && typeof manifest.sla === "object" ? manifest.sla : {};
+    const score = Math.max(0, Math.min(100, Math.round(Number(latest.healthScore ?? sla.averageScore ?? 0))));
+    const grade = String(latest.grade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
+    const verdict = String(latest.verdict ?? (score >= 70 ? "PASS" : "FAIL")).toUpperCase();
+    const slaText = typeof sla.slaPercent === "number" ? `${sla.slaPercent}% SLA` : null;
+    const value = slaText ? `${slaText} · ${score}/100 ${grade}` : `${score}/100 ${grade}`;
+    const color = verdict === "PASS" && score >= 85 ? "#047857" : (score >= 70 ? "#b45309" : "#c62828");
+    return { value, color, verdict };
+  }
+
   if (manifest.kind === "proofrun-site-audit" || manifest.kind === "proofrun-portfolio-rollup" || typeof manifest.healthScore === "number") {
     const rawScore = manifest.kind === "proofrun-portfolio-rollup" ? manifest.averageScore : manifest.healthScore;
     const rawGrade = manifest.kind === "proofrun-portfolio-rollup" ? manifest.overallGrade : manifest.grade;
