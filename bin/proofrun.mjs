@@ -522,7 +522,9 @@ async function main(argv) {
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     const repo = resolve(option("--repo", process.cwd()));
-    const lang = option("--lang", "ko");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const attach = argv.includes("--attach");
     const sticky = !argv.includes("--no-sticky");
     const assetTag = option("--asset-tag", "proofrun-assets");
@@ -620,6 +622,8 @@ async function main(argv) {
       }
     }
     const repo = resolve(option("--repo", process.cwd()));
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
       ? resolve(positional)
       : await resolveDefaultManifestPath(repo, [
@@ -629,7 +633,7 @@ async function main(argv) {
         [".proofrun", "monitor", "monitor.json"]
       ]);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
-    const label = argv.includes("--label") ? option("--label", null) : null;
+    const label = argv.includes("--label") ? option("--label", null) : (cfg.brand ?? null);
     const style = option("--style", "flat");
     const built = await generateBadgeFromFile(input, { outPath, label, style });
     if (built.outPath) {
@@ -655,6 +659,8 @@ async function main(argv) {
       }
     }
     const repo = resolve(option("--repo", process.cwd()));
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
       ? resolve(positional)
       : await resolveDefaultManifestPath(repo, [
@@ -664,10 +670,10 @@ async function main(argv) {
         [".proofrun", "monitor", "monitor.json"]
       ]);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
-    const lang = option("--lang", "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const theme = option("--theme", "light");
-    const brand = argv.includes("--brand") ? option("--brand", null) : null;
-    const client = argv.includes("--client") ? option("--client", null) : null;
+    const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
+    const client = argv.includes("--client") ? option("--client", null) : (cfg.client ?? null);
     const built = await generateCardFromFile(input, { outPath, lang, theme, brand, client });
     if (built.outPath) {
       process.stdout.write(`ProofRun QA card (${built.metrics.healthScore}/100 ${built.metrics.grade}) written to ${built.outPath}\n`);
@@ -742,7 +748,9 @@ async function main(argv) {
     const module = await import("./doctor.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const lang = option("--lang", "ko");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const configPath = argv.includes("--config") ? option("--config", null) : null;
     const checkUrl = argv.includes("--check-url");
     const targetUrl = argv.includes("--url") ? option("--url", null) : null;
