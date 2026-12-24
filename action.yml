@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff) or 'audit' (multi-route Site Health Score + Annotated Defect PNGs)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), or 'monitor' (continuous SLA ledger + transition alerts)."
     required: false
     default: "compare"
   before-url:
@@ -213,6 +213,12 @@ outputs:
   receipt-path:
     description: "Absolute path to tamper-evident SHA-256 signoff.json in audit mode when receipt is true."
     value: ${{ steps.compare.outputs.receipt-path }}
+  monitor-path:
+    description: "Absolute path to monitor.json in monitor mode."
+    value: ${{ steps.compare.outputs.monitor-path }}
+  sla-percent:
+    description: "Rolling SLA pass-rate percentage (0-100) in monitor mode."
+    value: ${{ steps.compare.outputs.sla-percent }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -277,15 +283,17 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare' or 'audit'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', or 'monitor'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
         out_dir="$(INPUT_MODE="$mode" node -e '
           const path = require("node:path");
           const repo = path.resolve(process.env.INPUT_REPO || ".");
-          const fallbackSub = process.env.INPUT_MODE === "audit" ? "audit" : "compare";
+          const fallbackSub = process.env.INPUT_MODE === "audit"
+            ? "audit"
+            : (process.env.INPUT_MODE === "monitor" ? "monitor" : "compare");
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
@@ -302,7 +310,7 @@ runs:
 
         cmd_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
 
-        if [[ "$mode" == "audit" ]]; then
+        if [[ "$mode" == "audit" || "$mode" == "monitor" ]]; then
           if [[ -n "${INPUT_ROUTES:-}" ]]; then
             cmd_args+=(--routes "$INPUT_ROUTES")
           fi
@@ -430,6 +438,9 @@ runs:
         if [[ "$mode" == "audit" ]]; then
           manifest_json="${out_dir}/audit.json"
           report_html="${out_dir}/scorecard.html"
+        elif [[ "$mode" == "monitor" ]]; then
+          manifest_json="${out_dir}/monitor.json"
+          report_html="${out_dir}/monitor.html"
         else
           manifest_json="${out_dir}/compare.json"
           report_html="${out_dir}/report.html"
@@ -439,14 +450,26 @@ runs:
         verdict="FAIL"
         health_score=""
         grade=""
+        sla_percent=""
+        monitor_summary=""
         if [[ -f "$manifest_json" ]]; then
-          IFS=$'\t' read -r verdict health_score grade < <(MANIFEST_JSON="$manifest_json" node -e '
+          IFS=$'\t' read -r verdict health_score grade sla_percent monitor_summary < <(MANIFEST_JSON="$manifest_json" node -e '
             const fs = require("node:fs");
             const data = JSON.parse(fs.readFileSync(process.env.MANIFEST_JSON, "utf8"));
-            const v = String(data.verdict || "FAIL").replace(/[\r\n\t]/g, "");
-            const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
-            const g = typeof data.grade === "string" ? data.grade.replace(/[\r\n\t]/g, "") : "";
-            process.stdout.write(`${v}\t${s}\t${g}\n`);
+            if (data.kind === "proofrun-monitor-ledger") {
+              const v = String(data.sla?.latestVerdict || "FAIL").replace(/[\r\n\t]/g, "");
+              const s = typeof data.latest?.healthScore === "number" ? String(data.latest.healthScore) : "";
+              const g = typeof data.latest?.grade === "string" ? data.latest.grade.replace(/[\r\n\t]/g, "") : "";
+              const sla = typeof data.sla?.slaPercent === "number" ? String(data.sla.slaPercent) : "";
+              const tr = String(data.sla?.transition || "").replace(/[\r\n\t]/g, "");
+              const runs = `${data.sla?.passRuns ?? 0}/${data.sla?.totalRuns ?? 0}`;
+              process.stdout.write(`${v}\t${s}\t${g}\t${sla}\tProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})\n`);
+            } else {
+              const v = String(data.verdict || "FAIL").replace(/[\r\n\t]/g, "");
+              const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
+              const g = typeof data.grade === "string" ? data.grade.replace(/[\r\n\t]/g, "") : "";
+              process.stdout.write(`${v}\t${s}\t${g}\t\t\n`);
+            }
           ')
         elif [[ "$run_exit" -eq 0 ]]; then
           verdict="PASS"
@@ -464,13 +487,20 @@ runs:
             echo "sarif-path=${out_dir}/results.sarif"
             echo "qa-card-path=${out_dir}/qa-card.svg"
             echo "receipt-path=${out_dir}/signoff.json"
+            echo "monitor-path=${out_dir}/monitor.json"
+            echo "sla-percent=${sla_percent}"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
 
-        if [[ "${INPUT_STEP_SUMMARY:-true}" == "true" && -n "${GITHUB_STEP_SUMMARY:-}" && -f "$pr_comment_md" ]]; then
-          cat "$pr_comment_md" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+        if [[ "${INPUT_STEP_SUMMARY:-true}" == "true" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          if [[ -f "$pr_comment_md" ]]; then
+            cat "$pr_comment_md" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -n "$monitor_summary" ]]; then
+            echo "### ${monitor_summary}" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
         fi
 
         if [[ "${INPUT_POST_COMMENT:-false}" == "true" && -f "$manifest_json" ]]; then
