@@ -461,7 +461,15 @@ writeFileSync(join(outDir, "monitor.json"), JSON.stringify({
   kind: "proofrun-monitor-ledger",
   target: "https://prod.example.com",
   sla: { totalRuns: 2, passRuns: 2, failRuns: 0, slaPercent: 100, latestVerdict: "PASS", transition: "STEADY_PASS" },
-  latest: { healthScore: 96, grade: "A", verdict: "PASS" }
+  latest: {
+    healthScore: 96,
+    grade: "A",
+    verdict: "PASS",
+    auditPath: join(outDir, "runs", "run-1", "audit.json"),
+    scorecardPath: join(outDir, "runs", "run-1", "scorecard.html"),
+    sarifPath: join(outDir, "runs", "run-1", "results.sarif"),
+    receiptPath: join(outDir, "runs", "run-1", "signoff.json")
+  }
 }));
 writeFileSync(join(outDir, "monitor.html"), "<html>monitor</html>");
 process.exit(0);
@@ -504,6 +512,10 @@ process.exit(0);
     assert.match(outputs, /^grade=A$/m);
     assert.match(outputs, /^sla-percent=100$/m);
     assert.match(outputs, new RegExp(`^monitor-path=.*monitor\\.json$`, "m"));
+    assert.match(outputs, new RegExp(`^audit-path=.*runs/run-1/audit\\.json$`, "m"));
+    assert.match(outputs, new RegExp(`^scorecard-path=.*runs/run-1/scorecard\\.html$`, "m"));
+    assert.match(outputs, new RegExp(`^sarif-path=.*runs/run-1/results\\.sarif$`, "m"));
+    assert.match(outputs, new RegExp(`^receipt-path=.*runs/run-1/signoff\\.json$`, "m"));
     assert.match(outputs, new RegExp(`^report-path=${resolve(outDir, "monitor.html").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
 
     const summaryMd = await readFile(ghSummary, "utf8");
