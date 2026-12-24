@@ -227,3 +227,33 @@ test("extractCardMetrics and renderShareableQaCardSvg support proofrun-portfolio
   assert.match(svg, /84/);
   assert.match(svg, /Client B/);
 });
+
+test("extractCardMetrics and renderShareableQaCardSvg support proofrun-monitor-ledger bundles", () => {
+  const monitorManifest = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://app.example.com",
+    branding: { brand: "Soluni", client: "Acme" },
+    sla: { totalChecks: 10, passCount: 9, failCount: 1, slaPercent: 90, averageScore: 91, currentStreak: 3 },
+    latest: { verdict: "PASS", healthScore: 95, grade: "A", checkedAt: "2026-12-24T11:00:00.000Z" },
+    recentEntries: [
+      { checkedAt: "2026-12-24T09:00:00.000Z", verdict: "FAIL", healthScore: 68, grade: "D" },
+      { checkedAt: "2026-12-24T11:00:00.000Z", verdict: "PASS", healthScore: 95, grade: "A" }
+    ]
+  };
+
+  const metrics = extractCardMetrics(monitorManifest, { lang: "en" });
+  assert.equal(metrics.kind, "proofrun-monitor-ledger");
+  assert.equal(metrics.healthScore, 95);
+  assert.equal(metrics.grade, "A");
+  assert.equal(metrics.verdict, "PASS");
+  assert.equal(metrics.routeCount, 10);
+  assert.equal(metrics.surfaceCount, 9);
+  assert.equal(metrics.totalIssues, 1);
+  assert.match(metrics.target, /90% SLA \(9\/10\)/);
+  assert.match(metrics.topIssues[0].text, /68\/100 \(D\) FAIL/);
+
+  const svg = renderShareableQaCardSvg(monitorManifest, { lang: "en" });
+  assert.match(svg, /Soluni/);
+  assert.match(svg, /90% SLA/);
+  assert.match(svg, /95/);
+});

@@ -104,6 +104,53 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
       capturedDate
     };
   }
+  if (m.kind === "proofrun-monitor-ledger") {
+    const latest = m.latest && typeof m.latest === "object" ? m.latest : {};
+    const sla = m.sla && typeof m.sla === "object" ? m.sla : {};
+    const entries = Array.isArray(m.recentEntries) ? m.recentEntries : [];
+    const healthScore = Math.max(0, Math.min(100, Math.round(Number(latest.healthScore ?? sla.averageScore ?? 100))));
+    const grade = typeof latest.grade === "string" && latest.grade
+      ? latest.grade
+      : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
+    const verdict = String(latest.verdict ?? (healthScore >= 70 ? "PASS" : "FAIL")).toUpperCase();
+    const slaPercent = typeof sla.slaPercent === "number" ? sla.slaPercent : (verdict === "PASS" ? 100 : 0);
+    const totalChecks = Number(sla.totalChecks ?? entries.length ?? 1);
+    const passCount = Number(sla.passCount ?? (verdict === "PASS" ? 1 : 0));
+    const failCount = Number(sla.failCount ?? Math.max(0, totalChecks - passCount));
+    const baseTarget = String(m.target || latest.target || "https://example.com");
+    const capturedDate = latest.checkedAt ? String(latest.checkedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const recentFailures = entries
+      .filter((e) => e?.verdict !== "PASS")
+      .slice(-3)
+      .reverse()
+      .map((e) => ({
+        severity: "blocker",
+        kind: "monitor-fail",
+        text: truncate(
+          isKo
+            ? `${String(e.checkedAt ?? "").slice(0, 16)} · ${e.healthScore ?? 0}/100 (${e.grade ?? "F"}) 실패`
+            : `${String(e.checkedAt ?? "").slice(0, 16)} · ${e.healthScore ?? 0}/100 (${e.grade ?? "F"}) FAIL`,
+          68
+        )
+      }));
+    return {
+      kind: "proofrun-monitor-ledger",
+      target: truncate(`${baseTarget} · ${slaPercent}% SLA (${passCount}/${totalChecks})`, 56),
+      verdict,
+      healthScore,
+      grade,
+      minScore: null,
+      scoreDelta: null,
+      baselineScore: null,
+      routeCount: totalChecks,
+      surfaceCount: passCount,
+      totalIssues: failCount,
+      counts: { blocker: failCount, major: 0, minor: 0 },
+      topIssues: recentFailures,
+      gitSha: null,
+      capturedDate
+    };
+  }
   const isAudit = m.kind === "proofrun-site-audit" || Array.isArray(m.routes);
   const routes = isAudit && Array.isArray(m.routes)
     ? m.routes

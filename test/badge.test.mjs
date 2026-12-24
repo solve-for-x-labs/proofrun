@@ -101,3 +101,31 @@ test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-portfolio-rol
   assert.match(svg, /Soluni/);
   assert.match(svg, /94\/100 A/);
 });
+
+test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-monitor-ledger manifests", () => {
+  const monitorManifest = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://app.example.com",
+    branding: { brand: "Soluni" },
+    sla: { totalChecks: 20, passCount: 19, failCount: 1, slaPercent: 95, averageScore: 93, currentStreak: 4 },
+    latest: { verdict: "PASS", healthScore: 96, grade: "A", checkedAt: "2026-12-24T10:00:00.000Z" }
+  };
+  const metrics = resolveBadgeMetrics(monitorManifest);
+  assert.equal(metrics.value, "95% SLA · 96/100 A");
+  assert.equal(metrics.color, "#047857");
+  assert.equal(metrics.verdict, "PASS");
+
+  const svg = renderProofBadgeSvg(monitorManifest);
+  assert.match(svg, />Soluni</);
+  assert.match(svg, /95% SLA · 96\/100 A/);
+
+  const failingMonitor = {
+    kind: "proofrun-monitor-ledger",
+    sla: { totalChecks: 10, passCount: 8, failCount: 2, slaPercent: 80 },
+    latest: { verdict: "FAIL", healthScore: 62, grade: "D" }
+  };
+  const failMetrics = resolveBadgeMetrics(failingMonitor);
+  assert.equal(failMetrics.verdict, "FAIL");
+  assert.equal(failMetrics.color, "#c62828");
+  assert.equal(failMetrics.value, "80% SLA · 62/100 D");
+});
