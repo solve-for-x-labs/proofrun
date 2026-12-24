@@ -816,3 +816,33 @@ test("proofrun ui POST /api/fix-prompt compiles tool-specific prompt from runId 
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summary", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-monitor-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://prod.local/",
+    routes: ["/"],
+    brand: "Soluni"
+  }), "utf8");
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await (await fetch(`${base}/api/monitor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ mobile: false, lang: "en" })
+    })).json();
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.sla.totalRuns, 1);
+    assert.equal(res.sla.slaPercent, 100);
+    assert.match(res.monitorPath, /monitor\.json$/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

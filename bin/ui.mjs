@@ -16,6 +16,7 @@ import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
+import { runMonitorCheck } from "./monitor.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { buildSarifReport } from "./sarif.mjs";
@@ -3038,6 +3039,37 @@ export async function createUiServer({
           const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
           const targetTool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
           return sendJson(res, 200, buildFixPrompt(manifest, { lang, targetTool }));
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/monitor") {
+        const body = await readJsonBody(req);
+        try {
+          const result = await runMonitorCheck({
+            afterUrl: body.afterUrl ?? body.url ?? null,
+            routes: body.routes,
+            discover: body.discover,
+            sitemap: body.sitemap,
+            maxRoutes: body.maxRoutes,
+            minScore: body.minScore,
+            maxScoreDrop: body.maxScoreDrop,
+            brand: body.brand,
+            client: body.client,
+            mobile: body.mobile,
+            viewports: body.viewports,
+            receipt: body.receipt,
+            sarif: body.sarif,
+            webhookUrl: body.webhookUrl,
+            notifyOn: body.notifyOn,
+            lang: body.lang,
+            outDir: body.outDir ? resolve(absRepo, String(body.outDir)) : null,
+            repo: absRepo,
+            launcher,
+            fetchImpl
+          });
+          return sendJson(res, 200, result);
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
         }
