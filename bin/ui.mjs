@@ -2827,8 +2827,18 @@ export async function createUiServer({
         if (!manifest) {
           return sendJson(res, 404, { error: "Run manifest not found" });
         }
-        const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
-        const receipt = buildSignOffReceipt({ ...manifest, runId });
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        const langParam = reqUrl.searchParams.get("lang");
+        const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "en" ? "en" : "ko");
+        const reqBrand = reqUrl.searchParams.get("brand") || manifest.branding?.brand || projectCfg.brand || null;
+        const reqClient = reqUrl.searchParams.get("client") || manifest.branding?.client || projectCfg.client || null;
+        const brandedManifest = (reqBrand || reqClient)
+          ? { ...manifest, branding: { ...(manifest.branding || {}), ...(reqBrand ? { brand: reqBrand } : {}), ...(reqClient ? { client: reqClient } : {}) } }
+          : manifest;
+        const receipt = buildSignOffReceipt({ ...brandedManifest, runId });
         const html = renderSignOffCertificateHtml(receipt, { lang: reqLang });
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
@@ -2859,9 +2869,16 @@ export async function createUiServer({
           return;
         }
         if (fmt === "svg") {
-          const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
+          let projectCfg = {};
+          try {
+            projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+          } catch {}
+          const langParam = reqUrl.searchParams.get("lang");
+          const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "en" ? "en" : "ko");
           const reqTheme = reqUrl.searchParams.get("theme") === "dark" ? "dark" : "light";
-          const svg = renderShareableQaCardSvg(manifest, { lang: reqLang, theme: reqTheme });
+          const reqBrand = reqUrl.searchParams.get("brand") || manifest.branding?.brand || projectCfg.brand || null;
+          const reqClient = reqUrl.searchParams.get("client") || manifest.branding?.client || projectCfg.client || null;
+          const svg = renderShareableQaCardSvg(manifest, { lang: reqLang, theme: reqTheme, brand: reqBrand, client: reqClient });
           res.writeHead(200, {
             "Content-Type": "image/svg+xml; charset=utf-8",
             "Content-Disposition": `inline; filename="${safeId}-qa-card.svg"`,
