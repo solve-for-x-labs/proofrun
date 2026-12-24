@@ -64,6 +64,105 @@ export function computeSlaSummary(entries = []) {
   };
 }
 
+function escapeMonitorHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[ch]);
+}
+
+export function renderMonitorHtml(ledger, { lang = "ko" } = {}) {
+  const isKo = lang !== "en";
+  const sla = ledger?.sla || {};
+  const brand = String(ledger?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const client = String(ledger?.branding?.client || "").trim() || null;
+  const headerLabel = client ? `${brand} · ${client}` : brand;
+  const target = String(ledger?.target || "-");
+  const verdict = String(sla.latestVerdict || "PASS").toUpperCase();
+  const transition = String(sla.transition || "INITIAL_PASS");
+  const rows = [...(ledger?.recentEntries ?? [])].reverse().map((e) => {
+    const v = String(e?.verdict || "FAIL").toUpperCase();
+    const score = typeof e?.healthScore === "number" ? `${e.healthScore}/100 (${e.grade || "-"})` : "-";
+    return `<tr>
+      <td>${escapeMonitorHtml(String(e?.checkedAt || "-").replace("T", " ").slice(0, 19))}</td>
+      <td><span class="pill ${v === "PASS" ? "pass" : "fail"}">${escapeMonitorHtml(v)}</span></td>
+      <td><strong>${escapeMonitorHtml(score)}</strong></td>
+      <td>${e?.receiptPath ? `<span class="pill pass">SIGNED</span>` : `<span class="pill muted">-</span>`}</td>
+    </tr>`;
+  }).join("");
+
+  return `<!doctype html>
+<html lang="${isKo ? "ko" : "en"}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>${escapeMonitorHtml(headerLabel)} · SLA Monitor</title>
+  <style>
+    :root { --bg:#fff; --stage:#f7f8fa; --line:#e5e8eb; --ink:#191f28; --muted:#596574; --pass:#047857; --pass-bg:#ecfdf5; --fail:#c62828; --fail-bg:#fef2f2; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif; background:var(--stage); color:var(--ink); padding:28px 20px; }
+    main { max-width:960px; margin:0 auto; background:var(--bg); border:1px solid var(--line); border-radius:16px; padding:24px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:20px; }
+    h1 { margin:0; font-size:20px; font-weight:800; }
+    .meta { font-size:12.5px; color:var(--muted); margin-top:4px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:20px; }
+    .kpi { background:var(--stage); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+    .kpi .lbl { font-size:12px; color:var(--muted); font-weight:600; }
+    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th, td { text-align:left; padding:10px; border-bottom:1px solid var(--line); }
+    th { font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; }
+    .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800; }
+    .pill.pass { background:var(--pass-bg); color:var(--pass); }
+    .pill.fail { background:var(--fail-bg); color:var(--fail); }
+    .pill.muted { background:var(--stage); color:var(--muted); border:1px solid var(--line); }
+    .print-btn { border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:700; cursor:pointer; }
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body { background:#fff; padding:0; }
+      main { border:none; padding:0; max-width:100%; }
+      .no-print { display:none !important; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>${escapeMonitorHtml(headerLabel)} · ${isKo ? "프로덕션 SLA 모니터" : "Production SLA Monitor"}</h1>
+      <div class="meta">${escapeMonitorHtml(target)} · ${escapeMonitorHtml(transition)}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button type="button" class="print-btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF" : "Print / PDF"}</button>
+      <span class="pill ${verdict === "PASS" ? "pass" : "fail"}">${escapeMonitorHtml(verdict)}</span>
+    </div>
+  </header>
+  <section class="kpis">
+    <div class="kpi"><div class="lbl">${isKo ? "SLA 통과율" : "SLA Pass Rate"}</div><div class="val">${sla.slaPercent ?? 0}% (${sla.passRuns ?? 0}/${sla.totalRuns ?? 0})</div></div>
+    <div class="kpi"><div class="lbl">${isKo ? "평균 건강 점수" : "Mean Health Score"}</div><div class="val">${sla.meanHealthScore ?? 0}/100</div></div>
+    <div class="kpi"><div class="lbl">${isKo ? "연속 실패" : "Consecutive Failures"}</div><div class="val">${sla.consecutiveFailures ?? 0}</div></div>
+  </section>
+  <table>
+    <thead>
+      <tr>
+        <th>${isKo ? "점검 시각 (UTC)" : "Checked At (UTC)"}</th>
+        <th>${isKo ? "판정" : "Verdict"}</th>
+        <th>${isKo ? "건강 점수" : "Health Score"}</th>
+        <th>${isKo ? "영수증" : "Receipt"}</th>
+      </tr>
+    </thead>
+    <tbody>${rows || `<tr><td colspan="4">${isKo ? "기록 없음" : "No runs recorded"}</td></tr>`}</tbody>
+  </table>
+</main>
+</body>
+</html>
+`;
+}
+
 export async function runMonitorCheck({
   afterUrl = null,
   routes = null,
@@ -83,6 +182,7 @@ export async function runMonitorCheck({
   repo = process.cwd(),
   mobile = undefined,
   viewports = undefined,
+  storageState = undefined,
   lang = undefined,
   maxHistory = 200,
   launcher = null,
@@ -98,6 +198,7 @@ export async function runMonitorCheck({
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "monitor"));
   const historyPath = join(absOut, "history.json");
   const monitorPath = join(absOut, "monitor.json");
+  const htmlPath = join(absOut, "monitor.html");
   await mkdir(join(absOut, "runs"), { recursive: true });
 
   let historyEntries = [];
@@ -137,6 +238,7 @@ export async function runMonitorCheck({
     outDir: runDir,
     mobile: mobile !== undefined ? Boolean(mobile) : (cfg.mobile !== false),
     viewports: viewports ?? cfg.viewports ?? null,
+    storageState: storageState !== undefined ? storageState : (cfg.storageState ?? null),
     lang: effectiveLang,
     launcher,
     fetchImpl
@@ -171,8 +273,7 @@ export async function runMonitorCheck({
     });
   }
 
-  await writeFile(historyPath, json({ schemaVersion: "1.0", kind: "proofrun-monitor-history", entries: nextEntries }), "utf8");
-  await writeFile(monitorPath, json({
+  const ledger = {
     schemaVersion: "1.0",
     protocol: "pbp/1.0",
     kind: "proofrun-monitor-ledger",
@@ -181,11 +282,17 @@ export async function runMonitorCheck({
     sla,
     latest: entry,
     recentEntries: nextEntries.slice(-20)
-  }), "utf8");
+  };
+  await Promise.all([
+    writeFile(historyPath, json({ schemaVersion: "1.0", kind: "proofrun-monitor-history", entries: nextEntries }), "utf8"),
+    writeFile(monitorPath, json(ledger), "utf8"),
+    writeFile(htmlPath, renderMonitorHtml(ledger, { lang: effectiveLang }), "utf8")
+  ]);
 
   return {
     monitorPath,
     historyPath,
+    htmlPath,
     auditPath: auditRes.auditPath,
     scorecardPath: auditRes.scorecardPath,
     verdict: auditRes.verdict,

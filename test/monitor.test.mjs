@@ -171,6 +171,12 @@ test("runMonitorCheck persists SLA ledger, auto-chains baselineAudit, and fires 
     assert.equal(ledger.sla.totalRuns, 4);
     const history = JSON.parse(await readFile(run4.historyPath, "utf8"));
     assert.equal(history.entries.length, 4);
+    assert.match(run4.htmlPath ?? "", /monitor\.html$/);
+    const monitorHtml = await readFile(run4.htmlPath, "utf8");
+    assert.match(monitorHtml, /@media print/);
+    assert.match(monitorHtml, /Soluni/);
+    assert.match(monitorHtml, /50%/);
+    assert.match(monitorHtml, /RECOVERY/);
   } finally {
     await rm(repoDir, { recursive: true, force: true });
   }
@@ -180,4 +186,38 @@ test("CLI `proofrun --help` documents proofrun monitor", async () => {
   const { stdout } = await exec("node", [CLI, "--help"]);
   assert.match(stdout, /proofrun monitor/);
   assert.match(stdout, /change/);
+});
+
+test("renderMonitorHtml escapes XSS and runMonitorCheck forwards storageState without leaking secrets", async () => {
+  const { renderMonitorHtml } = await import("../bin/monitor.mjs");
+  const html = renderMonitorHtml({
+    target: "https://app.local",
+    branding: { brand: "Soluni<script>", client: "Acme" },
+    sla: { totalRuns: 2, passRuns: 2, failRuns: 0, slaPercent: 100, meanHealthScore: 98, consecutiveFailures: 0, latestVerdict: "PASS", transition: "STEADY_PASS" },
+    recentEntries: []
+  }, { lang: "en" });
+  assert.match(html, /Soluni&lt;script&gt;/);
+  assert.doesNotMatch(html, /Soluni<script>/);
+
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-auth-"));
+  try {
+    const authPath = join(dir, "auth.json");
+    await writeFile(authPath, JSON.stringify({
+      cookies: [{ name: "sid", value: "SECRET_MONITOR_COOKIE", domain: "prod.local", path: "/" }]
+    }), "utf8");
+    const res = await runMonitorCheck({
+      afterUrl: "https://prod.local/",
+      routes: ["/"],
+      repo: dir,
+      mobile: false,
+      storageState: authPath,
+      lang: "en",
+      launcher: makeFakeLauncher()
+    });
+    assert.equal(res.verdict, "PASS");
+    const rawMonitor = await readFile(res.monitorPath, "utf8");
+    assert.doesNotMatch(rawMonitor, /SECRET_MONITOR_COOKIE/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
