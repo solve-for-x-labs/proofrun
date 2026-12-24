@@ -2586,7 +2586,9 @@ export async function postPrComment({
   let uploaded = null;
   let finalMarkdown = markdown;
   const isSiteAudit = manifest?.kind === "proofrun-site-audit";
-  if (attach) {
+  const isPortfolio = manifest?.kind === "proofrun-portfolio-rollup";
+  const isMonitor = manifest?.kind === "proofrun-monitor-ledger";
+  if (attach && !isPortfolio && !isMonitor) {
     if (!manifest) {
       throw new Error("compare or audit manifest is required when attach is enabled.");
     }
@@ -2599,7 +2601,13 @@ export async function postPrComment({
       finalMarkdown = buildPrCommentMarkdown(manifest, { lang, imageUrls: uploaded.imageUrls });
     }
   } else if (!finalMarkdown && manifest) {
-    if (isSiteAudit) {
+    if (isPortfolio) {
+      const { renderPortfolioMarkdown } = await import("./portfolio.mjs");
+      finalMarkdown = renderPortfolioMarkdown(manifest, { lang });
+    } else if (isMonitor) {
+      const { renderMonitorMarkdown } = await import("./monitor.mjs");
+      finalMarkdown = renderMonitorMarkdown(manifest, { lang });
+    } else if (isSiteAudit) {
       const { buildAuditPrMarkdown } = await import("./audit.mjs");
       finalMarkdown = buildAuditPrMarkdown(manifest, { lang });
     } else {
