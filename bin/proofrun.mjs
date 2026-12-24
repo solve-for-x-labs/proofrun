@@ -7,7 +7,8 @@ const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../packag
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
 const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--viewports <list>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--max-score-drop <n>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]\n  proofrun pr [compare.json|audit.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
   proofrun verify-receipt <signoff.json> [--json]
-  proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
+  proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
+  proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--brand <name>] [--client <name>] [--viewports <list>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -163,6 +164,76 @@ async function main(argv) {
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);
+    return;
+  }
+  if (argv[0] === "monitor") {
+    const { runMonitorCheck } = await import("./monitor.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--min-score", "--max-score-drop", "--brand", "--client", "--viewports", "--webhook", "--notify-on", "--lang"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (argv[i] === "--sitemap" && argv[i + 1] && !argv[i + 1].startsWith("--")) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : undefined;
+    const routes = argv.includes("--routes") ? option("--routes", null) : undefined;
+    const discover = argv.includes("--discover") ? true : undefined;
+    const sitemapIdx = argv.indexOf("--sitemap");
+    const sitemap = sitemapIdx >= 0
+      ? (argv[sitemapIdx + 1] && !argv[sitemapIdx + 1].startsWith("--") ? argv[sitemapIdx + 1] : true)
+      : undefined;
+    const maxRoutes = argv.includes("--max-routes") ? Number(option("--max-routes", 5)) : undefined;
+    const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : undefined;
+    const maxScoreDrop = argv.includes("--max-score-drop") ? Number(option("--max-score-drop", 0)) : undefined;
+    const brand = argv.includes("--brand") ? option("--brand", null) : undefined;
+    const client = argv.includes("--client") ? option("--client", null) : undefined;
+    const viewports = argv.includes("--viewports") ? option("--viewports", null) : undefined;
+    const mobile = argv.includes("--no-mobile") ? false : undefined;
+    const receipt = argv.includes("--receipt") ? true : undefined;
+    const sarif = argv.includes("--sarif") ? true : undefined;
+    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : undefined;
+    const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : undefined;
+    const lang = argv.includes("--lang") ? option("--lang", "en") : undefined;
+    const res = await runMonitorCheck({
+      afterUrl: targetUrl,
+      routes,
+      discover,
+      sitemap,
+      maxRoutes,
+      minScore,
+      maxScoreDrop,
+      brand,
+      client,
+      viewports,
+      mobile,
+      receipt,
+      sarif,
+      webhookUrl,
+      notifyOn,
+      lang,
+      outDir,
+      repo
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `ProofRun Monitor ${res.verdict} (${res.healthScore}/100 ${res.grade}) — SLA ${res.sla.slaPercent}% (${res.sla.passRuns}/${res.sla.totalRuns}, ${res.sla.transition})\n` +
+        `Ledger: ${res.monitorPath}\nScorecard: ${res.scorecardPath}\n`
+      );
+    }
+    if (res.verdict !== "PASS") process.exit(3);
     return;
   }
   if (argv[0] === "setup-ai") {

@@ -1,0 +1,30 @@
+name: ProofRun Scheduled Production Monitor
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Restore monitor SLA history
+        uses: actions/cache@v4
+        with:
+          path: .proofrun/monitor
+          key: proofrun-monitor-${{ github.ref_name }}
+      - name: Run ProofRun SLA monitor (alert only on PASS<->FAIL transitions)
+        env:
+          PROOFRUN_WEBHOOK_URL: ${{ secrets.PROOFRUN_WEBHOOK_URL }}
+        run: |
+          npx --yes @solve-for-x-labs/proofrun monitor https://example.com \
+            --sitemap \
+            --min-score 90 \
+            --receipt \
+            --notify-on change \
+            ${PROOFRUN_WEBHOOK_URL:+--webhook "$PROOFRUN_WEBHOOK_URL"}

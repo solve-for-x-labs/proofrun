@@ -865,3 +865,52 @@ export function runDoctor(options?: {
   lang?: Lang;
 }): Promise<DoctorReport>;
 export function formatDoctorReport(report: DoctorReport): string;
+
+export interface MonitorSlaSummary {
+  totalRuns: number;
+  passRuns: number;
+  failRuns: number;
+  slaPercent: number;
+  meanHealthScore: number;
+  consecutiveFailures: number;
+  latestVerdict: Verdict | null;
+  previousVerdict: Verdict | null;
+  transition: string | null;
+}
+
+export function computeSlaSummary(entries: Array<Record<string, unknown>>): MonitorSlaSummary;
+export function runMonitorCheck(options?: {
+  afterUrl?: string | null;
+  routes?: string | string[] | null;
+  discover?: boolean;
+  sitemap?: boolean | string;
+  maxRoutes?: number;
+  minScore?: number | null;
+  baselineAudit?: string | null;
+  maxScoreDrop?: number | null;
+  sarif?: boolean;
+  receipt?: boolean;
+  webhookUrl?: string | null;
+  notifyOn?: "fail" | "change" | "always" | "never";
+  brand?: string | null;
+  client?: string | null;
+  outDir?: string | null;
+  repo?: string;
+  mobile?: boolean;
+  viewports?: string | string[] | null;
+  lang?: Lang;
+  maxHistory?: number;
+  launcher?: unknown;
+  fetchImpl?: typeof fetch;
+}): Promise<{
+  monitorPath: string;
+  historyPath: string;
+  auditPath: string;
+  scorecardPath: string;
+  verdict: Verdict;
+  healthScore: number;
+  grade: HealthGrade;
+  sla: MonitorSlaSummary;
+  latest: Record<string, unknown>;
+  notification: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string };
+}>;
