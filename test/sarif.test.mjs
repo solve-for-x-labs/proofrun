@@ -228,3 +228,31 @@ test("buildSarifReport maps proofrun-portfolio-rollup failing projects and inval
   assert.equal(sarif.runs[0].results[1].ruleId, "proofrun/invalid-receipt");
   assert.equal(sarif.runs[0].results[1].level, "error");
 });
+
+test("buildSarifReport maps proofrun-monitor-ledger failing checks into SARIF 2.1.0", () => {
+  const failingMonitor = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://prod.example.com",
+    sla: { totalRuns: 4, passRuns: 3, failRuns: 1, slaPercent: 75, consecutiveFailures: 1, latestVerdict: "FAIL", transition: "REGRESSION" },
+    latest: { checkedAt: "2026-12-25T03:00:00.000Z", verdict: "FAIL", healthScore: 68, grade: "D", auditPath: ".proofrun/monitor/runs/run-4/audit.json" },
+    recentEntries: [
+      { checkedAt: "2026-12-25T02:00:00.000Z", verdict: "PASS", healthScore: 98, grade: "A" },
+      { checkedAt: "2026-12-25T03:00:00.000Z", verdict: "FAIL", healthScore: 68, grade: "D", auditPath: ".proofrun/monitor/runs/run-4/audit.json" }
+    ]
+  };
+  const sarif = buildSarifReport(failingMonitor, { toolVersion: "2.0.0" });
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].results.length, 1);
+  assert.equal(sarif.runs[0].results[0].level, "error");
+  assert.match(sarif.runs[0].results[0].message.text, /68\/100 D/);
+
+  const passingMonitor = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://prod.example.com",
+    sla: { totalRuns: 4, passRuns: 4, failRuns: 0, slaPercent: 100, consecutiveFailures: 0, latestVerdict: "PASS" },
+    latest: { verdict: "PASS", healthScore: 99, grade: "A" },
+    recentEntries: []
+  };
+  const passSarif = buildSarifReport(passingMonitor, { toolVersion: "2.0.0" });
+  assert.equal(passSarif.runs[0].results.length, 0);
+});
