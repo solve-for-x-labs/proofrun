@@ -1157,6 +1157,52 @@ test("postPrComment upserts existing <!-- proofrun-pr-comment --> in-place and r
   assert.equal(calls[0][0], "pr");
 });
 
+test("postPrComment renders monitor and portfolio manifests cleanly even with attach: true and omitted markdown", async () => {
+  const postedBodies = [];
+  const fakeGh = async (args) => {
+    if (args[0] === "pr" && args[1] === "comment") {
+      const idx = args.indexOf("--body");
+      postedBodies.push(args[idx + 1]);
+      return { stdout: "https://github.com/org/repo/pull/50#issuecomment-1\n", stderr: "" };
+    }
+    throw new Error(`Unexpected gh args: ${args.join(" ")}`);
+  };
+
+  const monitorLedger = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://prod.example.com",
+    branding: { brand: "Soluni" },
+    sla: { totalRuns: 4, passRuns: 4, failRuns: 0, slaPercent: 100, meanHealthScore: 98, consecutiveFailures: 0, latestVerdict: "PASS", transition: "STEADY_PASS" },
+    latest: { checkedAt: "2026-12-24T15:00:00.000Z", verdict: "PASS", healthScore: 98, grade: "A" },
+    recentEntries: [{ checkedAt: "2026-12-24T15:00:00.000Z", verdict: "PASS", healthScore: 98, grade: "A" }]
+  };
+  await postPrComment({ pr: 50, manifest: monitorLedger, attach: true, sticky: false, lang: "en", runGh: fakeGh });
+  assert.match(postedBodies[0], /<!-- proofrun-pr-comment -->/);
+  assert.match(postedBodies[0], /Soluni Production SLA Monitor/);
+  assert.match(postedBodies[0], /100%/);
+
+  const portfolioReport = {
+    kind: "proofrun-portfolio-rollup",
+    brand: "Soluni",
+    title: "Soluni Q4 Portfolio",
+    verdict: "PASS",
+    averageScore: 95,
+    overallGrade: "A",
+    projectCount: 1,
+    passCount: 1,
+    failCount: 0,
+    passRate: 100,
+    verifiedReceiptsCount: 1,
+    invalidReceiptsCount: 0,
+    projects: [
+      { client: "Acme", target: "https://acme.example.com", verdict: "PASS", healthScore: 95, grade: "A", surfaceCount: 2, totalIssues: 0, receiptStatus: "VERIFIED" }
+    ]
+  };
+  await postPrComment({ pr: 50, manifest: portfolioReport, attach: false, sticky: false, lang: "en", runGh: fakeGh });
+  assert.match(postedBodies[1], /Soluni Q4 Portfolio/);
+  assert.match(postedBodies[1], /Acme/);
+});
+
 test("normalizeViewportSurfaces parses custom breakpoint matrices and rejects out-of-bounds dimensions", () => {
   const defaultTwo = normalizeViewportSurfaces(null, { mobile: true });
   assert.deepEqual(defaultTwo.map((s) => s.id), ["desktop", "mobile"]);
