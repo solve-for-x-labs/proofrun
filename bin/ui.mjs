@@ -16,7 +16,7 @@ import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
-import { runMonitorCheck } from "./monitor.mjs";
+import { renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { buildSarifReport } from "./sarif.mjs";
@@ -548,6 +548,29 @@ export function buildRunExportCsv(manifest) {
   const rows = [header.join(",")];
   const kind = manifest?.kind ?? "proofrun-visual-compare";
 
+  if (kind === "proofrun-monitor-ledger") {
+    const entries = Array.isArray(manifest?.recentEntries) && manifest.recentEntries.length > 0
+      ? manifest.recentEntries
+      : (manifest?.latest ? [manifest.latest] : []);
+    for (const e of entries) {
+      const verdict = String(e?.verdict || "FAIL").toUpperCase();
+      rows.push([
+        kind,
+        manifest.target ?? e?.target ?? "",
+        "/",
+        e?.checkedAt ?? "",
+        verdict,
+        e?.healthScore ?? "",
+        e?.grade ?? "",
+        0,
+        0,
+        verdict === "PASS" ? "none" : "monitor-sla-fail",
+        verdict === "PASS" ? "PASS" : "SLA check failed"
+      ].map(escapeCsvCell).join(","));
+    }
+    return rows.join("\n") + "\n";
+  }
+
   if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
     for (const r of manifest.routes) {
       for (const s of r.surfaces ?? []) {
@@ -598,6 +621,9 @@ export function buildRunExportMarkdown(manifest) {
   const brand = manifest?.branding?.brand || "ProofRun";
   const client = manifest?.branding?.client || null;
   const lines = [];
+  if (kind === "proofrun-monitor-ledger") {
+    return renderMonitorMarkdown(manifest, { lang: "en" });
+  }
   if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
     lines.push(`# ${brand} Site Audit — ${manifest.afterOrigin ?? "Site"}`);
     lines.push("");
@@ -624,8 +650,9 @@ export function buildRunExportMarkdown(manifest) {
       }
     }
   } else {
-    lines.push(`# ProofRun Visual Compare — ${manifest?.afterUrl ?? manifest?.afterLabel ?? "Page"}`);
+    lines.push(`# ${brand} Visual Compare — ${manifest?.afterUrl ?? manifest?.afterLabel ?? "Page"}`);
     lines.push("");
+    if (client) lines.push(`- **Client**: ${client}`);
     lines.push(`- **Verdict**: ${manifest?.verdict ?? "UNKNOWN"}`);
     if (manifest?.beforeUrl) lines.push(`- **Before**: ${manifest.beforeUrl}`);
     if (manifest?.afterUrl) lines.push(`- **After**: ${manifest.afterUrl}`);
