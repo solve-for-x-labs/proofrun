@@ -135,8 +135,8 @@ export function validateProofRunConfig(raw) {
   }
   if (raw.notifyOn !== undefined && raw.notifyOn !== null) {
     const mode = String(raw.notifyOn).trim().toLowerCase();
-    if (mode !== "fail" && mode !== "always" && mode !== "never") {
-      throw new Error('proofrun.config.json: `notifyOn` must be "fail", "always", or "never".');
+    if (mode !== "fail" && mode !== "always" && mode !== "never" && mode !== "change") {
+      throw new Error('proofrun.config.json: `notifyOn` must be "fail", "always", "never", or "change".');
     }
     out.notifyOn = mode;
   }

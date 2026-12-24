@@ -38,11 +38,18 @@ export function detectWebhookFormat(rawUrl, format = "auto") {
   return "generic";
 }
 
-export function shouldNotifyVerdict(verdict, notifyOn = "fail") {
+export function shouldNotifyVerdict(verdict, notifyOn = "fail", previousVerdict = null) {
   const mode = String(notifyOn ?? "fail").trim().toLowerCase();
+  const current = String(verdict ?? "").toUpperCase();
   if (mode === "never") return false;
   if (mode === "always") return true;
-  return String(verdict ?? "").toUpperCase() !== "PASS";
+  if (mode === "change") {
+    if (previousVerdict === null || previousVerdict === undefined || previousVerdict === "") {
+      return current !== "PASS";
+    }
+    return current !== String(previousVerdict).toUpperCase();
+  }
+  return current !== "PASS";
 }
 
 function buildPortfolioWebhookPayload(m, format) {
@@ -211,6 +218,7 @@ export function buildWebhookPayload(manifest, {
 export async function sendWebhookNotification(manifest, {
   webhookUrl,
   notifyOn = "fail",
+  previousVerdict = null,
   format = "auto",
   lang = "en",
   receiptDigest = null,
@@ -220,7 +228,7 @@ export async function sendWebhookNotification(manifest, {
 } = {}) {
   const safeUrl = validateWebhookUrl(webhookUrl);
   const resolvedFormat = detectWebhookFormat(safeUrl, format);
-  if (!shouldNotifyVerdict(manifest?.verdict, notifyOn)) {
+  if (!shouldNotifyVerdict(manifest?.verdict, notifyOn, previousVerdict)) {
     return { sent: false, skipped: true, format: resolvedFormat, reason: `notifyOn=${notifyOn}` };
   }
   const payload = buildWebhookPayload(manifest, { format: resolvedFormat, lang, receiptDigest });
