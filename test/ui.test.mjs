@@ -846,3 +846,74 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui serves GET /runs/:id/signoff.html and honors storageState in /api/check", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-signoff-"));
+  await writeFile(join(repoDir, "auth.json"), JSON.stringify({
+    cookies: [{ name: "sid", value: "SECRET_STUDIO_COOKIE", domain: "prod.local", path: "/" }],
+    origins: [{ origin: "https://prod.local", localStorage: [{ name: "jwt", value: "SECRET_STUDIO_JWT" }] }]
+  }), "utf8");
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://prod.local/",
+    brand: "Soluni",
+    client: "Acme",
+    storageState: "auth.json"
+  }), "utf8");
+
+  const addedCookies = [];
+  const initScripts = [];
+  const baseLauncher = makeFakeLauncher();
+  const spyLauncher = async () => {
+    const engine = await baseLauncher();
+    return {
+      launch: async () => {
+        const browser = await engine.launch();
+        return {
+          newContext: async (opts) => {
+            const ctx = await browser.newContext(opts);
+            return {
+              ...ctx,
+              async addCookies(c) { addedCookies.push(...c); if (ctx.addCookies) await ctx.addCookies(c); },
+              async addInitScript(s) { initScripts.push(String(s)); if (ctx.addInitScript) await ctx.addInitScript(s); }
+            };
+          },
+          close: () => browser.close()
+        };
+      }
+    };
+  };
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: spyLauncher,
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const chkRes = await (await fetch(`${base}/api/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ mobile: false, lang: "en" })
+    })).json();
+    assert.equal(chkRes.verdict, "PASS");
+    assert.ok(addedCookies.some((c) => c.name === "sid" && c.value === "SECRET_STUDIO_COOKIE"));
+    assert.ok(initScripts.some((s) => s.includes("SECRET_STUDIO_JWT") && s.includes("localStorage")));
+
+    const auditRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://prod.local", routes: ["/"], mobile: false, lang: "en" })
+    })).json();
+    const certRes = await fetch(`${base}/runs/${auditRes.runId}/signoff.html?lang=en`);
+    assert.equal(certRes.status, 200);
+    assert.match(certRes.headers.get("content-type") ?? "", /text\/html/);
+    const certHtml = await certRes.text();
+    assert.match(certHtml, /@media print/);
+    assert.match(certHtml, /Soluni/);
+    assert.match(certHtml, /sha256-[a-f0-9]{64}/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
