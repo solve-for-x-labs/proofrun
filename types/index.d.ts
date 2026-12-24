@@ -518,6 +518,7 @@ export function initProofRunConfig(options?: {
   brand?: string | null;
   client?: string | null;
   minScore?: number | null;
+  storageState?: string | null;
   force?: boolean;
 }): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
 
