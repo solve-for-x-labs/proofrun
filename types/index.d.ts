@@ -370,6 +370,7 @@ export interface CompareOptions {
   extraHeaders?: Record<string, string> | string[] | null;
   headers?: Record<string, string> | string[] | null;
   cookies?: (string | CookieInput)[];
+  storageState?: string | Record<string, unknown> | null;
   colorScheme?: ColorScheme | null;
   writeRepoEvidence?: boolean;
 }
@@ -422,6 +423,7 @@ export interface SiteAuditOptions {
   extraHeaders?: Record<string, string> | string[] | null;
   headers?: Record<string, string> | string[] | null;
   cookies?: (string | CookieInput)[];
+  storageState?: string | Record<string, unknown> | null;
   colorScheme?: ColorScheme | null;
 }
 

@@ -420,6 +420,77 @@ export function normalizeCookies(input) {
   return out;
 }
 
+export async function loadStorageState(input, { repo = process.cwd() } = {}) {
+  if (!input) return null;
+  let parsed = input;
+  if (typeof input === "string") {
+    const filePath = resolve(repo, input.trim());
+    let raw;
+    try {
+      raw = await readFile(filePath, "utf8");
+    } catch (err) {
+      throw new Error(`Unable to read storageState file "${filePath}": ${err.message}`);
+    }
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      throw new Error(`Invalid JSON in storageState file "${filePath}": ${err.message}`);
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("storageState must be a JSON object with `cookies` and/or `origins`.");
+  }
+  const cookies = normalizeCookies(Array.isArray(parsed.cookies) ? parsed.cookies : []);
+  const origins = [];
+  if (Array.isArray(parsed.origins)) {
+    for (const entry of parsed.origins) {
+      if (!entry || typeof entry !== "object" || typeof entry.origin !== "string" || !entry.origin.trim()) continue;
+      const items = Array.isArray(entry.localStorage)
+        ? entry.localStorage
+            .filter((kv) => kv && typeof kv.name === "string" && kv.name.length > 0)
+            .map((kv) => ({ name: String(kv.name), value: String(kv.value ?? "") }))
+        : [];
+      if (items.length > 0) {
+        origins.push({ origin: entry.origin.trim(), localStorage: items });
+      }
+    }
+  }
+  return {
+    cookies,
+    origins,
+    redactedSummary: {
+      cookieCount: cookies.length,
+      originCount: origins.length
+    }
+  };
+}
+
+export async function applyStorageState(context, storageState, targetUrl) {
+  if (!storageState || !context) return;
+  const defaultOrigin = new URL(targetUrl).origin;
+  if (Array.isArray(storageState.cookies) && storageState.cookies.length > 0 && typeof context.addCookies === "function") {
+    const resolvedCookies = storageState.cookies.map((c) => (!c.url && !c.domain ? { ...c, url: defaultOrigin } : c));
+    await context.addCookies(resolvedCookies);
+  }
+  if (Array.isArray(storageState.origins) && storageState.origins.length > 0 && typeof context.addInitScript === "function") {
+    const entriesJson = JSON.stringify(storageState.origins);
+    const script = `(() => {
+      try {
+        const origins = ${entriesJson};
+        const current = window.location.origin;
+        for (const entry of origins) {
+          if (entry && entry.origin === current && Array.isArray(entry.localStorage)) {
+            for (const kv of entry.localStorage) {
+              window.localStorage.setItem(kv.name, kv.value);
+            }
+          }
+        }
+      } catch {}
+    })();`;
+    await context.addInitScript(script);
+  }
+}
+
 const VALID_FLOW_ACTIONS = new Set(["click", "fill", "wait", "assert-text"]);
 
 export function normalizeFlowSteps(value) {
@@ -616,6 +687,7 @@ export async function capturePageSurface(browser, {
   colorScheme = null,
   extraHeaders = {},
   cookies = [],
+  storageState = null,
   strictLaunchMeta = false
 }) {
   const started = Date.now();
@@ -629,6 +701,7 @@ export async function capturePageSurface(browser, {
   if (hasHeaders && typeof context.setExtraHTTPHeaders === "function") {
     await context.setExtraHTTPHeaders(extraHeaders);
   }
+  await applyStorageState(context, storageState, url);
   if (Array.isArray(cookies) && cookies.length > 0 && typeof context.addCookies === "function") {
     const defaultOrigin = new URL(url).origin;
     const resolvedCookies = cookies.map((c) => (!c.url && !c.domain ? { ...c, url: defaultOrigin } : c));
@@ -1591,6 +1664,7 @@ export async function captureVisualBaseline(rawUrl, {
   extraHeaders = null,
   headers = null,
   cookies = [],
+  storageState = null,
   viewports = null,
   launcher = null,
   browserPath = null
@@ -1604,6 +1678,7 @@ export async function captureVisualBaseline(rawUrl, {
   const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
+  const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
@@ -1636,7 +1711,8 @@ export async function captureVisualBaseline(rawUrl, {
         flowSteps: resolvedFlowSteps,
         colorScheme: resolvedColorScheme,
         extraHeaders: resolvedExtraHeaders,
-        cookies: resolvedCookies
+        cookies: resolvedCookies,
+        storageState: loadedStorageState
       });
       surfaces.push({
         id: captured.id,
@@ -2043,6 +2119,7 @@ export async function runVisualCompare({
   extraHeaders = null,
   headers = null,
   cookies = [],
+  storageState = null,
   viewports = null,
   launcher = null,
   browserPath = null,
@@ -2058,6 +2135,7 @@ export async function runVisualCompare({
   const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
+  const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
@@ -2106,7 +2184,8 @@ export async function runVisualCompare({
           flowSteps: resolvedFlowSteps,
           colorScheme: resolvedColorScheme,
           extraHeaders: resolvedExtraHeaders,
-          cookies: resolvedCookies
+          cookies: resolvedCookies,
+          storageState: loadedStorageState
         });
         beforeBytes = capB.pngBytes;
         beforeMeta = {
@@ -2142,7 +2221,8 @@ export async function runVisualCompare({
         flowSteps: resolvedFlowSteps,
         colorScheme: resolvedColorScheme,
         extraHeaders: resolvedExtraHeaders,
-        cookies: resolvedCookies
+        cookies: resolvedCookies,
+        storageState: loadedStorageState
       });
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {
@@ -2262,7 +2342,8 @@ export async function runVisualCompare({
   const fixPromptEn = buildFixPrompt(draftManifest, { lang: "en" }).prompt;
   const manifestBody = {
     ...draftManifest,
-    fixPrompt: verdict === "FAIL" ? { ko: fixPromptKo, en: fixPromptEn } : null
+    fixPrompt: verdict === "FAIL" ? { ko: fixPromptKo, en: fixPromptEn } : null,
+    ...(loadedStorageState ? { auth: { storageState: true, ...loadedStorageState.redactedSummary } } : {})
   };
   const manifest = { ...manifestBody, artifactSha256: sha(json(manifestBody)) };
 

@@ -127,6 +127,7 @@ export const MCP_TOOLS = Object.freeze([
         flowSteps: { type: "array", description: "Optional declarative E2E steps (shorthand strings like 'fill:#email=a@b.com', 'click:#go', 'wait:100', 'assert-text:#msg=OK' or step objects)" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -152,6 +153,7 @@ export const MCP_TOOLS = Object.freeze([
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before DOM audit and capture" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
@@ -193,6 +195,7 @@ export const MCP_TOOLS = Object.freeze([
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before capture" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
+        storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
@@ -454,6 +457,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      storageState: args.storageState ?? null,
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
@@ -488,6 +492,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      storageState: args.storageState ?? null,
       ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
@@ -548,6 +553,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
+      storageState: args.storageState ?? null,
       ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       brand: args.brand ?? config.brand ?? null,

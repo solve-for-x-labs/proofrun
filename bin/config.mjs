@@ -217,6 +217,12 @@ export function validateProofRunConfig(raw) {
     }
     out.outDir = raw.outDir.trim();
   }
+  if (raw.storageState !== undefined && raw.storageState !== null && raw.storageState !== "") {
+    if (typeof raw.storageState !== "string" || !raw.storageState.trim()) {
+      throw new Error("proofrun.config.json: `storageState` must be a non-empty file path string.");
+    }
+    out.storageState = raw.storageState.trim();
+  }
   if (raw.brand !== undefined && raw.brand !== null) {
     if (typeof raw.brand !== "string" || !raw.brand.trim()) {
       throw new Error("proofrun.config.json: `brand` must be a non-empty string.");
