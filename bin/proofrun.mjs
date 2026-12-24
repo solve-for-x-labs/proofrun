@@ -233,7 +233,8 @@ async function main(argv) {
     } else {
       process.stdout.write(
         `ProofRun Monitor ${res.verdict} (${res.healthScore}/100 ${res.grade}) — SLA ${res.sla.slaPercent}% (${res.sla.passRuns}/${res.sla.totalRuns}, ${res.sla.transition})\n` +
-        `Ledger: ${res.monitorPath}\nHTML: ${res.htmlPath}\nScorecard: ${res.scorecardPath}\n`
+        `Ledger: ${res.monitorPath}\nHTML: ${res.htmlPath}\nScorecard: ${res.scorecardPath}\n` +
+        `${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}`
       );
     }
     if (res.verdict !== "PASS") process.exit(3);
@@ -719,10 +720,12 @@ async function main(argv) {
   }
   if (argv[0] === "ui") {
     const module = await import("./ui.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const port = Number(option("--port", 4318));
-    const lang = option("--lang", "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const studio = await module.createUiServer({ repo, port, lang });
     process.stdout.write(`ProofRun Studio running at ${studio.url} (127.0.0.1 only)\nPress Ctrl+C to stop.\n`);
     if (!argv.includes("--no-open")) module.openInBrowser(studio.url);
