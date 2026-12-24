@@ -153,7 +153,7 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
   for (const envKey of ["INPUT_SARIF:", "INPUT_RECEIPT:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:", "INPUT_STORAGE_STATE:"]) {
     assert.ok(actionYaml.includes(envKey), `action.yml missing env mapping ${envKey}`);
   }
-  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:"]) {
+  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:", "monitor-path:", "sla-percent:"]) {
     assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
   }
 
@@ -427,6 +427,88 @@ if (argv[0] === "audit") {
 
     const summaryMd = await readFile(ghSummary, "utf8");
     assert.match(summaryMd, /ProofRun Site Audit/);
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});
+
+test("GitHub Composite Action shell step supports mode=monitor with SLA ledger outputs", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  const runScript = extractActionRunScript(actionYaml);
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-monitor-test-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+
+    const callsLog = join(workDir, "calls.jsonl");
+    const ghOutput = join(workDir, "github-output.txt");
+    const ghSummary = join(workDir, "github-summary.md");
+    await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
+
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+appendFileSync(process.env.CALLS_LOG, JSON.stringify(argv) + "\\n");
+const outDir = argv[argv.indexOf("--out") + 1];
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "monitor.json"), JSON.stringify({
+  kind: "proofrun-monitor-ledger",
+  target: "https://prod.example.com",
+  sla: { totalRuns: 2, passRuns: 2, failRuns: 0, slaPercent: 100, latestVerdict: "PASS", transition: "STEADY_PASS" },
+  latest: { healthScore: 96, grade: "A", verdict: "PASS" }
+}));
+writeFileSync(join(outDir, "monitor.html"), "<html>monitor</html>");
+process.exit(0);
+`,
+      "utf8"
+    );
+
+    const outDir = join(repoDir, ".proofrun", "monitor");
+    await run("bash", ["-c", runScript], {
+      env: {
+        ...process.env,
+        CALLS_LOG: callsLog,
+        GITHUB_ACTION_PATH: fakeActionDir,
+        GITHUB_OUTPUT: ghOutput,
+        GITHUB_STEP_SUMMARY: ghSummary,
+        INPUT_MODE: "monitor",
+        INPUT_AFTER_URL: "https://prod.example.com",
+        INPUT_SITEMAP: "true",
+        INPUT_MIN_SCORE: "90",
+        INPUT_WEBHOOK_URL: "https://hooks.slack.com/services/T/B/X",
+        INPUT_NOTIFY_ON: "change",
+        INPUT_BRAND: "Soluni",
+        INPUT_REPO: repoDir,
+        INPUT_OUT: "",
+        INPUT_LANG: "en",
+        INPUT_STEP_SUMMARY: "true"
+      }
+    });
+
+    const calls = (await readFile(callsLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "monitor");
+    assert.equal(calls[0][1], "https://prod.example.com");
+    assert.ok(calls[0].includes("--sitemap"));
+    assert.equal(calls[0][calls[0].indexOf("--notify-on") + 1], "change");
+
+    const outputs = await readFile(ghOutput, "utf8");
+    assert.match(outputs, /^verdict=PASS$/m);
+    assert.match(outputs, /^health-score=96$/m);
+    assert.match(outputs, /^grade=A$/m);
+    assert.match(outputs, /^sla-percent=100$/m);
+    assert.match(outputs, new RegExp(`^monitor-path=.*monitor\\.json$`, "m"));
+    assert.match(outputs, new RegExp(`^report-path=${resolve(outDir, "monitor.html").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+
+    const summaryMd = await readFile(ghSummary, "utf8");
+    assert.match(summaryMd, /ProofRun Monitor/);
+    assert.match(summaryMd, /100%/);
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }
