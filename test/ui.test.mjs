@@ -912,6 +912,9 @@ test("proofrun ui serves GET /runs/:id/signoff.html and honors storageState in /
     assert.match(certHtml, /@media print/);
     assert.match(certHtml, /Soluni/);
     assert.match(certHtml, /sha256-[a-f0-9]{64}/);
+
+    const studioHtml = await (await fetch(`${base}/`)).text();
+    assert.doesNotMatch(studioHtml, /button,\s*\.link-btn\s*\{[^}]*transition:\s*background/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

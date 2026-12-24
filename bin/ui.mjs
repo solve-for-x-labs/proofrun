@@ -844,7 +844,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       color: var(--ink-2); border-radius: 8px; padding: 6px 10px; cursor: pointer;
       text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
       min-inline-size: 32px; min-block-size: 32px;
-      transition: background .12s ease, color .12s ease;
+      transition: none;
     }
     button:hover, .link-btn:hover { background: var(--track); color: var(--ink); }
     button:disabled { opacity: .55; cursor: wait; }
