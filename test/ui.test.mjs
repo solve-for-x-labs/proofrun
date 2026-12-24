@@ -963,3 +963,36 @@ test("proofrun ui GET /runs/:id/export.svg and signoff.html honor proofrun.confi
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("buildRunExportCsv and buildRunExportMarkdown support monitor ledgers and branded compare manifests", () => {
+  const monitorLedger = {
+    kind: "proofrun-monitor-ledger",
+    target: "https://prod.example.com",
+    branding: { brand: "Soluni", client: "Acme" },
+    sla: { totalRuns: 2, passRuns: 1, failRuns: 1, slaPercent: 50, meanHealthScore: 80, consecutiveFailures: 0, latestVerdict: "PASS", transition: "RECOVERY" },
+    latest: { checkedAt: "2026-12-25T08:00:00.000Z", verdict: "PASS", healthScore: 96, grade: "A" },
+    recentEntries: [
+      { checkedAt: "2026-12-25T07:00:00.000Z", verdict: "FAIL", healthScore: 64, grade: "D" },
+      { checkedAt: "2026-12-25T08:00:00.000Z", verdict: "PASS", healthScore: 96, grade: "A" }
+    ]
+  };
+  const csv = buildRunExportCsv(monitorLedger);
+  assert.match(csv, /proofrun-monitor-ledger,https:\/\/prod\.example\.com/);
+  assert.match(csv, /64,D,0,0,monitor-sla-fail/);
+  assert.match(csv, /96,A,0,0,none,PASS/);
+
+  const monMd = buildRunExportMarkdown(monitorLedger);
+  assert.match(monMd, /Soluni · Acme Production SLA Monitor/);
+  assert.match(monMd, /50%/);
+
+  const brandedCompare = {
+    kind: "proofrun-visual-compare",
+    verdict: "PASS",
+    afterUrl: "https://acme.example.com",
+    branding: { brand: "Soluni", client: "Acme" },
+    surfaces: [{ id: "desktop", ok: true, diffPercent: 0, overflowPx: 0, issues: [] }]
+  };
+  const cmpMd = buildRunExportMarkdown(brandedCompare);
+  assert.match(cmpMd, /^# Soluni Visual Compare — https:\/\/acme\.example\.com/m);
+  assert.match(cmpMd, /- \*\*Client\*\*: Acme/m);
+});
