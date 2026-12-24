@@ -206,3 +206,67 @@ test("CLI `proofrun check` falls back to proofrun.config.json url when omitted",
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck hydrates storageState cookies and localStorage origins without leaking secrets", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-auth-"));
+  try {
+    const authPath = join(dir, "auth.json");
+    await writeFile(authPath, JSON.stringify({
+      cookies: [{ name: "sid", value: "SECRET_CHECK_COOKIE", domain: "app.local", path: "/" }],
+      origins: [{ origin: "https://app.local", localStorage: [{ name: "token", value: "SECRET_CHECK_LS" }] }]
+    }), "utf8");
+
+    const addedCookies = [];
+    const initScripts = [];
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          async addCookies(cookies) { addedCookies.push(...cookies); },
+          async addInitScript(script) { initScripts.push(String(script)); },
+          async newPage() {
+            return {
+              on() {},
+              async goto() { return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Authed Check"; },
+              url() { return "https://app.local/home"; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+                const rgba = new Uint8Array(24 * 16 * 4);
+                for (let i = 0; i < rgba.length; i += 4) {
+                  rgba[i] = (i / 4) % 2 === 0 ? 40 : 210;
+                  rgba[i + 1] = 110;
+                  rgba[i + 2] = 180;
+                  rgba[i + 3] = 255;
+                }
+                const png = encodePngRgba(24, 16, rgba);
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runUrlCheck("https://app.local/home", {
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      storageState: authPath,
+      waitMs: 0,
+      launcher: fakeLauncher
+    });
+    assert.equal(res.verdict, "PASS");
+    assert.ok(addedCookies.some((c) => c.name === "sid" && c.value === "SECRET_CHECK_COOKIE"));
+    assert.ok(initScripts.some((s) => s.includes("token") && s.includes("localStorage")));
+    const rawEv = await readFile(res.evidencePath, "utf8");
+    assert.doesNotMatch(rawEv, /SECRET_CHECK_COOKIE/);
+    assert.doesNotMatch(rawEv, /SECRET_CHECK_LS/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

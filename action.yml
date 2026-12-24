@@ -137,6 +137,10 @@ inputs:
     description: "Optional newline-separated session cookies ('name=value') for authenticated routes (values are redacted from artifacts)."
     required: false
     default: ""
+  storage-state:
+    description: "Optional path to a Playwright-compatible storageState JSON file (cookies + localStorage; values are redacted from artifacts)."
+    required: false
+    default: ""
   color-scheme:
     description: "Optional prefers-color-scheme emulation (light or dark)."
     required: false
@@ -257,6 +261,7 @@ runs:
         INPUT_STEPS: ${{ inputs.steps }}
         INPUT_HEADERS: ${{ inputs.headers }}
         INPUT_COOKIES: ${{ inputs.cookies }}
+        INPUT_STORAGE_STATE: ${{ inputs.storage-state }}
         INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
         INPUT_VIEWPORTS: ${{ inputs.viewports }}
         INPUT_LANG: ${{ inputs.lang }}
@@ -412,6 +417,9 @@ runs:
               cmd_args+=(--cookie "$cookie_line")
             fi
           done <<< "$INPUT_COOKIES"
+        fi
+        if [[ -n "${INPUT_STORAGE_STATE:-}" ]]; then
+          cmd_args+=(--storage-state "$INPUT_STORAGE_STATE")
         fi
 
         set +e

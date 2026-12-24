@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
-import { normalizeViewportSurfaces } from "./compare.mjs";
+import { applyStorageState, loadStorageState, normalizeViewportSurfaces } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -36,11 +36,12 @@ async function defaultPlaywrightLauncher() {
   }
 }
 
-async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs }) {
+async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null }) {
   const started = Date.now();
   const contextOptions = { viewport };
   if (videoDir) contextOptions.recordVideo = { dir: videoDir, size: viewport };
   const context = await browser.newContext(contextOptions);
+  await applyStorageState(context, storageState, url);
   const page = await context.newPage();
 
   const consoleEvents = [];
@@ -150,10 +151,12 @@ export async function runUrlCheck(rawUrl, {
   lang = "ko",
   timeoutMs = 20_000,
   waitMs = 300,
+  storageState = null,
   launcher = null
 } = {}) {
   const url = validateCheckUrl(rawUrl);
   const absRepo = resolve(repo);
+  const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "check"));
   const screensDir = join(absOut, "screens");
   const videoDir = join(absOut, "video");
@@ -196,7 +199,8 @@ export async function runUrlCheck(rawUrl, {
         screensDir,
         videoDir: surface.recordVideo ? videoDir : null,
         timeoutMs,
-        waitMs
+        waitMs,
+        storageState: loadedStorageState
       });
       steps.push(captured.step);
       consoleEvents.push(...captured.consoleEvents);

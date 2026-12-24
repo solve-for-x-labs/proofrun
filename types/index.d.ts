@@ -850,6 +850,7 @@ export function checkUrl(
     lang?: Lang;
     timeoutMs?: number;
     waitMs?: number;
+    storageState?: string | Record<string, unknown> | null;
     launcher?: unknown;
   }
 ): Promise<{
