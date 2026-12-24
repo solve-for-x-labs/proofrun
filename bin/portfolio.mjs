@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { extractCardMetrics, renderShareableQaCardSvg } from "./card.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
-import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 
 function escapeHtml(value) {
@@ -173,6 +173,13 @@ export function renderPortfolioHtml(report, { lang = "ko" } = {}) {
     .delta { font-size:11.5px; font-weight:700; margin-left:4px; }
     .delta.up { color:var(--pass); }
     .delta.down { color:var(--fail); }
+    .print-btn { border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:700; cursor:pointer; }
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body { background:#fff; padding:0; }
+      main { border:none; padding:0; max-width:100%; }
+      .no-print { display:none !important; }
+    }
   </style>
 </head>
 <body>
@@ -182,7 +189,10 @@ export function renderPortfolioHtml(report, { lang = "ko" } = {}) {
       <h1>${safeTitle}</h1>
       <div class="meta">${safeBrand} · ${escapeHtml(String(report.generatedAt).slice(0, 10))}</div>
     </div>
-    <span class="pill ${report.verdict === "PASS" ? "pass" : "fail"}">${escapeHtml(report.verdict)}</span>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button type="button" class="print-btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF" : "Print / PDF"}</button>
+      <span class="pill ${report.verdict === "PASS" ? "pass" : "fail"}">${escapeHtml(report.verdict)}</span>
+    </div>
   </header>
   <section class="kpis">
     <div class="kpi"><div class="lbl">${isKo ? "평균 건강 점수" : "Average Score"}</div><div class="val">${report.averageScore}/100 (${escapeHtml(report.overallGrade)})</div></div>
@@ -273,6 +283,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
   let badgePath = null;
   let sarifPath = null;
   let receiptPath = null;
+  let receiptHtmlPath = null;
   if (outDir) {
     const absOut = resolve(outDir);
     await mkdir(absOut, { recursive: true });
@@ -294,7 +305,11 @@ export async function generatePortfolioFromPaths(inputPaths, {
     }
     if (receiptObj) {
       receiptPath = join(absOut, "portfolio-signoff.json");
-      writes.push(writeFile(receiptPath, JSON.stringify(receiptObj, null, 2) + "\n", "utf8"));
+      receiptHtmlPath = join(absOut, "portfolio-signoff.html");
+      writes.push(
+        writeFile(receiptPath, JSON.stringify(receiptObj, null, 2) + "\n", "utf8"),
+        writeFile(receiptHtmlPath, renderSignOffCertificateHtml(receiptObj, { lang }), "utf8")
+      );
     }
     await Promise.all(writes);
   }
@@ -302,5 +317,5 @@ export async function generatePortfolioFromPaths(inputPaths, {
   if (webhookUrl) {
     notification = await sendWebhookNotification(report, { webhookUrl, notifyOn, lang, fetchImpl });
   }
-  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(sarifPath ? { sarifPath } : {}), ...(receiptPath ? { receiptPath } : {}), ...(notification ? { notification } : {}) };
+  return { report, html, markdown, cardSvg, badgeSvg, jsonPath, htmlPath, markdownPath, cardPath, badgePath, ...(sarifPath ? { sarifPath } : {}), ...(receiptPath ? { receiptPath } : {}), ...(receiptHtmlPath ? { receiptHtmlPath } : {}), ...(notification ? { notification } : {}) };
 }

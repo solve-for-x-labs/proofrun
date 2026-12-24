@@ -198,6 +198,11 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.equal(verifySignOffReceipt(cfgReceipt).ok, true);
     const cfgSarif = JSON.parse(await readFile(join(cfgRepo, ".proofrun", "portfolio", "portfolio.sarif"), "utf8"));
     assert.equal(cfgSarif.version, "2.1.0");
+    const cfgPortHtml = await readFile(join(cfgRepo, ".proofrun", "portfolio", "portfolio.html"), "utf8");
+    assert.match(cfgPortHtml, /@media print/);
+    const cfgCertHtml = await readFile(join(cfgRepo, ".proofrun", "portfolio", "portfolio-signoff.html"), "utf8");
+    assert.match(cfgCertHtml, /SoluniCfg/);
+    assert.match(cfgCertHtml, /sha256-[a-f0-9]{64}/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

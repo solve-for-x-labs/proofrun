@@ -27,7 +27,7 @@ import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
 import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { buildWebhookPayload, detectWebhookFormat, sendWebhookNotification, shouldNotifyVerdict, validateWebhookUrl } from "./notify.mjs";
 import { buildPortfolioReport, generatePortfolioFromPaths, renderPortfolioHtml, renderPortfolioMarkdown } from "./portfolio.mjs";
-import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { computeSlaSummary, runMonitorCheck } from "./monitor.mjs";
@@ -308,6 +308,7 @@ export {
   translateDiagnostic,
   buildAuditScoreTrend,
   buildSignOffReceipt,
+  renderSignOffCertificateHtml,
   verifySignOffReceipt,
   validateWebhookUrl,
   detectWebhookFormat,

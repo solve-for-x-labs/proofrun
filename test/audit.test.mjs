@@ -529,3 +529,60 @@ test("buildAuditPrMarkdown and uploadAuditPrVisualAssets include custom --viewpo
     await rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("renderSignOffCertificateHtml and runSiteAudit produce print-ready signoff.html and @media print scorecard", async () => {
+  const { renderSignOffCertificateHtml, buildSignOffReceipt } = await import("../bin/receipt.mjs");
+  const receipt = buildSignOffReceipt({
+    verdict: "PASS",
+    healthScore: 98,
+    grade: "A",
+    afterOrigin: "https://app.example.com",
+    branding: { brand: "Soluni<script>", client: "Acme" }
+  });
+  const certHtml = renderSignOffCertificateHtml(receipt, { lang: "en" });
+  assert.match(certHtml, /@media print/);
+  assert.match(certHtml, /Soluni&lt;script&gt;/);
+  assert.doesNotMatch(certHtml, /Soluni<script>/);
+  assert.match(certHtml, /sha256-[a-f0-9]{64}/);
+
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-audit-cert-"));
+  const png = makeShot(48, 36, [49, 130, 246]);
+  const fakeLauncher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          on() {},
+          async goto() { return { status: () => 200 }; },
+          async waitForTimeout() {},
+          async title() { return "Cert Audit"; },
+          url() { return "https://cert.local/"; },
+          async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+          async screenshot({ path }) { await writeFile(path, png); return png; }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+  try {
+    const res = await runSiteAudit({
+      afterUrl: "https://cert.local",
+      routes: ["/"],
+      repo: repoDir,
+      mobile: false,
+      receipt: true,
+      brand: "Soluni",
+      client: "Acme",
+      lang: "en",
+      launcher: fakeLauncher
+    });
+    assert.match(res.signoffHtmlPath ?? "", /signoff\.html$/);
+    const signoffHtml = await readFile(res.signoffHtmlPath, "utf8");
+    assert.match(signoffHtml, /Soluni/);
+    assert.match(signoffHtml, /sha256-[a-f0-9]{64}/);
+    const scorecardHtml = await readFile(res.scorecardPath, "utf8");
+    assert.match(scorecardHtml, /@media print/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
