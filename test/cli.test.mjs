@@ -145,11 +145,12 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
     "client:",
     "baseline-audit:",
     "max-score-drop:",
-    "sticky:"
+    "sticky:",
+    "storage-state:"
   ]) {
     assert.ok(actionYaml.includes(input), `action.yml missing input ${input}`);
   }
-  for (const envKey of ["INPUT_SARIF:", "INPUT_RECEIPT:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:"]) {
+  for (const envKey of ["INPUT_SARIF:", "INPUT_RECEIPT:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:", "INPUT_STORAGE_STATE:"]) {
     assert.ok(actionYaml.includes(envKey), `action.yml missing env mapping ${envKey}`);
   }
   for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:"]) {
