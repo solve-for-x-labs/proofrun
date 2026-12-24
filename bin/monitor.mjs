@@ -342,6 +342,8 @@ export async function runMonitorCheck({
     htmlPath,
     auditPath: auditRes.auditPath,
     scorecardPath: auditRes.scorecardPath,
+    ...(auditRes.receiptPath ? { receiptPath: auditRes.receiptPath } : {}),
+    ...(auditRes.sarifPath ? { sarifPath: auditRes.sarifPath } : {}),
     verdict: auditRes.verdict,
     healthScore: auditRes.healthScore,
     grade: auditRes.grade,

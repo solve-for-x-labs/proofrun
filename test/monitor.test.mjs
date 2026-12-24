@@ -274,3 +274,24 @@ test("renderMonitorMarkdown and CLI `proofrun pr monitor.json` render SLA ledger
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runMonitorCheck surfaces top-level receiptPath and sarifPath when enabled", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-paths-"));
+  try {
+    const res = await runMonitorCheck({
+      afterUrl: "https://app.example.com",
+      routes: ["/"],
+      repo: dir,
+      mobile: false,
+      receipt: true,
+      sarif: true,
+      lang: "en",
+      launcher: makeFakeLauncher()
+    });
+    assert.equal(res.verdict, "PASS");
+    assert.match(res.receiptPath ?? "", /signoff\.json$/);
+    assert.match(res.sarifPath ?? "", /results\.sarif$/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
