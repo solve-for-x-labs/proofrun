@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -286,6 +286,42 @@ test("initProofRunConfig and CLI `proofrun init` persist --storage-state", async
     const loaded = await loadProofRunConfig({ repo: dir });
     assert.equal(loaded.exists, true);
     assert.equal(loaded.config.storageState, "./fixtures/session.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI `proofrun pr`, `badge`, and `card` honor proofrun.config.json brand, client, and lang defaults", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-config-outputs-"));
+  try {
+    await initProofRunConfig({
+      repo: dir,
+      url: "https://client.local",
+      brand: "Soluni",
+      client: "Acme Corp",
+      lang: "en"
+    });
+    const auditDir = join(dir, ".proofrun", "audit");
+    await mkdir(auditDir, { recursive: true });
+    await writeFile(join(auditDir, "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      verdict: "PASS",
+      healthScore: 97,
+      grade: "A",
+      afterOrigin: "https://client.local",
+      routes: [{ route: "/", verdict: "PASS", healthScore: 97, surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+
+    const badgeRes = await exec("node", [CLI, "badge", "--repo", dir]);
+    assert.match(badgeRes.stdout, />Soluni</);
+
+    const cardRes = await exec("node", [CLI, "card", "--repo", dir]);
+    assert.match(cardRes.stdout, /Soluni/);
+    assert.match(cardRes.stdout, /Acme Corp/);
+    assert.match(cardRes.stdout, /Verification Summary/);
+
+    const prRes = await exec("node", [CLI, "pr", "--repo", dir]);
+    assert.match(prRes.stdout, /ProofRun Site Audit/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
