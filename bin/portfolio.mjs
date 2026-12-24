@@ -259,9 +259,21 @@ export async function generatePortfolioFromPaths(inputPaths, {
   for (const raw of inputPaths ?? []) {
     const abs = resolve(raw);
     const info = await stat(abs);
-    const auditPath = info.isDirectory() ? join(abs, "audit.json") : abs;
-    const receiptPath = join(dirname(auditPath), "signoff.json");
+    let auditPath = abs;
+    if (info.isDirectory()) {
+      auditPath = join(abs, "audit.json");
+      for (const candidateName of ["audit.json", "monitor.json", "compare.json"]) {
+        const candidatePath = join(abs, candidateName);
+        if (await stat(candidatePath).then((s) => s.isFile()).catch(() => false)) {
+          auditPath = candidatePath;
+          break;
+        }
+      }
+    }
     const audit = JSON.parse(await readFile(auditPath, "utf8"));
+    const receiptPath = audit?.kind === "proofrun-monitor-ledger" && audit?.latest?.receiptPath
+      ? resolve(dirname(auditPath), audit.latest.receiptPath)
+      : join(dirname(auditPath), "signoff.json");
     let receipt = null;
     try {
       receipt = JSON.parse(await readFile(receiptPath, "utf8"));

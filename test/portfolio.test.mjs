@@ -207,3 +207,40 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("generatePortfolioFromPaths resolves monitor directories and monitor.json with latest.receiptPath", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-portfolio-monitor-"));
+  try {
+    const monDir = join(dir, "client-monitor");
+    const runDir = join(monDir, "runs", "run-1");
+    await mkdir(runDir, { recursive: true });
+    const receiptPath = join(runDir, "signoff.json");
+    const receiptObj = buildSignOffReceipt({
+      kind: "proofrun-site-audit",
+      runId: "mon-1",
+      verdict: "PASS",
+      healthScore: 96,
+      grade: "A",
+      afterOrigin: "https://prod.client.com",
+      branding: { brand: "Soluni", client: "ProdCo" },
+      routes: [{ route: "/", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    });
+    await writeFile(receiptPath, JSON.stringify(receiptObj, null, 2), "utf8");
+    await writeFile(join(monDir, "monitor.json"), JSON.stringify({
+      kind: "proofrun-monitor-ledger",
+      target: "https://prod.client.com",
+      branding: { brand: "Soluni", client: "ProdCo" },
+      sla: { totalRuns: 3, passRuns: 3, failRuns: 0, slaPercent: 100, latestVerdict: "PASS" },
+      latest: { verdict: "PASS", healthScore: 96, grade: "A", receiptPath },
+      recentEntries: []
+    }, null, 2), "utf8");
+
+    const res = await generatePortfolioFromPaths([monDir], { brand: "Soluni", lang: "en" });
+    assert.equal(res.report.projectCount, 1);
+    assert.equal(res.report.projects[0].client, "ProdCo");
+    assert.equal(res.report.projects[0].healthScore, 96);
+    assert.equal(res.report.projects[0].receiptStatus, "VERIFIED");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
