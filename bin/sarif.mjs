@@ -185,6 +185,13 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     level: "error",
     shortDescription: "Attached PBP v1 SHA-256 sign-off receipt failed cryptographic integrity verification.",
     help: "Re-run the audit with --receipt to regenerate a valid tamper-evident signoff.json."
+  },
+  "monitor-sla-fail": {
+    id: "proofrun/monitor-sla-fail",
+    name: "MonitorSlaFailure",
+    level: "error",
+    shortDescription: "Production SLA monitor check failed.",
+    help: "Inspect the linked audit.json or run `proofrun fix-prompt` on monitor.json."
   }
 });
 
@@ -291,6 +298,33 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
       if (p.receiptStatus === "INVALID") {
         pushPortfolioFinding("invalid-receipt", p, `[${p.client}] Invalid PBP v1 SHA-256 sign-off receipt`);
       }
+    }
+  } else if (manifest.kind === "proofrun-monitor-ledger") {
+    const sla = manifest.sla || {};
+    const latest = manifest.latest || {};
+    const entries = Array.isArray(manifest.recentEntries) ? manifest.recentEntries : [];
+    const failingEntries = entries.filter((e) => String(e?.verdict || "").toUpperCase() !== "PASS");
+    const items = failingEntries.length > 0
+      ? failingEntries
+      : (String(sla.latestVerdict || latest.verdict || "PASS").toUpperCase() !== "PASS" ? [latest] : []);
+    const rule = resolveRule("monitor-sla-fail");
+    for (const entry of items) {
+      registerRule(rule);
+      const scoreText = typeof entry?.healthScore === "number" ? `${entry.healthScore}/100 ${entry.grade || ""}`.trim() : "FAIL";
+      const target = manifest.target || entry?.target || "https://example.com";
+      results.push({
+        ruleId: rule.id,
+        level: rule.level,
+        message: { text: `[SLA ${sla.slaPercent ?? 0}%] ${target} failed monitor check (${scoreText})` },
+        locations: [{ physicalLocation: { artifactLocation: { uri: toSarifUri(baseUri ?? entry?.auditPath ?? target), uriBaseId: "%SRCROOT%" } } }],
+        properties: {
+          url: target,
+          checkedAt: entry?.checkedAt ?? null,
+          healthScore: entry?.healthScore ?? null,
+          grade: entry?.grade ?? null,
+          slaPercent: sla.slaPercent ?? null
+        }
+      });
     }
   } else if (Array.isArray(manifest.routes)) {
     for (const route of manifest.routes) {
