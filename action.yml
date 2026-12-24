@@ -452,23 +452,32 @@ runs:
         grade=""
         sla_percent=""
         monitor_summary=""
+        audit_path=""
+        scorecard_path=""
+        sarif_path=""
+        receipt_path=""
         if [[ -f "$manifest_json" ]]; then
-          IFS=$'\t' read -r verdict health_score grade sla_percent monitor_summary < <(MANIFEST_JSON="$manifest_json" node -e '
+          IFS='|' read -r verdict health_score grade sla_percent monitor_summary audit_path scorecard_path sarif_path receipt_path < <(MANIFEST_JSON="$manifest_json" node -e '
             const fs = require("node:fs");
+            const clean = (val) => String(val ?? "").replace(/[\r\n\t|]/g, "");
             const data = JSON.parse(fs.readFileSync(process.env.MANIFEST_JSON, "utf8"));
             if (data.kind === "proofrun-monitor-ledger") {
-              const v = String(data.sla?.latestVerdict || "FAIL").replace(/[\r\n\t]/g, "");
+              const v = clean(data.sla?.latestVerdict || "FAIL");
               const s = typeof data.latest?.healthScore === "number" ? String(data.latest.healthScore) : "";
-              const g = typeof data.latest?.grade === "string" ? data.latest.grade.replace(/[\r\n\t]/g, "") : "";
+              const g = clean(data.latest?.grade || "");
               const sla = typeof data.sla?.slaPercent === "number" ? String(data.sla.slaPercent) : "";
-              const tr = String(data.sla?.transition || "").replace(/[\r\n\t]/g, "");
+              const tr = clean(data.sla?.transition || "");
               const runs = `${data.sla?.passRuns ?? 0}/${data.sla?.totalRuns ?? 0}`;
-              process.stdout.write(`${v}\t${s}\t${g}\t${sla}\tProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})\n`);
+              const ap = clean(data.latest?.auditPath || "");
+              const sp = clean(data.latest?.scorecardPath || "");
+              const sr = clean(data.latest?.sarifPath || "");
+              const rc = clean(data.latest?.receiptPath || "");
+              process.stdout.write([v, s, g, sla, `ProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})`, ap, sp, sr, rc].join("|") + "\n");
             } else {
-              const v = String(data.verdict || "FAIL").replace(/[\r\n\t]/g, "");
+              const v = clean(data.verdict || "FAIL");
               const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
-              const g = typeof data.grade === "string" ? data.grade.replace(/[\r\n\t]/g, "") : "";
-              process.stdout.write(`${v}\t${s}\t${g}\t\t\n`);
+              const g = clean(data.grade || "");
+              process.stdout.write([v, s, g, "", "", "", "", "", ""].join("|") + "\n");
             }
           ')
         elif [[ "$run_exit" -eq 0 ]]; then
@@ -481,12 +490,12 @@ runs:
             echo "health-score=${health_score}"
             echo "grade=${grade}"
             echo "compare-path=${manifest_json}"
-            echo "audit-path=${out_dir}/audit.json"
+            echo "audit-path=${audit_path:-${out_dir}/audit.json}"
             echo "report-path=${report_html}"
-            echo "scorecard-path=${out_dir}/scorecard.html"
-            echo "sarif-path=${out_dir}/results.sarif"
+            echo "scorecard-path=${scorecard_path:-${out_dir}/scorecard.html}"
+            echo "sarif-path=${sarif_path:-${out_dir}/results.sarif}"
             echo "qa-card-path=${out_dir}/qa-card.svg"
-            echo "receipt-path=${out_dir}/signoff.json"
+            echo "receipt-path=${receipt_path:-${out_dir}/signoff.json}"
             echo "monitor-path=${out_dir}/monitor.json"
             echo "sla-percent=${sla_percent}"
             echo "pr-comment-path=${pr_comment_md}"
