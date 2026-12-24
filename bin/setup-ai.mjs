@@ -35,7 +35,7 @@ alwaysApply: true
 Before declaring any frontend or UI change complete:
 1. Run \`proofrun_doctor\` if browser/config readiness is uncertain, then run \`proofrun_check\` (fast single-URL check), \`proofrun_audit\` (with optional \`viewports\` / \`--viewports 375x812,768x1024,1440x900\`), or \`proofrun_compare\` via the \`proofrun\` MCP server, or run \`npx @solve-for-x-labs/proofrun audit\`.
 2. Inspect every reported failure (or compile a targeted fix prompt with \`proofrun_fix_prompt\`): blank screens, mobile horizontal overflow, WCAG 2.1 low-contrast text, leaked copy (\`undefined\` / \`NaN\`), dead placeholder links (\`href="#"\`), Cumulative Layout Shift (\`CLS > 0.1\`), SSR hydration mismatches, undersized touch targets, occluded CTAs, clipped text, or starter template \`<title>\`.
-3. Fix all blocking issues and re-run ProofRun until verdict is \`PASS\` (Health Score \`100/100\`, Grade \`A\`). For multi-project handoffs, aggregate with \`proofrun_portfolio\` and verify receipts with \`proofrun_verify_receipt\`.
+3. Fix all blocking issues and re-run ProofRun until verdict is \`PASS\` (Health Score \`100/100\`, Grade \`A\`). For multi-project handoffs and SLA checks, use \`proofrun_portfolio\`, \`proofrun_monitor\`, and \`proofrun_verify_receipt\`.
 `;
 
 const MARKDOWN_RULE_BLOCK = `${MARKER_START}
@@ -44,7 +44,7 @@ const MARKDOWN_RULE_BLOCK = `${MARKER_START}
 Before completing any UI or frontend task:
 - Use \`proofrun_doctor\` to verify Chrome CDP & \`proofrun.config.json\` readiness, then call \`proofrun_check\`, \`proofrun_audit\` (supporting custom \`viewports\` / \`--viewports\`), or \`proofrun_compare\` via the configured \`proofrun\` MCP server (or \`npx @solve-for-x-labs/proofrun audit\`).
 - Resolve every reported layout, WCAG contrast/touch-target, broken-copy, dead-link, CLS, hydration, or starter-title failure (use \`proofrun_fix_prompt\` for selector-grounded remediation) until ProofRun reports \`PASS\`.
-- Run \`npx @solve-for-x-labs/proofrun audit --watch\` during active UI iteration to auto-update \`.proofrun/fix-prompt.txt\` on save, and use \`proofrun_portfolio\` + \`proofrun_verify_receipt\` for multi-project delivery verification.
+- Run \`npx @solve-for-x-labs/proofrun audit --watch\` during active UI iteration to auto-update \`.proofrun/fix-prompt.txt\` on save, and use \`proofrun_portfolio\`, \`proofrun_monitor\`, and \`proofrun_verify_receipt\` for continuous SLA and multi-project delivery verification.
 ${MARKER_END}`;
 
 async function readIfExists(filePath) {

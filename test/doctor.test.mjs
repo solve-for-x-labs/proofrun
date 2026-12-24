@@ -128,3 +128,35 @@ test("runDoctor surfaces configured viewports and redacted webhook provider with
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runDoctor validates configured storageState without leaking secrets and warns when missing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-ss-"));
+  try {
+    await writeFile(join(dir, "auth.json"), JSON.stringify({
+      cookies: [{ name: "sid", value: "SECRET_DOCTOR_COOKIE", domain: "app.local", path: "/" }],
+      origins: [{ origin: "https://app.local", localStorage: [{ name: "jwt", value: "SECRET_DOCTOR_JWT" }] }]
+    }), "utf8");
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: "https://app.local",
+      storageState: "auth.json"
+    }), "utf8");
+
+    const okReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfgOk = okReport.checks.find((c) => c.id === "config");
+    assert.equal(cfgOk?.status, "PASS");
+    assert.match(cfgOk?.detail ?? "", /storageState:1c\/1o/);
+    assert.doesNotMatch(cfgOk?.detail ?? "", /SECRET_DOCTOR_COOKIE/);
+    assert.doesNotMatch(cfgOk?.detail ?? "", /SECRET_DOCTOR_JWT/);
+    const core = okReport.checks.find((c) => c.id === "core-zero-dep");
+    assert.match(core?.detail ?? "", /\bmonitor\b/);
+    assert.match(core?.detail ?? "", /\bcheck\b/);
+
+    await rm(join(dir, "auth.json"));
+    const missingReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfgWarn = missingReport.checks.find((c) => c.id === "config");
+    assert.equal(cfgWarn?.status, "WARN");
+    assert.match(cfgWarn?.detail ?? "", /storageState/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

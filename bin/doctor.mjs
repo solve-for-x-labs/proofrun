@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { findSystemBrowser } from "./cdp.mjs";
+import { loadStorageState } from "./compare.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, loadProofRunConfig } from "./config.mjs";
 import { detectWebhookFormat } from "./notify.mjs";
 
@@ -88,11 +89,23 @@ export async function runDoctor({
       const brandLabel = [loaded.config.brand, loaded.config.client].filter(Boolean).join(" · ");
       const viewportCount = Array.isArray(loaded.config.viewports) ? loaded.config.viewports.length : 0;
       const webhookFormat = loaded.config.webhookUrl ? detectWebhookFormat(loaded.config.webhookUrl) : null;
+      let storageStateToken = null;
+      let storageStateError = null;
+      if (loaded.config.storageState) {
+        try {
+          const loadedState = await loadStorageState(loaded.config.storageState, { repo: absRepo });
+          const s = loadedState?.redactedSummary;
+          storageStateToken = `storageState:${s?.cookieCount ?? 0}c/${s?.originCount ?? 0}o`;
+        } catch (ssErr) {
+          storageStateError = ssErr.message;
+        }
+      }
       const gateTokens = [
         typeof loaded.config.minScore === "number" ? `minScore ${loaded.config.minScore}` : null,
         typeof loaded.config.maxScoreDrop === "number" ? `maxDrop ${loaded.config.maxScoreDrop}` : null,
         viewportCount > 0 ? (isKo ? `뷰포트 ${viewportCount}개` : `${viewportCount} viewports`) : null,
         webhookFormat ? `webhook:${webhookFormat}` : null,
+        storageStateToken,
         loaded.config.sarif ? "sarif" : null,
         loaded.config.receipt ? "receipt" : null
       ].filter(Boolean);
@@ -103,7 +116,7 @@ export async function runDoctor({
       const hasGates = gateTokens.length > 0;
       configCheck = {
         id: "config",
-        status: "PASS",
+        status: storageStateError ? "WARN" : "PASS",
         configPath: loaded.path,
         framework: detected.framework,
         ...(hasBranding ? { branding: { ...(loaded.config.brand ? { brand: loaded.config.brand } : {}), ...(loaded.config.client ? { client: loaded.config.client } : {}) } } : {}),
@@ -115,10 +128,14 @@ export async function runDoctor({
             ...(loaded.config.receipt ? { receipt: true } : {})
           }
         } : {}),
-        detail: isKo
-          ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${summaryParts.join(" · ")})`
-          : `${DEFAULT_CONFIG_FILENAME} valid (${summaryParts.join(" · ")})`,
-        remedy: null
+        detail: storageStateError
+          ? (isKo
+              ? `${DEFAULT_CONFIG_FILENAME} 확인됨, 단 storageState 오류: ${storageStateError}`
+              : `${DEFAULT_CONFIG_FILENAME} valid, but storageState check failed: ${storageStateError}`)
+          : (isKo
+              ? `${DEFAULT_CONFIG_FILENAME} 확인됨 (${summaryParts.join(" · ")})`
+              : `${DEFAULT_CONFIG_FILENAME} valid (${summaryParts.join(" · ")})`),
+        remedy: storageStateError ? "Create or fix the configured storageState JSON file." : null
       };
     } else {
       configCheck = {
@@ -158,8 +175,8 @@ export async function runDoctor({
       id: "core-zero-dep",
       status: nodeOk ? "PASS" : "FAIL",
       detail: isKo
-        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
-        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
       remedy: null
     },
     configCheck,
