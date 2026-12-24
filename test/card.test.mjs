@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "../bin/card.mjs";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
@@ -256,4 +256,26 @@ test("extractCardMetrics and renderShareableQaCardSvg support proofrun-monitor-l
   assert.match(svg, /Soluni/);
   assert.match(svg, /90% SLA/);
   assert.match(svg, /95/);
+});
+
+test("CLI `proofrun card` falls back to .proofrun/monitor/monitor.json when no file is passed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-card-monitor-fallback-"));
+  try {
+    const monitorDir = join(dir, ".proofrun", "monitor");
+    await exec("mkdir", ["-p", monitorDir]);
+    await writeFile(join(monitorDir, "monitor.json"), JSON.stringify({
+      kind: "proofrun-monitor-ledger",
+      target: "https://app.example.com",
+      sla: { totalChecks: 5, passCount: 5, failCount: 0, slaPercent: 100 },
+      latest: { verdict: "PASS", healthScore: 97, grade: "A" },
+      recentEntries: []
+    }), "utf8");
+    const outSvg = join(dir, "card.svg");
+    await exec("node", [resolve("bin/proofrun.mjs"), "card", "--out", outSvg, "--lang", "en"], { cwd: dir });
+    const written = await readFile(outSvg, "utf8");
+    assert.match(written, /100% SLA/);
+    assert.match(written, /97/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

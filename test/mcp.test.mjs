@@ -599,6 +599,21 @@ test("callMcpTool proofrun_fix_prompt compiles tool-specific prompt with default
     assert.match(res.prompt, /In Cursor/);
     assert.match(res.prompt, /button#cta/);
     assert.match(res.prompt, /\/pricing/);
+
+    await rm(auditDir, { recursive: true, force: true });
+    const monitorDir = join(repo, ".proofrun", "monitor");
+    await mkdir(monitorDir, { recursive: true });
+    await writeFile(join(monitorDir, "monitor.json"), JSON.stringify({
+      kind: "proofrun-monitor-ledger",
+      target: "https://prod.local",
+      sla: { totalRuns: 3, passRuns: 2, failRuns: 1, slaPercent: 66.7, consecutiveFailures: 1, latestVerdict: "FAIL" },
+      latest: { verdict: "FAIL", healthScore: 61, grade: "D", auditPath: ".proofrun/monitor/runs/run-3/audit.json" },
+      recentEntries: [{ checkedAt: "2026-12-24T14:00:00.000Z", verdict: "FAIL", healthScore: 61, grade: "D" }]
+    }), "utf8");
+    const monitorRes = await callMcpTool("proofrun_fix_prompt", {}, { repo });
+    assert.equal(monitorRes.verdict, "FAIL");
+    assert.match(monitorRes.manifestPath, /\.proofrun\/monitor\/monitor\.json$/);
+    assert.match(monitorRes.prompt, /66\.7%/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

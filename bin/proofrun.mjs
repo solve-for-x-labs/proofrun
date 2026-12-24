@@ -625,7 +625,8 @@ async function main(argv) {
       : await resolveDefaultManifestPath(repo, [
         [".proofrun", "audit", "audit.json"],
         [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"]
+        [".proofrun", "portfolio", "portfolio.json"],
+        [".proofrun", "monitor", "monitor.json"]
       ]);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const label = argv.includes("--label") ? option("--label", null) : null;
@@ -659,7 +660,8 @@ async function main(argv) {
       : await resolveDefaultManifestPath(repo, [
         [".proofrun", "audit", "audit.json"],
         [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"]
+        [".proofrun", "portfolio", "portfolio.json"],
+        [".proofrun", "monitor", "monitor.json"]
       ]);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const lang = option("--lang", "ko");
