@@ -129,3 +129,20 @@ test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-monitor-ledge
   assert.equal(failMetrics.color, "#c62828");
   assert.equal(failMetrics.value, "80% SLA · 62/100 D");
 });
+
+test("CLI `proofrun badge` falls back to .proofrun/monitor/monitor.json when no file is passed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-badge-monitor-fallback-"));
+  try {
+    const monitorDir = join(dir, ".proofrun", "monitor");
+    await exec("mkdir", ["-p", monitorDir]);
+    await writeFile(join(monitorDir, "monitor.json"), JSON.stringify({
+      kind: "proofrun-monitor-ledger",
+      sla: { totalChecks: 4, passCount: 4, failCount: 0, slaPercent: 100 },
+      latest: { verdict: "PASS", healthScore: 99, grade: "A" }
+    }), "utf8");
+    const cliRes = await exec("node", [CLI, "badge"], { cwd: dir });
+    assert.match(cliRes.stdout, /100% SLA · 99\/100 A/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

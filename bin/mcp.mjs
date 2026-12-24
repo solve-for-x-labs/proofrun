@@ -283,12 +283,12 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_fix_prompt",
     description:
-      "Compile a deterministic, pixel-coordinate and selector-grounded AI Fix Prompt from a ProofRun compare.json, audit.json, or portfolio.json manifest.",
+      "Compile a deterministic, pixel-coordinate and selector-grounded AI Fix Prompt from a ProofRun compare.json, audit.json, portfolio.json, or monitor.json manifest.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
-        manifestPath: { type: "string", description: "Optional path to compare.json, audit.json, or portfolio.json (falls back to .proofrun/*)" },
+        manifestPath: { type: "string", description: "Optional path to compare.json, audit.json, portfolio.json, or monitor.json (falls back to .proofrun/*)" },
         manifest: { type: "object", description: "Optional inline ProofRun compare/audit/portfolio manifest object" },
         tool: { type: "string", enum: ["universal", "cursor", "lovable", "v0", "claude-code"], description: "Target AI coding assistant format" },
         lang: { type: "string", enum: ["ko", "en"], description: "Prompt language (default from config or en)" },
@@ -746,7 +746,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
         const candidates = [
           join(repo, ".proofrun", "compare", "compare.json"),
           join(repo, ".proofrun", "audit", "audit.json"),
-          join(repo, ".proofrun", "portfolio", "portfolio.json")
+          join(repo, ".proofrun", "portfolio", "portfolio.json"),
+          join(repo, ".proofrun", "monitor", "monitor.json")
         ];
         manifestPath = candidates.find((p) => existsSync(p)) ?? null;
       }
