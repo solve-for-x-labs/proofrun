@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -599,6 +599,48 @@ test("callMcpTool proofrun_fix_prompt compiles tool-specific prompt with default
     assert.match(res.prompt, /In Cursor/);
     assert.match(res.prompt, /button#cta/);
     assert.match(res.prompt, /\/pricing/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_monitor tracks SLA history and transition state", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: "https://prod.local/",
+      routes: ["/"],
+      minScore: 80
+    }), "utf8");
+
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async goto() { return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async title() { return "Prod Monitor"; },
+            url() { return "https://prod.local/"; },
+            async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+            async screenshot({ path }) {
+              const png = makeUiPng();
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const r1 = await callMcpTool("proofrun_monitor", { mobile: false, lang: "en" }, { repo, launcher: fakeLauncher });
+    assert.equal(r1.verdict, "PASS");
+    assert.equal(r1.sla.totalRuns, 1);
+    assert.equal(r1.sla.slaPercent, 100);
+    assert.equal(r1.sla.transition, "INITIAL_PASS");
+    assert.match(r1.monitorPath, /monitor\.json$/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

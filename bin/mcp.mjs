@@ -12,6 +12,7 @@ import { runUrlCheck } from "./check.mjs";
 import { loadProofRunConfig } from "./config.mjs";
 import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
+import { runMonitorCheck } from "./monitor.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
@@ -291,6 +292,35 @@ export const MCP_TOOLS = Object.freeze([
         tool: { type: "string", enum: ["universal", "cursor", "lovable", "v0", "claude-code"], description: "Target AI coding assistant format" },
         lang: { type: "string", enum: ["ko", "en"], description: "Prompt language (default from config or en)" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" }
+      }
+    }
+  },
+  {
+    name: "proofrun_monitor",
+    description:
+      "Run a continuous production SLA monitor check, append to .proofrun/monitor/history.json, auto-chain the prior run as baselineAudit, and fire Slack/Discord/Webhook alerts on regressions or PASS<->FAIL transitions.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        afterUrl: { type: "string", description: "Target URL (defaults to url/afterUrl in proofrun.config.json)" },
+        routes: { type: "array", items: { type: "string" }, description: "Optional routes to monitor" },
+        discover: { type: "boolean", description: "Auto-discover same-origin links" },
+        sitemap: { oneOf: [{ type: "boolean" }, { type: "string" }], description: "Auto-discover routes from sitemap.xml" },
+        maxRoutes: { type: "integer", minimum: 1, maximum: 20 },
+        minScore: { type: "number", minimum: 0, maximum: 100 },
+        maxScoreDrop: { type: "number", minimum: 0, maximum: 100 },
+        brand: { type: "string" },
+        client: { type: "string" },
+        mobile: { type: "boolean" },
+        viewports: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] },
+        receipt: { type: "boolean" },
+        sarif: { type: "boolean" },
+        webhookUrl: { type: "string" },
+        notifyOn: { type: "string", enum: ["fail", "change", "always", "never"] },
+        lang: { type: "string", enum: ["ko", "en"] },
+        outDir: { type: "string" },
+        repo: { type: "string" }
       }
     }
   }
@@ -730,6 +760,31 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       ...compiled,
       ...(manifestPath ? { manifestPath } : {})
     };
+  }
+
+  if (name === "proofrun_monitor") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    return runMonitorCheck({
+      afterUrl: args.afterUrl ?? null,
+      routes: args.routes,
+      discover: args.discover,
+      sitemap: args.sitemap,
+      maxRoutes: args.maxRoutes,
+      minScore: args.minScore,
+      maxScoreDrop: args.maxScoreDrop,
+      brand: args.brand,
+      client: args.client,
+      mobile: args.mobile,
+      viewports: args.viewports,
+      receipt: args.receipt,
+      sarif: args.sarif,
+      webhookUrl: args.webhookUrl,
+      notifyOn: args.notifyOn,
+      lang: args.lang,
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
+      repo,
+      launcher: defaults.launcher
+    });
   }
 
   const err = new Error(`Unknown tool: ${name}`);
