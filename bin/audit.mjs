@@ -9,7 +9,7 @@ import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.m
 const exec = promisify(execFile);
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
-import { buildSignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
@@ -751,6 +751,13 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
       border: 1px solid var(--line); font: 12px/1.55 ui-monospace, monospace;
       white-space: pre-wrap; max-height: 220px; overflow: auto;
     }
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body { background: #fff !important; color: #111 !important; }
+      .topbar, .tabs-bar, .copy-row, button { display: none !important; }
+      .shell { padding: 0 !important; max-width: 100% !important; }
+      .panel, .stage { border-color: #cbd5e1 !important; box-shadow: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -1441,10 +1448,15 @@ export async function runSiteAudit({
     writes.push(writeFile(sarifPath, json(buildSarifReport(manifest)), "utf8"));
   }
   let receiptDigest = null;
+  let signoffHtmlPath = null;
   if (receiptPath) {
     const signedReceipt = buildSignOffReceipt({ ...manifest, runId: manifest.fingerprint?.gitHead || null });
     receiptDigest = signedReceipt.integrity?.digest ?? null;
-    writes.push(writeFile(receiptPath, json(signedReceipt), "utf8"));
+    signoffHtmlPath = join(absOut, "signoff.html");
+    writes.push(
+      writeFile(receiptPath, json(signedReceipt), "utf8"),
+      writeFile(signoffHtmlPath, renderSignOffCertificateHtml(signedReceipt, { lang }), "utf8")
+    );
   }
   await Promise.all(writes);
 
@@ -1475,6 +1487,7 @@ export async function runSiteAudit({
     cardPath,
     ...(sarifPath ? { sarifPath } : {}),
     ...(receiptPath ? { receiptPath } : {}),
+    ...(signoffHtmlPath ? { signoffHtmlPath } : {}),
     ...(notification ? { notification } : {}),
     prMarkdownKo,
     prMarkdownEn

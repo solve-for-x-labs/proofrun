@@ -735,6 +735,7 @@ export function buildSignOffReceipt(
   payload: Partial<ProofSiteAuditManifest> & Partial<ProofCompareManifest> & { runId?: string | null },
   options?: { signedAt?: string | null }
 ): SignOffReceipt;
+export function renderSignOffCertificateHtml(receipt: SignOffReceipt, options?: { lang?: Lang }): string;
 
 export function verifySignOffReceipt(receipt: unknown): SignOffReceiptVerification;
 
