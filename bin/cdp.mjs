@@ -500,6 +500,11 @@ export function createCdpLauncher({ executablePath }) {
                 await client.send("Network.setCookie", params, sessionId);
               }
             },
+            async addInitScript(script) {
+              if (!script) return;
+              const source = typeof script === "function" ? `(${script.toString()})()` : String(script);
+              await client.send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
+            },
             async newPage() {
               return page;
             },

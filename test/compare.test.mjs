@@ -1174,3 +1174,77 @@ test("normalizeViewportSurfaces parses custom breakpoint matrices and rejects ou
   assert.throws(() => normalizeViewportSurfaces("100x800"), /width/i);
   assert.throws(() => normalizeViewportSurfaces("bad-spec"), /Invalid viewport/i);
 });
+
+test("storageState hydrates cookies and localStorage origins while redacting secrets from artifacts", async () => {
+  const { loadStorageState } = await import("../bin/compare.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-storage-state-"));
+  try {
+    const stateFile = join(dir, "auth.json");
+    await writeFile(stateFile, JSON.stringify({
+      cookies: [
+        { name: "sb_session", value: "SECRET_COOKIE_TOKEN_123", domain: "app.local", path: "/" }
+      ],
+      origins: [
+        {
+          origin: "https://app.local",
+          localStorage: [
+            { name: "supabase.auth.token", value: "SECRET_LS_JWT_456" }
+          ]
+        }
+      ]
+    }), "utf8");
+
+    const loaded = await loadStorageState(stateFile, { repo: dir });
+    assert.equal(loaded.cookies.length, 1);
+    assert.equal(loaded.origins.length, 1);
+    assert.equal(loaded.redactedSummary.cookieCount, 1);
+    assert.equal(loaded.redactedSummary.originCount, 1);
+
+    const addedCookies = [];
+    const initScripts = [];
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          async addCookies(cookies) { addedCookies.push(...cookies); },
+          async addInitScript(script) { initScripts.push(String(script)); },
+          async newPage() {
+            return {
+              on() {},
+              async goto() { return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Authed App"; },
+              url() { return "https://app.local/dashboard"; },
+              async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+              async screenshot({ path }) {
+                const png = makeUiPng(24, 16, [25, 118, 210], [240, 245, 255]);
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const cmp = await runVisualCompare({
+      beforeUrl: "https://app.local/dashboard",
+      afterUrl: "https://app.local/dashboard",
+      storageState: stateFile,
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      launcher: fakeLauncher
+    });
+    assert.equal(cmp.verdict, "PASS");
+    assert.ok(addedCookies.some((c) => c.name === "sb_session" && c.value === "SECRET_COOKIE_TOKEN_123"));
+    assert.ok(initScripts.some((s) => s.includes("supabase.auth.token") && s.includes("localStorage")));
+    const rawCompareJson = await readFile(cmp.comparePath, "utf8");
+    assert.doesNotMatch(rawCompareJson, /SECRET_COOKIE_TOKEN_123/);
+    assert.doesNotMatch(rawCompareJson, /SECRET_LS_JWT_456/);
+    assert.equal(cmp.manifest.auth?.storageState, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

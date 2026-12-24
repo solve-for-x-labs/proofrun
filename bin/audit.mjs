@@ -16,8 +16,10 @@ import { resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import {
   DEFAULT_SURFACES,
+  applyStorageState,
   capturePageSurface,
   collectSurfaceIssues,
+  loadStorageState,
   PR_COMMENT_MARKER,
   normalizeClickSelectors,
   normalizeViewportSurfaces,
@@ -141,7 +143,7 @@ function joinOriginRoute(baseUrl, routePath) {
   return new URL(routePath, origin).toString();
 }
 
-async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, timeoutMs = 20_000, extraHeaders = {}, cookies = [] } = {}) {
+async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, timeoutMs = 20_000, extraHeaders = {}, cookies = [], storageState = null } = {}) {
   const entryOrigin = new URL(entryUrl).origin;
   const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
   const context = await browser.newContext({
@@ -151,6 +153,7 @@ async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, time
   if (hasHeaders && typeof context.setExtraHTTPHeaders === "function") {
     await context.setExtraHTTPHeaders(extraHeaders);
   }
+  await applyStorageState(context, storageState, entryUrl);
   if (Array.isArray(cookies) && cookies.length > 0 && typeof context.addCookies === "function") {
     const resolvedCookies = cookies.map((c) => (!c.url && !c.domain ? { ...c, url: entryOrigin } : c));
     await context.addCookies(resolvedCookies);
@@ -1008,6 +1011,7 @@ export async function runSiteAudit({
   extraHeaders = null,
   headers = null,
   cookies = [],
+  storageState = null,
   launcher = null,
   browserPath = null,
   fetchImpl = globalThis.fetch
@@ -1035,6 +1039,7 @@ export async function runSiteAudit({
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const absRepo = resolve(repo);
+  const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
@@ -1095,7 +1100,8 @@ export async function runSiteAudit({
         maxRoutes: routeCap,
         timeoutMs,
         extraHeaders: resolvedExtraHeaders,
-        cookies: resolvedCookies
+        cookies: resolvedCookies,
+        storageState: loadedStorageState
       });
       for (const r of found) {
         if (routeList.length >= routeCap) break;
@@ -1116,7 +1122,8 @@ export async function runSiteAudit({
           maxStates: maxExploreStates,
           timeoutMs,
           extraHeaders: resolvedExtraHeaders,
-          cookies: resolvedCookies
+          cookies: resolvedCookies,
+          storageState: loadedStorageState
         });
         routeExploreTargets = discovered.targets;
         exploreBlockedCount = discovered.blockedCount;
@@ -1184,7 +1191,8 @@ export async function runSiteAudit({
           flowSteps: resolvedFlowSteps,
           colorScheme: surfaceColorScheme,
           extraHeaders: resolvedExtraHeaders,
-          cookies: resolvedCookies
+          cookies: resolvedCookies,
+          storageState: loadedStorageState
         });
 
         let diffPixels = 0;
