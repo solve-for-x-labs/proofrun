@@ -261,3 +261,32 @@ test("initProofRunConfig and CLI `proofrun init` persist --sarif, --webhook, and
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("initProofRunConfig and CLI `proofrun init` persist --storage-state", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-storage-state-"));
+  try {
+    const viaApi = await initProofRunConfig({
+      repo: dir,
+      url: "https://app.local",
+      storageState: ".auth/state.json"
+    });
+    assert.equal(viaApi.config.storageState, ".auth/state.json");
+
+    await exec("node", [
+      CLI,
+      "init",
+      "--repo",
+      dir,
+      "--url",
+      "https://app.local",
+      "--storage-state",
+      "./fixtures/session.json",
+      "--force"
+    ]);
+    const loaded = await loadProofRunConfig({ repo: dir });
+    assert.equal(loaded.exists, true);
+    assert.equal(loaded.config.storageState, "./fixtures/session.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

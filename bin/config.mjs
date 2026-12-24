@@ -280,6 +280,7 @@ export async function initProofRunConfig({
   sarif = false,
   webhookUrl = null,
   notifyOn = null,
+  storageState = null,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -315,7 +316,8 @@ export async function initProofRunConfig({
     ...(receipt ? { receipt: true } : {}),
     ...(sarif ? { sarif: true } : {}),
     ...(webhookUrl ? { webhookUrl } : {}),
-    ...(notifyOn ? { notifyOn } : {})
+    ...(notifyOn ? { notifyOn } : {}),
+    ...(storageState ? { storageState } : {})
   };
 
   const normalized = validateProofRunConfig(payload);
