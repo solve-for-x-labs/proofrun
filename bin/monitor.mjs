@@ -163,6 +163,53 @@ export function renderMonitorHtml(ledger, { lang = "ko" } = {}) {
 `;
 }
 
+export function renderMonitorMarkdown(ledger, { lang = "ko" } = {}) {
+  const isKo = lang !== "en";
+  const sla = ledger?.sla || {};
+  const latest = ledger?.latest || {};
+  const brand = String(ledger?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const client = String(ledger?.branding?.client || "").trim() || null;
+  const headerLabel = client ? `${brand} · ${client}` : brand;
+  const target = String(ledger?.target || latest?.target || "-");
+  const verdict = String(sla.latestVerdict || latest.verdict || "PASS").toUpperCase();
+  const transition = String(sla.transition || "INITIAL_PASS");
+  const latestScore = typeof latest.healthScore === "number"
+    ? `${latest.healthScore}/100 (${latest.grade || "-"})`
+    : "-";
+
+  const lines = [
+    `## ${headerLabel} ${isKo ? "프로덕션 SLA 모니터" : "Production SLA Monitor"} — **${verdict}**`,
+    "",
+    `- **${isKo ? "대상" : "Target"}**: \`${target}\``,
+    `- **${isKo ? "상태 전이" : "Transition"}**: \`${transition}\``,
+    "",
+    `| ${isKo ? "지표" : "Metric"} | ${isKo ? "값" : "Value"} |`,
+    "|---|---|",
+    `| ${isKo ? "SLA 통과율" : "SLA Pass Rate"} | **${sla.slaPercent ?? 0}%** (${sla.passRuns ?? 0}/${sla.totalRuns ?? 0}) |`,
+    `| ${isKo ? "최신 건강 점수" : "Latest Health Score"} | **${latestScore}** |`,
+    `| ${isKo ? "평균 건강 점수" : "Mean Health Score"} | ${sla.meanHealthScore ?? 0}/100 |`,
+    `| ${isKo ? "연속 실패" : "Consecutive Failures"} | ${sla.consecutiveFailures ?? 0} |`
+  ];
+
+  const recent = [...(ledger?.recentEntries ?? [])].slice(-10).reverse();
+  if (recent.length > 0) {
+    lines.push(
+      "",
+      `### ${isKo ? "최근 점검 이력" : "Recent Checks"}`,
+      "",
+      `| ${isKo ? "점검 시각 (UTC)" : "Checked At (UTC)"} | ${isKo ? "판정" : "Verdict"} | ${isKo ? "건강 점수" : "Health Score"} |`,
+      "|---|---|---|"
+    );
+    for (const e of recent) {
+      const ts = String(e?.checkedAt || "-").replace("T", " ").slice(0, 19);
+      const v = String(e?.verdict || "FAIL").toUpperCase();
+      const s = typeof e?.healthScore === "number" ? `${e.healthScore}/100 (${e.grade || "-"})` : "-";
+      lines.push(`| ${ts} | **${v}** | ${s} |`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
 export async function runMonitorCheck({
   afterUrl = null,
   routes = null,

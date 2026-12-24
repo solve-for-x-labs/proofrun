@@ -815,6 +815,7 @@ export function buildPortfolioReport(
 
 export function renderPortfolioHtml(report: PortfolioReport, options?: { lang?: Lang }): string;
 export function renderPortfolioMarkdown(report: PortfolioReport, options?: { lang?: Lang }): string;
+export function renderMonitorMarkdown(ledger: Record<string, unknown>, options?: { lang?: Lang }): string;
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],

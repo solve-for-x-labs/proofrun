@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
 import { shouldNotifyVerdict } from "../bin/notify.mjs";
-import { computeSlaSummary, runMonitorCheck } from "../bin/monitor.mjs";
+import { computeSlaSummary, renderMonitorMarkdown, runMonitorCheck } from "../bin/monitor.mjs";
 
 const exec = promisify(execFile);
 const CLI = resolve("bin/proofrun.mjs");
@@ -217,6 +217,59 @@ test("renderMonitorHtml escapes XSS and runMonitorCheck forwards storageState wi
     assert.equal(res.verdict, "PASS");
     const rawMonitor = await readFile(res.monitorPath, "utf8");
     assert.doesNotMatch(rawMonitor, /SECRET_MONITOR_COOKIE/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("renderMonitorMarkdown and CLI `proofrun pr monitor.json` render SLA ledger PR comment", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-pr-"));
+  try {
+    const monitorPath = join(dir, "monitor.json");
+    const ledger = {
+      schemaVersion: "1.0",
+      protocol: "pbp/1.0",
+      kind: "proofrun-monitor-ledger",
+      target: "https://app.example.com",
+      branding: { brand: "Soluni", client: "Acme" },
+      sla: {
+        totalRuns: 5,
+        passRuns: 4,
+        failRuns: 1,
+        slaPercent: 80,
+        meanHealthScore: 91,
+        consecutiveFailures: 0,
+        latestVerdict: "PASS",
+        previousVerdict: "FAIL",
+        transition: "RECOVERY"
+      },
+      latest: {
+        checkedAt: "2026-12-24T12:00:00.000Z",
+        verdict: "PASS",
+        healthScore: 96,
+        grade: "A"
+      },
+      recentEntries: [
+        { checkedAt: "2026-12-24T11:00:00.000Z", verdict: "FAIL", healthScore: 68, grade: "D" },
+        { checkedAt: "2026-12-24T12:00:00.000Z", verdict: "PASS", healthScore: 96, grade: "A" }
+      ]
+    };
+    await writeFile(monitorPath, JSON.stringify(ledger, null, 2), "utf8");
+
+    const mdEn = renderMonitorMarkdown(ledger, { lang: "en" });
+    assert.match(mdEn, /Soluni · Acme/);
+    assert.match(mdEn, /80%/);
+    assert.match(mdEn, /96\/100 \(A\)/);
+    assert.match(mdEn, /RECOVERY/);
+    assert.match(mdEn, /4\/5/);
+
+    const mdKo = renderMonitorMarkdown(ledger, { lang: "ko" });
+    assert.match(mdKo, /SLA 통과율/);
+
+    const cliRes = await exec("node", [CLI, "pr", monitorPath, "--lang", "en"]);
+    assert.match(cliRes.stdout, /^<!-- proofrun-pr-comment -->/);
+    assert.match(cliRes.stdout, /Soluni · Acme/);
+    assert.match(cliRes.stdout, /80%/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
