@@ -38,7 +38,7 @@ test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   const help = await run(process.execPath, ["bin/proofrun.mjs", "--help"]);
   assert.match(help.stdout, /proofrun init \[--url <url>\]/);
   assert.match(help.stdout, /proofrun pr \[compare\.json\|audit\.json\|portfolio\.json\|monitor\.json\] \[--post\] \[--attach\] \[--asset-tag <tag>\]/);
-  assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\]/);
+  assert.match(help.stdout, /proofrun fix-prompt \[compare\.json\|audit\.json\|portfolio\.json\|monitor\.json\]/);
   assert.match(help.stdout, /proofrun audit <url>/);
   assert.match(help.stdout, /--sitemap/);
   assert.match(help.stdout, /--min-score <0-100>/);
