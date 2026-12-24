@@ -14,7 +14,7 @@ import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
-import { buildSignOffReceipt, verifySignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
 import { runMonitorCheck } from "./monitor.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
@@ -2622,6 +2622,7 @@ export async function createUiServer({
             maskSelectors: Array.isArray(body.maskSelectors) ? body.maskSelectors : (projectCfg.maskSelectors ?? []),
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
             lang: runLang,
             launcher,
             writeRepoEvidence: false
@@ -2699,6 +2700,7 @@ export async function createUiServer({
             lang: runLang,
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
             launcher,
             fetchImpl
           });
@@ -2815,6 +2817,25 @@ export async function createUiServer({
           "X-Content-Type-Options": "nosniff"
         });
         res.end(JSON.stringify(receipt, null, 2) + "\n");
+        return;
+      }
+
+      const signoffHtmlMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/signoff\.html$/.exec(pathname);
+      if (req.method === "GET" && signoffHtmlMatch) {
+        const [, runId] = signoffHtmlMatch;
+        const manifest = await loadRunManifest(runId);
+        if (!manifest) {
+          return sendJson(res, 404, { error: "Run manifest not found" });
+        }
+        const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
+        const receipt = buildSignOffReceipt({ ...manifest, runId });
+        const html = renderSignOffCertificateHtml(receipt, { lang: reqLang });
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        });
+        res.end(html);
         return;
       }
 
@@ -2957,6 +2978,7 @@ export async function createUiServer({
             repo: absRepo,
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== undefined ? projectCfg.mobile : true),
             viewports: body.viewports ?? projectCfg.viewports ?? null,
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
             lang: runLang,
             launcher
           });
