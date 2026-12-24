@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
@@ -915,6 +915,49 @@ test("proofrun ui serves GET /runs/:id/signoff.html and honors storageState in /
 
     const studioHtml = await (await fetch(`${base}/`)).text();
     assert.doesNotMatch(studioHtml, /button,\s*\.link-btn\s*\{[^}]*transition:\s*background/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("proofrun ui GET /runs/:id/export.svg and signoff.html honor proofrun.config.json defaults and brand/client query overrides", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-export-cfg-"));
+  const runDir = join(repoDir, ".proofrun", "ui-runs", "run-export-cfg");
+  await mkdir(runDir, { recursive: true });
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://client.local",
+    brand: "Soluni",
+    client: "Acme Corp",
+    lang: "en"
+  }), "utf8");
+  await writeFile(join(runDir, "audit.json"), JSON.stringify({
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-site-audit",
+    runId: "run-export-cfg",
+    verdict: "PASS",
+    healthScore: 99,
+    grade: "A",
+    afterOrigin: "https://client.local",
+    routes: [{ route: "/", verdict: "PASS", healthScore: 99, surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+  }), "utf8");
+
+  const studio = await createUiServer({ repo: repoDir, port: 0, playwrightProbe: async () => true });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const svgDefault = await (await fetch(`${base}/runs/run-export-cfg/export.svg`)).text();
+    assert.match(svgDefault, /Soluni · Acme Corp/);
+    assert.match(svgDefault, /Verification Summary/);
+
+    const svgOverride = await (await fetch(`${base}/runs/run-export-cfg/export.svg?brand=CustomCo&client=Beta&lang=ko`)).text();
+    assert.match(svgOverride, /CustomCo · Beta/);
+    assert.match(svgOverride, /검증 결과/);
+
+    const certDefault = await (await fetch(`${base}/runs/run-export-cfg/signoff.html`)).text();
+    assert.match(certDefault, /Soluni/);
+    assert.match(certDefault, /Acme Corp/);
+    assert.match(certDefault, /Sign-Off Certificate/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
