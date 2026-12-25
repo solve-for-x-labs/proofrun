@@ -703,6 +703,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       badgePath: res.badgePath,
       ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
       ...(res.receiptPath ? { receiptPath: res.receiptPath } : {}),
+      ...(res.receiptHtmlPath ? { receiptHtmlPath: res.receiptHtmlPath } : {}),
       ...(res.notification ? { notification: res.notification } : {}),
       projects: res.report.projects
     };

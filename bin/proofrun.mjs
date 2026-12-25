@@ -164,7 +164,7 @@ async function main(argv) {
     } else {
       process.stdout.write(
         `${res.report.title} (${res.report.verdict}) — ${res.report.averageScore}/100 (${res.report.overallGrade}) across ${res.report.projectCount} project(s)\n` +
-        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}`
+        `HTML: ${res.htmlPath}\nMarkdown: ${res.markdownPath}\nCard: ${res.cardPath}\nBadge: ${res.badgePath}\nJSON: ${res.jsonPath}\n${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}${res.receiptHtmlPath ? `Sign-Off Cert: ${res.receiptHtmlPath}\n` : ""}`
       );
     }
     if (res.report.verdict !== "PASS") process.exit(3);

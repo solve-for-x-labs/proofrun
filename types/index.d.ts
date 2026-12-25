@@ -834,7 +834,7 @@ export function captureStorageState(
 export function generatePortfolioFromPaths(
   inputPaths: string[],
   options?: { outDir?: string | null; brand?: string | null; title?: string | null; lang?: Lang; minScore?: number | null; receipt?: boolean; sarif?: boolean; webhookUrl?: string | null; notifyOn?: "fail" | "always" | "never" }
-): Promise<{ report: PortfolioReport; html: string; markdown: string; cardSvg: string; badgeSvg: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null; cardPath: string | null; badgePath: string | null; sarifPath?: string | null; receiptPath?: string | null; notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string } }>;
+): Promise<{ report: PortfolioReport; html: string; markdown: string; cardSvg: string; badgeSvg: string; jsonPath: string | null; htmlPath: string | null; markdownPath: string | null; cardPath: string | null; badgePath: string | null; sarifPath?: string | null; receiptPath?: string | null; receiptHtmlPath?: string | null; notification?: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string } }>;
 export function normalizeThemes(input?: ColorScheme[] | string | null, fallbackColorScheme?: ColorScheme | null): Array<ColorScheme | null>;
 export function normalizeViewportSurfaces(viewports?: string | string[] | null, options?: { mobile?: boolean }): Array<{ id: string; label: string; viewport: { width: number; height: number } }>;
 export function collectDefectAnnotations(domAudit: DomAudit | null | undefined, options?: { maxAnnotations?: number }): DefectAnnotation[];

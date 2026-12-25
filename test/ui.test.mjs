@@ -767,6 +767,7 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     assert.equal(portRes.gatePassed, true);
     assert.match(portRes.htmlPath, /portfolio\.html$/);
     assert.match(portRes.receiptPath ?? "", /portfolio-signoff\.json$/);
+    assert.match(portRes.receiptHtmlPath ?? "", /portfolio-signoff\.html$/);
     assert.match(portRes.sarifPath ?? "", /portfolio\.sarif$/);
     const html = await readFile(portRes.htmlPath, "utf8");
     assert.match(html, /Soluni Q4 Portfolio/);
