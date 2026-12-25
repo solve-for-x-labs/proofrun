@@ -799,6 +799,12 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     assert.match(home, /portfolioVerifyBtn/);
     assert.match(home, /portfolioBadgeLink/);
     assert.match(home, /portfolioIssueBtn/);
+    assert.match(home, /portfolioJsonLink/);
+
+    const portJsonRes = await fetch(`${base}/api/portfolio/latest/export.json`);
+    assert.equal(portJsonRes.status, 200);
+    const portExportJson = await portJsonRes.json();
+    assert.equal(portExportJson.kind, "proofrun-portfolio-rollup");
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
@@ -931,6 +937,17 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     assert.match(home, /monitorVerifyBtn/);
     assert.match(home, /monitorBadgeLink/);
     assert.match(home, /monitorIssueBtn/);
+    assert.match(home, /monitorCsvLink/);
+    assert.match(home, /monitorJsonLink/);
+
+    const monCsvRes = await fetch(`${base}/api/monitor/latest/export.csv`);
+    assert.equal(monCsvRes.status, 200);
+    assert.match(await monCsvRes.text(), /proofrun-monitor-ledger,https:\/\/prod\.local/);
+
+    const monJsonRes = await fetch(`${base}/api/monitor/latest/export.json`);
+    assert.equal(monJsonRes.status, 200);
+    const monExportJson = await monJsonRes.json();
+    assert.equal(monExportJson.kind, "proofrun-monitor-ledger");
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

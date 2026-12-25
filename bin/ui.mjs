@@ -2366,7 +2366,13 @@ function renderPortfolioView() {
     }
   });
   const issueBtn = createCopyIssueDraftButton("portfolioIssueBtn", () => ({ manifestPath: activePortfolio.jsonPath }), status);
-  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, issueBtn, status);
+  const jsonLink = document.createElement("a");
+  jsonLink.id = "portfolioJsonLink";
+  jsonLink.className = "link-btn btn-outline";
+  jsonLink.href = "/api/portfolio/latest/export.json";
+  jsonLink.download = "portfolio.json";
+  jsonLink.textContent = "JSON";
+  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, issueBtn, jsonLink, status);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -2545,7 +2551,19 @@ function renderMonitorView() {
     actions.appendChild(verifyBtn);
   }
   const monIssueBtn = createCopyIssueDraftButton("monitorIssueBtn", () => ({ manifestPath: activeMonitor.monitorPath }), monStatus);
-  actions.append(monIssueBtn, monStatus);
+  const monCsvLink = document.createElement("a");
+  monCsvLink.id = "monitorCsvLink";
+  monCsvLink.className = "link-btn btn-outline";
+  monCsvLink.href = "/api/monitor/latest/export.csv";
+  monCsvLink.download = "monitor.csv";
+  monCsvLink.textContent = "CSV";
+  const monJsonLink = document.createElement("a");
+  monJsonLink.id = "monitorJsonLink";
+  monJsonLink.className = "link-btn btn-outline";
+  monJsonLink.href = "/api/monitor/latest/export.json";
+  monJsonLink.download = "monitor.json";
+  monJsonLink.textContent = "JSON";
+  actions.append(monIssueBtn, monCsvLink, monJsonLink, monStatus);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -3779,13 +3797,14 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/badge.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/signoff.json")) {
+      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/badge.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/export.json" || pathname === "/api/portfolio/latest/signoff.json")) {
         const portDir = join(absRepo, ".proofrun", "portfolio");
         const isSvg = pathname.endsWith(".svg");
         const isBadge = pathname.endsWith("/badge.svg");
         const isSarif = pathname.endsWith(".sarif");
         const isJson = pathname.endsWith(".json");
-        const fileName = isBadge ? "portfolio.json" : (isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html"))));
+        const isExportJson = pathname.endsWith("/export.json");
+        const fileName = isBadge || isExportJson ? "portfolio.json" : (isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html"))));
         const contentType = isSvg
           ? "image/svg+xml; charset=utf-8"
           : (isSarif ? "application/sarif+json; charset=utf-8" : (isJson ? "application/json; charset=utf-8" : "text/html; charset=utf-8"));
@@ -3804,7 +3823,7 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/badge.svg" || pathname === "/api/monitor/latest/signoff.html" || pathname === "/api/monitor/latest/export.sarif" || pathname === "/api/monitor/latest/signoff.json")) {
+      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/badge.svg" || pathname === "/api/monitor/latest/signoff.html" || pathname === "/api/monitor/latest/export.sarif" || pathname === "/api/monitor/latest/export.csv" || pathname === "/api/monitor/latest/export.json" || pathname === "/api/monitor/latest/signoff.json")) {
         const monDir = join(absRepo, ".proofrun", "monitor");
         const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
         try {
@@ -3818,7 +3837,26 @@ export async function createUiServer({
             res.end(content);
             return;
           }
-          const ledger = JSON.parse(await readFile(join(monDir, "monitor.json"), "utf8"));
+          const ledgerRaw = await readFile(join(monDir, "monitor.json"), "utf8");
+          if (pathname.endsWith("/export.json")) {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(ledgerRaw);
+            return;
+          }
+          const ledger = JSON.parse(ledgerRaw);
+          if (pathname.endsWith("/export.csv")) {
+            res.writeHead(200, {
+              "Content-Type": "text/csv; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(buildRunExportCsv(ledger));
+            return;
+          }
           if (pathname.endsWith(".svg")) {
             const svg = pathname.endsWith("/badge.svg")
               ? renderProofBadgeSvg(ledger)
