@@ -326,3 +326,14 @@ test("CLI `proofrun pr`, `badge`, and `card` honor proofrun.config.json brand, c
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("initProofRunConfig and CLI `proofrun init` persist --retries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-retries-"));
+  try {
+    await exec("node", [CLI, "init", "--repo", dir, "--url", "https://retries.local", "--retries", "3"]);
+    const saved = JSON.parse(await readFile(join(dir, "proofrun.config.json"), "utf8"));
+    assert.equal(saved.retries, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
