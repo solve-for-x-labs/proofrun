@@ -781,9 +781,14 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     const recJson = await recRes.json();
     assert.equal(recJson.schemaVersion, "1.0");
 
+    const portBadgeRes = await fetch(`${base}/api/portfolio/latest/badge.svg`);
+    assert.equal(portBadgeRes.status, 200);
+    assert.match(await portBadgeRes.text(), /<svg/);
+
     const home = await (await fetch(`${base}/`)).text();
     assert.match(home, /portfolioSarifLink/);
     assert.match(home, /portfolioVerifyBtn/);
+    assert.match(home, /portfolioBadgeLink/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
@@ -896,12 +901,17 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     const recJson = await recRes.json();
     assert.equal(recJson.schemaVersion, "1.0");
 
+    const monBadgeRes = await fetch(`${base}/api/monitor/latest/badge.svg`);
+    assert.equal(monBadgeRes.status, 200);
+    assert.match(await monBadgeRes.text(), /<svg/);
+
     const home = await (await fetch(`${base}/`)).text();
     assert.match(home, /monitorHtmlLink/);
     assert.match(home, /monitorCardLink/);
     assert.match(home, /monitorCertLink/);
     assert.match(home, /monitorSarifLink/);
     assert.match(home, /monitorVerifyBtn/);
+    assert.match(home, /monitorBadgeLink/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

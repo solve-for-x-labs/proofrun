@@ -2325,6 +2325,13 @@ function renderPortfolioView() {
   sarifLink.href = "/api/portfolio/latest/export.sarif";
   sarifLink.download = "portfolio.sarif";
   sarifLink.textContent = "SARIF";
+  const badgeLink = document.createElement("a");
+  badgeLink.id = "portfolioBadgeLink";
+  badgeLink.className = "link-btn btn-outline";
+  badgeLink.href = "/api/portfolio/latest/badge.svg";
+  badgeLink.target = "_blank";
+  badgeLink.rel = "noreferrer";
+  badgeLink.textContent = "Badge";
   const status = document.createElement("span");
   status.setAttribute("role", "status");
   status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
@@ -2352,7 +2359,7 @@ function renderPortfolioView() {
       showError(String(err?.message || err));
     }
   });
-  actions.append(htmlLink, cardLink, certLink, sarifLink, verifyBtn, status);
+  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, status);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -2473,7 +2480,14 @@ function renderMonitorView() {
   cardLink.target = "_blank";
   cardLink.rel = "noreferrer";
   cardLink.textContent = t.openPortfolioCard;
-  actions.append(htmlLink, cardLink);
+  const badgeLink = document.createElement("a");
+  badgeLink.id = "monitorBadgeLink";
+  badgeLink.className = "link-btn btn-outline";
+  badgeLink.href = "/api/monitor/latest/badge.svg";
+  badgeLink.target = "_blank";
+  badgeLink.rel = "noreferrer";
+  badgeLink.textContent = "Badge";
+  actions.append(htmlLink, cardLink, badgeLink);
   if (activeMonitor.receiptPath) {
     const certLink = document.createElement("a");
     certLink.id = "monitorCertLink";
@@ -3755,17 +3769,19 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/signoff.json")) {
+      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/badge.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/signoff.json")) {
         const portDir = join(absRepo, ".proofrun", "portfolio");
         const isSvg = pathname.endsWith(".svg");
+        const isBadge = pathname.endsWith("/badge.svg");
         const isSarif = pathname.endsWith(".sarif");
         const isJson = pathname.endsWith(".json");
-        const fileName = isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html")));
+        const fileName = isBadge ? "portfolio.json" : (isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html"))));
         const contentType = isSvg
           ? "image/svg+xml; charset=utf-8"
           : (isSarif ? "application/sarif+json; charset=utf-8" : (isJson ? "application/json; charset=utf-8" : "text/html; charset=utf-8"));
         try {
-          const content = await readFile(join(portDir, fileName), "utf8");
+          const raw = await readFile(join(portDir, fileName), "utf8");
+          const content = isBadge ? renderProofBadgeSvg(JSON.parse(raw)) : raw;
           res.writeHead(200, {
             "Content-Type": contentType,
             "Cache-Control": "no-store",
@@ -3778,7 +3794,7 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/signoff.html" || pathname === "/api/monitor/latest/export.sarif" || pathname === "/api/monitor/latest/signoff.json")) {
+      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/badge.svg" || pathname === "/api/monitor/latest/signoff.html" || pathname === "/api/monitor/latest/export.sarif" || pathname === "/api/monitor/latest/signoff.json")) {
         const monDir = join(absRepo, ".proofrun", "monitor");
         const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
         try {
@@ -3794,7 +3810,9 @@ export async function createUiServer({
           }
           const ledger = JSON.parse(await readFile(join(monDir, "monitor.json"), "utf8"));
           if (pathname.endsWith(".svg")) {
-            const svg = renderShareableQaCardSvg(ledger, { lang: reqLang });
+            const svg = pathname.endsWith("/badge.svg")
+              ? renderProofBadgeSvg(ledger)
+              : renderShareableQaCardSvg(ledger, { lang: reqLang });
             res.writeHead(200, {
               "Content-Type": "image/svg+xml; charset=utf-8",
               "Cache-Control": "no-store",
