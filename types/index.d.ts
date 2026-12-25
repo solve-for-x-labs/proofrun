@@ -824,6 +824,10 @@ export function createIssueFromManifest(
   manifest: Record<string, unknown>,
   options?: { target?: "github" | "linear"; repo?: string; teamId?: string | null; apiKey?: string | null; title?: string | null; labels?: string[] | string; lang?: Lang; tool?: TargetAiTool; dryRun?: boolean }
 ): Promise<{ created: boolean; dryRun: boolean; target: "github" | "linear"; verdict: string; healthScore: number; grade: string; issueCount: number; title: string; body: string; labels: string[]; url?: string; id?: string; identifier?: string }>;
+export function captureStorageState(
+  rawUrl: string,
+  options?: { outPath?: string | null; repo?: string; headless?: boolean; waitForEnter?: boolean; waitMs?: number; lang?: Lang }
+): Promise<{ outPath: string; targetUrl: string; cookieCount: number; originCount: number; storageState: { cookies: Array<Record<string, unknown>>; origins: Array<Record<string, unknown>> } }>;
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],
