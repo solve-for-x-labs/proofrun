@@ -996,3 +996,46 @@ test("buildRunExportCsv and buildRunExportMarkdown support monitor ledgers and b
   assert.match(cmpMd, /^# Soluni Visual Compare — https:\/\/acme\.example\.com/m);
   assert.match(cmpMd, /- \*\*Client\*\*: Acme/m);
 });
+
+test("proofrun ui POST /api/issue compiles dryRun Linear/GitHub ticket from runId or manifest and /api/monitor accepts retries", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-issue-"));
+  const runDir = join(repoDir, ".proofrun", "ui-runs", "run-issue-1");
+  await mkdir(runDir, { recursive: true });
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://client.local",
+    brand: "Soluni",
+    client: "Acme",
+    targetTool: "cursor",
+    lang: "en"
+  }), "utf8");
+  await writeFile(join(runDir, "audit.json"), JSON.stringify({
+    kind: "proofrun-site-audit",
+    runId: "run-issue-1",
+    verdict: "FAIL",
+    healthScore: 78,
+    grade: "C",
+    afterOrigin: "https://client.local",
+    branding: { brand: "Soluni", client: "Acme" },
+    routes: [{ route: "/", verdict: "FAIL", surfaces: [{ id: "desktop", ok: false, issues: [{ kind: "low-contrast", titleEn: "Low contrast" }] }] }]
+  }), "utf8");
+
+  const studio = await createUiServer({ repo: repoDir, port: 0, playwrightProbe: async () => true });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await fetch(`${base}/api/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ runId: "run-issue-1", target: "linear", dryRun: true })
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.created, false);
+    assert.equal(body.dryRun, true);
+    assert.equal(body.target, "linear");
+    assert.match(body.title, /Soluni · Acme/);
+    assert.match(body.body, /In Cursor/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

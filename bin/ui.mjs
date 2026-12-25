@@ -14,6 +14,7 @@ import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
+import { createIssueFromManifest } from "./issue.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
 import { renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
@@ -3110,6 +3111,42 @@ export async function createUiServer({
         }
       }
 
+      if (req.method === "POST" && pathname === "/api/issue") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        try {
+          let manifest = body.manifest;
+          if (manifest === undefined) {
+            if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
+              manifest = await loadRunManifest(body.runId);
+              if (!manifest) return sendJson(res, 404, { error: "Run manifest not found" });
+            } else if (typeof body.manifestPath === "string" && body.manifestPath.trim()) {
+              manifest = JSON.parse(await readFile(resolve(absRepo, body.manifestPath.trim()), "utf8"));
+            } else {
+              return sendJson(res, 400, { error: "Provide `manifest`, `runId`, or `manifestPath`" });
+            }
+          }
+          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+          const tool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
+          const created = await createIssueFromManifest(manifest, {
+            target: body.target ?? "github",
+            repo: absRepo,
+            teamId: body.teamId ?? null,
+            title: body.title ?? null,
+            labels: body.labels ?? [],
+            lang,
+            tool,
+            dryRun: Boolean(body.dryRun)
+          });
+          return sendJson(res, 200, created);
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
       if (req.method === "POST" && pathname === "/api/monitor") {
         const body = await readJsonBody(req);
         try {
@@ -3130,6 +3167,7 @@ export async function createUiServer({
             sarif: body.sarif,
             webhookUrl: body.webhookUrl,
             notifyOn: body.notifyOn,
+            retries: body.retries,
             lang: body.lang,
             outDir: body.outDir ? resolve(absRepo, String(body.outDir)) : null,
             repo: absRepo,
