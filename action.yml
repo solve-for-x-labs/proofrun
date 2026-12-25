@@ -149,6 +149,10 @@ inputs:
     description: "Report and PR comment language (en or ko)."
     required: false
     default: "en"
+  retries:
+    description: "Optional retry count (0-5) for transient failures in mode=monitor."
+    required: false
+    default: ""
   post-comment:
     description: "Post the visual diff summary to the pull request via gh CLI (requires pull-requests: write and GH_TOKEN)."
     required: false
@@ -271,6 +275,7 @@ runs:
         INPUT_COLOR_SCHEME: ${{ inputs.color-scheme }}
         INPUT_VIEWPORTS: ${{ inputs.viewports }}
         INPUT_LANG: ${{ inputs.lang }}
+        INPUT_RETRIES: ${{ inputs.retries }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
         INPUT_ATTACH: ${{ inputs.attach }}
         INPUT_ASSET_TAG: ${{ inputs.asset-tag }}
@@ -354,6 +359,9 @@ runs:
           fi
           if [[ -n "${INPUT_MAX_EXPLORE:-}" ]]; then
             cmd_args+=(--max-explore "$INPUT_MAX_EXPLORE")
+          fi
+          if [[ "$mode" == "monitor" && -n "${INPUT_RETRIES:-}" ]]; then
+            cmd_args+=(--retries "$INPUT_RETRIES")
           fi
           if [[ -n "${INPUT_THEMES:-}" ]]; then
             cmd_args+=(--themes "$INPUT_THEMES")

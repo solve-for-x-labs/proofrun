@@ -321,6 +321,7 @@ export const MCP_TOOLS = Object.freeze([
         sarif: { type: "boolean" },
         webhookUrl: { type: "string" },
         notifyOn: { type: "string", enum: ["fail", "change", "always", "never"] },
+        retries: { type: "integer", minimum: 0, maximum: 5 },
         lang: { type: "string", enum: ["ko", "en"] },
         outDir: { type: "string" },
         repo: { type: "string" }
@@ -806,6 +807,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       sarif: args.sarif,
       webhookUrl: args.webhookUrl,
       notifyOn: args.notifyOn,
+      retries: args.retries,
       lang: args.lang,
       outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
       repo,
