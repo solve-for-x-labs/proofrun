@@ -38,6 +38,8 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
   const docsHtml = await readFile(resolve("docs/index.html"), "utf8");
   assert.match(docsHtml, /data-copy="npx @solve-for-x-labs\/proofrun ui"/, "docs/index.html hero copy button must use scoped npx command");
   assert.match(docsHtml, /id="bundlePrintCertBtn"/, "docs/index.html must expose printable PDF certificate download");
+  assert.match(docsHtml, /id="tryPortfolioDemoBtn"/, "docs/index.html must expose 1-click Agency Portfolio Demo");
+  assert.match(docsHtml, /id="tryReceiptDemoBtn"/, "docs/index.html must expose 1-click SHA-256 Receipt Verifier Demo");
 });
 
 test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA diff, diffRegions, and PBP v1 bundle inspection with zero errors", async (t) => {
@@ -321,6 +323,29 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.match(v2BundleChecks.portfolioRes.text, /100%/);
     assert.match(v2BundleChecks.monitorRes.text, /SLA 100%/);
     assert.match(v2BundleChecks.monitorRes.text, /FLAKY RECOVERED/);
+
+    // 2c) Verify 1-click Agency Portfolio Demo & live interactive SHA-256 Tamper Simulation
+    const interactiveDemos = await page2.evaluate(async () => {
+      document.getElementById("tryPortfolioDemoBtn").click();
+      await new Promise((r) => setTimeout(r, 120));
+      const portfolioText = document.getElementById("bundlePanel").innerText;
+
+      document.getElementById("tryReceiptDemoBtn").click();
+      await new Promise((r) => setTimeout(r, 150));
+      const beforeBadge = document.getElementById("receiptVerifyBadge")?.className || "";
+      document.getElementById("simulateTamperBtn").click();
+      await new Promise((r) => setTimeout(r, 150));
+      const tamperedBadge = document.getElementById("receiptVerifyBadge")?.className || "";
+      document.getElementById("restoreAuthenticBtn").click();
+      await new Promise((r) => setTimeout(r, 150));
+      const restoredBadge = document.getElementById("receiptVerifyBadge")?.className || "";
+      return { portfolioText, beforeBadge, tamperedBadge, restoredBadge };
+    });
+    assert.match(interactiveDemos.portfolioText, /Acme Checkout/);
+    assert.match(interactiveDemos.portfolioText, /96\/100/);
+    assert.match(interactiveDemos.beforeBadge, /\bpass\b/, "live Web Crypto demo receipt must start verified");
+    assert.match(interactiveDemos.tamperedBadge, /\bblocker\b/, "1-click tamper simulation must immediately fail SHA-256 verification");
+    assert.match(interactiveDemos.restoredBadge, /\bpass\b/, "restore button must recover authentic verified receipt");
 
     assert.deepEqual(errs2, [], `docs/index.html must have 0 console/page errors: ${errs2.join("; ")}`);
     await ctx2.close();

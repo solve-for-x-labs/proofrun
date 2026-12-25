@@ -349,6 +349,8 @@
             <input id="bundleFileInput" type="file" accept=".json,application/json" class="sr-only">
           </label>
           <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
+          <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo">에이전시 포트폴리오 체험</button>
+          <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo">SHA-256 검증 체험</button>
           <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
         </div>
         <div class="studio-group">
@@ -433,6 +435,10 @@ const COPY = {
     pickAfter: "After 선택",
     pickBundle: "PBP v1 열기",
     tryAuditDemo: "깨진 UI 진단 체험",
+    tryPortfolioDemo: "에이전시 포트폴리오 체험",
+    tryReceiptDemo: "SHA-256 검증 체험",
+    simulateTamper: "점수 +1 위변조 테스트",
+    restoreAuthentic: "원본 영수증 복원",
     resetSample: "샘플 복원",
     copyFix: "AI 수정 프롬프트 복사",
     saveShareCard: "공유 카드 PNG 저장",
@@ -470,6 +476,10 @@ const COPY = {
     pickAfter: "Choose After",
     pickBundle: "Open PBP v1",
     tryAuditDemo: "Try Bug Audit Demo",
+    tryPortfolioDemo: "Try Agency Portfolio",
+    tryReceiptDemo: "Try SHA-256 Verify",
+    simulateTamper: "Simulate +1 Score Tamper",
+    restoreAuthentic: "Restore Authentic Receipt",
     resetSample: "Reset sample",
     copyFix: "Copy AI Fix Prompt",
     saveShareCard: "Save Share Card PNG",
@@ -555,6 +565,7 @@ const SAMPLE_STATE = {
 
 let activeDiff = { ...SAMPLE_STATE };
 let loadedBundle = null;
+let authenticReceiptBackup = null;
 let customBefore = null;
 let customAfter = null;
 let ignoreAntialiasing = false;
@@ -1231,6 +1242,33 @@ async function renderBundlePanel(bundle) {
       bundle.signedAt ? `signedAt: ${bundle.signedAt}` : ""
     ].filter(Boolean).join(" · ");
     row.append(strong, code);
+    const tamperRow = document.createElement("div");
+    tamperRow.style.cssText = "margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center";
+    if (check.ok) {
+      authenticReceiptBackup = bundle;
+      const tamperBtn = document.createElement("button");
+      tamperBtn.type = "button";
+      tamperBtn.id = "simulateTamperBtn";
+      tamperBtn.className = "btn-outline";
+      tamperBtn.textContent = COPY[lang].simulateTamper;
+      tamperBtn.addEventListener("click", async () => {
+        const currentScore = typeof bundle.healthScore === "number" ? bundle.healthScore : 98;
+        const tampered = { ...bundle, healthScore: currentScore >= 100 ? 99 : currentScore + 1 };
+        await renderBundlePanel(tampered);
+      });
+      tamperRow.appendChild(tamperBtn);
+    } else if (authenticReceiptBackup) {
+      const restoreBtn = document.createElement("button");
+      restoreBtn.type = "button";
+      restoreBtn.id = "restoreAuthenticBtn";
+      restoreBtn.className = "btn-outline";
+      restoreBtn.textContent = COPY[lang].restoreAuthentic;
+      restoreBtn.addEventListener("click", async () => {
+        await renderBundlePanel(authenticReceiptBackup);
+      });
+      tamperRow.appendChild(restoreBtn);
+    }
+    if (tamperRow.childNodes.length > 0) row.appendChild(tamperRow);
     box.appendChild(row);
     return;
   }
@@ -1477,8 +1515,49 @@ stageDrop.addEventListener("drop", async (e) => {
   }
 });
 
+const DEMO_AGENCY_PORTFOLIO = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-portfolio-rollup",
+  brand: "Solve for X",
+  title: "Solve for X · Multi-Client QA Portfolio",
+  verdict: "PASS",
+  projectCount: 3,
+  passCount: 3,
+  failCount: 0,
+  passRate: 100,
+  averageScore: 96,
+  overallGrade: "A",
+  verifiedReceiptsCount: 3,
+  invalidReceiptsCount: 0,
+  generatedAt: "2026-12-25T09:00:00.000Z",
+  projects: [
+    { client: "Acme Checkout", target: "https://checkout.acme.example", verdict: "PASS", healthScore: 98, grade: "A", totalIssues: 0, receiptStatus: "VERIFIED" },
+    { client: "Nova SaaS Dashboard", target: "https://app.nova.example", verdict: "PASS", healthScore: 96, grade: "A", totalIssues: 1, receiptStatus: "VERIFIED" },
+    { client: "K-Shop Mobile Store", target: "https://m.kshop.example", verdict: "PASS", healthScore: 94, grade: "A", totalIssues: 1, receiptStatus: "VERIFIED" }
+  ]
+};
+
 document.getElementById("tryAuditDemoBtn").addEventListener("click", async () => {
+  authenticReceiptBackup = null;
   await renderBundlePanel(DEMO_BROKEN_AUDIT);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+document.getElementById("tryPortfolioDemoBtn").addEventListener("click", async () => {
+  authenticReceiptBackup = null;
+  await renderBundlePanel(DEMO_AGENCY_PORTFOLIO);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+document.getElementById("tryReceiptDemoBtn").addEventListener("click", async () => {
+  const signed = await buildCanonicalSignOffReceipt({
+    verdict: "PASS",
+    runId: "demo-signoff-v22",
+    target: "https://checkout.acme.example",
+    healthScore: 98,
+    grade: "A",
+    branding: { brand: "Solve for X", client: "Acme Checkout" }
+  });
+  await renderBundlePanel(signed);
   document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
