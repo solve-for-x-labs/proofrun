@@ -2423,6 +2423,35 @@ function renderMonitorView() {
   info.append(r1, r2);
   card.appendChild(info);
 
+  const actions = document.createElement("div");
+  actions.className = "prompt-row";
+  const htmlLink = document.createElement("a");
+  htmlLink.id = "monitorHtmlLink";
+  htmlLink.className = "link-btn btn-accent";
+  htmlLink.href = "/api/monitor/latest/html";
+  htmlLink.target = "_blank";
+  htmlLink.rel = "noreferrer";
+  htmlLink.textContent = t.openPortfolioHtml;
+  const cardLink = document.createElement("a");
+  cardLink.id = "monitorCardLink";
+  cardLink.className = "link-btn btn-outline";
+  cardLink.href = "/api/monitor/latest/card.svg?lang=" + encodeURIComponent(lang);
+  cardLink.target = "_blank";
+  cardLink.rel = "noreferrer";
+  cardLink.textContent = t.openPortfolioCard;
+  actions.append(htmlLink, cardLink);
+  if (activeMonitor.receiptPath) {
+    const certLink = document.createElement("a");
+    certLink.id = "monitorCertLink";
+    certLink.className = "link-btn btn-outline";
+    certLink.href = "/api/monitor/latest/signoff.html?lang=" + encodeURIComponent(lang);
+    certLink.target = "_blank";
+    certLink.rel = "noreferrer";
+    certLink.textContent = t.pdfCert;
+    actions.appendChild(certLink);
+  }
+  card.appendChild(actions);
+
   mount.appendChild(card);
 }
 
@@ -3667,6 +3696,49 @@ export async function createUiServer({
           return;
         } catch {
           return sendJson(res, 404, { error: "Portfolio artifact not found" });
+        }
+      }
+
+      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/signoff.html")) {
+        const monDir = join(absRepo, ".proofrun", "monitor");
+        const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
+        try {
+          if (pathname.endsWith("/html")) {
+            const content = await readFile(join(monDir, "monitor.html"), "utf8");
+            res.writeHead(200, {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(content);
+            return;
+          }
+          const ledger = JSON.parse(await readFile(join(monDir, "monitor.json"), "utf8"));
+          if (pathname.endsWith(".svg")) {
+            const svg = renderShareableQaCardSvg(ledger, { lang: reqLang });
+            res.writeHead(200, {
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(svg);
+            return;
+          }
+          const receiptFile = ledger.latest?.receiptPath ? resolve(ledger.latest.receiptPath) : null;
+          if (!receiptFile || !receiptFile.startsWith(monDir)) {
+            return sendJson(res, 404, { error: "Monitor receipt not found" });
+          }
+          const receiptObj = JSON.parse(await readFile(receiptFile, "utf8"));
+          const certHtml = renderSignOffCertificateHtml(receiptObj, { lang: reqLang });
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(certHtml);
+          return;
+        } catch {
+          return sendJson(res, 404, { error: "Monitor artifact not found" });
         }
       }
 
