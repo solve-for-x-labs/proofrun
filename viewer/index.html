@@ -1078,8 +1078,28 @@ function isPbpBundle(bundle) {
     bundle.kind === "proofrun-visual-compare" ||
     bundle.kind === "proofrun-site-audit" ||
     bundle.kind === "proofrun-signoff-receipt" ||
+    bundle.kind === "proofrun-portfolio-rollup" ||
+    bundle.kind === "proofrun-monitor-ledger" ||
     bundle.protocol === "pbp/1.0"
   );
+}
+
+async function verifySignOffReceiptBrowser(receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+    return { ok: false, reason: "Invalid receipt payload" };
+  }
+  if (receipt.kind !== "proofrun-signoff-receipt" || receipt.protocol !== "pbp/1.0") {
+    return { ok: false, reason: "Unsupported receipt kind or protocol" };
+  }
+  const digest = receipt.integrity?.algorithm === "sha256" ? receipt.integrity?.digest : null;
+  const match = typeof digest === "string" ? /^sha256-([a-f0-9]{64})$/.exec(digest) : null;
+  if (!match) {
+    return { ok: false, reason: "Missing or malformed sha256 integrity digest" };
+  }
+  const { integrity: _ignored, ...core } = receipt;
+  const expectedHex = await sha256Text(JSON.stringify(core));
+  const ok = match[1] === expectedHex;
+  return { ok, reason: ok ? "Verified SHA-256 integrity digest" : "SHA-256 integrity digest mismatch (receipt modified)", digest };
 }
 
 function getBundleFixPrompt(bundle, isKo) {
@@ -1165,6 +1185,88 @@ function renderStage() {
 
   if (isPbpBundle(currentBundle)) {
     actionsBox.hidden = false;
+    if (currentBundle.kind === "proofrun-signoff-receipt") {
+      routeTabs.hidden = true;
+      issuesBox.hidden = false;
+      issuesBox.innerHTML = "";
+      verifySignOffReceiptBrowser(currentBundle).then((check) => {
+        const card = document.createElement("div");
+        card.className = "issue-card" + (check.ok ? "" : "");
+        if (check.ok) card.style.borderLeftColor = "var(--pass)";
+        const head = document.createElement("div");
+        head.className = "issue-head";
+        const strong = document.createElement("strong");
+        strong.textContent = check.ok
+          ? (isKo ? "SHA-256 위변조 검증 통과" : "SHA-256 VERIFIED")
+          : (isKo ? "SHA-256 불일치 (위변조 의심)" : "SHA-256 MISMATCH (TAMPERED)");
+        const kind = document.createElement("span");
+        kind.className = "issue-kind";
+        kind.textContent = check.ok ? "VERIFIED" : "INVALID";
+        head.append(strong, kind);
+        const raw = document.createElement("div");
+        raw.className = "issue-raw";
+        raw.textContent = `${check.reason} · ${currentBundle.integrity?.digest || "missing"}`;
+        card.append(head, raw);
+        issuesBox.innerHTML = "";
+        issuesBox.appendChild(card);
+      });
+      document.getElementById("stageLeft").textContent = currentBundle.branding?.brand ? [currentBundle.branding.brand, currentBundle.branding.client].filter(Boolean).join(" · ") : "PBP v1 Receipt";
+      document.getElementById("stageRight").textContent = currentBundle.target || "";
+      document.getElementById("stageError").hidden = true;
+      return;
+    }
+    if (currentBundle.kind === "proofrun-portfolio-rollup") {
+      routeTabs.hidden = true;
+      issuesBox.hidden = false;
+      issuesBox.innerHTML = "";
+      for (const proj of currentBundle.projects || []) {
+        const card = document.createElement("div");
+        card.className = "issue-card";
+        if (proj.verdict === "PASS") card.style.borderLeftColor = "var(--pass)";
+        const head = document.createElement("div");
+        head.className = "issue-head";
+        const strong = document.createElement("strong");
+        strong.textContent = `${proj.client || proj.target} — ${proj.healthScore}/100 (${proj.grade || "-"})`;
+        const kind = document.createElement("span");
+        kind.className = "issue-kind";
+        kind.textContent = proj.receiptStatus && proj.receiptStatus !== "NONE" ? proj.receiptStatus : proj.verdict;
+        head.append(strong, kind);
+        const raw = document.createElement("div");
+        raw.className = "issue-raw";
+        raw.textContent = `${proj.target || "-"} · issues: ${proj.totalIssues ?? 0}`;
+        card.append(head, raw);
+        issuesBox.appendChild(card);
+      }
+      document.getElementById("stageLeft").textContent = `${currentBundle.projectCount ?? 0} projects · ${currentBundle.passRate ?? 0}% pass`;
+      document.getElementById("stageRight").textContent = currentBundle.brand || "ProofRun";
+      document.getElementById("stageError").hidden = true;
+      return;
+    }
+    if (currentBundle.kind === "proofrun-monitor-ledger") {
+      routeTabs.hidden = true;
+      issuesBox.hidden = false;
+      issuesBox.innerHTML = "";
+      const sla = currentBundle.sla || {};
+      for (const item of [...(currentBundle.recentEntries || [])].reverse().slice(0, 10)) {
+        const card = document.createElement("div");
+        card.className = "issue-card";
+        if (String(item.verdict || "").toUpperCase() === "PASS") card.style.borderLeftColor = "var(--pass)";
+        const head = document.createElement("div");
+        head.className = "issue-head";
+        const strong = document.createElement("strong");
+        strong.textContent = `${item.verdict || "-"} · ${item.healthScore ?? "-"}/100 (${item.grade || "-"})`;
+        const kind = document.createElement("span");
+        kind.className = "issue-kind";
+        kind.textContent = item.flakyRecovered ? "FLAKY RECOVERED" : String(item.checkedAt || "").slice(0, 19);
+        head.append(strong, kind);
+        card.appendChild(head);
+        issuesBox.appendChild(card);
+      }
+      document.getElementById("stageLeft").textContent = `SLA ${sla.slaPercent ?? 0}% (${sla.passRuns ?? 0}/${sla.totalRuns ?? 0})`;
+      document.getElementById("stageRight").textContent = currentBundle.target || "";
+      document.getElementById("stageError").hidden = true;
+      return;
+    }
     const isAudit = currentBundle.kind === "proofrun-site-audit";
     const routes = isAudit ? (currentBundle.routes || []) : [{ route: "/", surfaces: currentBundle.surfaces || [] }];
     if (isAudit && routes.length > 0) {
@@ -1290,13 +1392,15 @@ function renderBundle(bundle, assets) {
   const isKo = lang !== "en";
 
   if (isPbpBundle(bundle)) {
-    const failed = bundle.verdict === "FAIL" || bundle.status === "FAILED";
+    const failed = bundle.verdict === "FAIL" || bundle.status === "FAILED" || bundle.sla?.latestVerdict === "FAIL";
     const level = failed ? "fail" : "pass";
     document.getElementById("statusLine").className = "status-line " + level;
     document.getElementById("statusDot").className = "dot" + (level === "pass" ? "" : " " + level);
-    const scoreBadge = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
-    document.getElementById("statusText").textContent = `${bundle.verdict || t[level]}${scoreBadge}`;
-    document.getElementById("headline").textContent = bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "ProofRun PBP v1";
+    const numScore = typeof bundle.healthScore === "number" ? bundle.healthScore : (typeof bundle.averageScore === "number" ? bundle.averageScore : bundle.sla?.meanHealthScore);
+    const gradeVal = bundle.grade || bundle.overallGrade || "-";
+    const scoreBadge = typeof numScore === "number" ? ` · ${numScore}/100 (${gradeVal})` : "";
+    document.getElementById("statusText").textContent = `${bundle.verdict || bundle.sla?.latestVerdict || t[level]}${scoreBadge}`;
+    document.getElementById("headline").textContent = bundle.title || bundle.target || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "ProofRun PBP v1";
     const metaParts = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt || ""];
     if (bundle.fingerprint?.gitHead) metaParts.push("git " + String(bundle.fingerprint.gitHead).slice(0, 12));
     document.getElementById("metaSub").textContent = metaParts.filter(Boolean).join(" · ");
@@ -1478,7 +1582,7 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
     }
   };
   const digest = await sha256Text(JSON.stringify(body));
-  const receipt = { ...body, artifactSha256: digest };
+  const receipt = { ...body, integrity: { algorithm: "sha256", digest: `sha256-${digest}` } };
   const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1510,7 +1614,8 @@ async function exportBundleSignOff(decision) {
       bundleSha256: currentBundle.artifactSha256 || await sha256Text(JSON.stringify(currentBundle))
     }
   };
-  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const hex = await sha256Text(JSON.stringify(body));
+  const receipt = { ...body, integrity: { algorithm: "sha256", digest: `sha256-${hex}` } };
   const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

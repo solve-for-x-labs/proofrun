@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runSiteAudit } from "../bin/audit.mjs";
 import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
+import { buildSignOffReceipt } from "../bin/receipt.mjs";
 import { createUiServer } from "../bin/ui.mjs";
 
 test("docs/index.html and viewer/index.html are self-contained OSS pages without internal URLs", async () => {
@@ -30,7 +31,13 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
     assert.match(html, /proofrun-site-audit/, `${rel} must support inspecting PBP v1 site-audit bundles`);
     assert.match(html, /proofrun-visual-compare/, `${rel} must support inspecting PBP v1 visual-compare bundles`);
     assert.match(html, /proofrun-signoff-receipt/, `${rel} must export PBP v1 signoff receipts`);
+    assert.match(html, /proofrun-portfolio-rollup/, `${rel} must support inspecting PBP v1 portfolio rollups`);
+    assert.match(html, /proofrun-monitor-ledger/, `${rel} must support inspecting PBP v1 monitor ledgers`);
+    assert.match(html, /verifySignOffReceiptBrowser/, `${rel} must cryptographically verify SHA-256 sign-off receipts in the browser`);
   }
+  const docsHtml = await readFile(resolve("docs/index.html"), "utf8");
+  assert.match(docsHtml, /data-copy="npx @solve-for-x-labs\/proofrun ui"/, "docs/index.html hero copy button must use scoped npx command");
+  assert.match(docsHtml, /id="bundlePrintCertBtn"/, "docs/index.html must expose printable PDF certificate download");
 });
 
 test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA diff, diffRegions, and PBP v1 bundle inspection with zero errors", async (t) => {
@@ -233,6 +240,88 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.match(docsCheck.panelText, /62\/100/);
     assert.match(docsCheck.panelText, /p\.muted-hint/);
     assert.match(docsCheck.panelText, /NaN/);
+
+    // 2b) Verify cryptographic SHA-256 Sign-Off Receipt (valid vs tampered), Portfolio rollup, and Monitor ledger
+    const validReceipt = buildSignOffReceipt({
+      verdict: "PASS",
+      runId: "run-receipt-01",
+      afterOrigin: "https://client.example.com",
+      healthScore: 98,
+      grade: "A",
+      branding: { brand: "Solve for X", client: "Acme Corp" }
+    }, { signedAt: "2026-12-25T05:00:00.000Z" });
+    const tamperedReceipt = { ...validReceipt, healthScore: 100 };
+
+    const samplePortfolio = {
+      schemaVersion: "1.0",
+      protocol: "pbp/1.0",
+      kind: "proofrun-portfolio-rollup",
+      brand: "Solve for X",
+      title: "Solve for X QA Portfolio",
+      verdict: "PASS",
+      projectCount: 2,
+      passCount: 2,
+      failCount: 0,
+      passRate: 100,
+      averageScore: 97,
+      overallGrade: "A",
+      verifiedReceiptsCount: 2,
+      invalidReceiptsCount: 0,
+      projects: [
+        { client: "Acme Web", target: "https://acme.example.com", verdict: "PASS", healthScore: 98, grade: "A", totalIssues: 0, receiptStatus: "VERIFIED" },
+        { client: "Beta Shop", target: "https://beta.example.com", verdict: "PASS", healthScore: 96, grade: "A", totalIssues: 1, receiptStatus: "VERIFIED" }
+      ]
+    };
+
+    const sampleMonitor = {
+      schemaVersion: "1.0",
+      protocol: "pbp/1.0",
+      kind: "proofrun-monitor-ledger",
+      target: "https://prod.example.com",
+      sla: {
+        totalRuns: 5,
+        passRuns: 5,
+        failRuns: 0,
+        flakyRecoveredRuns: 1,
+        slaPercent: 100,
+        meanHealthScore: 96,
+        latestVerdict: "PASS",
+        transition: "STEADY_PASS"
+      },
+      recentEntries: [
+        { checkedAt: "2026-12-25T05:00:00.000Z", verdict: "PASS", healthScore: 96, grade: "A", flakyRecovered: true }
+      ]
+    };
+
+    const v2BundleChecks = await page2.evaluate(async ({ validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor }) => {
+      async function loadJson(name, obj) {
+        const file = new File([JSON.stringify(obj)], name, { type: "application/json" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        const input = document.getElementById("bundleFileInput");
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 150));
+        return {
+          text: document.getElementById("bundlePanel").innerText,
+          badgeClass: document.getElementById("receiptVerifyBadge")?.className || ""
+        };
+      }
+      const validRes = await loadJson("signoff.json", validReceipt);
+      const tamperedRes = await loadJson("tampered-signoff.json", tamperedReceipt);
+      const portfolioRes = await loadJson("portfolio.json", samplePortfolio);
+      const monitorRes = await loadJson("monitor.json", sampleMonitor);
+      return { validRes, tamperedRes, portfolioRes, monitorRes };
+    }, { validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor });
+
+    assert.match(v2BundleChecks.validRes.badgeClass, /\bpass\b/, "valid CLI receipt must verify cleanly in browser");
+    assert.match(v2BundleChecks.validRes.text, /Acme Corp/);
+    assert.match(v2BundleChecks.tamperedRes.badgeClass, /\bblocker\b/, "tampered receipt must fail SHA-256 verification in browser");
+    assert.match(v2BundleChecks.portfolioRes.text, /Acme Web/);
+    assert.match(v2BundleChecks.portfolioRes.text, /100%/);
+    assert.match(v2BundleChecks.monitorRes.text, /SLA 100%/);
+    assert.match(v2BundleChecks.monitorRes.text, /FLAKY RECOVERED/);
+
     assert.deepEqual(errs2, [], `docs/index.html must have 0 console/page errors: ${errs2.join("; ")}`);
     await ctx2.close();
   } finally {

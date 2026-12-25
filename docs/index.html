@@ -312,8 +312,8 @@
       <p data-i18n="heroSub">이미지 2장을 끌어다 놓거나 로컬 Chrome으로 설치 없이 Before / After 화면을 비교하고 수정 프롬프트를 복사합니다</p>
     </div>
     <div class="cmd-pill">
-      <code>proofrun ui</code>
-      <button type="button" class="copy-btn" data-copy="node bin/proofrun.mjs ui" data-i18n="copy">복사</button>
+      <code>npx @solve-for-x-labs/proofrun ui</code>
+      <button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy">복사</button>
     </div>
   </section>
 
@@ -377,6 +377,7 @@
         <div class="studio-group">
           <button type="button" id="bundleCopyFixBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
           <button type="button" id="bundleShareCardBtn" class="btn-outline" data-i18n="saveShareCard">공유 카드 PNG 저장</button>
+          <button type="button" id="bundlePrintCertBtn" class="btn-outline" data-i18n="printCert">PDF 인증서 저장</button>
           <button type="button" id="bundleSignOffBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
         </div>
       </div>
@@ -436,6 +437,10 @@ const COPY = {
     copyFix: "AI 수정 프롬프트 복사",
     saveShareCard: "공유 카드 PNG 저장",
     shareCardSaved: "공유 QA 카드 PNG 저장됨",
+    printCert: "PDF 인증서 저장",
+    certSaved: "인쇄용 검수 인증서 HTML 저장됨",
+    receiptVerified: "SHA-256 위변조 검증 통과",
+    receiptTampered: "SHA-256 불일치 (위변조 의심)",
     saveReceipt: "승인 영수증 저장",
     unchanged: "변경 없음",
     changed: "변경",
@@ -469,6 +474,10 @@ const COPY = {
     copyFix: "Copy AI Fix Prompt",
     saveShareCard: "Save Share Card PNG",
     shareCardSaved: "Shareable QA card PNG saved",
+    printCert: "Save PDF Certificate",
+    certSaved: "Printable sign-off certificate HTML saved",
+    receiptVerified: "SHA-256 VERIFIED",
+    receiptTampered: "SHA-256 MISMATCH (TAMPERED)",
     saveReceipt: "Save Sign-Off Receipt",
     unchanged: "No visual change",
     changed: "changed",
@@ -1097,7 +1106,74 @@ function renderScoreGaugeSvg(score, verdict) {
   return `<svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="${stroke}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 24 24)"/><text x="24" y="28" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)">${num}</text></svg>`;
 }
 
-function renderBundlePanel(bundle) {
+function escapeCertHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+}
+
+async function buildCanonicalSignOffReceipt(payload, extra = {}) {
+  const verdict = String(payload?.verdict || "PASS").toUpperCase();
+  const resolvedScore = typeof payload?.healthScore === "number"
+    ? payload.healthScore
+    : (typeof payload?.averageScore === "number" ? payload.averageScore : (typeof payload?.sla?.meanHealthScore === "number" ? payload.sla.meanHealthScore : null));
+  const resolvedGrade = typeof payload?.grade === "string"
+    ? payload.grade
+    : (typeof payload?.overallGrade === "string" ? payload.overallGrade : null);
+  const resolvedBranding = payload?.branding || (payload?.brand ? { brand: payload.brand } : null);
+  const core = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict,
+    status: verdict === "PASS" ? "PASSED" : "FAILED",
+    runId: payload?.runId || null,
+    target: payload?.target || payload?.afterUrl || payload?.afterOrigin || payload?.afterLabel || payload?.title || null,
+    ...(resolvedScore !== null ? { healthScore: resolvedScore } : {}),
+    ...(resolvedGrade !== null ? { grade: resolvedGrade } : {}),
+    ...(resolvedBranding ? { branding: resolvedBranding } : {}),
+    signedAt: new Date().toISOString(),
+    ...extra
+  };
+  const hex = await sha256Text(JSON.stringify(core));
+  return { ...core, integrity: { algorithm: "sha256", digest: `sha256-${hex}` } };
+}
+
+async function verifySignOffReceiptBrowser(receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+    return { ok: false, reason: "Invalid receipt payload" };
+  }
+  if (receipt.kind !== "proofrun-signoff-receipt" || receipt.protocol !== "pbp/1.0") {
+    return { ok: false, reason: "Unsupported receipt kind or protocol" };
+  }
+  const digest = receipt.integrity?.algorithm === "sha256" ? receipt.integrity?.digest : null;
+  const match = typeof digest === "string" ? /^sha256-([a-f0-9]{64})$/.exec(digest) : null;
+  if (!match) {
+    return { ok: false, reason: "Missing or malformed sha256 integrity digest" };
+  }
+  const { integrity: _ignored, ...core } = receipt;
+  const expectedHex = await sha256Text(JSON.stringify(core));
+  const ok = match[1] === expectedHex;
+  return {
+    ok,
+    reason: ok ? "Verified SHA-256 integrity digest" : "SHA-256 integrity digest mismatch (receipt modified)",
+    digest
+  };
+}
+
+function renderPrintableCertHtml(receipt, isKo) {
+  const verdict = String(receipt?.verdict || "PASS").toUpperCase();
+  const passed = verdict === "PASS";
+  const brand = String(receipt?.branding?.brand || "ProofRun").trim() || "ProofRun";
+  const client = String(receipt?.branding?.client || "").trim() || null;
+  const target = String(receipt?.target || "-");
+  const score = typeof receipt?.healthScore === "number" ? `${receipt.healthScore}/100` : "-";
+  const grade = receipt?.grade ? String(receipt.grade) : "-";
+  const signedAt = String(receipt?.signedAt || "-");
+  const digest = String(receipt?.integrity?.digest || "-");
+  const titleText = isKo ? `${brand} QA 검수 인증서` : `${brand} QA Sign-Off Certificate`;
+  return `<!doctype html><html lang="${isKo ? "ko" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeCertHtml(titleText)}</title><style>@page{size:A4;margin:16mm}*{box-sizing:border-box}body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif;background:#f8fafc;color:#0f172a;padding:32px 20px}.cert{max-width:780px;margin:0 auto;background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:36px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #e2e8f0;padding-bottom:20px;margin-bottom:24px}.brand{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#1b64da}h1{margin:6px 0 4px;font-size:24px;font-weight:800}.sub{color:#475569;font-size:13px}.badge{padding:6px 14px;border-radius:999px;font-size:13px;font-weight:800;background:${passed ? "#ecfdf5" : "#fef2f2"};color:${passed ? "#047857" : "#c62828"};border:1px solid ${passed ? "#a7f3d0" : "#fecaca"}}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:22px}.cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px}.lbl{font-size:11.5px;font-weight:700;text-transform:uppercase;color:#64748b}.val{font-size:16px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}.digest{background:#0f172a;color:#f8fafc;border-radius:10px;padding:14px 16px;font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;margin-bottom:20px}.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:16px}.btn{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer}@media print{body{background:#fff;padding:0}.cert{border:1px solid #94a3b8;border-radius:0;padding:20px}.no-print{display:none!important}}</style></head><body><article class="cert"><header class="top"><div><div class="brand">${escapeCertHtml(brand)}${client ? ` · ${escapeCertHtml(client)}` : ""}</div><h1>${escapeCertHtml(titleText)}</h1><div class="sub">${isKo ? "위변조 방지 SHA-256 검수 영수증" : "Tamper-Evident SHA-256 Verification Receipt"} · pbp/1.0</div></div><span class="badge">${escapeCertHtml(verdict)}</span></header><section class="grid"><div class="cell"><div class="lbl">${isKo ? "검수 대상" : "Verified Target"}</div><div class="val">${escapeCertHtml(target)}</div></div><div class="cell"><div class="lbl">${isKo ? "건강 점수 / 등급" : "Health Score / Grade"}</div><div class="val">${escapeCertHtml(score)} (${escapeCertHtml(grade)})</div></div><div class="cell"><div class="lbl">${isKo ? "서명 시각 (UTC)" : "Signed At (UTC)"}</div><div class="val">${escapeCertHtml(signedAt)}</div></div><div class="cell"><div class="lbl">${isKo ? "검증 명령어" : "Verify Command"}</div><div class="val"><code>proofrun verify-receipt signoff.json</code></div></div></section><div class="digest"><div><strong>SHA-256 Integrity Digest</strong></div><div>${escapeCertHtml(digest)}</div></div><footer class="foot"><span>ProofRun · Open Proof Bundle Protocol (pbp/1.0)</span><button type="button" class="btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF 저장" : "Print / Save PDF"}</button></footer></article></body></html>\n`;
+}
+
+async function renderBundlePanel(bundle) {
   loadedBundle = bundle;
   const panel = document.getElementById("bundlePanel");
   if (!bundle) {
@@ -1107,18 +1183,153 @@ function renderBundlePanel(bundle) {
   const isKo = lang !== "en";
   panel.hidden = false;
   const isAudit = bundle.kind === "proofrun-site-audit";
-  const isCompare = bundle.kind === "proofrun-visual-compare" || bundle.kind === "proofrun-signoff-receipt";
-  const scorePart = typeof bundle.healthScore === "number" ? ` · ${bundle.healthScore}/100 (${bundle.grade || "-"})` : "";
+  const isReceipt = bundle.kind === "proofrun-signoff-receipt";
+  const isPortfolio = bundle.kind === "proofrun-portfolio-rollup";
+  const isMonitor = bundle.kind === "proofrun-monitor-ledger";
+  const isCompare = bundle.kind === "proofrun-visual-compare";
+
+  const displayScore = typeof bundle.healthScore === "number"
+    ? bundle.healthScore
+    : (typeof bundle.averageScore === "number"
+      ? bundle.averageScore
+      : (typeof bundle.sla?.meanHealthScore === "number" ? bundle.sla.meanHealthScore : null));
+  const displayGrade = bundle.grade || bundle.overallGrade || null;
+  const displayVerdict = bundle.verdict || bundle.sla?.latestVerdict || "PASS";
+  const scorePart = typeof displayScore === "number" ? ` · ${displayScore}/100${displayGrade ? ` (${displayGrade})` : ""}` : "";
   const gaugeEl = document.getElementById("bundleGauge");
-  if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(bundle.healthScore, bundle.verdict || "PASS");
-  document.getElementById("bundleTitle").textContent = `${bundle.verdict || "PASS"}${scorePart} — ${bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1"}`;
-  document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", bundle.capturedAt ? String(bundle.capturedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
+  if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(displayScore, displayVerdict);
+  const labelTarget = bundle.title || bundle.target || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
+  document.getElementById("bundleTitle").textContent = `${displayVerdict}${scorePart} — ${labelTarget}`;
+  const brandMeta = bundle.branding?.brand ? [bundle.branding.brand, bundle.branding.client].filter(Boolean).join(" · ") : (bundle.brand || "");
+  document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", brandMeta, (bundle.signedAt || bundle.capturedAt || bundle.generatedAt) ? String(bundle.signedAt || bundle.capturedAt || bundle.generatedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
+
+  const box = document.getElementById("bundleIssues");
+  const pillsEl = document.getElementById("bundlePills");
+  box.innerHTML = "";
+  if (pillsEl) pillsEl.innerHTML = "";
+
+  if (isReceipt) {
+    const check = await verifySignOffReceiptBrowser(bundle);
+    if (pillsEl) {
+      const p = document.createElement("span");
+      p.id = "receiptVerifyBadge";
+      p.className = `sev-badge ${check.ok ? "pass" : "blocker"}`;
+      p.textContent = check.ok ? COPY[lang].receiptVerified : COPY[lang].receiptTampered;
+      pillsEl.appendChild(p);
+    }
+    const row = document.createElement("div");
+    row.className = "issue-row";
+    row.style.borderLeftColor = check.ok ? "var(--pass)" : "#dc2626";
+    const strong = document.createElement("strong");
+    strong.textContent = check.ok
+      ? (isKo ? "위변조 방지 SHA-256 서명이 일치합니다." : "Tamper-evident SHA-256 signature matches.")
+      : (isKo ? `영수증 검증 실패: ${check.reason}` : `Receipt verification failed: ${check.reason}`);
+    const code = document.createElement("code");
+    code.textContent = [
+      `digest: ${bundle.integrity?.digest || "missing"}`,
+      bundle.target ? `target: ${bundle.target}` : "",
+      bundle.signedAt ? `signedAt: ${bundle.signedAt}` : ""
+    ].filter(Boolean).join(" · ");
+    row.append(strong, code);
+    box.appendChild(row);
+    return;
+  }
+
+  if (isPortfolio) {
+    const projects = Array.isArray(bundle.projects) ? bundle.projects : [];
+    if (pillsEl) {
+      const p1 = document.createElement("span");
+      p1.className = `sev-badge ${bundle.verdict === "PASS" ? "pass" : "blocker"}`;
+      p1.textContent = isKo ? `${projects.length}개 프로젝트 · 통과율 ${bundle.passRate ?? 0}%` : `${projects.length} projects · ${bundle.passRate ?? 0}% pass`;
+      pillsEl.appendChild(p1);
+      if (bundle.verifiedReceiptsCount > 0) {
+        const p2 = document.createElement("span");
+        p2.className = "sev-badge pass";
+        p2.textContent = isKo ? `SHA-256 검증 ${bundle.verifiedReceiptsCount}건` : `${bundle.verifiedReceiptsCount} SHA-256 verified`;
+        pillsEl.appendChild(p2);
+      }
+      if (bundle.invalidReceiptsCount > 0) {
+        const p3 = document.createElement("span");
+        p3.className = "sev-badge blocker";
+        p3.textContent = isKo ? `영수증 오류 ${bundle.invalidReceiptsCount}건` : `${bundle.invalidReceiptsCount} invalid receipts`;
+        pillsEl.appendChild(p3);
+      }
+    }
+    for (const proj of projects) {
+      const row = document.createElement("div");
+      row.className = `issue-row ${proj.verdict === "PASS" ? "" : "major"}`;
+      if (proj.verdict === "PASS") row.style.borderLeftColor = "var(--pass)";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const badge = document.createElement("span");
+      badge.className = `sev-badge ${proj.verdict === "PASS" ? "pass" : "blocker"}`;
+      badge.textContent = `${proj.healthScore}/100 (${proj.grade || "-"})`;
+      const strong = document.createElement("strong");
+      strong.textContent = `${proj.client || proj.target || "Project"}`;
+      top.append(badge, strong);
+      if (proj.receiptStatus && proj.receiptStatus !== "NONE") {
+        const rb = document.createElement("span");
+        rb.className = `sev-badge ${proj.receiptStatus === "VERIFIED" ? "pass" : "blocker"}`;
+        rb.textContent = proj.receiptStatus;
+        top.appendChild(rb);
+      }
+      const code = document.createElement("code");
+      code.textContent = `${proj.target || "-"} · ${isKo ? "결함" : "issues"}: ${proj.totalIssues ?? 0}`;
+      row.append(top, code);
+      box.appendChild(row);
+    }
+    return;
+  }
+
+  if (isMonitor) {
+    const sla = bundle.sla || {};
+    const entries = [...(bundle.recentEntries || [])].reverse();
+    if (pillsEl) {
+      const p1 = document.createElement("span");
+      p1.className = `sev-badge ${displayVerdict === "PASS" ? "pass" : "blocker"}`;
+      p1.textContent = `SLA ${sla.slaPercent ?? 0}% (${sla.passRuns ?? 0}/${sla.totalRuns ?? 0})`;
+      pillsEl.appendChild(p1);
+      if (sla.transition) {
+        const p2 = document.createElement("span");
+        p2.className = `sev-badge ${sla.transition === "REGRESSION" || sla.transition === "INITIAL_FAIL" ? "blocker" : "minor"}`;
+        p2.textContent = String(sla.transition);
+        pillsEl.appendChild(p2);
+      }
+      if (sla.flakyRecoveredRuns > 0) {
+        const p3 = document.createElement("span");
+        p3.className = "sev-badge major";
+        p3.textContent = isKo ? `재시도 복구 ${sla.flakyRecoveredRuns}회` : `${sla.flakyRecoveredRuns} flaky recovered`;
+        pillsEl.appendChild(p3);
+      }
+    }
+    for (const item of entries.slice(0, 10)) {
+      const ok = String(item.verdict || "").toUpperCase() === "PASS";
+      const row = document.createElement("div");
+      row.className = "issue-row";
+      row.style.borderLeftColor = ok ? "var(--pass)" : "#dc2626";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const badge = document.createElement("span");
+      badge.className = `sev-badge ${ok ? "pass" : "blocker"}`;
+      badge.textContent = `${item.verdict || "-"} · ${item.healthScore ?? "-"}/100 (${item.grade || "-"})`;
+      const strong = document.createElement("strong");
+      strong.textContent = String(item.checkedAt || "-").replace("T", " ").slice(0, 19) + " UTC";
+      top.append(badge, strong);
+      if (item.flakyRecovered) {
+        const fb = document.createElement("span");
+        fb.className = "sev-badge major";
+        fb.textContent = "FLAKY RECOVERED";
+        top.appendChild(fb);
+      }
+      row.appendChild(top);
+      box.appendChild(row);
+    }
+    return;
+  }
 
   const surfaces = isAudit
     ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
     : (isCompare ? (bundle.surfaces || []) : []);
-  const box = document.getElementById("bundleIssues");
-  box.innerHTML = "";
   const counts = { blocker: 0, major: 0, minor: 0 };
   let totalRendered = 0;
   for (const s of surfaces) {
@@ -1156,9 +1367,7 @@ function renderBundlePanel(bundle) {
       box.appendChild(row);
     }
   }
-  const pillsEl = document.getElementById("bundlePills");
   if (pillsEl) {
-    pillsEl.innerHTML = "";
     if (totalRendered === 0) {
       const okPill = document.createElement("span");
       okPill.className = "sev-badge pass";
@@ -1230,7 +1439,7 @@ document.getElementById("bundleFileInput").addEventListener("change", async (e) 
   const f = e.target.files?.[0];
   if (!f) return;
   try {
-    renderBundlePanel(JSON.parse(await f.text()));
+    await renderBundlePanel(JSON.parse(await f.text()));
   } catch {
     showToast("Invalid JSON");
   }
@@ -1256,7 +1465,7 @@ stageDrop.addEventListener("drop", async (e) => {
   const jsonFile = all.find((f) => f.name.endsWith(".json"));
   if (jsonFile) {
     try {
-      renderBundlePanel(JSON.parse(await jsonFile.text()));
+      await renderBundlePanel(JSON.parse(await jsonFile.text()));
       return;
     } catch {}
   }
@@ -1268,8 +1477,8 @@ stageDrop.addEventListener("drop", async (e) => {
   }
 });
 
-document.getElementById("tryAuditDemoBtn").addEventListener("click", () => {
-  renderBundlePanel(DEMO_BROKEN_AUDIT);
+document.getElementById("tryAuditDemoBtn").addEventListener("click", async () => {
+  await renderBundlePanel(DEMO_BROKEN_AUDIT);
   document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
@@ -1277,32 +1486,29 @@ document.getElementById("bundleCopyFixBtn").addEventListener("click", async () =
   if (!loadedBundle) return;
   const tool = document.getElementById("fixToolSelect")?.value || "universal";
   const isKo = lang !== "en";
-  const base = loadedBundle.fixPrompt?.[isKo ? "ko" : "en"] || JSON.stringify(loadedBundle.issues || loadedBundle.routes || [], null, 2);
+  const base = loadedBundle.fixPrompt?.[isKo ? "ko" : "en"] || JSON.stringify(loadedBundle.issues || loadedBundle.routes || loadedBundle.projects || loadedBundle.recentEntries || [], null, 2);
   const text = tool === "universal" ? base : `${toolPrefixLine(tool, isKo)}\n\n${base}`;
   const ok = await copyTextSafe(text);
   showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
 });
+document.getElementById("bundlePrintCertBtn").addEventListener("click", async () => {
+  if (!loadedBundle) return;
+  const receipt = loadedBundle.kind === "proofrun-signoff-receipt"
+    ? loadedBundle
+    : await buildCanonicalSignOffReceipt(loadedBundle);
+  const html = renderPrintableCertHtml(receipt, lang !== "en");
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "proofrun-signoff-certificate.html";
+  a.click();
+  showToast(COPY[lang].certSaved);
+});
 document.getElementById("bundleSignOffBtn").addEventListener("click", async () => {
   if (!loadedBundle) return;
-  const surfaces = loadedBundle.kind === "proofrun-site-audit"
-    ? (loadedBundle.routes || []).flatMap((r) => r.surfaces || [])
-    : (loadedBundle.surfaces || []);
-  const body = {
-    schemaVersion: "1.0",
-    protocol: "pbp/1.0",
-    kind: "proofrun-signoff-receipt",
-    verdict: loadedBundle.verdict || "PASS",
-    status: loadedBundle.status || "PASSED",
-    capturedAt: new Date().toISOString(),
-    fingerprint: loadedBundle.fingerprint || { gitHead: null, dirty: false },
-    surfaces: surfaces.length ? surfaces : [{ id: "bundle", ok: true, diffPixels: 0, totalPixels: 0, diffRatio: 0, diffPercent: 0, issues: [] }],
-    signOff: {
-      decision: "APPROVED",
-      signedAt: new Date().toISOString(),
-      bundleSha256: loadedBundle.artifactSha256 || await sha256Text(JSON.stringify(loadedBundle))
-    }
-  };
-  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+  const receipt = loadedBundle.kind === "proofrun-signoff-receipt"
+    ? loadedBundle
+    : await buildCanonicalSignOffReceipt(loadedBundle);
   const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1325,8 +1531,13 @@ document.getElementById("bundleShareCardBtn").addEventListener("click", () => {
   const ink = isDark ? "#f3f6fa" : "#191f28";
   const muted = isDark ? "#94a3b8" : "#596574";
   const accent = isDark ? "#60a5fa" : "#1b64da";
-  const score = typeof loadedBundle.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(loadedBundle.healthScore))) : (loadedBundle.verdict === "PASS" ? 100 : 50);
-  const grade = loadedBundle.grade || (score >= 90 ? "A" : (score >= 75 ? "B" : (score >= 55 ? "C" : "F")));
+  const rawScore = typeof loadedBundle.healthScore === "number"
+    ? loadedBundle.healthScore
+    : (typeof loadedBundle.averageScore === "number"
+      ? loadedBundle.averageScore
+      : (typeof loadedBundle.sla?.meanHealthScore === "number" ? loadedBundle.sla.meanHealthScore : (loadedBundle.verdict === "PASS" ? 100 : 50)));
+  const score = Math.max(0, Math.min(100, Math.round(rawScore)));
+  const grade = loadedBundle.grade || loadedBundle.overallGrade || (score >= 90 ? "A" : (score >= 75 ? "B" : (score >= 55 ? "C" : "F")));
   const scoreColor = score >= 90 ? (isDark ? "#34d399" : "#047857") : (score >= 75 ? (isDark ? "#fbbf24" : "#b45309") : (isDark ? "#f87171" : "#c62828"));
 
   ctx.fillStyle = bg;
@@ -1352,7 +1563,7 @@ document.getElementById("bundleShareCardBtn").addEventListener("click", () => {
   ctx.fillText(String(loadedBundle.verdict || "PASS"), 1132, 92);
   ctx.textAlign = "left";
 
-  const target = String(loadedBundle.afterOrigin || loadedBundle.afterUrl || loadedBundle.afterLabel || "ProofRun Verification").slice(0, 62);
+  const target = String(loadedBundle.title || loadedBundle.target || loadedBundle.afterOrigin || loadedBundle.afterUrl || loadedBundle.afterLabel || "ProofRun Verification").slice(0, 62);
   ctx.fillStyle = ink;
   ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.fillText(target, 64, 170);
@@ -1430,17 +1641,15 @@ document.getElementById("copyFixPromptBtn").addEventListener("click", async () =
 });
 
 document.getElementById("downloadReceiptBtn").addEventListener("click", async () => {
-  const body = {
-    schemaVersion: "1.0",
-    protocol: "pbp/1.0",
-    kind: "proofrun-signoff-receipt",
+  const receipt = await buildCanonicalSignOffReceipt({
     verdict: "PASS",
-    status: "PASSED",
+    afterLabel: activeDiff.afterName,
+    healthScore: 100,
+    grade: "A"
+  }, {
     mode: "browser-canvas-diff",
     beforeLabel: activeDiff.beforeName,
     afterLabel: activeDiff.afterName,
-    capturedAt: new Date().toISOString(),
-    fingerprint: { gitHead: null, gitBranch: null, dirty: false, workingTreeSha256: null, capturedAt: new Date().toISOString() },
     surfaces: [{
       id: "browser-upload",
       labelKo: "브라우저 비교",
@@ -1457,14 +1666,8 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
       regionSummary: activeDiff.regionSummary,
       sameDimensions: activeDiff.sameDimensions,
       issues: []
-    }],
-    fixPrompt: {
-      ko: buildFixPromptText(activeDiff, true),
-      en: buildFixPromptText(activeDiff, false)
-    },
-    signOff: { decision: "APPROVED", signedAt: new Date().toISOString() }
-  };
-  const receipt = { ...body, artifactSha256: await sha256Text(JSON.stringify(body)) };
+    }]
+  });
   const blob = new Blob([JSON.stringify(receipt, null, 2) + "\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
