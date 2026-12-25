@@ -2484,6 +2484,45 @@ function renderMonitorView() {
     certLink.textContent = t.pdfCert;
     actions.appendChild(certLink);
   }
+  if (activeMonitor.sarifPath) {
+    const sarifLink = document.createElement("a");
+    sarifLink.id = "monitorSarifLink";
+    sarifLink.className = "link-btn btn-outline";
+    sarifLink.href = "/api/monitor/latest/export.sarif";
+    sarifLink.download = "monitor.sarif";
+    sarifLink.textContent = "SARIF";
+    actions.appendChild(sarifLink);
+  }
+  if (activeMonitor.receiptPath) {
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
+    const verifyBtn = document.createElement("button");
+    verifyBtn.type = "button";
+    verifyBtn.id = "monitorVerifyBtn";
+    verifyBtn.className = "btn-outline";
+    verifyBtn.textContent = t.verifyReceipt;
+    verifyBtn.addEventListener("click", async () => {
+      try {
+        const recRes = await fetch("/api/monitor/latest/signoff.json");
+        if (!recRes.ok) throw new Error("Receipt fetch failed");
+        const receipt = await recRes.json();
+        const verRes = await fetch("/api/verify-receipt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+          body: JSON.stringify({ receipt })
+        });
+        const ver = await verRes.json();
+        const msg = ver.ok ? t.receiptVerified : (t.receiptInvalid + ": " + (ver.reason || ""));
+        status.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
+        status.textContent = msg;
+        showToast(msg);
+      } catch (err) {
+        showError(String(err?.message || err));
+      }
+    });
+    actions.append(verifyBtn, status);
+  }
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -2507,6 +2546,7 @@ async function runMonitorAction(siteUrl, retriesRaw) {
         minScore: minScoreRaw ? Number(minScoreRaw) : null,
         mobile: document.getElementById("mobileOpt").checked,
         receipt: true,
+        sarif: true,
         lang
       })
     });
@@ -3738,7 +3778,7 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/signoff.html")) {
+      if (req.method === "GET" && (pathname === "/api/monitor/latest/html" || pathname === "/api/monitor/latest/card.svg" || pathname === "/api/monitor/latest/signoff.html" || pathname === "/api/monitor/latest/export.sarif" || pathname === "/api/monitor/latest/signoff.json")) {
         const monDir = join(absRepo, ".proofrun", "monitor");
         const reqLang = reqUrl.searchParams.get("lang") === "en" ? "en" : "ko";
         try {
@@ -3763,11 +3803,34 @@ export async function createUiServer({
             res.end(svg);
             return;
           }
+          if (pathname.endsWith(".sarif")) {
+            const sarifFile = ledger.latest?.sarifPath ? resolve(ledger.latest.sarifPath) : null;
+            const sarifBody = sarifFile && sarifFile.startsWith(monDir)
+              ? await readFile(sarifFile, "utf8")
+              : JSON.stringify(buildSarifReport(ledger), null, 2);
+            res.writeHead(200, {
+              "Content-Type": "application/sarif+json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(sarifBody);
+            return;
+          }
           const receiptFile = ledger.latest?.receiptPath ? resolve(ledger.latest.receiptPath) : null;
           if (!receiptFile || !receiptFile.startsWith(monDir)) {
             return sendJson(res, 404, { error: "Monitor receipt not found" });
           }
-          const receiptObj = JSON.parse(await readFile(receiptFile, "utf8"));
+          const receiptRaw = await readFile(receiptFile, "utf8");
+          if (pathname.endsWith(".json")) {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(receiptRaw);
+            return;
+          }
+          const receiptObj = JSON.parse(receiptRaw);
           const certHtml = renderSignOffCertificateHtml(receiptObj, { lang: reqLang });
           res.writeHead(200, {
             "Content-Type": "text/html; charset=utf-8",
