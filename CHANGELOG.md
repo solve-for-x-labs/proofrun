@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+- **Zero-Install Web Studio Cryptographic Receipt Verifier & v2 Bundle Viewers (`docs/index.html`, `viewer/index.html`, `PR #124`)**: Adds in-browser Web Crypto `SHA-256` Sign-Off Receipt verification (`SHA-256 VERIFIED` vs `SHA-256 MISMATCH (TAMPERED)`), 1-click printable PDF Sign-Off Certificate download (`#bundlePrintCertBtn`), canonical `integrity.digest` receipt export interoperable with `proofrun verify-receipt`, native `proofrun-portfolio-rollup` and `proofrun-monitor-ledger` inspection with zero server uploads, and updates the Web Studio hero quickstart copy command to `npx @solve-for-x-labs/proofrun ui`.
+- **Local Studio SLA Monitor Tab, Agency Action Bar & Issue Draft Bug Fix (`bin/ui.mjs`, `PR #122`, `#125`)**: Promotes `POST /api/monitor` into a first-class 3rd Launch Tab (`SLA Monitor`, horizontal-scroll tablist with `0px` mobile overflow) with retry tolerance (`0–2`), surfaces 1-click `PDF Certificate`, `Verify Receipt`, `Copy Issue Draft`, `SARIF`, and `Badge` controls on every run, fixes `#copyIssueBtn` response unwrapping when `POST /api/issue` returns top-level `{ title, body }`, and verifies all interactions end-to-end in live Chrome CDP (`100/100 Grade A` Light/Dark Desktop/Mobile self-dogfooded).
+- **TypeScript Declarations, Agency Playbook & Bilingual README Parity (`types/index.d.ts`, `docs/AGENCY-QA-PLAYBOOK.md`, `README.md`, `README.ko.md`, `PR #123`, `#126`)**: Syncs SDK types, agency playbook, English & Korean READMEs, npm badge, `@v2` Action examples, and all 15 MCP tools to `v2.2.0`.
+
 ## 2.1.0
 
 - **Continuous Production Monitor & SLA Ledger (`bin/monitor.mjs`, `proofrun monitor`, `proofrun_monitor` MCP, `POST /api/monitor`)**: Tracks rolling SLA history, generates print-ready `monitor.html` dashboards, supports `--retries` auto-retry with `flakyRecovered` tracking, fires `--notify-on change` state-transition alerts (`PASS→FAIL` / `FAIL→PASS`), emits `monitor.latest` outputs in GitHub Composite Action `mode=monitor`, and feeds into `badge`, `card`, `fix-prompt`, `sarif`, `pr`, `portfolio`, and Studio CSV/MD exports (`PR #93`, `#96`, `#99`, `#102`, `#104`–`#108`, `#110`, `#112`–`#115`, `#118`, `#119`).
