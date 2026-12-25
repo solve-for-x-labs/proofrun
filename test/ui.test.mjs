@@ -118,6 +118,8 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /pin-inspector/);
     assert.match(homeHtml, /id="ignoreAaOpt"[^>]*switch/);
     assert.match(homeHtml, /copyFixPromptBtn/);
+    assert.match(homeHtml, /copyIssueBtn/);
+    assert.match(homeHtml, /\/api\/issue/);
     assert.match(homeHtml, /fixToolSelect/);
     assert.match(homeHtml, /role="status"/);
     assert.ok(!homeHtml.includes("<iframe"), "proofrun ui should render directly on a single canvas without iframe nesting");

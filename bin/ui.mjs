@@ -1274,6 +1274,8 @@ const COPY = {
     mDiff: "차이 강조",
     copyPr: "PR 복사",
     copyFix: "AI 수정 프롬프트 복사",
+    copyIssue: "이슈 초안 복사",
+    issueCopied: "이슈 초안 복사됨",
     saveReceipt: "승인 영수증 저장",
     receiptSaved: "승인 영수증 저장됨",
     saveShareCard: "공유 카드 PNG 저장",
@@ -1333,6 +1335,8 @@ const COPY = {
     mDiff: "Diff",
     copyPr: "Copy PR",
     copyFix: "Copy AI Fix Prompt",
+    copyIssue: "Copy Issue Draft",
+    issueCopied: "Issue draft copied",
     saveReceipt: "Save Sign-Off Receipt",
     receiptSaved: "Sign-off receipt saved",
     saveShareCard: "Save Share Card PNG",
@@ -1671,7 +1675,30 @@ function buildPromptActionRow(payload, onSaveReceipt) {
     jsonLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/export.json";
     jsonLink.download = payload.runId + ".json";
     jsonLink.textContent = "JSON";
-    row.append(csvLink, jsonLink);
+    const issueBtn = document.createElement("button");
+    issueBtn.type = "button";
+    issueBtn.id = "copyIssueBtn";
+    issueBtn.className = "btn-outline";
+    issueBtn.textContent = t.copyIssue;
+    issueBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/issue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+          body: JSON.stringify({ runId: payload.runId, targetTool: activeTool, lang, dryRun: true })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.payload) throw new Error(data?.error || "Issue draft failed");
+        const draftText = "# " + data.payload.title + "\\n\\n" + data.payload.body;
+        const ok = await copyTextSafe(draftText);
+        status.textContent = ok ? t.issueCopied : t.copyFailed;
+        showToast(ok ? t.issueCopied : t.copyFailed);
+        setTimeout(() => { status.textContent = ""; }, 2000);
+      } catch (err) {
+        showError(String(err?.message || err));
+      }
+    });
+    row.append(issueBtn, csvLink, jsonLink);
   }
   row.append(status);
   return row;
