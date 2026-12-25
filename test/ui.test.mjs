@@ -1086,6 +1086,20 @@ test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF
     });
     assert.deepEqual(monSwitch, { monitorVisible: true, compareHidden: true, auditHidden: true });
 
+    // 1b. Save config from SLA Monitor tab with retries=2 and verify persistence & reload prefill
+    await page.evaluate(() => {
+      document.getElementById("monitorUrlInput").value = "https://sla.example.com";
+      document.getElementById("monitorRetriesSelect").value = "2";
+      document.getElementById("saveConfigBtn").click();
+    });
+    await page.waitForTimeout(250);
+    const savedCfg = JSON.parse(await readFile(join(repoDir, "proofrun.config.json"), "utf8"));
+    assert.equal(savedCfg.url, "https://sla.example.com");
+    assert.equal(savedCfg.retries, 2);
+    await page.goto(studio.url, { waitUntil: "networkidle" });
+    const reloadedRetries = await page.evaluate(() => document.getElementById("monitorRetriesSelect").value);
+    assert.equal(reloadedRetries, "2");
+
     // 2. Switch to Audit tab, run 1s Demo Audit, and verify all v2.1 action controls render & work
     await page.evaluate(() => {
       document.querySelector('[data-launch="audit"]').click();
