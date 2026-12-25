@@ -586,3 +586,59 @@ test("renderSignOffCertificateHtml and runSiteAudit produce print-ready signoff.
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("runSiteAudit retries transient failures, sets flakyRecovered, and suppresses intermediate fail webhooks", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-audit-retry-"));
+  const png = makeShot(64, 64, [245, 247, 250]);
+  let launchCount = 0;
+  let webhookCalls = 0;
+  const fakeLauncher = async () => ({
+    launch: async () => {
+      launchCount += 1;
+      const attempt = launchCount;
+      return {
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async goto() { return { status: () => (attempt === 1 ? 500 : 200) }; },
+            async waitForTimeout() {},
+            async title() { return "Retry Audit"; },
+            url() { return "https://retry.local/"; },
+            async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      };
+    }
+  });
+  const fakeFetch = async () => {
+    webhookCalls += 1;
+    return { ok: true, status: 200, text: async () => "ok" };
+  };
+  try {
+    const res = await runSiteAudit({
+      afterUrl: "https://retry.local",
+      routes: ["/"],
+      repo: repoDir,
+      mobile: false,
+      retries: 2,
+      retryDelayMs: 0,
+      webhookUrl: "https://hooks.slack.com/services/T/B/X",
+      notifyOn: "fail",
+      lang: "en",
+      launcher: fakeLauncher,
+      fetchImpl: fakeFetch
+    });
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.attempts, 2);
+    assert.equal(res.flakyRecovered, true);
+    assert.equal(webhookCalls, 0);
+    const saved = JSON.parse(await readFile(res.auditPath, "utf8"));
+    assert.equal(saved.attempts, 2);
+    assert.equal(saved.flakyRecovered, true);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

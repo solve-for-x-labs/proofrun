@@ -360,7 +360,7 @@ runs:
           if [[ -n "${INPUT_MAX_EXPLORE:-}" ]]; then
             cmd_args+=(--max-explore "$INPUT_MAX_EXPLORE")
           fi
-          if [[ "$mode" == "monitor" && -n "${INPUT_RETRIES:-}" ]]; then
+          if [[ ( "$mode" == "monitor" || "$mode" == "audit" ) && -n "${INPUT_RETRIES:-}" ]]; then
             cmd_args+=(--retries "$INPUT_RETRIES")
           fi
           if [[ -n "${INPUT_THEMES:-}" ]]; then
