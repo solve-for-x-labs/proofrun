@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodePngRgba } from "../bin/png-pixel.mjs";
 import { createHash } from "node:crypto";
+import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
 import { buildAuditScoreTrend, buildRunExportCsv, buildRunExportMarkdown, buildSignOffReceipt, createUiServer, verifySignOffReceipt } from "../bin/ui.mjs";
 
 function rawHttp({ port, method = "GET", path = "/", headers = {}, body = null }) {
@@ -111,6 +112,17 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /meta\[name="color-scheme"\]\[content="dark"\]/);
     assert.match(homeHtml, /id="themeBtn"/);
     assert.match(homeHtml, /id="auditForm"/);
+    assert.match(homeHtml, /id="monitorForm"/);
+    assert.match(homeHtml, /data-launch="monitor"/);
+    assert.match(homeHtml, /id="monitorRetriesSelect"/);
+    assert.match(homeHtml, /id="monitorBtn"/);
+    assert.match(homeHtml, /signoffCertLink/);
+    assert.match(homeHtml, /verifyReceiptBtn/);
+    assert.match(homeHtml, /sarifExportLink/);
+    assert.match(homeHtml, /badgeSvgLink/);
+    assert.match(homeHtml, /\/api\/monitor/);
+    assert.match(homeHtml, /\/api\/verify-receipt/);
+    assert.match(homeHtml, /\/signoff\.html/);
     assert.match(homeHtml, /id="sitemapOpt"/);
     assert.match(homeHtml, /id="minScoreSelect"/);
     assert.match(homeHtml, /id="setupAiBtn"/);
@@ -1037,6 +1049,73 @@ test("proofrun ui POST /api/issue compiles dryRun Linear/GitHub ticket from runI
     assert.match(body.title, /Soluni · Acme/);
     assert.match(body.body, /In Cursor/);
   } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF Cert link, and Copy Issue Draft end-to-end", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-live-"));
+  const studio = await createUiServer({ repo: repoDir, port: 0, lang: "en" });
+  const resolvedBrowser = await resolveBrowserLauncher();
+  const chromium = await resolvedBrowser.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on("console", (m) => { if (String(m.type?.()).toLowerCase() === "error") errs.push(m.text?.()); });
+    page.on("pageerror", (e) => errs.push(e?.message || String(e)));
+
+    await page.goto(studio.url, { waitUntil: "networkidle" });
+
+    // 1. Switch to SLA Monitor tab and verify form toggle
+    const monSwitch = await page.evaluate(() => {
+      document.querySelector('[data-launch="monitor"]').click();
+      return {
+        monitorVisible: !document.getElementById("monitorForm").hidden,
+        compareHidden: document.getElementById("emptyForm").hidden,
+        auditHidden: document.getElementById("auditForm").hidden
+      };
+    });
+    assert.deepEqual(monSwitch, { monitorVisible: true, compareHidden: true, auditHidden: true });
+
+    // 2. Switch to Audit tab, run 1s Demo Audit, and verify all v2.1 action controls render & work
+    await page.evaluate(() => {
+      document.querySelector('[data-launch="audit"]').click();
+      document.getElementById("auditDemoBtn").click();
+    });
+    await page.waitForTimeout(300);
+
+    const actionsCheck = await page.evaluate(async () => {
+      const certHref = document.getElementById("signoffCertLink")?.getAttribute("href") || "";
+      const sarifHref = document.getElementById("sarifExportLink")?.getAttribute("href") || "";
+      const badgeHref = document.getElementById("badgeSvgLink")?.getAttribute("href") || "";
+      document.getElementById("verifyReceiptBtn").click();
+      await new Promise((r) => setTimeout(r, 200));
+      const toastAfterVerify = document.getElementById("toast")?.textContent || "";
+      document.getElementById("copyIssueBtn").click();
+      await new Promise((r) => setTimeout(r, 200));
+      const errorHidden = document.getElementById("errorBox").hidden;
+      const errorText = document.getElementById("errorBox").textContent || "";
+      return { certHref, sarifHref, badgeHref, toastAfterVerify, errorHidden, errorText };
+    });
+
+    assert.match(actionsCheck.certHref, /\/runs\/[^/]+\/signoff\.html\?lang=en$/);
+    assert.match(actionsCheck.sarifHref, /\/runs\/[^/]+\/export\.sarif$/);
+    assert.match(actionsCheck.badgeHref, /\/runs\/[^/]+\/badge\.svg$/);
+    assert.match(actionsCheck.toastAfterVerify, /SHA-256 receipt verified/i);
+    assert.equal(actionsCheck.errorHidden, true, `Copy Issue Draft must succeed without error: ${actionsCheck.errorText}`);
+    assert.deepEqual(errs, [], `Live Local Studio interactions must produce 0 console/page errors: ${errs.join("; ")}`);
+    await ctx.close();
+  } finally {
+    await browser.close();
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
   }
