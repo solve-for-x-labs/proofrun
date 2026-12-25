@@ -920,7 +920,9 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     .url-field::placeholder { color: var(--ink-3); }
     .swap-sep { color: var(--ink-3); font-weight: 600; flex-shrink: 0; user-select: none; }
 
-    .launch-switch { display: flex; justify-content: center; margin-bottom: 16px; }
+    .launch-switch { display: flex; justify-content: center; margin-bottom: 16px; max-width: 100%; }
+    .launch-switch .segmented { max-width: 100%; overflow-x: auto; }
+    .launch-switch .seg-btn { flex: 0 0 auto; white-space: nowrap; }
     .form-meta {
       margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
@@ -1191,9 +1193,10 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
   <div class="empty-box">
     <h1 id="heroHeading" data-i18n="title">Before / After 화면 비교</h1>
     <div class="launch-switch">
-      <div class="segmented" role="tablist" id="launchTabs">
+      <div class="segmented" role="tablist" id="launchTabs" aria-label="Studio mode">
         <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">SLA 모니터</button>
       </div>
     </div>
     <form id="emptyForm" class="compare-form">
@@ -1207,6 +1210,16 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       <span class="swap-sep" aria-hidden="true">|</span>
       <input id="auditRoutesInput" class="url-field" type="text" placeholder="/, /pricing" aria-label="Routes" style="max-width:210px">
       <button type="submit" id="auditBtn" class="btn-accent" data-i18n="runAuditBtn">진단 실행</button>
+    </form>
+    <form id="monitorForm" class="compare-form" hidden>
+      <input id="monitorUrlInput" class="url-field" type="url" placeholder="https://prod.example.com" aria-label="Monitor URL" required>
+      <span class="swap-sep" aria-hidden="true">|</span>
+      <select id="monitorRetriesSelect" class="tool-select" aria-label="Retry count">
+        <option value="0">Retries: 0</option>
+        <option value="1" selected>Retries: 1</option>
+        <option value="2">Retries: 2</option>
+      </select>
+      <button type="submit" id="monitorBtn" class="btn-accent" data-i18n="runMonitorBtn">SLA 점검</button>
     </form>
     <div class="form-meta">
       <div class="form-left">
@@ -1249,10 +1262,18 @@ const COPY = {
   ko: {
     title: "Before / After 화면 비교",
     auditTitle: "사이트 0~100 자동 QA 진단",
+    monitorTitle: "프로덕션 연속 SLA 모니터",
     tabCompare: "Before / After 비교",
     tabAudit: "사이트 0~100 진단",
+    tabMonitor: "SLA 모니터",
     compareBtn: "비교",
     runAuditBtn: "진단 실행",
+    runMonitorBtn: "SLA 점검",
+    monitoring: "SLA 점검 중...",
+    pdfCert: "PDF 인증서",
+    verifyReceipt: "영수증 검증",
+    receiptVerified: "SHA-256 영수증 검증 통과",
+    receiptInvalid: "SHA-256 영수증 검증 실패",
     runAuditShort: "사이트 진단",
     mobileOpt: "모바일 포함",
     ignoreAa: "안티앨리어싱 제외",
@@ -1310,10 +1331,18 @@ const COPY = {
   en: {
     title: "Before / After Visual Diff",
     auditTitle: "0–100 Automated Site QA Audit",
+    monitorTitle: "Continuous Production SLA Monitor",
     tabCompare: "Before / After Diff",
     tabAudit: "Site Audit (0–100)",
+    tabMonitor: "SLA Monitor",
     compareBtn: "Compare",
     runAuditBtn: "Run Audit",
+    runMonitorBtn: "Run SLA Check",
+    monitoring: "Running SLA check...",
+    pdfCert: "PDF Certificate",
+    verifyReceipt: "Verify Receipt",
+    receiptVerified: "SHA-256 receipt verified",
+    receiptInvalid: "SHA-256 receipt invalid",
     runAuditShort: "Site Audit",
     mobileOpt: "Include mobile",
     ignoreAa: "Ignore anti-aliasing",
@@ -1378,6 +1407,7 @@ let splitPct = 50;
 let activeTool = "universal";
 let activeCompare = null;
 let activeAudit = null;
+let activeMonitor = null;
 let auditHistory = [];
 let baselineInfo = null;
 ${buildAuditScoreTrend.toString()}
@@ -1442,6 +1472,8 @@ function showError(msg) {
 function setBusy(busy, msg) {
   document.getElementById("compareBtn").disabled = busy;
   document.getElementById("auditBtn").disabled = busy;
+  const monBtn = document.getElementById("monitorBtn");
+  if (monBtn) monBtn.disabled = busy;
   document.getElementById("dockCompareBtn").disabled = busy;
   document.getElementById("dockAuditBtn").disabled = busy;
   document.getElementById("baselineBtn").disabled = busy;
@@ -1688,8 +1720,9 @@ function buildPromptActionRow(payload, onSaveReceipt) {
           body: JSON.stringify({ runId: payload.runId, targetTool: activeTool, lang, dryRun: true })
         });
         const data = await res.json();
-        if (!res.ok || !data?.payload) throw new Error(data?.error || "Issue draft failed");
-        const draftText = "# " + data.payload.title + "\\n\\n" + data.payload.body;
+        const issueData = data?.payload || data;
+        if (!res.ok || !issueData?.title) throw new Error(data?.error || "Issue draft failed");
+        const draftText = "# " + issueData.title + "\\n\\n" + (issueData.body || "");
         const ok = await copyTextSafe(draftText);
         status.textContent = ok ? t.issueCopied : t.copyFailed;
         showToast(ok ? t.issueCopied : t.copyFailed);
@@ -1698,7 +1731,55 @@ function buildPromptActionRow(payload, onSaveReceipt) {
         showError(String(err?.message || err));
       }
     });
-    row.append(issueBtn, csvLink, jsonLink);
+    const certLink = document.createElement("a");
+    certLink.id = "signoffCertLink";
+    certLink.className = "link-btn btn-outline";
+    certLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/signoff.html?lang=" + encodeURIComponent(lang);
+    certLink.target = "_blank";
+    certLink.rel = "noreferrer";
+    certLink.textContent = t.pdfCert;
+
+    const verifyBtn = document.createElement("button");
+    verifyBtn.type = "button";
+    verifyBtn.id = "verifyReceiptBtn";
+    verifyBtn.className = "btn-outline";
+    verifyBtn.textContent = t.verifyReceipt;
+    verifyBtn.addEventListener("click", async () => {
+      try {
+        const recRes = await fetch("/runs/" + encodeURIComponent(payload.runId) + "/receipt.json");
+        if (!recRes.ok) throw new Error("Receipt fetch failed");
+        const receipt = await recRes.json();
+        const verRes = await fetch("/api/verify-receipt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+          body: JSON.stringify({ receipt })
+        });
+        const ver = await verRes.json();
+        const msg = ver.ok ? t.receiptVerified : (t.receiptInvalid + ": " + (ver.reason || ""));
+        status.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
+        status.textContent = msg;
+        showToast(msg);
+      } catch (err) {
+        showError(String(err?.message || err));
+      }
+    });
+
+    const sarifLink = document.createElement("a");
+    sarifLink.id = "sarifExportLink";
+    sarifLink.className = "link-btn btn-outline";
+    sarifLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/export.sarif";
+    sarifLink.download = payload.runId + ".sarif";
+    sarifLink.textContent = "SARIF";
+
+    const badgeLink = document.createElement("a");
+    badgeLink.id = "badgeSvgLink";
+    badgeLink.className = "link-btn btn-outline";
+    badgeLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/badge.svg";
+    badgeLink.target = "_blank";
+    badgeLink.rel = "noreferrer";
+    badgeLink.textContent = "Badge";
+
+    row.append(certLink, verifyBtn, issueBtn, csvLink, jsonLink, sarifLink, badgeLink);
   }
   row.append(status);
   return row;
@@ -1793,6 +1874,7 @@ function renderIssues(surface) {
 
 function renderAuditView() {
   if (!activeAudit) return;
+  activeMonitor = null;
   const t = COPY[lang];
   document.getElementById("emptyView").hidden = true;
   document.getElementById("dockBar").hidden = false;
@@ -2082,6 +2164,7 @@ function updateAuditTrendMount(targetMount) {
 function renderCompareView() {
   if (!activeCompare) return;
   activeAudit = null;
+  activeMonitor = null;
   document.getElementById("emptyView").hidden = true;
   document.getElementById("dockBar").hidden = false;
   document.getElementById("workspace").hidden = false;
@@ -2113,8 +2196,108 @@ function applyLang() {
   });
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
   refreshBaseline();
-  if (activeAudit) renderAuditView();
+  if (activeMonitor) renderMonitorView();
+  else if (activeAudit) renderAuditView();
   else if (activeCompare) renderCompareView();
+}
+
+function renderMonitorView() {
+  if (!activeMonitor) return;
+  activeAudit = null;
+  activeCompare = null;
+  const t = COPY[lang];
+  const isKo = lang !== "en";
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("compareControls").hidden = true;
+  document.getElementById("copyPrBtn").hidden = true;
+  document.getElementById("downloadLink").hidden = true;
+  document.getElementById("issuesBar").hidden = true;
+
+  const pill = document.getElementById("statPill");
+  pill.hidden = false;
+  const passed = activeMonitor.verdict === "PASS";
+  document.getElementById("statDot").className = "dot" + (passed ? "" : " fail");
+  const sla = activeMonitor.sla || {};
+  document.getElementById("statText").textContent = "SLA " + (sla.slaPercent ?? 0) + "% · " + activeMonitor.healthScore + "/100 (" + activeMonitor.grade + ")";
+
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+  const card = document.createElement("section");
+  card.className = "audit-card";
+  card.id = "monitorResultCard";
+
+  const head = document.createElement("div");
+  head.className = "audit-head";
+  const left = document.createElement("div");
+  const h = document.createElement("h2");
+  h.style.cssText = "margin:0;font-size:18px;font-weight:700";
+  h.textContent = (isKo ? "프로덕션 SLA 모니터 — " : "Production SLA Monitor — ") + (activeMonitor.latest?.target || "");
+  const meta = document.createElement("div");
+  meta.style.cssText = "font-size:12.5px;color:var(--ink-3);margin-top:4px";
+  meta.textContent = [
+    "SLA " + (sla.slaPercent ?? 0) + "% (" + (sla.passRuns ?? 0) + "/" + (sla.totalRuns ?? 0) + ")",
+    sla.transition ? String(sla.transition) : "",
+    activeMonitor.flakyRecovered ? (isKo ? "재시도 복구됨" : "Flaky recovered") : ""
+  ].filter(Boolean).join(" · ");
+  left.append(h, meta);
+
+  const ring = document.createElement("div");
+  ring.className = "score-ring " + (passed ? "pass" : "fail");
+  ring.textContent = activeMonitor.healthScore + "/100 (" + activeMonitor.grade + ")";
+  head.append(left, ring);
+  card.appendChild(head);
+
+  const info = document.createElement("div");
+  info.className = "route-box";
+  info.innerHTML = "";
+  const r1 = document.createElement("div");
+  r1.style.cssText = "font-size:13px;font-weight:600";
+  r1.textContent = (isKo ? "최신 판정: " : "Latest verdict: ") + activeMonitor.verdict + " · " + (isKo ? "시도 횟수: " : "Attempts: ") + (activeMonitor.attempts ?? 1);
+  const r2 = document.createElement("div");
+  r2.style.cssText = "font-size:12px;color:var(--ink-3)";
+  r2.textContent = [activeMonitor.htmlPath ? "monitor.html: " + activeMonitor.htmlPath : "", activeMonitor.receiptPath ? "signoff.json: " + activeMonitor.receiptPath : ""].filter(Boolean).join(" · ");
+  info.append(r1, r2);
+  card.appendChild(info);
+
+  mount.appendChild(card);
+}
+
+async function runMonitorAction(siteUrl, retriesRaw) {
+  if (!siteUrl) {
+    showError(lang === "ko" ? "URL을 입력하세요" : "Enter a site URL");
+    return;
+  }
+  showError("");
+  setBusy(true, COPY[lang].monitoring);
+  try {
+    const minScoreRaw = document.getElementById("minScoreSelect").value;
+    const res = await fetch("/api/monitor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        afterUrl: siteUrl,
+        retries: Number(retriesRaw || 0),
+        minScore: minScoreRaw ? Number(minScoreRaw) : null,
+        mobile: document.getElementById("mobileOpt").checked,
+        receipt: true,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Monitor check failed");
+      return;
+    }
+    activeMonitor = data;
+    document.getElementById("dockAfter").value = siteUrl;
+    renderMonitorView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
 }
 
 async function runCompareAction(beforeUrl, afterUrl) {
@@ -2248,19 +2431,26 @@ if (!("switch" in HTMLInputElement.prototype)) {
 document.querySelectorAll("[data-launch]").forEach((btn) => {
   btn.addEventListener("click", () => {
     launchTab = btn.dataset.launch;
+    const isCompare = launchTab === "compare";
     const isAudit = launchTab === "audit";
+    const isMonitor = launchTab === "monitor";
     document.querySelectorAll("[data-launch]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.launch === launchTab)));
-    document.getElementById("emptyForm").hidden = isAudit;
+    document.getElementById("emptyForm").hidden = !isCompare;
     document.getElementById("auditForm").hidden = !isAudit;
-    document.getElementById("ignoreAaWrap").hidden = isAudit;
-    document.getElementById("baselineBtn").hidden = isAudit;
+    document.getElementById("monitorForm").hidden = !isMonitor;
+    document.getElementById("ignoreAaWrap").hidden = !isCompare;
+    document.getElementById("baselineBtn").hidden = !isCompare;
     document.getElementById("auditDemoBtn").hidden = !isAudit;
     document.getElementById("exploreWrap").hidden = !isAudit;
     document.getElementById("bothThemesWrap").hidden = !isAudit;
     document.getElementById("sitemapWrap").hidden = !isAudit;
-    document.getElementById("minScoreWrap").hidden = !isAudit;
+    document.getElementById("minScoreWrap").hidden = isCompare;
     const h = document.getElementById("heroHeading");
-    if (h) h.textContent = isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title;
+    if (h) {
+      h.textContent = isMonitor
+        ? (COPY[lang].monitorTitle || "Production SLA Monitor")
+        : (isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title);
+    }
   });
 });
 document.getElementById("emptyForm").addEventListener("submit", (e) => {
@@ -2270,6 +2460,10 @@ document.getElementById("emptyForm").addEventListener("submit", (e) => {
 document.getElementById("auditForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runAuditAction(document.getElementById("auditUrlInput").value.trim(), document.getElementById("auditRoutesInput").value.trim());
+});
+document.getElementById("monitorForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runMonitorAction(document.getElementById("monitorUrlInput").value.trim(), document.getElementById("monitorRetriesSelect").value);
 });
 document.getElementById("dockForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -2462,12 +2656,16 @@ async function loadProjectConfig() {
       const afterEl = document.getElementById("afterInput");
       const dockAfterEl = document.getElementById("dockAfter");
       const auditUrlEl = document.getElementById("auditUrlInput");
+      const monitorUrlEl = document.getElementById("monitorUrlInput");
       if (afterEl && !afterEl.value) afterEl.value = targetUrl;
       if (dockAfterEl && !dockAfterEl.value) dockAfterEl.value = targetUrl;
       if (auditUrlEl && !auditUrlEl.value) auditUrlEl.value = targetUrl;
+      if (monitorUrlEl && !monitorUrlEl.value) monitorUrlEl.value = targetUrl;
     } else if (data && data.detectedUrl) {
       const auditUrlEl = document.getElementById("auditUrlInput");
+      const monitorUrlEl = document.getElementById("monitorUrlInput");
       if (auditUrlEl) auditUrlEl.placeholder = data.detectedUrl;
+      if (monitorUrlEl) monitorUrlEl.placeholder = data.detectedUrl;
     }
     if (cfg.beforeUrl) {
       const beforeEl = document.getElementById("beforeInput");
