@@ -867,7 +867,7 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     const res = await (await fetch(`${base}/api/monitor`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
-      body: JSON.stringify({ mobile: false, receipt: true, lang: "en" })
+      body: JSON.stringify({ mobile: false, receipt: true, sarif: true, lang: "en" })
     })).json();
     assert.equal(res.verdict, "PASS");
     assert.equal(res.sla.totalRuns, 1);
@@ -886,10 +886,22 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     assert.equal(certRes.status, 200);
     assert.match(await certRes.text(), /sha256-[a-f0-9]{64}/);
 
+    const sarifRes = await fetch(`${base}/api/monitor/latest/export.sarif`);
+    assert.equal(sarifRes.status, 200);
+    const sarifJson = await sarifRes.json();
+    assert.equal(sarifJson.version, "2.1.0");
+
+    const recRes = await fetch(`${base}/api/monitor/latest/signoff.json`);
+    assert.equal(recRes.status, 200);
+    const recJson = await recRes.json();
+    assert.equal(recJson.schemaVersion, "1.0");
+
     const home = await (await fetch(`${base}/`)).text();
     assert.match(home, /monitorHtmlLink/);
     assert.match(home, /monitorCardLink/);
     assert.match(home, /monitorCertLink/);
+    assert.match(home, /monitorSarifLink/);
+    assert.match(home, /monitorVerifyBtn/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
