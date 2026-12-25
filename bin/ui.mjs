@@ -572,6 +572,26 @@ export function buildRunExportCsv(manifest) {
     return rows.join("\n") + "\n";
   }
 
+  if (kind === "proofrun-portfolio-rollup" && Array.isArray(manifest.projects)) {
+    for (const proj of manifest.projects) {
+      const verdict = String(proj?.verdict || "FAIL").toUpperCase();
+      rows.push([
+        kind,
+        proj?.target ?? "",
+        proj?.client || manifest.brand || "-",
+        proj?.receiptStatus || "NONE",
+        verdict,
+        proj?.healthScore ?? "",
+        proj?.grade ?? "",
+        0,
+        0,
+        verdict === "PASS" ? "none" : "portfolio-project-fail",
+        verdict === "PASS" ? "PASS" : `${proj?.totalIssues ?? 0} issue(s)`
+      ].map(escapeCsvCell).join(","));
+    }
+    return rows.join("\n") + "\n";
+  }
+
   if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
     for (const r of manifest.routes) {
       for (const s of r.surfaces ?? []) {
@@ -592,6 +612,26 @@ export function buildRunExportCsv(manifest) {
           ].map(escapeCsvCell).join(","));
         }
       }
+    }
+    return rows.join("\n") + "\n";
+  }
+
+  if (kind === "proofrun-portfolio-rollup" && Array.isArray(manifest.projects)) {
+    for (const proj of manifest.projects) {
+      const verdict = String(proj?.verdict || "FAIL").toUpperCase();
+      rows.push([
+        kind,
+        proj?.target ?? "",
+        proj?.client || manifest.brand || "-",
+        proj?.receiptStatus || "NONE",
+        verdict,
+        proj?.healthScore ?? "",
+        proj?.grade ?? "",
+        0,
+        0,
+        verdict === "PASS" ? "none" : "portfolio-project-fail",
+        verdict === "PASS" ? "PASS" : `${proj?.totalIssues ?? 0} issue(s)`
+      ].map(escapeCsvCell).join(","));
     }
     return rows.join("\n") + "\n";
   }
@@ -2366,13 +2406,19 @@ function renderPortfolioView() {
     }
   });
   const issueBtn = createCopyIssueDraftButton("portfolioIssueBtn", () => ({ manifestPath: activePortfolio.jsonPath }), status);
+  const csvLink = document.createElement("a");
+  csvLink.id = "portfolioCsvLink";
+  csvLink.className = "link-btn btn-outline";
+  csvLink.href = "/api/portfolio/latest/export.csv";
+  csvLink.download = "portfolio.csv";
+  csvLink.textContent = "CSV";
   const jsonLink = document.createElement("a");
   jsonLink.id = "portfolioJsonLink";
   jsonLink.className = "link-btn btn-outline";
   jsonLink.href = "/api/portfolio/latest/export.json";
   jsonLink.download = "portfolio.json";
   jsonLink.textContent = "JSON";
-  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, issueBtn, jsonLink, status);
+  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, issueBtn, csvLink, jsonLink, status);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -3797,20 +3843,21 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/badge.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/export.json" || pathname === "/api/portfolio/latest/signoff.json")) {
+      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/badge.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/export.csv" || pathname === "/api/portfolio/latest/export.json" || pathname === "/api/portfolio/latest/signoff.json")) {
         const portDir = join(absRepo, ".proofrun", "portfolio");
         const isSvg = pathname.endsWith(".svg");
         const isBadge = pathname.endsWith("/badge.svg");
+        const isCsv = pathname.endsWith("/export.csv");
         const isSarif = pathname.endsWith(".sarif");
         const isJson = pathname.endsWith(".json");
         const isExportJson = pathname.endsWith("/export.json");
-        const fileName = isBadge || isExportJson ? "portfolio.json" : (isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html"))));
+        const fileName = isBadge || isCsv || isExportJson ? "portfolio.json" : (isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html"))));
         const contentType = isSvg
           ? "image/svg+xml; charset=utf-8"
-          : (isSarif ? "application/sarif+json; charset=utf-8" : (isJson ? "application/json; charset=utf-8" : "text/html; charset=utf-8"));
+          : (isCsv ? "text/csv; charset=utf-8" : (isSarif ? "application/sarif+json; charset=utf-8" : (isJson ? "application/json; charset=utf-8" : "text/html; charset=utf-8")));
         try {
           const raw = await readFile(join(portDir, fileName), "utf8");
-          const content = isBadge ? renderProofBadgeSvg(JSON.parse(raw)) : raw;
+          const content = isBadge ? renderProofBadgeSvg(JSON.parse(raw)) : (isCsv ? buildRunExportCsv(JSON.parse(raw)) : raw);
           res.writeHead(200, {
             "Content-Type": contentType,
             "Cache-Control": "no-store",
