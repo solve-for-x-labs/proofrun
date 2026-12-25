@@ -107,9 +107,11 @@ function extractActionRunScript(actionYaml) {
 }
 
 test("GitHub Composite Action (action.yml) satisfies contract, security, docs, and packaging checks", async () => {
-  const [actionYaml, exampleYml, pkgJson, readmeEn, readmeKo] = await Promise.all([
+  const [actionYaml, exampleYml, siteAuditPrYml, scheduledMonitorYml, pkgJson, readmeEn, readmeKo] = await Promise.all([
     readFile("action.yml", "utf8"),
     readFile("examples/ci/visual-diff-pr.yml", "utf8"),
+    readFile("examples/ci/site-audit-pr.yml", "utf8"),
+    readFile("examples/ci/scheduled-monitor.yml", "utf8"),
     readFile("package.json", "utf8"),
     readFile("README.md", "utf8"),
     readFile("README.ko.md", "utf8")
@@ -156,6 +158,10 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
   for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:", "signoff-cert-path:", "monitor-path:", "sla-percent:"]) {
     assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
   }
+  assert.match(scheduledMonitorYml, /--retries\s+2/);
+  assert.match(siteAuditPrYml, /retries:\s*"2"/);
+  assert.match(siteAuditPrYml, /receipt:\s*"true"/);
+  assert.match(siteAuditPrYml, /signoff-cert-path/);
 
   const runScript = extractActionRunScript(actionYaml);
   assert.doesNotMatch(

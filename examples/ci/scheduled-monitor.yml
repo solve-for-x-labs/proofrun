@@ -25,6 +25,7 @@ jobs:
           npx --yes @solve-for-x-labs/proofrun monitor https://example.com \
             --sitemap \
             --min-score 90 \
+            --retries 2 \
             --receipt \
             --notify-on change \
             ${PROOFRUN_WEBHOOK_URL:+--webhook "$PROOFRUN_WEBHOOK_URL"}

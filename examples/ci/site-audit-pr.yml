@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ProofRun Site Audit & Post PR Proof
+        id: proofrun
         uses: solve-for-x-labs/proofrun@v1
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,6 +30,18 @@ jobs:
           explore: "true"
           themes: "light,dark"
           min-score: "85"
+          retries: "2"
+          receipt: "true"
           post-comment: "true"
           attach: "true"
           lang: "en"
+
+      - name: Upload Sign-Off Receipt & Certificate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proofrun-signoff
+          path: |
+            ${{ steps.proofrun.outputs.receipt-path }}
+            ${{ steps.proofrun.outputs.signoff-cert-path }}
+          if-no-files-found: ignore
