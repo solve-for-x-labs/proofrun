@@ -770,6 +770,20 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     assert.match(portRes.sarifPath ?? "", /portfolio\.sarif$/);
     const html = await readFile(portRes.htmlPath, "utf8");
     assert.match(html, /Soluni Q4 Portfolio/);
+
+    const sarifRes = await fetch(`${base}/api/portfolio/latest/export.sarif`);
+    assert.equal(sarifRes.status, 200);
+    const sarifJson = await sarifRes.json();
+    assert.equal(sarifJson.version, "2.1.0");
+
+    const recRes = await fetch(`${base}/api/portfolio/latest/signoff.json`);
+    assert.equal(recRes.status, 200);
+    const recJson = await recRes.json();
+    assert.equal(recJson.schemaVersion, "1.0");
+
+    const home = await (await fetch(`${base}/`)).text();
+    assert.match(home, /portfolioSarifLink/);
+    assert.match(home, /portfolioVerifyBtn/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

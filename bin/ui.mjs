@@ -2319,7 +2319,40 @@ function renderPortfolioView() {
   certLink.target = "_blank";
   certLink.rel = "noreferrer";
   certLink.textContent = t.pdfCert;
-  actions.append(htmlLink, cardLink, certLink);
+  const sarifLink = document.createElement("a");
+  sarifLink.id = "portfolioSarifLink";
+  sarifLink.className = "link-btn btn-outline";
+  sarifLink.href = "/api/portfolio/latest/export.sarif";
+  sarifLink.download = "portfolio.sarif";
+  sarifLink.textContent = "SARIF";
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
+  const verifyBtn = document.createElement("button");
+  verifyBtn.type = "button";
+  verifyBtn.id = "portfolioVerifyBtn";
+  verifyBtn.className = "btn-outline";
+  verifyBtn.textContent = t.verifyReceipt;
+  verifyBtn.addEventListener("click", async () => {
+    try {
+      const recRes = await fetch("/api/portfolio/latest/signoff.json");
+      if (!recRes.ok) throw new Error("Receipt fetch failed");
+      const receipt = await recRes.json();
+      const verRes = await fetch("/api/verify-receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+        body: JSON.stringify({ receipt })
+      });
+      const ver = await verRes.json();
+      const msg = ver.ok ? t.receiptVerified : (t.receiptInvalid + ": " + (ver.reason || ""));
+      status.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
+      status.textContent = msg;
+      showToast(msg);
+    } catch (err) {
+      showError(String(err?.message || err));
+    }
+  });
+  actions.append(htmlLink, cardLink, certLink, sarifLink, verifyBtn, status);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -2345,6 +2378,7 @@ async function runPortfolioAction(brandRaw, titleRaw) {
         title: titleRaw || undefined,
         minScore: minScoreRaw ? Number(minScoreRaw) : undefined,
         receipt: true,
+        sarif: true,
         lang
       })
     });
@@ -3681,14 +3715,19 @@ export async function createUiServer({
         }
       }
 
-      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/signoff.html")) {
+      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/signoff.html" || pathname === "/api/portfolio/latest/export.sarif" || pathname === "/api/portfolio/latest/signoff.json")) {
         const portDir = join(absRepo, ".proofrun", "portfolio");
         const isSvg = pathname.endsWith(".svg");
-        const fileName = isSvg ? "portfolio-card.svg" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html");
+        const isSarif = pathname.endsWith(".sarif");
+        const isJson = pathname.endsWith(".json");
+        const fileName = isSvg ? "portfolio-card.svg" : (isSarif ? "portfolio.sarif" : (isJson ? "portfolio-signoff.json" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html")));
+        const contentType = isSvg
+          ? "image/svg+xml; charset=utf-8"
+          : (isSarif ? "application/sarif+json; charset=utf-8" : (isJson ? "application/json; charset=utf-8" : "text/html; charset=utf-8"));
         try {
           const content = await readFile(join(portDir, fileName), "utf8");
           res.writeHead(200, {
-            "Content-Type": isSvg ? "image/svg+xml; charset=utf-8" : "text/html; charset=utf-8",
+            "Content-Type": contentType,
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff"
           });
