@@ -384,6 +384,7 @@ test("callMcpTool proofrun_audit runs multi-route audit and returns healthScore 
     assert.match(result.cardPath ?? "", /qa-card\.svg$/);
     assert.match(result.sarifPath ?? "", /results\.sarif$/);
     assert.match(result.receiptPath ?? "", /signoff\.json$/);
+    assert.match(result.signoffHtmlPath ?? "", /signoff\.html$/);
     const verifiedMcp = await callMcpTool("proofrun_verify_receipt", { receiptPath: result.receiptPath }, { repo });
     assert.equal(verifiedMcp.ok, true);
     assert.deepEqual(verifiedMcp.branding, { brand: "Soluni", client: "Acme Corp" });
