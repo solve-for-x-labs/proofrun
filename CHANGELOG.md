@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- **Continuous Production Monitor & SLA Ledger (`bin/monitor.mjs`, `proofrun monitor`, `proofrun_monitor` MCP, `POST /api/monitor`)**: Tracks rolling SLA history, generates print-ready `monitor.html` dashboards, supports `--retries` auto-retry with `flakyRecovered` tracking, fires `--notify-on change` state-transition alerts (`PASS→FAIL` / `FAIL→PASS`), emits `monitor.latest` outputs in GitHub Composite Action `mode=monitor`, and feeds into `badge`, `card`, `fix-prompt`, `sarif`, `pr`, `portfolio`, and Studio CSV/MD exports (`PR #93`, `#96`, `#99`, `#102`, `#104`–`#108`, `#110`, `#112`–`#115`, `#118`, `#119`).
+- **Interactive & Playwright-Compatible Session Auth (`bin/auth.mjs`, `proofrun auth`, `--storage-state`)**: Adds zero-config interactive `storageState` capture plus cookies + `localStorage` CDP hydration with fail-closed secret redaction across CLI, `init`, `check`, `doctor`, `monitor`, Local Studio, and GitHub Composite Action (`PR #95`, `#97`, `#98`, `#100`, `#103`, `#117`, `#120`).
+- **Linear & GitHub Issue Handoff (`bin/issue.mjs`, `proofrun issue`, `proofrun_issue` MCP, `POST /api/issue`)**: Files verified UI/WCAG/regression defects straight into Linear or GitHub Issues with exact coordinates and AI fix prompts (`PR #116`, `#119`, `#120`).
+- **Print/PDF-Ready SHA-256 Sign-Off Certificate (`GET /runs/:id/signoff.html`, `@media print`)**: Adds printable client handoff certificates and print stylesheets across `scorecard.html` and `portfolio.html` (`PR #94`, `#98`, `#111`).
+- **Full Portfolio & Local Studio Parity (`PR #74`–`#92`, `#101`, `#109`, `#111`)**: Adds `portfolio` 1200×630 `qa-card.svg`, `portfolio-badge.svg`, `portfolio-signoff.json` + `--min-score`, `SARIF 2.1.0` for portfolio rollups, Studio `/api/verify-receipt`, `/api/portfolio`, `/api/fix-prompt`, `/runs/:id/export.sarif`, `/runs/:id/badge.svg`, `proofrun_doctor`/`proofrun_check`/`proofrun_fix_prompt` MCP tools, README v2.0 positioning, and Studio dark-mode button transition fix.
+
 ## 2.0.0
 
 - **Multi-Client Agency Portfolio Rollup (`bin/portfolio.mjs`, `proofrun portfolio`, `proofrun_portfolio` MCP)**: Aggregates multiple client `audit.json` + `signoff.json` bundles into a single self-contained `portfolio.html`, `portfolio.md`, and `portfolio.json` with SHA-256 receipt integrity badges, white-label branding, and optional Slack/Discord/signed webhook alerts (`PR #68`, `#70`, `#71`, `#72`).
