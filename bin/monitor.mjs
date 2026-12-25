@@ -16,10 +16,12 @@ export function computeSlaSummary(entries = []) {
   const list = Array.isArray(entries) ? entries : [];
   const totalRuns = list.length;
   let passRuns = 0;
+  let flakyRecoveredRuns = 0;
   let scoreSum = 0;
   let scoreCount = 0;
   for (const item of list) {
     if (String(item?.verdict || "").toUpperCase() === "PASS") passRuns += 1;
+    if (item?.flakyRecovered === true) flakyRecoveredRuns += 1;
     if (typeof item?.healthScore === "number" && Number.isFinite(item.healthScore)) {
       scoreSum += item.healthScore;
       scoreCount += 1;
@@ -55,6 +57,7 @@ export function computeSlaSummary(entries = []) {
     totalRuns,
     passRuns,
     failRuns,
+    flakyRecoveredRuns,
     slaPercent,
     meanHealthScore,
     consecutiveFailures,
@@ -231,6 +234,8 @@ export async function runMonitorCheck({
   viewports = undefined,
   storageState = undefined,
   lang = undefined,
+  retries = undefined,
+  retryDelayMs = 250,
   maxHistory = 200,
   launcher = null,
   fetchImpl = globalThis.fetch
@@ -265,31 +270,50 @@ export async function runMonitorCheck({
   const runStamp = new Date().toISOString().replace(/[:.]/g, "-");
   const runDir = join(absOut, "runs", `run-${runStamp}-${historyEntries.length + 1}`);
   const effectiveLang = lang ?? cfg.lang ?? "en";
+  const effectiveRetries = Math.max(0, Math.min(5, Math.floor(Number(retries ?? cfg.retries ?? 0) || 0)));
+  const effectiveRetryDelayMs = Math.max(0, Number(retryDelayMs) || 0);
 
-  const auditRes = await runSiteAudit({
-    afterUrl: targetUrl,
-    routes: routes ?? cfg.routes ?? null,
-    discover: discover !== undefined ? Boolean(discover) : Boolean(cfg.discover),
-    sitemap: sitemap !== undefined ? sitemap : (cfg.sitemap ?? false),
-    maxRoutes: maxRoutes ?? cfg.maxRoutes ?? 5,
-    minScore: minScore !== undefined ? minScore : (cfg.minScore ?? null),
-    baselineAudit: resolvedBaseline,
-    maxScoreDrop: maxScoreDrop !== undefined ? maxScoreDrop : (cfg.maxScoreDrop ?? null),
-    sarif: sarif !== undefined ? Boolean(sarif) : Boolean(cfg.sarif),
-    receipt: receipt !== undefined ? Boolean(receipt) : Boolean(cfg.receipt),
-    webhookUrl: null,
-    notifyOn: "never",
-    brand: brand ?? cfg.brand ?? null,
-    client: client ?? cfg.client ?? null,
-    repo: absRepo,
-    outDir: runDir,
-    mobile: mobile !== undefined ? Boolean(mobile) : (cfg.mobile !== false),
-    viewports: viewports ?? cfg.viewports ?? null,
-    storageState: storageState !== undefined ? storageState : (cfg.storageState ?? null),
-    lang: effectiveLang,
-    launcher,
-    fetchImpl
-  });
+  let auditRes = null;
+  let lastError = null;
+  let attempts = 0;
+  for (let attempt = 1; attempt <= 1 + effectiveRetries; attempt += 1) {
+    attempts = attempt;
+    try {
+      auditRes = await runSiteAudit({
+        afterUrl: targetUrl,
+        routes: routes ?? cfg.routes ?? null,
+        discover: discover !== undefined ? Boolean(discover) : Boolean(cfg.discover),
+        sitemap: sitemap !== undefined ? sitemap : (cfg.sitemap ?? false),
+        maxRoutes: maxRoutes ?? cfg.maxRoutes ?? 5,
+        minScore: minScore !== undefined ? minScore : (cfg.minScore ?? null),
+        baselineAudit: resolvedBaseline,
+        maxScoreDrop: maxScoreDrop !== undefined ? maxScoreDrop : (cfg.maxScoreDrop ?? null),
+        sarif: sarif !== undefined ? Boolean(sarif) : Boolean(cfg.sarif),
+        receipt: receipt !== undefined ? Boolean(receipt) : Boolean(cfg.receipt),
+        webhookUrl: null,
+        notifyOn: "never",
+        brand: brand ?? cfg.brand ?? null,
+        client: client ?? cfg.client ?? null,
+        repo: absRepo,
+        outDir: runDir,
+        mobile: mobile !== undefined ? Boolean(mobile) : (cfg.mobile !== false),
+        viewports: viewports ?? cfg.viewports ?? null,
+        storageState: storageState !== undefined ? storageState : (cfg.storageState ?? null),
+        lang: effectiveLang,
+        launcher,
+        fetchImpl
+      });
+      lastError = null;
+      if (auditRes.verdict === "PASS") break;
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt <= effectiveRetries && effectiveRetryDelayMs > 0) {
+      await new Promise((r) => setTimeout(r, effectiveRetryDelayMs));
+    }
+  }
+  if (!auditRes && lastError) throw lastError;
+  const flakyRecovered = auditRes.verdict === "PASS" && attempts > 1;
 
   const entry = {
     checkedAt: auditRes.manifest.capturedAt ?? new Date().toISOString(),
@@ -297,6 +321,8 @@ export async function runMonitorCheck({
     verdict: auditRes.verdict,
     healthScore: auditRes.healthScore,
     grade: auditRes.grade,
+    attempts,
+    flakyRecovered,
     runDir,
     auditPath: auditRes.auditPath,
     scorecardPath: auditRes.scorecardPath,
@@ -347,6 +373,8 @@ export async function runMonitorCheck({
     verdict: auditRes.verdict,
     healthScore: auditRes.healthScore,
     grade: auditRes.grade,
+    attempts,
+    flakyRecovered,
     sla,
     latest: entry,
     notification

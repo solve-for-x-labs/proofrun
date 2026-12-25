@@ -235,6 +235,13 @@ export function validateProofRunConfig(raw) {
     }
     out.client = raw.client.trim().slice(0, 40);
   }
+  if (raw.retries !== undefined && raw.retries !== null) {
+    const r = Number(raw.retries);
+    if (!Number.isInteger(r) || r < 0 || r > 5) {
+      throw new Error("proofrun.config.json: `retries` must be an integer between 0 and 5.");
+    }
+    out.retries = r;
+  }
 
   return out;
 }

@@ -295,3 +295,42 @@ test("runMonitorCheck surfaces top-level receiptPath and sarifPath when enabled"
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runMonitorCheck retries transient failures with --retries and suppresses false-positive change webhooks", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-retry-"));
+  try {
+    let launchCount = 0;
+    const flakyLauncher = async () => {
+      launchCount += 1;
+      return makeFakeLauncher({ failPricing: launchCount === 1 })();
+    };
+    const webhooks = [];
+    const fetchImpl = async (url, init) => {
+      webhooks.push(JSON.parse(init.body));
+      return { ok: true, status: 200 };
+    };
+
+    const res = await runMonitorCheck({
+      afterUrl: "https://prod.example.com",
+      routes: ["/pricing"],
+      repo: dir,
+      mobile: false,
+      retries: 1,
+      retryDelayMs: 0,
+      webhookUrl: "https://hooks.slack.com/services/T/B/X",
+      notifyOn: "change",
+      lang: "en",
+      launcher: flakyLauncher,
+      fetchImpl
+    });
+
+    assert.equal(launchCount, 2);
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.attempts, 2);
+    assert.equal(res.flakyRecovered, true);
+    assert.equal(res.sla.flakyRecoveredRuns, 1);
+    assert.equal(webhooks.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
