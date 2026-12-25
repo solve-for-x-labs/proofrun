@@ -50,18 +50,33 @@ ProofRun writes a complete self-contained handoff folder in `.proofrun/audit/`:
 
 > **Multi-Client Portfolio Rollup**: Aggregate multiple client `.proofrun/audit/` folders into one executive `portfolio.html` + `portfolio-signoff.json` with `npx --yes @solve-for-x-labs/proofrun portfolio ./clients/* --brand Soluni --min-score 90 --receipt --sarif`.
 
+### Option C: Authenticated Staging QA Without Playwright (`proofrun auth`)
+For login-gated staging apps or client portals, capture cookies and `localStorage` into a `0o600` session file using your local Chrome window:
+```bash
+npx --yes @solve-for-x-labs/proofrun auth https://staging.your-client-app.com --out .proofrun/auth.json
+npx --yes @solve-for-x-labs/proofrun audit https://staging.your-client-app.com --storage-state .proofrun/auth.json --brand Soluni
+```
+
 ---
 
-## Step 2 — Fix Remaining Issues in 1 Click (AI Builder Loop)
+## Step 2 — Fix Remaining Issues in 1 Click (AI Builder & Ticket Loop)
 
 1. Open `scorecard.html` (or stay in `proofrun ui`).
-2. Click any numbered defect pin (`#1`–`#10`) or click **Copy AI Fix Prompt** (tailored for **Lovable**, **v0**, **Cursor**, or **Claude Code**).
-3. Paste into your AI coding tool → re-run `proofrun audit` until the Health Score reaches your target (`90+ Grade A`).
+2. Click any numbered defect pin (`#1`–`#10`) or click **Copy AI Fix Prompt** (tailored for **Lovable**, **v0**, **Cursor**, or **Claude Code**), or click **Copy Issue Draft** in Local Studio.
+3. For direct Linear or GitHub issue handoffs with the AI Fix Prompt pre-attached:
+   ```bash
+   npx --yes @solve-for-x-labs/proofrun issue .proofrun/audit/audit.json --target linear --dry-run
+   ```
+4. Paste into your AI coding tool → re-run `proofrun audit` until the Health Score reaches your target (`90+ Grade A`).
 
 ---
 
-## Step 3 — Deliver Shareable Proof & Client Sign-Off Receipt
+## Step 3 — Deliver Shareable Proof, SLA Monitoring & Client Sign-Off Receipt
 
 1. Send **`scorecard.html`** and **`qa-card.png`** (downloaded with 1 click in Local Studio or https://solve-for-x-labs.github.io/proofrun/) to your client or PM.
 2. Reviewers inspect Desktop + Mobile Light/Dark views offline in their browser and export a **SHA-256 Sign-Off Receipt** (`proofrun-signoff.json`) bound to the exact bundle digest.
-3. For GitHub-hosted client repos, drop [examples/ci/site-audit-pr.yml](../examples/ci/site-audit-pr.yml) into `.github/workflows/` so every pull request automatically posts annotated defect PNGs and enforces `min-score: 85`+.
+3. Run flake-tolerant scheduled SLA checks with automatic retries (recording `flakyRecovered` without spamming Slack/Discord on transient glitches):
+   ```bash
+   npx --yes @solve-for-x-labs/proofrun monitor https://your-client-app.com --retries 2 --notify-on change --webhook https://hooks.slack.com/services/...
+   ```
+4. For GitHub-hosted client repos, drop [examples/ci/site-audit-pr.yml](../examples/ci/site-audit-pr.yml) into `.github/workflows/` so every pull request automatically posts annotated defect PNGs and enforces `min-score: 85`+.

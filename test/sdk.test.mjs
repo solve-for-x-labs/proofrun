@@ -165,9 +165,17 @@ test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with stri
     "export interface BundleValidationResult",
     "export function validateProofBundle",
     "export function auditSite",
-    "export function compareUrls"
+    "export function compareUrls",
+    "retries?: number;",
+    "storageState?: string;",
+    "flakyRecoveredRuns: number;",
+    "flakyRecovered: boolean;"
   ]) {
     assert.ok(dts.includes(sym), `types/index.d.ts missing declaration: ${sym}`);
+  }
+  const playbook = await readFile(resolve("docs/AGENCY-QA-PLAYBOOK.md"), "utf8");
+  for (const docToken of ["proofrun auth", "proofrun issue", "--retries"]) {
+    assert.ok(playbook.includes(docToken), `docs/AGENCY-QA-PLAYBOOK.md missing ${docToken}`);
   }
 
   // Run real strict TypeScript compilation whenever local tsc is available
