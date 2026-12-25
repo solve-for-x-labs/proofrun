@@ -236,10 +236,11 @@ async function main(argv) {
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res, null, 2) + "\n");
     } else {
+      const recoveryNote = res.flakyRecovered ? ` [recovered on attempt ${res.attempts}]` : "";
       process.stdout.write(
-        `ProofRun Monitor ${res.verdict} (${res.healthScore}/100 ${res.grade}) — SLA ${res.sla.slaPercent}% (${res.sla.passRuns}/${res.sla.totalRuns}, ${res.sla.transition})\n` +
+        `ProofRun Monitor ${res.verdict} (${res.healthScore}/100 ${res.grade}) — SLA ${res.sla.slaPercent}% (${res.sla.passRuns}/${res.sla.totalRuns}, ${res.sla.transition})${recoveryNote}\n` +
         `Ledger: ${res.monitorPath}\nHTML: ${res.htmlPath}\nScorecard: ${res.scorecardPath}\n` +
-        `${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}`
+        `${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}${res.receiptPath ? `Receipt: ${res.receiptPath}\n` : ""}${res.signoffHtmlPath ? `Sign-Off Cert: ${res.signoffHtmlPath}\n` : ""}`
       );
     }
     if (res.verdict !== "PASS") process.exit(3);

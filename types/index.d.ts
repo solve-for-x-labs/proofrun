@@ -933,6 +933,7 @@ export function runMonitorCheck(options?: {
   scorecardPath: string;
   sarifPath: string | null;
   receiptPath: string | null;
+  signoffHtmlPath?: string | null;
   attempts: number;
   flakyRecovered: boolean;
   verdict: Verdict;

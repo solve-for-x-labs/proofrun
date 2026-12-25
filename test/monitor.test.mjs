@@ -317,6 +317,7 @@ test("runMonitorCheck retries transient failures with --retries and suppresses f
       mobile: false,
       retries: 1,
       retryDelayMs: 0,
+      receipt: true,
       webhookUrl: "https://hooks.slack.com/services/T/B/X",
       notifyOn: "change",
       lang: "en",
@@ -330,6 +331,8 @@ test("runMonitorCheck retries transient failures with --retries and suppresses f
     assert.equal(res.flakyRecovered, true);
     assert.equal(res.sla.flakyRecoveredRuns, 1);
     assert.equal(webhooks.length, 0);
+    assert.match(res.signoffHtmlPath ?? "", /signoff\.html$/);
+    assert.match(res.latest.signoffHtmlPath ?? "", /signoff\.html$/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
