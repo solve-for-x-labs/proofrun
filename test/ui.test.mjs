@@ -114,6 +114,10 @@ test("proofrun ui runs demo, URL check, clean download without CSRF leak, and pe
     assert.match(homeHtml, /id="auditForm"/);
     assert.match(homeHtml, /id="monitorForm"/);
     assert.match(homeHtml, /data-launch="monitor"/);
+    assert.match(homeHtml, /id="portfolioForm"/);
+    assert.match(homeHtml, /data-launch="portfolio"/);
+    assert.match(homeHtml, /id="portfolioBtn"/);
+    assert.match(homeHtml, /\/api\/portfolio\/latest\/html/);
     assert.match(homeHtml, /id="monitorRetriesSelect"/);
     assert.match(homeHtml, /id="monitorBtn"/);
     assert.match(homeHtml, /signoffCertLink/);
@@ -1126,6 +1130,36 @@ test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF
     assert.match(actionsCheck.badgeHref, /\/runs\/[^/]+\/badge\.svg$/);
     assert.match(actionsCheck.toastAfterVerify, /SHA-256 receipt verified/i);
     assert.equal(actionsCheck.errorHidden, true, `Copy Issue Draft must succeed without error: ${actionsCheck.errorText}`);
+
+    // 3. Open Portfolio tab on fresh home load, submit with custom brand "Soluni", and verify rendered rollup + live HTML/SVG links
+    await page.goto(studio.url, { waitUntil: "networkidle" });
+    const portCheck = await page.evaluate(async () => {
+      document.querySelector('[data-launch="portfolio"]').click();
+      const formVisible = !document.getElementById("portfolioForm").hidden;
+      document.getElementById("portfolioBrandInput").value = "Soluni";
+      document.getElementById("portfolioTitleInput").value = "Soluni Client QA";
+      document.getElementById("portfolioForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 400));
+      const card = document.getElementById("portfolioResultCard");
+      const htmlRes = await fetch("/api/portfolio/latest/html");
+      const svgRes = await fetch("/api/portfolio/latest/card.svg");
+      const certRes = await fetch("/api/portfolio/latest/signoff.html");
+      return {
+        formVisible,
+        hasCard: Boolean(card),
+        cardText: card ? card.innerText : "",
+        htmlStatus: htmlRes.status,
+        svgStatus: svgRes.status,
+        certStatus: certRes.status
+      };
+    });
+    assert.equal(portCheck.formVisible, true);
+    assert.equal(portCheck.hasCard, true, "Portfolio submit must render #portfolioResultCard");
+    assert.match(portCheck.cardText, /Soluni Client QA/);
+    assert.equal(portCheck.htmlStatus, 200);
+    assert.equal(portCheck.svgStatus, 200);
+    assert.equal(portCheck.certStatus, 200);
+
     assert.deepEqual(errs, [], `Live Local Studio interactions must produce 0 console/page errors: ${errs.join("; ")}`);
     await ctx.close();
   } finally {

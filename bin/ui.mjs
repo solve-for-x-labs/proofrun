@@ -1197,6 +1197,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">SLA 모니터</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="portfolio" data-i18n="tabPortfolio">포트폴리오</button>
       </div>
     </div>
     <form id="emptyForm" class="compare-form">
@@ -1220,6 +1221,12 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <option value="2">Retries: 2</option>
       </select>
       <button type="submit" id="monitorBtn" class="btn-accent" data-i18n="runMonitorBtn">SLA 점검</button>
+    </form>
+    <form id="portfolioForm" class="compare-form" hidden>
+      <input id="portfolioBrandInput" class="url-field" type="text" placeholder="Brand (e.g. Soluni)" aria-label="Brand name">
+      <span class="swap-sep" aria-hidden="true">|</span>
+      <input id="portfolioTitleInput" class="url-field" type="text" placeholder="Portfolio Title (optional)" aria-label="Portfolio title" style="max-width:220px">
+      <button type="submit" id="portfolioBtn" class="btn-accent" data-i18n="runPortfolioBtn">포트폴리오 생성</button>
     </form>
     <div class="form-meta">
       <div class="form-left">
@@ -1263,12 +1270,19 @@ const COPY = {
     title: "Before / After 화면 비교",
     auditTitle: "사이트 0~100 자동 QA 진단",
     monitorTitle: "프로덕션 연속 SLA 모니터",
+    portfolioTitle: "멀티 클라이언트 QA 포트폴리오",
     tabCompare: "Before / After 비교",
     tabAudit: "사이트 0~100 진단",
     tabMonitor: "SLA 모니터",
+    tabPortfolio: "포트폴리오",
     compareBtn: "비교",
     runAuditBtn: "진단 실행",
     runMonitorBtn: "SLA 점검",
+    runPortfolioBtn: "포트폴리오 생성",
+    buildingPortfolio: "포트폴리오 집계 중...",
+    portfolioNeedAudit: "먼저 사이트 진단을 1회 이상 실행하거나 1초 샘플 진단을 실행하세요",
+    openPortfolioHtml: "HTML 리포트 열기",
+    openPortfolioCard: "공유 카드 SVG",
     monitoring: "SLA 점검 중...",
     pdfCert: "PDF 인증서",
     verifyReceipt: "영수증 검증",
@@ -1332,12 +1346,19 @@ const COPY = {
     title: "Before / After Visual Diff",
     auditTitle: "0–100 Automated Site QA Audit",
     monitorTitle: "Continuous Production SLA Monitor",
+    portfolioTitle: "Multi-Client QA Portfolio Rollup",
     tabCompare: "Before / After Diff",
     tabAudit: "Site Audit (0–100)",
     tabMonitor: "SLA Monitor",
+    tabPortfolio: "Portfolio",
     compareBtn: "Compare",
     runAuditBtn: "Run Audit",
     runMonitorBtn: "Run SLA Check",
+    runPortfolioBtn: "Build Portfolio",
+    buildingPortfolio: "Rolling up portfolio...",
+    portfolioNeedAudit: "Run at least one Site Audit (or Try 1s Audit Demo) first",
+    openPortfolioHtml: "Open HTML Report",
+    openPortfolioCard: "Share Card SVG",
     monitoring: "Running SLA check...",
     pdfCert: "PDF Certificate",
     verifyReceipt: "Verify Receipt",
@@ -1408,6 +1429,7 @@ let activeTool = "universal";
 let activeCompare = null;
 let activeAudit = null;
 let activeMonitor = null;
+let activePortfolio = null;
 let auditHistory = [];
 let baselineInfo = null;
 ${buildAuditScoreTrend.toString()}
@@ -1474,6 +1496,8 @@ function setBusy(busy, msg) {
   document.getElementById("auditBtn").disabled = busy;
   const monBtn = document.getElementById("monitorBtn");
   if (monBtn) monBtn.disabled = busy;
+  const portBtn = document.getElementById("portfolioBtn");
+  if (portBtn) portBtn.disabled = busy;
   document.getElementById("dockCompareBtn").disabled = busy;
   document.getElementById("dockAuditBtn").disabled = busy;
   document.getElementById("baselineBtn").disabled = busy;
@@ -1875,6 +1899,7 @@ function renderIssues(surface) {
 function renderAuditView() {
   if (!activeAudit) return;
   activeMonitor = null;
+  activePortfolio = null;
   const t = COPY[lang];
   document.getElementById("emptyView").hidden = true;
   document.getElementById("dockBar").hidden = false;
@@ -2165,6 +2190,7 @@ function renderCompareView() {
   if (!activeCompare) return;
   activeAudit = null;
   activeMonitor = null;
+  activePortfolio = null;
   document.getElementById("emptyView").hidden = true;
   document.getElementById("dockBar").hidden = false;
   document.getElementById("workspace").hidden = false;
@@ -2196,15 +2222,151 @@ function applyLang() {
   });
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
   refreshBaseline();
-  if (activeMonitor) renderMonitorView();
+  if (activePortfolio) renderPortfolioView();
+  else if (activeMonitor) renderMonitorView();
   else if (activeAudit) renderAuditView();
   else if (activeCompare) renderCompareView();
+}
+
+function renderPortfolioView() {
+  if (!activePortfolio) return;
+  activeAudit = null;
+  activeCompare = null;
+  activeMonitor = null;
+  const t = COPY[lang];
+  const isKo = lang !== "en";
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("compareControls").hidden = true;
+  document.getElementById("copyPrBtn").hidden = true;
+  document.getElementById("downloadLink").hidden = true;
+  document.getElementById("issuesBar").hidden = true;
+
+  const pill = document.getElementById("statPill");
+  pill.hidden = false;
+  const passed = activePortfolio.verdict === "PASS";
+  document.getElementById("statDot").className = "dot" + (passed ? "" : " fail");
+  document.getElementById("statText").textContent = activePortfolio.averageScore + "/100 (" + activePortfolio.overallGrade + ") · " + activePortfolio.projectCount + (isKo ? "개 프로젝트" : " projects");
+
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+  const card = document.createElement("section");
+  card.className = "audit-card";
+  card.id = "portfolioResultCard";
+
+  const head = document.createElement("div");
+  head.className = "audit-head";
+  const left = document.createElement("div");
+  const h = document.createElement("h2");
+  h.style.cssText = "margin:0;font-size:18px;font-weight:700";
+  h.textContent = activePortfolio.title || ((activePortfolio.brand || "ProofRun") + " QA Portfolio");
+  const meta = document.createElement("div");
+  meta.style.cssText = "font-size:12.5px;color:var(--ink-3);margin-top:4px";
+  meta.textContent = [
+    (isKo ? "통과율 " : "Pass rate ") + (activePortfolio.passRate ?? 0) + "% (" + (activePortfolio.passCount ?? 0) + "/" + (activePortfolio.projectCount ?? 0) + ")",
+    activePortfolio.verifiedReceiptsCount > 0 ? ((isKo ? "SHA-256 검증 " : "SHA-256 verified ") + activePortfolio.verifiedReceiptsCount) : ""
+  ].filter(Boolean).join(" · ");
+  left.append(h, meta);
+
+  const ring = document.createElement("div");
+  ring.className = "score-ring " + (passed ? "pass" : "fail");
+  ring.textContent = activePortfolio.averageScore + "/100 (" + activePortfolio.overallGrade + ")";
+  head.append(left, ring);
+  card.appendChild(head);
+
+  const grid = document.createElement("div");
+  grid.className = "route-list";
+  for (const proj of activePortfolio.projects || []) {
+    const box = document.createElement("div");
+    box.className = "route-box";
+    const bh = document.createElement("div");
+    bh.className = "route-box-head";
+    const nm = document.createElement("span");
+    nm.textContent = proj.client || proj.target || "Project";
+    const sc = document.createElement("span");
+    sc.style.color = proj.verdict === "PASS" ? "var(--pass)" : "var(--fail)";
+    sc.textContent = proj.healthScore + "/100 (" + (proj.grade || "-") + ")";
+    bh.append(nm, sc);
+    const sub = document.createElement("div");
+    sub.style.cssText = "font-size:12px;color:var(--ink-3);overflow-wrap:anywhere";
+    sub.textContent = [proj.target || "-", (isKo ? "결함 " : "issues: ") + (proj.totalIssues ?? 0), proj.receiptStatus && proj.receiptStatus !== "NONE" ? ("Receipt: " + proj.receiptStatus) : ""].filter(Boolean).join(" · ");
+    box.append(bh, sub);
+    grid.appendChild(box);
+  }
+  card.appendChild(grid);
+
+  const actions = document.createElement("div");
+  actions.className = "prompt-row";
+  const htmlLink = document.createElement("a");
+  htmlLink.id = "portfolioHtmlLink";
+  htmlLink.className = "link-btn btn-accent";
+  htmlLink.href = "/api/portfolio/latest/html";
+  htmlLink.target = "_blank";
+  htmlLink.rel = "noreferrer";
+  htmlLink.textContent = t.openPortfolioHtml;
+  const cardLink = document.createElement("a");
+  cardLink.id = "portfolioCardLink";
+  cardLink.className = "link-btn btn-outline";
+  cardLink.href = "/api/portfolio/latest/card.svg";
+  cardLink.target = "_blank";
+  cardLink.rel = "noreferrer";
+  cardLink.textContent = t.openPortfolioCard;
+  const certLink = document.createElement("a");
+  certLink.id = "portfolioCertLink";
+  certLink.className = "link-btn btn-outline";
+  certLink.href = "/api/portfolio/latest/signoff.html";
+  certLink.target = "_blank";
+  certLink.rel = "noreferrer";
+  certLink.textContent = t.pdfCert;
+  actions.append(htmlLink, cardLink, certLink);
+  card.appendChild(actions);
+
+  mount.appendChild(card);
+}
+
+async function runPortfolioAction(brandRaw, titleRaw) {
+  showError("");
+  setBusy(true, COPY[lang].buildingPortfolio);
+  try {
+    const runs = await refreshHistory();
+    const auditIds = (runs || []).filter((r) => r.kind === "proofrun-site-audit").map((r) => r.runId);
+    if (auditIds.length === 0) {
+      showError(COPY[lang].portfolioNeedAudit);
+      return;
+    }
+    const minScoreRaw = document.getElementById("minScoreSelect").value;
+    const res = await fetch("/api/portfolio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        runIds: auditIds,
+        brand: brandRaw || undefined,
+        title: titleRaw || undefined,
+        minScore: minScoreRaw ? Number(minScoreRaw) : undefined,
+        receipt: true,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Portfolio build failed");
+      return;
+    }
+    activePortfolio = data;
+    renderPortfolioView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
 }
 
 function renderMonitorView() {
   if (!activeMonitor) return;
   activeAudit = null;
   activeCompare = null;
+  activePortfolio = null;
   const t = COPY[lang];
   const isKo = lang !== "en";
   document.getElementById("emptyView").hidden = true;
@@ -2434,10 +2596,12 @@ document.querySelectorAll("[data-launch]").forEach((btn) => {
     const isCompare = launchTab === "compare";
     const isAudit = launchTab === "audit";
     const isMonitor = launchTab === "monitor";
+    const isPortfolio = launchTab === "portfolio";
     document.querySelectorAll("[data-launch]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.launch === launchTab)));
     document.getElementById("emptyForm").hidden = !isCompare;
     document.getElementById("auditForm").hidden = !isAudit;
     document.getElementById("monitorForm").hidden = !isMonitor;
+    document.getElementById("portfolioForm").hidden = !isPortfolio;
     document.getElementById("ignoreAaWrap").hidden = !isCompare;
     document.getElementById("baselineBtn").hidden = !isCompare;
     document.getElementById("auditDemoBtn").hidden = !isAudit;
@@ -2447,9 +2611,11 @@ document.querySelectorAll("[data-launch]").forEach((btn) => {
     document.getElementById("minScoreWrap").hidden = isCompare;
     const h = document.getElementById("heroHeading");
     if (h) {
-      h.textContent = isMonitor
-        ? (COPY[lang].monitorTitle || "Production SLA Monitor")
-        : (isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title);
+      h.textContent = isPortfolio
+        ? (COPY[lang].portfolioTitle || "Multi-Client QA Portfolio")
+        : (isMonitor
+          ? (COPY[lang].monitorTitle || "Production SLA Monitor")
+          : (isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title));
     }
   });
 });
@@ -2464,6 +2630,10 @@ document.getElementById("auditForm").addEventListener("submit", (e) => {
 document.getElementById("monitorForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runMonitorAction(document.getElementById("monitorUrlInput").value.trim(), document.getElementById("monitorRetriesSelect").value);
+});
+document.getElementById("portfolioForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runPortfolioAction(document.getElementById("portfolioBrandInput").value.trim(), document.getElementById("portfolioTitleInput").value.trim());
 });
 document.getElementById("dockForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -3455,6 +3625,8 @@ export async function createUiServer({
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail"
           });
           return sendJson(res, 200, {
+            brand: resPort.report.brand,
+            title: resPort.report.title,
             verdict: resPort.report.verdict,
             ...(typeof resPort.report.minScore === "number" ? { minScore: resPort.report.minScore, gatePassed: resPort.report.gatePassed } : {}),
             averageScore: resPort.report.averageScore,
@@ -3477,6 +3649,24 @@ export async function createUiServer({
           });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "GET" && (pathname === "/api/portfolio/latest/html" || pathname === "/api/portfolio/latest/card.svg" || pathname === "/api/portfolio/latest/signoff.html")) {
+        const portDir = join(absRepo, ".proofrun", "portfolio");
+        const isSvg = pathname.endsWith(".svg");
+        const fileName = isSvg ? "portfolio-card.svg" : (pathname.endsWith("/signoff.html") ? "portfolio-signoff.html" : "portfolio.html");
+        try {
+          const content = await readFile(join(portDir, fileName), "utf8");
+          res.writeHead(200, {
+            "Content-Type": isSvg ? "image/svg+xml; charset=utf-8" : "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(content);
+          return;
+        } catch {
+          return sendJson(res, 404, { error: "Portfolio artifact not found" });
         }
       }
 
