@@ -3761,6 +3761,7 @@ export async function createUiServer({
             badgePath: resPort.badgePath,
             ...(resPort.sarifPath ? { sarifPath: resPort.sarifPath } : {}),
             ...(resPort.receiptPath ? { receiptPath: resPort.receiptPath } : {}),
+            ...(resPort.receiptHtmlPath ? { receiptHtmlPath: resPort.receiptHtmlPath } : {}),
             ...(resPort.notification ? { notification: resPort.notification } : {}),
             projects: resPort.report.projects
           });

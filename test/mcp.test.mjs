@@ -458,6 +458,7 @@ test("callMcpTool proofrun_portfolio aggregates client audit bundles into portfo
         brand: "Soluni",
         title: "Soluni Client QA",
         lang: "en",
+        receipt: true,
         outDir: ".proofrun/portfolio-out"
       },
       { repo }
@@ -468,6 +469,8 @@ test("callMcpTool proofrun_portfolio aggregates client audit bundles into portfo
     assert.equal(toolRes.projectCount, 1);
     assert.match(toolRes.htmlPath, /portfolio\.html$/);
     assert.match(toolRes.jsonPath, /portfolio\.json$/);
+    assert.match(toolRes.receiptPath ?? "", /portfolio-signoff\.json$/);
+    assert.match(toolRes.receiptHtmlPath ?? "", /portfolio-signoff\.html$/);
     const html = await readFile(toolRes.htmlPath, "utf8");
     assert.match(html, /Soluni Client QA/);
   } finally {
