@@ -327,6 +327,7 @@ export async function runMonitorCheck({
     auditPath: auditRes.auditPath,
     scorecardPath: auditRes.scorecardPath,
     ...(auditRes.receiptPath ? { receiptPath: auditRes.receiptPath } : {}),
+    ...(auditRes.signoffHtmlPath ? { signoffHtmlPath: auditRes.signoffHtmlPath } : {}),
     ...(auditRes.sarifPath ? { sarifPath: auditRes.sarifPath } : {})
   };
 
@@ -369,6 +370,7 @@ export async function runMonitorCheck({
     auditPath: auditRes.auditPath,
     scorecardPath: auditRes.scorecardPath,
     ...(auditRes.receiptPath ? { receiptPath: auditRes.receiptPath } : {}),
+    ...(auditRes.signoffHtmlPath ? { signoffHtmlPath: auditRes.signoffHtmlPath } : {}),
     ...(auditRes.sarifPath ? { sarifPath: auditRes.sarifPath } : {}),
     verdict: auditRes.verdict,
     healthScore: auditRes.healthScore,
