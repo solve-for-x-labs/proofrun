@@ -1,6 +1,6 @@
 {
   "name": "@solve-for-x-labs/proofrun",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "publishConfig": {
     "access": "public"
   },
@@ -22,6 +22,9 @@
     "./receipt": "./bin/receipt.mjs",
     "./notify": "./bin/notify.mjs",
     "./portfolio": "./bin/portfolio.mjs",
+    "./monitor": "./bin/monitor.mjs",
+    "./auth": "./bin/auth.mjs",
+    "./issue": "./bin/issue.mjs",
     "./annotate": "./bin/annotate.mjs",
     "./explore": "./bin/explore.mjs",
     "./watch": "./bin/watch.mjs",
