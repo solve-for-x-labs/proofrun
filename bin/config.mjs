@@ -287,6 +287,7 @@ export async function initProofRunConfig({
   sarif = false,
   webhookUrl = null,
   notifyOn = null,
+  retries = null,
   storageState = null,
   force = false
 } = {}) {
@@ -324,6 +325,7 @@ export async function initProofRunConfig({
     ...(sarif ? { sarif: true } : {}),
     ...(webhookUrl ? { webhookUrl } : {}),
     ...(notifyOn ? { notifyOn } : {}),
+    ...(retries !== null && retries !== undefined && retries !== "" ? { retries: Number(retries) } : {}),
     ...(storageState ? { storageState } : {})
   };
 

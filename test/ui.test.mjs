@@ -1120,3 +1120,60 @@ test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/audit forwards retries from proofrun.config.json and NON-DEV-GUIDE documents v2.2.0 flows", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-audit-retries-"));
+  const rgba = new Uint8Array(64 * 64 * 4).fill(255);
+  for (let i = 0; i < 64 * 32 * 4; i += 4) { rgba[i] = 49; rgba[i + 1] = 130; rgba[i + 2] = 246; rgba[i + 3] = 255; }
+  const png = encodePngRgba(64, 64, rgba);
+  let launchCount = 0;
+  const fakeLauncher = async () => ({
+    launch: async () => {
+      launchCount += 1;
+      const attempt = launchCount;
+      return {
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async goto() { return { status: () => (attempt === 1 ? 500 : 200) }; },
+            async waitForTimeout() {},
+            async title() { return "UI Audit Retry"; },
+            url() { return "https://retry-ui.local/"; },
+            async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      };
+    }
+  });
+
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://retry-ui.local",
+    retries: 1,
+    mobile: false
+  }), "utf8");
+
+  const studio = await createUiServer({ port: 0, repo: repoDir, launcher: fakeLauncher });
+  try {
+    const res = await fetch(`http://127.0.0.1:${studio.port}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ afterUrl: "https://retry-ui.local", routes: ["/"], mobile: false, lang: "en" })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.verdict, "PASS");
+    assert.equal(data.attempts, 2);
+    assert.equal(data.flakyRecovered, true);
+
+    const nonDevGuide = await readFile(join(process.cwd(), "docs", "NON-DEV-GUIDE.md"), "utf8");
+    for (const token of ["proofrun auth", "Copy Issue Draft", "SLA Monitor", "Verify Receipt"]) {
+      assert.ok(nonDevGuide.includes(token), `docs/NON-DEV-GUIDE.md missing ${token}`);
+    }
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

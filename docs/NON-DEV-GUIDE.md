@@ -27,10 +27,11 @@ If you have Node.js 22+ installed and want ProofRun to open your live site or `l
 npx @solve-for-x-labs/proofrun ui
 ```
 
-Your browser opens `http://127.0.0.1:4318` with two tabs:
+Your browser opens `http://127.0.0.1:4318` with three tabs:
 
 - **Before / After Diff**: Paste your live URL and preview URL (or save a baseline before asking your AI tool to make changes) to verify Desktop (`1280×800`) and Mobile (`390×844`) side by side.
-- **Site Audit (0–100)**: Paste any single URL (and optional routes like `/, /pricing, /checkout`) to get an instant **0–100 Health Score**, downloadable single-file `scorecard.html`, and a master AI Fix Prompt tailored to Lovable, v0, Cursor, or Claude Code.
+- **Site Audit (0–100)**: Paste any single URL (and optional routes like `/, /pricing, /checkout`) to get an instant **0–100 Health Score**, downloadable single-file `scorecard.html`, **Copy Issue Draft** for GitHub/Linear, **PDF Certificate** (`signoff.html`), **SARIF**, **Badge SVG**, and a master AI Fix Prompt tailored to Lovable, v0, Cursor, or Claude Code.
+- **SLA Monitor**: Run scheduled-style uptime and regression checks with `--retries` flake tolerance, track pass rates over time, and export print-ready SLA certificates.
 
 ---
 
@@ -61,7 +62,7 @@ Repeat this 30-second loop after every AI UI generation:
 
 ### Checking Logged-In Pages & Interactive Flows Without Writing Tests
 
-Pass `--header` / `--cookie` (secret values are redacted and never saved into reports) or declarative `--step` instructions before ProofRun audits the resulting screen:
+For login-gated staging apps, run `npx @solve-for-x-labs/proofrun auth https://staging.your-app.com --out .proofrun/auth.json` to sign in inside Chrome and save cookies + `localStorage` securely (`0o600`), or pass `--header` / `--cookie` (secret values are redacted and never saved into reports) and declarative `--step` instructions:
 
 ```bash
 npx @solve-for-x-labs/proofrun audit http://localhost:3000/checkout \
@@ -79,7 +80,7 @@ npx @solve-for-x-labs/proofrun audit http://localhost:3000/checkout \
 Every run produces self-contained evidence you can drop into Slack, Notion, email, or a GitHub PR:
 
 - **`report.html` / `scorecard.html`**: All screenshots are embedded inside a single HTML file — clients double-click it offline with zero login.
-- **`proofrun-signoff.json` (PBP v1)**: Click **Save Sign-Off Receipt (승인 영수증 저장)** to export a SHA-256 tamper-evident receipt binding the reviewer decision to the exact verified bundle.
+- **`proofrun-signoff.json` (PBP v1)**: Click **Save Sign-Off Receipt (승인 영수증 저장)** to export a SHA-256 tamper-evident receipt binding the reviewer decision to the exact verified bundle, and use **Verify Receipt** in Local Studio or the Serverless Browser Studio (`https://solve-for-x-labs.github.io/proofrun/`) to verify any receipt or export a printable **PDF Certificate**.
 
 ---
 
