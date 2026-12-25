@@ -816,6 +816,14 @@ export function buildPortfolioReport(
 export function renderPortfolioHtml(report: PortfolioReport, options?: { lang?: Lang }): string;
 export function renderPortfolioMarkdown(report: PortfolioReport, options?: { lang?: Lang }): string;
 export function renderMonitorMarkdown(ledger: Record<string, unknown>, options?: { lang?: Lang }): string;
+export function buildIssuePayload(
+  manifest: Record<string, unknown>,
+  options?: { target?: "github" | "linear"; lang?: Lang; tool?: TargetAiTool; title?: string | null; labels?: string[] | string }
+): { target: "github" | "linear"; verdict: string; healthScore: number; grade: string; issueCount: number; title: string; body: string; labels: string[] };
+export function createIssueFromManifest(
+  manifest: Record<string, unknown>,
+  options?: { target?: "github" | "linear"; repo?: string; teamId?: string | null; apiKey?: string | null; title?: string | null; labels?: string[] | string; lang?: Lang; tool?: TargetAiTool; dryRun?: boolean }
+): Promise<{ created: boolean; dryRun: boolean; target: "github" | "linear"; verdict: string; healthScore: number; grade: string; issueCount: number; title: string; body: string; labels: string[]; url?: string; id?: string; identifier?: string }>;
 
 export function generatePortfolioFromPaths(
   inputPaths: string[],

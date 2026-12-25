@@ -13,6 +13,7 @@ import { loadProofRunConfig } from "./config.mjs";
 import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { runMonitorCheck } from "./monitor.mjs";
+import { createIssueFromManifest } from "./issue.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 
@@ -322,6 +323,26 @@ export const MCP_TOOLS = Object.freeze([
         notifyOn: { type: "string", enum: ["fail", "change", "always", "never"] },
         lang: { type: "string", enum: ["ko", "en"] },
         outDir: { type: "string" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_issue",
+    description:
+      "Create a GitHub Issue or Linear ticket from a ProofRun audit.json, compare.json, portfolio.json, or monitor.json manifest with the compiled AI Fix Prompt attached.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        manifestPath: { type: "string", description: "Optional path to audit.json, compare.json, portfolio.json, or monitor.json" },
+        target: { type: "string", enum: ["github", "linear"] },
+        teamId: { type: "string", description: "Linear team ID (or LINEAR_TEAM_ID env)" },
+        title: { type: "string" },
+        labels: { type: "array", items: { type: "string" } },
+        tool: { type: "string", enum: ["universal", "lovable", "v0", "cursor", "claude-code"] },
+        lang: { type: "string", enum: ["ko", "en"] },
+        dryRun: { type: "boolean" },
         repo: { type: "string" }
       }
     }
@@ -789,6 +810,40 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
       repo,
       launcher: defaults.launcher
+    });
+  }
+
+  if (name === "proofrun_issue") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    let cfg = {};
+    try {
+      cfg = (await loadProofRunConfig({ repo })).config || {};
+    } catch {}
+    let manifestPath = null;
+    if (typeof args.manifestPath === "string" && args.manifestPath.trim()) {
+      manifestPath = resolve(repo, args.manifestPath.trim());
+    } else {
+      const candidates = [
+        join(repo, ".proofrun", "audit", "audit.json"),
+        join(repo, ".proofrun", "compare", "compare.json"),
+        join(repo, ".proofrun", "portfolio", "portfolio.json"),
+        join(repo, ".proofrun", "monitor", "monitor.json")
+      ];
+      manifestPath = candidates.find((p) => existsSync(p)) ?? null;
+    }
+    if (!manifestPath) {
+      throw new Error("proofrun_issue could not find a manifest; pass `manifestPath`");
+    }
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    return createIssueFromManifest(manifest, {
+      target: args.target ?? "github",
+      repo,
+      teamId: args.teamId ?? null,
+      title: args.title ?? null,
+      labels: args.labels ?? [],
+      lang: args.lang ?? cfg.lang ?? "en",
+      tool: args.tool ?? cfg.targetTool ?? "universal",
+      dryRun: Boolean(args.dryRun)
     });
   }
 
