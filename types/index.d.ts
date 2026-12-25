@@ -486,7 +486,9 @@ export interface ProofRunConfig {
   sarif?: boolean;
   receipt?: boolean;
   webhookUrl?: string;
-  notifyOn?: "fail" | "always" | "never";
+  notifyOn?: "fail" | "change" | "always" | "never";
+  retries?: number;
+  storageState?: string;
   brand?: string;
   client?: string;
   mobile?: boolean;
@@ -888,6 +890,7 @@ export interface MonitorSlaSummary {
   totalRuns: number;
   passRuns: number;
   failRuns: number;
+  flakyRecoveredRuns: number;
   slaPercent: number;
   meanHealthScore: number;
   consecutiveFailures: number;
@@ -917,6 +920,7 @@ export function runMonitorCheck(options?: {
   mobile?: boolean;
   viewports?: string | string[] | null;
   storageState?: string | Record<string, unknown> | null;
+  retries?: number | null;
   lang?: Lang;
   maxHistory?: number;
   launcher?: unknown;
@@ -927,6 +931,10 @@ export function runMonitorCheck(options?: {
   htmlPath: string;
   auditPath: string;
   scorecardPath: string;
+  sarifPath: string | null;
+  receiptPath: string | null;
+  attempts: number;
+  flakyRecovered: boolean;
   verdict: Verdict;
   healthScore: number;
   grade: HealthGrade;
