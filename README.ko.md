@@ -2,12 +2,13 @@
 
 **설치 없이 Before / After 시각 비교, WCAG 접근성 진단, 0~100 사이트 건강 점수, 원클릭 AI 수정 프롬프트까지 — 비개발자·바이브 코더·AI 코딩 에이전트를 위한 시각 검증 스튜디오**
 
+[![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v2.2.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.2.0) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -26,15 +27,15 @@
 ### 트랙 A — 비개발자 · 바이브 코더 · PM (설치 없이 바로 사용)
 
 1. **브라우저만 열기 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
-   - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` / `audit.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교합니다.
-   - **깨진 UI 진단 체험** 버튼을 눌러 실제 `62/100 (C등급)` QA 리포트(저대비 스와치, `$NaN` 누출, 작은 터치 타깃, 가려진 버튼)를 원클릭으로 확인해 보세요.
+   - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
+   - **깨진 UI 진단 체험** 버튼으로 실제 `62/100 (C등급)` QA 리포트를 원클릭 체험하거나, `signoff.json` 영수증을 끌어다 놓아 **SHA-256 위변조 검증**과 **인쇄/PDF 검수 인증서 저장**을 바로 실행할 수 있습니다.
    - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
-   - 검수 완료 시 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
-2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단):
+   - 검수 완료 시 `proofrun verify-receipt` 및 웹 스튜디오 양쪽에서 검증 가능한 표준 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
+2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   `http://127.0.0.1:4318`에서 **Before / After 비교**와 **사이트 0~100 진단**, 안티앨리어싱 제외 토글, 단일 HTML 보고서 저장, AI 수정 프롬프트 복사를 클릭만으로 실행합니다.
+   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터** 탭과 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
 
 👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -89,18 +90,45 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
 `ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전후 비교([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml))와 사이트 전체 건강 점수 + 결함 핀 주석 감사([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml))를 모두 지원합니다:
 
 ```yaml
-- uses: solve-for-x-labs/proofrun@v1
+- uses: solve-for-x-labs/proofrun@v2
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
-    mode: audit # 또는 before-url과 함께 compare(기본값)
+    mode: audit # compare(기본값) · audit · monitor 지원
     after-url: https://your-preview.example.com
     sitemap: "true"
     explore: "true"
     themes: "light,dark"
     min-score: "85"
+    receipt: "true"
     post-comment: "true"
     attach: "true"
+```
+
+#### 3b. 에이전시 납품 · 연속 SLA 모니터 · 이슈 자동 발행 (v2.0–v2.2)
+외부 유료 SaaS 없이 화이트라벨 클라이언트 점수표, 인쇄/PDF용 SHA-256 검수 인증서, 멀티 클라이언트 포트폴리오, 오탐 방지 SLA 모니터, 로그인 세션 캡처, Linear/GitHub 이슈 티켓 생성까지 한 번에 운영합니다:
+
+```bash
+# 1. 비개발자용 대화형 로그인 캡처 (cookies + localStorage -> 0600 안전 저장)
+npx @solve-for-x-labs/proofrun auth https://app.example.com/login --out .proofrun/auth.json
+
+# 2. 화이트라벨 감사 + SHA-256 영수증 + 점수 하락 게이트 + SARIF 2.1.0
+npx @solve-for-x-labs/proofrun audit https://client.example.com \
+  --storage-state .proofrun/auth.json \
+  --brand "Your Agency" --client "Acme Corp" \
+  --min-score 85 --max-score-drop 5 --baseline-audit ./prev/audit.json \
+  --receipt --sarif --viewports 390x844,768x1024,1440x900
+
+# 3. 연속 프로덕션 SLA 모니터 (자동 재시도 + 상태 전이 시에만 웹훅 알림)
+npx @solve-for-x-labs/proofrun monitor https://client.example.com \
+  --retries 2 --notify-on change --webhook "$SLACK_WEBHOOK_URL" --receipt
+
+# 4. 감지된 결함을 Linear / GitHub Issue 티켓으로 즉시 생성 (AI 수정 프롬프트 자동 첨부)
+npx @solve-for-x-labs/proofrun issue .proofrun/audit/audit.json --target linear --tool cursor --dry-run
+
+# 5. 오프라인 영수증 검증 및 멀티 클라이언트 포트폴리오 롤업
+npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
+npx @solve-for-x-labs/proofrun portfolio ./clients/* --brand "Your Agency" --out ./portfolio-out
 ```
 
 #### 4. 원커맨드 AI IDE & MCP 자동 연동 (`proofrun setup-ai`)
@@ -123,7 +151,7 @@ npx @solve-for-x-labs/proofrun setup-ai --tool all
   }
 }
 ```
-`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff` 도구를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+15개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
@@ -178,8 +206,14 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
 | `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
-| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`, 설정 자동 프리필·이력 전환·CSV/JSON/MD 내보내기) |
-| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--watch`, `--routes`, `--discover`, `--step`, `--header`, `--cookie`, `--ignore-aa`) |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터 탭, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
+| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--storage-state`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun monitor [url]` | 연속 프로덕션 SLA 모니터 (`monitor.html`, 누적 가용성 %, `--retries` 오탐 복구, `--notify-on change` 상태 전이 알림) |
+| `proofrun auth <url> --out <file>` | 비개발자용 Chrome 대화형 로그인 캡처 (`cookies` + `localStorage` `0600` Playwright 호환 `storageState` 저장) |
+| `proofrun issue [manifest]` | `audit.json` · `monitor.json` · `portfolio.json` 결함에서 Linear / GitHub Issue 티켓 자동 생성 |
+| `proofrun portfolio <audit-or-dir...>` | 멀티 클라이언트 감사/모니터 결과를 `portfolio.html`, `portfolio.md`, `portfolio-signoff.json`, 1200×630 `qa-card.svg`로 집계 |
+| `proofrun verify-receipt <signoff.json>` | 오프라인 SHA-256 클라이언트 검수 영수증 위변조 검증 |
+| `proofrun sarif [manifest]` | GitHub Code Scanning / CI 보안 탭용 OASIS SARIF 2.1.0(`results.sarif`) 내보내기 |
 | `proofrun compare <before> <after>` | 데스크톱·모바일 비교, DOM/WCAG/CLS/죽은 링크 감사, `report.html`, `pr-comment.md` 생성 |
 | `proofrun baseline [url]` | UI 수정 전 기준 화면 저장 |
 | `proofrun compare [after]` | 저장된 기준 화면과 현재 URL 자동 비교 |

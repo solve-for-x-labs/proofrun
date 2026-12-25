@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.0.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.0.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.2.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.2.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -27,15 +27,15 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 ### Track A — Non-Developers, Vibe-Coders & PMs (Zero Install)
 
 1. **Browser-only (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
-   - Drop any 2 screenshots (**Before / After**) or a PBP v1 bundle (`compare.json` / `audit.json`) — computed 100% locally in Canvas, zero server uploads.
-   - Click **Try Bug Audit Demo** to inspect a real `62/100 (Grade C)` QA audit right away.
+   - Drop any 2 screenshots (**Before / After**) or any PBP v1 manifest (`compare.json`, `audit.json`, `portfolio.json`, `monitor.json`, or `signoff.json`) — computed 100% locally in Canvas & Web Crypto, zero server uploads.
+   - Click **Try Bug Audit Demo** to inspect a real `62/100 (Grade C)` QA audit right away, or drop a `signoff.json` to cryptographically verify its **SHA-256 signature** and download a **Print/PDF Sign-Off Certificate**.
    - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
-   - Export a SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) for client/team approval.
-2. **One-command Local Studio** (live URL diff + 0–100 Site Audit in your own Chrome):
+   - Export a canonical SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) verifiable offline by both Web Studio and `proofrun verify-receipt`.
+2. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor in your own Chrome):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   Opens `http://127.0.0.1:4318` with **Before / After Diff** and **Site Audit (0–100)** tabs, YIQ anti-aliasing toggle, downloadable single-file HTML reports, and 1-click AI Fix Prompts.
+   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, and **SLA Monitor** tabs, YIQ anti-aliasing toggle, 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
 
 👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -105,20 +105,29 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no extern
     attach: "true"
 ```
 
-#### 3b. Agency & Multi-Client Delivery (New in v2.0)
-Ship white-labeled client scorecards, tamper-evident SHA-256 receipts, multi-client portfolio rollups, and webhook alerts with zero external services:
+#### 3b. Agency Delivery, Continuous SLA Monitor & Issue Handoff (v2.0–v2.2)
+Ship white-labeled client scorecards, print/PDF SHA-256 certificates, multi-client portfolio rollups, continuous SLA monitoring with flake-tolerant retries, interactive auth capture, and Linear/GitHub issue tickets with zero external services:
 
 ```bash
-# White-label audit with SHA-256 sign-off receipt + score-delta gate + SARIF 2.1.0
+# 1. Capture authenticated cookies + localStorage interactively (saved 0600, fail-closed redaction)
+npx @solve-for-x-labs/proofrun auth https://app.example.com/login --out .proofrun/auth.json
+
+# 2. White-label audit with SHA-256 sign-off receipt + score-delta gate + SARIF 2.1.0
 npx @solve-for-x-labs/proofrun audit https://client.example.com \
+  --storage-state .proofrun/auth.json \
   --brand "Your Agency" --client "Acme Corp" \
   --min-score 85 --max-score-drop 5 --baseline-audit ./prev/audit.json \
   --receipt --sarif --viewports 390x844,768x1024,1440x900
 
-# Verify a client sign-off receipt offline
-npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
+# 3. Continuous production SLA monitor with auto-retries + state-transition webhook alerts
+npx @solve-for-x-labs/proofrun monitor https://client.example.com \
+  --retries 2 --notify-on change --webhook "$SLACK_WEBHOOK_URL" --receipt
 
-# Roll up multiple client audits into portfolio.html, portfolio.md & qa-card.svg
+# 4. File Linear or GitHub Issues directly from audit/monitor/portfolio findings + AI Fix Prompt
+npx @solve-for-x-labs/proofrun issue .proofrun/audit/audit.json --target linear --tool cursor --dry-run
+
+# 5. Verify a client sign-off receipt offline & roll up multi-client agency portfolios
+npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
 npx @solve-for-x-labs/proofrun portfolio ./clients/* --brand "Your Agency" --out ./portfolio-out
 ```
 
@@ -142,7 +151,7 @@ Or add manually to your MCP config:
   }
 }
 ```
-Exposes `proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, and `proofrun_pixel_diff` (all honoring `proofrun.config.json` defaults). Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
+Exposes 15 MCP tools (`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`), all honoring `proofrun.config.json` defaults. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
 
 #### 5. Programmatic TypeScript / ESM SDK
 ```ts
@@ -197,9 +206,12 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | `proofrun init` | Auto-detect framework port and create `proofrun.config.json` for zero-flag CLI, Studio & MCP runs |
 | `proofrun setup-ai` | Non-destructively wire ProofRun MCP & QA rules into Cursor, Claude Code, Windsurf, and VS Code |
-| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`, config auto-prefill, run history, 1-click CSV/JSON/MD exports) |
-| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
-| `proofrun portfolio <audit-or-dir...>` | Roll up multiple client/project audits into `portfolio.html`, `portfolio.md`, and 1200×630 `qa-card.svg` |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`: Compare, Site Audit & SLA Monitor tabs, PDF Certificate, Verify Receipt, Issue Draft, SARIF/Badge/CSV/JSON exports) |
+| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--storage-state`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun monitor [url]` | Continuous production SLA monitor (`monitor.html`, rolling uptime %, `--retries` flake recovery, `--notify-on change` alerts) |
+| `proofrun auth <url> --out <file>` | Zero-config interactive Chrome login capture saving `cookies` + `localStorage` (`0600` Playwright-compatible `storageState`) |
+| `proofrun issue [manifest]` | File Linear or GitHub Issues directly from `audit.json` / `monitor.json` / `portfolio.json` with AI Fix Prompts |
+| `proofrun portfolio <audit-or-dir...>` | Roll up multiple client/project audits or monitors into `portfolio.html`, `portfolio.md`, `portfolio-signoff.json`, and 1200×630 `qa-card.svg` |
 | `proofrun verify-receipt <signoff.json>` | Offline SHA-256 integrity verification for tamper-evident client sign-off receipts |
 | `proofrun sarif [audit.json\|compare.json]` | Export OASIS SARIF 2.1.0 (`results.sarif`) for GitHub Code Scanning / CI security tabs |
 | `proofrun compare <before> <after>` | Desktop + Mobile visual diff, DOM/WCAG/CLS/dead-link audit, `report.html`, `pr-comment.md` |
