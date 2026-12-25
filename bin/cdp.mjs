@@ -164,9 +164,11 @@ class CdpClient {
   }
 }
 
-function launchChromeProcess(executablePath, userDataDir, timeoutMs = 20_000) {
+function launchChromeProcess(executablePath, userDataDir, opts = 20_000) {
+  const timeoutMs = typeof opts === "number" ? opts : (opts?.timeoutMs ?? 20_000);
+  const headless = typeof opts === "object" && opts !== null && opts.headless === false ? false : true;
   const args = [
-    "--headless=new",
+    ...(headless ? ["--headless=new"] : []),
     "--remote-debugging-port=0",
     `--user-data-dir=${userDataDir}`,
     "--no-first-run",
@@ -433,12 +435,12 @@ function createCdpPage(client, sessionId, viewport) {
 
 export function createCdpLauncher({ executablePath }) {
   return async () => ({
-    launch: async () => {
+    launch: async ({ headless = true } = {}) => {
       const userDataDir = await mkdtemp(join(tmpdir(), "proofrun-cdp-"));
       let child = null;
       let client = null;
       try {
-        const launched = await launchChromeProcess(executablePath, userDataDir);
+        const launched = await launchChromeProcess(executablePath, userDataDir, { headless });
         child = launched.child;
         client = await CdpClient.connect(launched.wsUrl);
       } catch (err) {
@@ -499,6 +501,10 @@ export function createCdpLauncher({ executablePath }) {
                 if (cookie.sameSite) params.sameSite = String(cookie.sameSite);
                 await client.send("Network.setCookie", params, sessionId);
               }
+            },
+            async cookies() {
+              const res = await client.send("Network.getAllCookies", {}, sessionId);
+              return Array.isArray(res?.cookies) ? res.cookies : [];
             },
             async addInitScript(script) {
               if (!script) return;

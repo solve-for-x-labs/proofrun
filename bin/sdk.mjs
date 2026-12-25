@@ -32,6 +32,7 @@ import { runUrlCheck, validateCheckUrl } from "./check.mjs";
 import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { computeSlaSummary, renderMonitorHtml, renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
 import { buildIssuePayload, createIssueFromManifest } from "./issue.mjs";
+import { captureStorageState } from "./auth.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -329,5 +330,6 @@ export {
   renderMonitorHtml,
   renderMonitorMarkdown,
   buildIssuePayload,
-  createIssueFromManifest
+  createIssueFromManifest,
+  captureStorageState
 };

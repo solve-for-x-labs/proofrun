@@ -9,7 +9,8 @@ const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR
   proofrun verify-receipt <signoff.json> [--json]
   proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
   proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
-  proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang ko|en] [--repo <dir>] [--dry-run] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
+  proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang ko|en] [--repo <dir>] [--dry-run] [--json]
+  proofrun auth <url> [--out <file>] [--headless] [--wait-ms <n>] [--repo <dir>] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -239,6 +240,45 @@ async function main(argv) {
       );
     }
     if (res.verdict !== "PASS") process.exit(3);
+    return;
+  }
+  if (argv[0] === "auth") {
+    const { captureStorageState } = await import("./auth.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--out", "--wait-ms", "--repo", "--lang"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    targetUrl = targetUrl ?? cfg.url ?? cfg.afterUrl ?? null;
+    if (!targetUrl) {
+      throw new Error("proofrun auth requires a URL (pass `<url>` or set `url` in proofrun.config.json).");
+    }
+    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const headless = argv.includes("--headless");
+    const waitMs = argv.includes("--wait-ms") ? Number(option("--wait-ms", 300)) : 300;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const res = await captureStorageState(targetUrl, { outPath, repo, headless, waitForEnter: !headless, waitMs, lang });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify({
+        outPath: res.outPath,
+        targetUrl: res.targetUrl,
+        cookieCount: res.cookieCount,
+        originCount: res.originCount
+      }, null, 2) + "\n");
+    } else {
+      process.stdout.write(`ProofRun auth session saved (${res.cookieCount} cookies, ${res.originCount} origins, chmod 0600): ${res.outPath}\n`);
+    }
     return;
   }
   if (argv[0] === "issue") {
