@@ -2503,6 +2503,7 @@ document.getElementById("auditDemoBtn").addEventListener("click", async () => {
 });
 document.getElementById("saveConfigBtn").addEventListener("click", async () => {
   const url = document.getElementById("auditUrlInput").value.trim()
+    || document.getElementById("monitorUrlInput")?.value.trim()
     || document.getElementById("afterInput").value.trim()
     || document.getElementById("dockAfter").value.trim();
   const beforeUrl = document.getElementById("beforeInput").value.trim()
@@ -2510,12 +2511,14 @@ document.getElementById("saveConfigBtn").addEventListener("click", async () => {
   const routesRaw = document.getElementById("auditRoutesInput").value.trim();
   const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : ["/"];
   const minScoreRaw = document.getElementById("minScoreSelect").value;
+  const retriesRaw = document.getElementById("monitorRetriesSelect")?.value;
   const payload = {
     ...(url ? { url } : {}),
     ...(beforeUrl ? { beforeUrl } : {}),
     routes,
     sitemap: document.getElementById("sitemapOpt").checked,
     ...(minScoreRaw ? { minScore: Number(minScoreRaw) } : {}),
+    ...(retriesRaw !== undefined && retriesRaw !== "" ? { retries: Number(retriesRaw) } : {}),
     explore: document.getElementById("exploreOpt").checked,
     ...(document.getElementById("bothThemesOpt").checked ? { themes: ["light", "dark"] } : {}),
     mobile: document.getElementById("mobileOpt").checked,
@@ -2690,6 +2693,12 @@ async function loadProjectConfig() {
       const msEl = document.getElementById("minScoreSelect");
       if (msEl && [...msEl.options].some((o) => o.value === String(cfg.minScore))) {
         msEl.value = String(cfg.minScore);
+      }
+    }
+    if (typeof cfg.retries === "number") {
+      const retEl = document.getElementById("monitorRetriesSelect");
+      if (retEl && [...retEl.options].some((o) => o.value === String(cfg.retries))) {
+        retEl.value = String(cfg.retries);
       }
     }
     if (typeof cfg.explore === "boolean") {
