@@ -1669,6 +1669,35 @@ function getPromptForPayload(payload) {
   return lang === "ko" ? payload.fixPromptKo : payload.fixPromptEn;
 }
 
+function createCopyIssueDraftButton(id, getBody, statusEl) {
+  const t = COPY[lang];
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = id;
+  btn.className = "btn-outline";
+  btn.textContent = t.copyIssue;
+  btn.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/issue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+        body: JSON.stringify({ ...getBody(), targetTool: activeTool, lang, dryRun: true })
+      });
+      const data = await res.json();
+      const issueData = data?.payload || data;
+      if (!res.ok || !issueData?.title) throw new Error(data?.error || "Issue draft failed");
+      const draftText = "# " + issueData.title + "\\n\\n" + (issueData.body || "");
+      const ok = await copyTextSafe(draftText);
+      statusEl.textContent = ok ? t.issueCopied : t.copyFailed;
+      showToast(ok ? t.issueCopied : t.copyFailed);
+      setTimeout(() => { statusEl.textContent = ""; }, 2000);
+    } catch (err) {
+      showError(String(err?.message || err));
+    }
+  });
+  return btn;
+}
+
 function buildPromptActionRow(payload, onSaveReceipt) {
   const t = COPY[lang];
   const row = document.createElement("div");
@@ -1731,30 +1760,7 @@ function buildPromptActionRow(payload, onSaveReceipt) {
     jsonLink.href = "/runs/" + encodeURIComponent(payload.runId) + "/export.json";
     jsonLink.download = payload.runId + ".json";
     jsonLink.textContent = "JSON";
-    const issueBtn = document.createElement("button");
-    issueBtn.type = "button";
-    issueBtn.id = "copyIssueBtn";
-    issueBtn.className = "btn-outline";
-    issueBtn.textContent = t.copyIssue;
-    issueBtn.addEventListener("click", async () => {
-      try {
-        const res = await fetch("/api/issue", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
-          body: JSON.stringify({ runId: payload.runId, targetTool: activeTool, lang, dryRun: true })
-        });
-        const data = await res.json();
-        const issueData = data?.payload || data;
-        if (!res.ok || !issueData?.title) throw new Error(data?.error || "Issue draft failed");
-        const draftText = "# " + issueData.title + "\\n\\n" + (issueData.body || "");
-        const ok = await copyTextSafe(draftText);
-        status.textContent = ok ? t.issueCopied : t.copyFailed;
-        showToast(ok ? t.issueCopied : t.copyFailed);
-        setTimeout(() => { status.textContent = ""; }, 2000);
-      } catch (err) {
-        showError(String(err?.message || err));
-      }
-    });
+    const issueBtn = createCopyIssueDraftButton("copyIssueBtn", () => ({ runId: payload.runId }), status);
     const certLink = document.createElement("a");
     certLink.id = "signoffCertLink";
     certLink.className = "link-btn btn-outline";
@@ -2359,7 +2365,8 @@ function renderPortfolioView() {
       showError(String(err?.message || err));
     }
   });
-  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, status);
+  const issueBtn = createCopyIssueDraftButton("portfolioIssueBtn", () => ({ manifestPath: activePortfolio.jsonPath }), status);
+  actions.append(htmlLink, cardLink, certLink, sarifLink, badgeLink, verifyBtn, issueBtn, status);
   card.appendChild(actions);
 
   mount.appendChild(card);
@@ -2507,10 +2514,10 @@ function renderMonitorView() {
     sarifLink.textContent = "SARIF";
     actions.appendChild(sarifLink);
   }
+  const monStatus = document.createElement("span");
+  monStatus.setAttribute("role", "status");
+  monStatus.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
   if (activeMonitor.receiptPath) {
-    const status = document.createElement("span");
-    status.setAttribute("role", "status");
-    status.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
     const verifyBtn = document.createElement("button");
     verifyBtn.type = "button";
     verifyBtn.id = "monitorVerifyBtn";
@@ -2528,15 +2535,17 @@ function renderMonitorView() {
         });
         const ver = await verRes.json();
         const msg = ver.ok ? t.receiptVerified : (t.receiptInvalid + ": " + (ver.reason || ""));
-        status.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
-        status.textContent = msg;
+        monStatus.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
+        monStatus.textContent = msg;
         showToast(msg);
       } catch (err) {
         showError(String(err?.message || err));
       }
     });
-    actions.append(verifyBtn, status);
+    actions.appendChild(verifyBtn);
   }
+  const monIssueBtn = createCopyIssueDraftButton("monitorIssueBtn", () => ({ manifestPath: activeMonitor.monitorPath }), monStatus);
+  actions.append(monIssueBtn, monStatus);
   card.appendChild(actions);
 
   mount.appendChild(card);

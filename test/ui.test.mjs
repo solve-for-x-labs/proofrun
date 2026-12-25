@@ -786,10 +786,19 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     assert.equal(portBadgeRes.status, 200);
     assert.match(await portBadgeRes.text(), /<svg/);
 
+    const portIssue = await (await fetch(`${base}/api/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ manifestPath: portRes.jsonPath, targetTool: "cursor", lang: "en", dryRun: true })
+    })).json();
+    assert.equal(portIssue.dryRun, true);
+    assert.match(portIssue.title ?? "", /ProofRun/);
+
     const home = await (await fetch(`${base}/`)).text();
     assert.match(home, /portfolioSarifLink/);
     assert.match(home, /portfolioVerifyBtn/);
     assert.match(home, /portfolioBadgeLink/);
+    assert.match(home, /portfolioIssueBtn/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
@@ -906,6 +915,14 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     assert.equal(monBadgeRes.status, 200);
     assert.match(await monBadgeRes.text(), /<svg/);
 
+    const monIssue = await (await fetch(`${base}/api/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ manifestPath: res.monitorPath, targetTool: "cursor", lang: "en", dryRun: true })
+    })).json();
+    assert.equal(monIssue.dryRun, true);
+    assert.match(monIssue.title ?? "", /ProofRun/);
+
     const home = await (await fetch(`${base}/`)).text();
     assert.match(home, /monitorHtmlLink/);
     assert.match(home, /monitorCardLink/);
@@ -913,6 +930,7 @@ test("proofrun ui POST /api/monitor runs SLA monitor check and returns sla summa
     assert.match(home, /monitorSarifLink/);
     assert.match(home, /monitorVerifyBtn/);
     assert.match(home, /monitorBadgeLink/);
+    assert.match(home, /monitorIssueBtn/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
