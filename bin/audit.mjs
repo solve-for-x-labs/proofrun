@@ -973,7 +973,7 @@ render();
 `;
 }
 
-export async function runSiteAudit({
+async function runSiteAuditAttempt({
   afterUrl,
   beforeUrl = null,
   routes = null,
@@ -1499,5 +1499,67 @@ export async function runSiteAudit({
     ...(notification ? { notification } : {}),
     prMarkdownKo,
     prMarkdownEn
+  };
+}
+
+export async function runSiteAudit(options = {}) {
+  const effectiveRetries = Math.max(0, Math.min(5, Math.floor(Number(options.retries ?? 0) || 0)));
+  const effectiveDelayMs = Math.max(0, Number(options.retryDelayMs ?? 250) || 0);
+  const webhookUrl = options.webhookUrl ?? null;
+  const notifyOn = options.notifyOn ?? "fail";
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const lang = options.lang ?? "ko";
+
+  let result = null;
+  let lastError = null;
+  let attempts = 0;
+  for (let attempt = 1; attempt <= 1 + effectiveRetries; attempt += 1) {
+    attempts = attempt;
+    try {
+      result = await runSiteAuditAttempt({
+        ...options,
+        webhookUrl: null,
+        notifyOn: "never"
+      });
+      lastError = null;
+      if (result.verdict === "PASS") break;
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt <= effectiveRetries && effectiveDelayMs > 0) {
+      await new Promise((r) => setTimeout(r, effectiveDelayMs));
+    }
+  }
+  if (!result) throw lastError;
+
+  const flakyRecovered = attempts > 1 && result.verdict === "PASS";
+  if (attempts > 1) {
+    result.manifest = {
+      ...result.manifest,
+      attempts,
+      flakyRecovered
+    };
+    await writeFile(result.auditPath, json(result.manifest), "utf8");
+  }
+
+  let notification = null;
+  if (webhookUrl) {
+    try {
+      notification = await sendWebhookNotification(result.manifest, {
+        webhookUrl,
+        notifyOn,
+        lang,
+        fetchImpl
+      });
+    } catch (err) {
+      notification = { sent: false, skipped: false, error: err?.message ?? String(err) };
+    }
+  }
+
+  return {
+    ...result,
+    attempts,
+    flakyRecovered,
+    ...(notification ? { notification } : {})
   };
 }
