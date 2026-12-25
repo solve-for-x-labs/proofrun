@@ -217,6 +217,9 @@ outputs:
   receipt-path:
     description: "Absolute path to tamper-evident SHA-256 signoff.json in audit mode when receipt is true."
     value: ${{ steps.compare.outputs.receipt-path }}
+  signoff-cert-path:
+    description: "Absolute path to print-ready signoff.html certificate in audit or monitor mode when receipt is true."
+    value: ${{ steps.compare.outputs.signoff-cert-path }}
   monitor-path:
     description: "Absolute path to monitor.json in monitor mode."
     value: ${{ steps.compare.outputs.monitor-path }}
@@ -464,8 +467,9 @@ runs:
         scorecard_path=""
         sarif_path=""
         receipt_path=""
+        signoff_cert_path=""
         if [[ -f "$manifest_json" ]]; then
-          IFS='|' read -r verdict health_score grade sla_percent monitor_summary audit_path scorecard_path sarif_path receipt_path < <(MANIFEST_JSON="$manifest_json" node -e '
+          IFS='|' read -r verdict health_score grade sla_percent monitor_summary audit_path scorecard_path sarif_path receipt_path signoff_cert_path < <(MANIFEST_JSON="$manifest_json" node -e '
             const fs = require("node:fs");
             const clean = (val) => String(val ?? "").replace(/[\r\n\t|]/g, "");
             const data = JSON.parse(fs.readFileSync(process.env.MANIFEST_JSON, "utf8"));
@@ -480,12 +484,13 @@ runs:
               const sp = clean(data.latest?.scorecardPath || "");
               const sr = clean(data.latest?.sarifPath || "");
               const rc = clean(data.latest?.receiptPath || "");
-              process.stdout.write([v, s, g, sla, `ProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})`, ap, sp, sr, rc].join("|") + "\n");
+              const sc = clean(data.latest?.signoffHtmlPath || "");
+              process.stdout.write([v, s, g, sla, `ProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})`, ap, sp, sr, rc, sc].join("|") + "\n");
             } else {
               const v = clean(data.verdict || "FAIL");
               const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
               const g = clean(data.grade || "");
-              process.stdout.write([v, s, g, "", "", "", "", "", ""].join("|") + "\n");
+              process.stdout.write([v, s, g, "", "", "", "", "", "", ""].join("|") + "\n");
             }
           ')
         elif [[ "$run_exit" -eq 0 ]]; then
@@ -504,6 +509,7 @@ runs:
             echo "sarif-path=${sarif_path:-${out_dir}/results.sarif}"
             echo "qa-card-path=${out_dir}/qa-card.svg"
             echo "receipt-path=${receipt_path:-${out_dir}/signoff.json}"
+            echo "signoff-cert-path=${signoff_cert_path:-${out_dir}/signoff.html}"
             echo "monitor-path=${out_dir}/monitor.json"
             echo "sla-percent=${sla_percent}"
             echo "pr-comment-path=${pr_comment_md}"

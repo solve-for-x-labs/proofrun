@@ -153,7 +153,7 @@ test("GitHub Composite Action (action.yml) satisfies contract, security, docs, a
   for (const envKey of ["INPUT_SARIF:", "INPUT_RECEIPT:", "INPUT_BRAND:", "INPUT_CLIENT:", "INPUT_BASELINE_AUDIT:", "INPUT_MAX_SCORE_DROP:", "INPUT_STICKY:", "INPUT_STORAGE_STATE:"]) {
     assert.ok(actionYaml.includes(envKey), `action.yml missing env mapping ${envKey}`);
   }
-  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:", "monitor-path:", "sla-percent:"]) {
+  for (const output of ["verdict:", "compare-path:", "report-path:", "pr-comment-path:", "sarif-path:", "qa-card-path:", "receipt-path:", "signoff-cert-path:", "monitor-path:", "sla-percent:"]) {
     assert.ok(actionYaml.includes(output), `action.yml missing output ${output}`);
   }
 
@@ -424,6 +424,7 @@ if (argv[0] === "audit") {
     assert.match(outputs, /^sarif-path=.*results\.sarif$/m);
     assert.match(outputs, /^qa-card-path=.*qa-card\.svg$/m);
     assert.match(outputs, /^receipt-path=.*signoff\.json$/m);
+    assert.match(outputs, /^signoff-cert-path=.*signoff\.html$/m);
 
     const summaryMd = await readFile(ghSummary, "utf8");
     assert.match(summaryMd, /ProofRun Site Audit/);
@@ -468,7 +469,8 @@ writeFileSync(join(outDir, "monitor.json"), JSON.stringify({
     auditPath: join(outDir, "runs", "run-1", "audit.json"),
     scorecardPath: join(outDir, "runs", "run-1", "scorecard.html"),
     sarifPath: join(outDir, "runs", "run-1", "results.sarif"),
-    receiptPath: join(outDir, "runs", "run-1", "signoff.json")
+    receiptPath: join(outDir, "runs", "run-1", "signoff.json"),
+    signoffHtmlPath: join(outDir, "runs", "run-1", "signoff.html")
   }
 }));
 writeFileSync(join(outDir, "monitor.html"), "<html>monitor</html>");
@@ -516,6 +518,7 @@ process.exit(0);
     assert.match(outputs, new RegExp(`^scorecard-path=.*runs/run-1/scorecard\\.html$`, "m"));
     assert.match(outputs, new RegExp(`^sarif-path=.*runs/run-1/results\\.sarif$`, "m"));
     assert.match(outputs, new RegExp(`^receipt-path=.*runs/run-1/signoff\\.json$`, "m"));
+    assert.match(outputs, new RegExp(`^signoff-cert-path=.*runs/run-1/signoff\\.html$`, "m"));
     assert.match(outputs, new RegExp(`^report-path=${resolve(outDir, "monitor.html").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
 
     const summaryMd = await readFile(ghSummary, "utf8");
