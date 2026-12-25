@@ -106,6 +106,7 @@ export async function runDoctor({
         viewportCount > 0 ? (isKo ? `뷰포트 ${viewportCount}개` : `${viewportCount} viewports`) : null,
         webhookFormat ? `webhook:${webhookFormat}` : null,
         storageStateToken,
+        typeof loaded.config.retries === "number" ? `retries:${loaded.config.retries}` : null,
         loaded.config.sarif ? "sarif" : null,
         loaded.config.receipt ? "receipt" : null
       ].filter(Boolean);
@@ -175,8 +176,8 @@ export async function runDoctor({
       id: "core-zero-dep",
       status: nodeOk ? "PASS" : "FAIL",
       detail: isKo
-        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
-        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
       remedy: null
     },
     configCheck,

@@ -150,6 +150,8 @@ test("runDoctor validates configured storageState without leaking secrets and wa
     const core = okReport.checks.find((c) => c.id === "core-zero-dep");
     assert.match(core?.detail ?? "", /\bmonitor\b/);
     assert.match(core?.detail ?? "", /\bcheck\b/);
+    assert.match(core?.detail ?? "", /\bissue\b/);
+    assert.match(core?.detail ?? "", /\bauth\b/);
 
     await rm(join(dir, "auth.json"));
     const missingReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });

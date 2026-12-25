@@ -99,11 +99,15 @@ test("setupAiIntegrations rules document --viewports, proofrun_portfolio, and pr
     assert.match(mdc, /proofrun_check/);
     assert.match(mdc, /proofrun_fix_prompt/);
     assert.match(mdc, /proofrun_monitor/);
+    assert.match(mdc, /proofrun_issue/);
+    assert.match(mdc, /proofrun auth/);
     assert.match(claudeMd, /proofrun_verify_receipt/);
     assert.match(claudeMd, /proofrun_doctor/);
     assert.match(claudeMd, /proofrun_check/);
     assert.match(claudeMd, /proofrun_fix_prompt/);
     assert.match(claudeMd, /proofrun_monitor/);
+    assert.match(claudeMd, /proofrun_issue/);
+    assert.match(claudeMd, /proofrun auth/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
