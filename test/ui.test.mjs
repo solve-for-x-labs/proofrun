@@ -799,7 +799,12 @@ test("proofrun ui POST /api/portfolio aggregates runs with proofrun.config.json 
     assert.match(home, /portfolioVerifyBtn/);
     assert.match(home, /portfolioBadgeLink/);
     assert.match(home, /portfolioIssueBtn/);
+    assert.match(home, /portfolioCsvLink/);
     assert.match(home, /portfolioJsonLink/);
+
+    const portCsvRes = await fetch(`${base}/api/portfolio/latest/export.csv`);
+    assert.equal(portCsvRes.status, 200);
+    assert.match(await portCsvRes.text(), /proofrun-portfolio-rollup/);
 
     const portJsonRes = await fetch(`${base}/api/portfolio/latest/export.json`);
     assert.equal(portJsonRes.status, 200);
