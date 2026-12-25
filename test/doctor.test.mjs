@@ -138,12 +138,15 @@ test("runDoctor validates configured storageState without leaking secrets and wa
     }), "utf8");
     await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
       url: "https://app.local",
-      storageState: "auth.json"
+      storageState: "auth.json",
+      retries: 2
     }), "utf8");
 
     const okReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
     const cfgOk = okReport.checks.find((c) => c.id === "config");
     assert.equal(cfgOk?.status, "PASS");
+    assert.equal(cfgOk?.gates?.retries, 2);
+    assert.match(cfgOk?.detail ?? "", /retries:2/);
     assert.match(cfgOk?.detail ?? "", /storageState:1c\/1o/);
     assert.doesNotMatch(cfgOk?.detail ?? "", /SECRET_DOCTOR_COOKIE/);
     assert.doesNotMatch(cfgOk?.detail ?? "", /SECRET_DOCTOR_JWT/);

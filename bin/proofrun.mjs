@@ -613,7 +613,8 @@ async function main(argv) {
     const deltaNote = result.manifest.scoreComparison
       ? ` (${result.manifest.scoreComparison.overallDelta >= 0 ? "+" : ""}${result.manifest.scoreComparison.overallDelta} vs ${result.manifest.scoreComparison.baselineScore})`
       : "";
-    process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}${deltaNote}): ${result.manifest.routes.length} routes\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n${result.sarifPath ? `SARIF: ${result.sarifPath}\n` : ""}${result.receiptPath ? `Receipt: ${result.receiptPath}\n` : ""}`);
+    const recoveryNote = result.flakyRecovered ? ` [recovered on attempt ${result.attempts}]` : "";
+    process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}${deltaNote}): ${result.manifest.routes.length} routes${recoveryNote}\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n${result.sarifPath ? `SARIF: ${result.sarifPath}\n` : ""}${result.receiptPath ? `Receipt: ${result.receiptPath}\n` : ""}${result.signoffHtmlPath ? `Sign-Off Cert: ${result.signoffHtmlPath}\n` : ""}`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;
   }

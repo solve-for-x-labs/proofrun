@@ -125,6 +125,7 @@ export async function runDoctor({
           gates: {
             ...(typeof loaded.config.minScore === "number" ? { minScore: loaded.config.minScore } : {}),
             ...(typeof loaded.config.maxScoreDrop === "number" ? { maxScoreDrop: loaded.config.maxScoreDrop } : {}),
+            ...(typeof loaded.config.retries === "number" ? { retries: loaded.config.retries } : {}),
             ...(loaded.config.sarif ? { sarif: true } : {}),
             ...(loaded.config.receipt ? { receipt: true } : {})
           }

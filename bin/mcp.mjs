@@ -632,6 +632,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       ...(result.notification ? { notification: result.notification } : {}),
       ...(result.sarifPath ? { sarifPath: result.sarifPath } : {}),
       ...(result.receiptPath ? { receiptPath: result.receiptPath } : {}),
+      ...(result.signoffHtmlPath ? { signoffHtmlPath: result.signoffHtmlPath } : {}),
       prPath: result.prPath,
       fixPrompt: result.manifest.fixPrompt?.en ?? null,
       routes: result.manifest.routes.map((r) => ({
