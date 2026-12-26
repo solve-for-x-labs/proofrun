@@ -166,6 +166,15 @@ export function validateProofRunConfig(raw) {
     out.viewports = surfaces.map((s) => `${s.id}:${s.viewport.width}x${s.viewport.height}`);
   }
   if (raw.freezeAnimations !== undefined) out.freezeAnimations = Boolean(raw.freezeAnimations);
+  if (raw.checkKeyboard !== undefined) out.checkKeyboard = Boolean(raw.checkKeyboard);
+  if (raw.baselineTag !== undefined && raw.baselineTag !== null && String(raw.baselineTag).trim() !== "") {
+    const tag = String(raw.baselineTag).trim();
+    if (!/^[a-zA-Z0-9._-]+$/.test(tag)) {
+      throw new Error("proofrun.config.json: `baselineTag` must match ^[a-zA-Z0-9._-]+$.");
+    }
+    out.baselineTag = tag;
+  }
+  if (raw.publishBaseline !== undefined) out.publishBaseline = Boolean(raw.publishBaseline);
   if (raw.ignoreAntialiasing !== undefined) out.ignoreAntialiasing = Boolean(raw.ignoreAntialiasing);
   if (raw.maxDiffRatio !== undefined && raw.maxDiffRatio !== null) {
     const n = Number(raw.maxDiffRatio);

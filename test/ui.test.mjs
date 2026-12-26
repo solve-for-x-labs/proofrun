@@ -1319,3 +1319,33 @@ test("proofrun ui POST /api/audit forwards retries from proofrun.config.json and
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("Local Studio and proofrun.config.json wire checkKeyboard toggle and baselineTag validation", async () => {
+  const { validateProofRunConfig } = await import("../bin/config.mjs");
+  const cfg = validateProofRunConfig({
+    url: "https://example.com/",
+    checkKeyboard: true,
+    baselineTag: "proofrun-baseline",
+    publishBaseline: false
+  });
+  assert.equal(cfg.checkKeyboard, true);
+  assert.equal(cfg.baselineTag, "proofrun-baseline");
+  assert.equal(cfg.publishBaseline, false);
+  assert.throws(
+    () => validateProofRunConfig({ baselineTag: "bad tag!" }),
+    /baselineTag/
+  );
+
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-kb-"));
+  const studio = await createUiServer({ port: 0, repo: repoDir });
+  try {
+    const htmlRes = await fetch(`http://127.0.0.1:${studio.port}/`);
+    assert.equal(htmlRes.status, 200);
+    const html = await htmlRes.text();
+    assert.match(html, /id="keyboardOpt"/);
+    assert.match(html, /checkKeyboard:/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

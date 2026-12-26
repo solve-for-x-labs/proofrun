@@ -201,6 +201,8 @@ export const MCP_TOOLS = Object.freeze([
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
+        checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
+        baselineTag: { type: "string", description: "Optional GitHub Release tag (e.g. 'proofrun-baseline') for zero-SaaS baseline audit lookup" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
     }
@@ -594,6 +596,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : (config.maxRoutes ?? 5),
       minScore: typeof args.minScore === "number" ? args.minScore : (config.minScore ?? null),
       baselineAudit: args.baselineAudit ?? config.baselineAudit ?? null,
+      baselineTag: args.baselineTag ?? config.baselineTag ?? null,
       maxScoreDrop: typeof args.maxScoreDrop === "number" ? args.maxScoreDrop : (config.maxScoreDrop ?? null),
       retries: typeof args.retries === "number" ? args.retries : (config.retries ?? 0),
       sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(config.sarif),
