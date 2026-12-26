@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.1 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.1) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.1.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.1.0) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -28,7 +28,7 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 
 1. **Chrome Extension (MV3) — 1-Click Live QA on Any Tab** (`extension/`):
    - Load `extension/` unpacked in `chrome://extensions` (or run `npm run build:extension` for the Chrome Web Store `.zip`).
-   - Click the ProofRun toolbar icon on any **Lovable, v0, Bolt, localhost, or logged-in SaaS** tab to open the persistent Side Panel, drop live numbered `#1–#N` defect pins directly on the page, run opt-in read-only **Supabase RLS / `/.env` / `/.git` / source-map security probes**, copy a 1-click AI Fix Prompt (with exact `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` SQL), and export a **1200×630 QA Card PNG** or **SHA-256 Sign-Off Certificate** — 100% local, zero install warnings, zero telemetry ([Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
+   - Click the ProofRun toolbar icon on any **Lovable, v0, Bolt, localhost, or logged-in SaaS** tab to open the persistent Side Panel, drop live numbered `#1–#N` defect pins directly on the page, switch to **Record Flow** for point-and-click no-code user journey recording (auto-redacting passwords, surviving Tailwind rewrites, and exporting clean **Playwright `.spec.ts`** in 1 click), run opt-in read-only **Supabase RLS / `/.env` / `/.git` / source-map security probes**, copy a 1-click AI Fix Prompt (with exact `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` SQL), and export a **1200×630 QA Card PNG** or **SHA-256 Sign-Off Certificate** — 100% local, zero install warnings, zero telemetry ([Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
 2. **Browser-only Web Studio (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
    - Drop any 2 screenshots (**Before / After**) or any PBP v1 manifest (`compare.json`, `audit.json`, `portfolio.json`, `monitor.json`, or `signoff.json`) — computed 100% locally in Canvas & Web Crypto, zero server uploads.
    - Click **Try Bug Audit Demo** (`62/100 Grade C`), **Try Agency Portfolio** (`96/100 Grade A` 3-client rollup), or **Try SHA-256 Verify** (sign + simulate 1-point tampering in real time with Web Crypto) and download a **Print/PDF Sign-Off Certificate**.

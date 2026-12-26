@@ -1,6 +1,6 @@
 {
   "name": "@solve-for-x-labs/proofrun",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "publishConfig": {
     "access": "public"
   },
@@ -103,6 +103,7 @@
     "ui": "node bin/proofrun.mjs ui",
     "doctor": "node bin/proofrun.mjs doctor",
     "generate:extension-icons": "node scripts/generate-extension-icons.mjs",
+    "generate:cws-promo": "node scripts/generate-cws-promo.mjs",
     "build:extension": "node scripts/build-extension.mjs",
     "build:baseline": "node scripts/build-baseline.mjs",
     "journey:fixture": "node examples/journey-app/server.mjs",

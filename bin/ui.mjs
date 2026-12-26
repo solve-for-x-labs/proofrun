@@ -14,6 +14,7 @@ import { runDemo } from "./demo.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
+import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { createIssueFromManifest } from "./issue.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
@@ -3776,6 +3777,52 @@ export async function createUiServer({
             dryRun: Boolean(body.dryRun)
           });
           return sendJson(res, 200, created);
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/flow") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        const flowInput = body.flow ?? (typeof body.flowPath === "string" && body.flowPath.trim() ? resolve(absRepo, body.flowPath.trim()) : null);
+        if (!flowInput) {
+          return sendJson(res, 400, { error: "Provide `flow` JSON object or `flowPath`" });
+        }
+        const runId = makeRunId("flow");
+        const outDir = join(runsDir, runId);
+        try {
+          const result = await runFlowReplay(flowInput, {
+            baseUrl: body.baseUrl ?? body.url ?? null,
+            repo: absRepo,
+            outDir,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== false),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
+            colorScheme: body.colorScheme ?? projectCfg.colorScheme ?? null,
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
+            brand: body.brand ?? projectCfg.brand ?? null,
+            client: body.client ?? projectCfg.client ?? null,
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "ko")),
+            launcher,
+            fetchImpl
+          });
+          return sendJson(res, 200, {
+            runId,
+            verdict: result.verdict,
+            healthScore: result.healthScore,
+            grade: result.grade,
+            playwrightCode: result.playwrightCode,
+            reportPath: result.reportPath,
+            resultPath: result.resultPath,
+            ...(result.receiptPath ? { receiptPath: result.receiptPath, signoffHtmlPath: result.signoffHtmlPath } : {}),
+            manifest: result.manifest
+          });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
         }

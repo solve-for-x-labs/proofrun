@@ -352,6 +352,7 @@
           <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
           <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo">에이전시 포트폴리오 체험</button>
           <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo">SHA-256 검증 체험</button>
+          <button type="button" id="tryFlowDemoBtn" class="btn-outline" data-i18n="tryFlowDemo">Vibe 플로우 체험</button>
           <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
         </div>
         <div class="studio-group">
@@ -438,6 +439,8 @@ const COPY = {
     tryAuditDemo: "깨진 UI 진단 체험",
     tryPortfolioDemo: "에이전시 포트폴리오 체험",
     tryReceiptDemo: "SHA-256 검증 체험",
+    tryFlowDemo: "Vibe 플로우 체험",
+    copyPlaywright: "Playwright .spec.ts 복사",
     simulateTamper: "점수 +1 위변조 테스트",
     restoreAuthentic: "원본 영수증 복원",
     resetSample: "샘플 복원",
@@ -479,6 +482,8 @@ const COPY = {
     tryAuditDemo: "Try Bug Audit Demo",
     tryPortfolioDemo: "Try Agency Portfolio",
     tryReceiptDemo: "Try SHA-256 Verify",
+    tryFlowDemo: "Try Vibe Flow",
+    copyPlaywright: "Copy Playwright .spec.ts",
     simulateTamper: "Simulate +1 Score Tamper",
     restoreAuthentic: "Restore Authentic Receipt",
     resetSample: "Reset sample",
@@ -1209,6 +1214,7 @@ async function renderBundlePanel(bundle) {
   const isReceipt = bundle.kind === "proofrun-signoff-receipt";
   const isPortfolio = bundle.kind === "proofrun-portfolio-rollup";
   const isMonitor = bundle.kind === "proofrun-monitor-ledger";
+  const isFlow = bundle.kind === "proofrun-flow" || bundle.kind === "proofrun-flow-result";
   const isCompare = bundle.kind === "proofrun-visual-compare";
 
   const displayScore = typeof bundle.healthScore === "number"
@@ -1221,7 +1227,7 @@ async function renderBundlePanel(bundle) {
   const scorePart = typeof displayScore === "number" ? ` · ${displayScore}/100${displayGrade ? ` (${displayGrade})` : ""}` : "";
   const gaugeEl = document.getElementById("bundleGauge");
   if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(displayScore, displayVerdict);
-  const labelTarget = bundle.title || bundle.target || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
+  const labelTarget = bundle.flowName || bundle.name || bundle.title || bundle.target || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
   document.getElementById("bundleTitle").textContent = `${displayVerdict}${scorePart} — ${labelTarget}`;
   const brandMeta = bundle.branding?.brand ? [bundle.branding.brand, bundle.branding.client].filter(Boolean).join(" · ") : (bundle.brand || "");
   document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", brandMeta, (bundle.signedAt || bundle.capturedAt || bundle.generatedAt) ? String(bundle.signedAt || bundle.capturedAt || bundle.generatedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
@@ -1282,6 +1288,83 @@ async function renderBundlePanel(bundle) {
     }
     if (tamperRow.childNodes.length > 0) row.appendChild(tamperRow);
     box.appendChild(row);
+    return;
+  }
+
+  if (isFlow) {
+    const flowSteps = Array.isArray(bundle.steps)
+      ? bundle.steps
+      : (Array.isArray(bundle.surfaces?.[0]?.steps) ? bundle.surfaces[0].steps : []);
+    const passedCount = flowSteps.filter((s) => !s.status || s.status === "PASSED").length;
+    if (pillsEl) {
+      const p1 = document.createElement("span");
+      p1.className = `sev-badge ${displayVerdict === "PASS" ? "pass" : "blocker"}`;
+      p1.textContent = isKo ? `${passedCount}/${flowSteps.length} 단계 통과` : `${passedCount}/${flowSteps.length} steps passed`;
+      pillsEl.appendChild(p1);
+      const pwBtn = document.createElement("button");
+      pwBtn.type = "button";
+      pwBtn.id = "bundleCopyPlaywrightBtn";
+      pwBtn.className = "btn-outline";
+      pwBtn.textContent = COPY[lang].copyPlaywright;
+      pwBtn.addEventListener("click", async () => {
+        const lines = [
+          'import { test, expect } from "@playwright/test";',
+          "",
+          `test(${JSON.stringify(bundle.flowName || bundle.name || "Vibe Flow")}, async ({ page }) => {`,
+          ...(bundle.startUrl ? [`  await page.goto(${JSON.stringify(bundle.startUrl)});`] : [])
+        ];
+        for (const st of flowSteps) {
+          const loc = st.locator || {};
+          const expr = loc.testId
+            ? `page.getByTestId(${JSON.stringify(loc.testId)})`
+            : (loc.role && loc.name
+              ? `page.getByRole(${JSON.stringify(loc.role)}, { name: ${JSON.stringify(loc.name)} })`
+              : (loc.label
+                ? `page.getByLabel(${JSON.stringify(loc.label)})`
+                : (loc.text ? `page.getByText(${JSON.stringify(loc.text)})` : `page.locator(${JSON.stringify(loc.cssFallback || "body")})`)));
+          if (st.action === "click") lines.push(`  await ${expr}.click();`);
+          else if (st.action === "fill") lines.push(`  await ${expr}.fill(${st.redacted ? `process.env.${st.envVar || "PROOFRUN_SECRET_1"} ?? ""` : JSON.stringify(st.value || "")});`);
+          else if (st.action === "select") lines.push(`  await ${expr}.selectOption(${JSON.stringify(st.value || "")});`);
+          else if (st.action === "assert-text") lines.push(`  await expect(page.getByText(${JSON.stringify(st.text || "")})).toBeVisible();`);
+        }
+        lines.push("});", "");
+        const ok = await copyTextSafe(lines.join("\n"));
+        showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
+      });
+      pillsEl.appendChild(pwBtn);
+    }
+    flowSteps.forEach((st, idx) => {
+      const okStep = !st.status || st.status === "PASSED";
+      const row = document.createElement("div");
+      row.className = `issue-row ${okStep ? "" : "blocker"}`;
+      if (okStep) row.style.borderLeftColor = "var(--pass)";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const b1 = document.createElement("span");
+      b1.className = `sev-badge ${okStep ? "pass" : "blocker"}`;
+      b1.textContent = `#${idx + 1} ${st.action || "step"}`;
+      const strong = document.createElement("strong");
+      strong.textContent = st.label || st.action || `Step ${idx + 1}`;
+      top.append(b1, strong);
+      if (st.matchedBy) {
+        const mb = document.createElement("span");
+        mb.className = "sev-badge minor";
+        mb.textContent = st.matchedBy;
+        top.appendChild(mb);
+      }
+      if (st.redacted) {
+        const rd = document.createElement("span");
+        rd.className = "sev-badge major";
+        rd.textContent = isKo ? "비밀번호 마스킹" : "Redacted";
+        top.appendChild(rd);
+      }
+      const loc = st.locator || {};
+      const detailText = st.error || (loc.testId ? `testid="${loc.testId}"` : (loc.role && loc.name ? `role="${loc.role}" · "${loc.name}"` : (loc.label ? `label="${loc.label}"` : (st.text || st.url || ""))));
+      const code = document.createElement("code");
+      code.textContent = detailText || "checkpoint";
+      row.append(top, code);
+      box.appendChild(row);
+    });
     return;
   }
 
@@ -1550,6 +1633,32 @@ const DEMO_AGENCY_PORTFOLIO = {
   ]
 };
 
+const DEMO_VIBE_FLOW = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-flow-result",
+  flowName: "Lovable Trial Signup & Checkout (Vibe Flow)",
+  startUrl: "https://app.acme.example/",
+  verdict: "PASS",
+  healthScore: 100,
+  grade: "A",
+  branding: { brand: "ProofRun", client: "Acme Vibe SaaS" },
+  capturedAt: "2026-12-26T16:50:00.000Z",
+  surfaces: [
+    {
+      id: "desktop",
+      ok: true,
+      steps: [
+        { id: "step-1", index: 1, action: "click", label: "Click Start Free Trial", matchedBy: "role-name", status: "PASSED", locator: { role: "button", name: "Start Free Trial" } },
+        { id: "step-2", index: 2, action: "fill", label: "Enter Work Email", matchedBy: "label", status: "PASSED", locator: { label: "Work Email" }, value: "founder@acme.example" },
+        { id: "step-3", index: 3, action: "fill", label: "Enter Password (Redacted)", matchedBy: "label", status: "PASSED", redacted: true, envVar: "PROOFRUN_SECRET_1", locator: { label: "Password" } },
+        { id: "step-4", index: 4, action: "click", label: "Submit Checkout", matchedBy: "testid", status: "PASSED", locator: { testId: "complete-signup" } },
+        { id: "step-5", index: 5, action: "assert-text", label: "Verify Order Confirmed Banner", matchedBy: "text", status: "PASSED", text: "Order Confirmed" }
+      ]
+    }
+  ]
+};
+
 document.getElementById("tryAuditDemoBtn").addEventListener("click", async () => {
   authenticReceiptBackup = null;
   await renderBundlePanel(DEMO_BROKEN_AUDIT);
@@ -1570,6 +1679,11 @@ document.getElementById("tryReceiptDemoBtn").addEventListener("click", async () 
     branding: { brand: "Solve for X", client: "Acme Checkout" }
   });
   await renderBundlePanel(signed);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+document.getElementById("tryFlowDemoBtn").addEventListener("click", async () => {
+  authenticReceiptBackup = null;
+  await renderBundlePanel(DEMO_VIBE_FLOW);
   document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0
+
+- **Point-and-Click No-Code Vibe Flow Recorder & Resilient Replay (`bin/flow.mjs`, `extension/`, `PR #172`, `#173`)**:
+  - **Chrome Extension `Record Flow` Tab**: Click through any user journey (Login, Pricing, Checkout) to capture clicks, inputs, selects, and assertions using 6-tier resilient semantic locators (`data-testid` → ARIA `role`+`name` → `<label>` → `placeholder` → visible text → `cssFallback`) that survive Tailwind and DOM rewrites from Lovable, v0, Bolt, Cursor, and Claude Code. Passwords, card numbers, OTPs, and tokens are auto-redacted (`$PROOFRUN_SECRET_N`) and never persisted.
+  - **Live Semantic Replay & 1-Click Playwright `.spec.ts` Graduation**: Replay recorded flows visibly on the active tab, run them headless across Desktop & Mobile via `proofrun flow <flow.json>`, `proofrun_flow` MCP (16th stdio tool), Local Studio `POST /api/flow`, or GitHub Action `mode: flow` (`flow-file`), and export clean idiomatic Playwright TypeScript (`getByRole` / `getByLabel` / `getByTestId`) in one click.
+  - **Web Studio Vibe Flow Viewer & Chrome Web Store Promo Kit (`docs/index.html`, `scripts/generate-cws-promo.mjs`)**: Drop any `proofrun-flow` or `proofrun-flow-result` JSON into the browser Web Studio (or click **Try Vibe Flow**) to inspect step timelines and copy Playwright `.spec.ts` with zero install; includes ready-to-upload `440×280` and `1400×560` Chrome Web Store promo tiles.
+
 ## 3.0.1
 
 - **Fix Keyboard Audit Scroll Restoration (`bin/compare.mjs`)**: `runKeyboardFocusAudit()` now captures `window.scrollX`/`scrollY` before Tab traversal and restores scroll position, blurs focus, and awaits animation-frame paint in `finally`, preventing false blank mobile screenshots when `--check-keyboard` tabs down to below-the-fold footer links.
