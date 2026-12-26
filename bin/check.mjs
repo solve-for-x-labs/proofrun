@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
-import { applyStorageState, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
+import { applyStorageState, classifyClientSecrets, classifyInsecureForms, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -63,6 +63,8 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
   let brokenImages = 0;
   let overflowPx = 0;
   let keyboardTraps = [];
+  let leakedSecrets = [];
+  let insecureForms = [];
 
   try {
     const response = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
@@ -75,17 +77,102 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
     title = await page.title();
     finalUrl = page.url();
     if (typeof page.evaluate === "function") {
-      const domStats = await page.evaluate(() => {
+      const domStats = await page.evaluate(async () => {
         const imgs = [...document.querySelectorAll("img")];
         const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
         const overflow = Math.max(0, Math.round((document.documentElement?.scrollWidth ?? 0) - window.innerWidth));
-        return { broken, overflow };
-      }).catch(() => ({ broken: 0, overflow: 0 }));
+        const secretPattern = /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/;
+        const clientSecretInputs = [];
+        try {
+          let scIdx = 0;
+          const sameOriginScripts = [];
+          for (const scriptEl of document.querySelectorAll("script")) {
+            const srcAttr = scriptEl.getAttribute("src");
+            if (srcAttr) {
+              try {
+                const resolved = new URL(srcAttr, window.location.href);
+                if (resolved.origin === window.location.origin) {
+                  sameOriginScripts.push({ href: resolved.href, path: resolved.pathname });
+                }
+              } catch {}
+              continue;
+            }
+            const txt = String(scriptEl.textContent || "");
+            if (!txt.trim()) continue;
+            const label = scriptEl.id ? `script#${scriptEl.id}` : `inline-script[${scIdx}]`;
+            scIdx += 1;
+            clientSecretInputs.push({ source: label, text: txt.slice(0, 65536) });
+            if (clientSecretInputs.length >= 24) break;
+          }
+          for (const ext of sameOriginScripts.slice(0, 8)) {
+            try {
+              const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+              const timer = ctrl ? setTimeout(() => ctrl.abort(), 400) : null;
+              const res = await fetch(ext.href, {
+                credentials: "same-origin",
+                cache: "force-cache",
+                ...(ctrl ? { signal: ctrl.signal } : {})
+              });
+              if (timer) clearTimeout(timer);
+              if (res && res.ok) {
+                const bundleText = await res.text();
+                if (bundleText && secretPattern.test(bundleText)) {
+                  clientSecretInputs.push({ source: `script:${ext.path}`, text: bundleText.slice(0, 524288) });
+                }
+              }
+            } catch {}
+          }
+          for (const metaEl of document.querySelectorAll("meta[content]")) {
+            const c = String(metaEl.getAttribute("content") || "");
+            if (c.length >= 20 && secretPattern.test(c)) {
+              const name = metaEl.getAttribute("name") || metaEl.getAttribute("property") || "meta";
+              clientSecretInputs.push({ source: `meta[${name}]`, text: c.slice(0, 4096) });
+            }
+          }
+          const bodySnippet = String(document.body?.innerText || "");
+          if (bodySnippet && secretPattern.test(bodySnippet)) {
+            clientSecretInputs.push({ source: "dom-text", text: bodySnippet.slice(0, 65536) });
+          }
+        } catch {}
+
+        const insecureFormCandidates = [];
+        try {
+          for (const formEl of document.querySelectorAll("form[action]")) {
+            const rawAction = String(formEl.getAttribute("action") || "").trim();
+            if (!/^http:\/\//i.test(rawAction)) continue;
+            const hasSensitiveField = Boolean(formEl.querySelector('input[type="password"], input[type="email"], input[name*="pass" i], input[name*="card" i], input[name*="token" i]'));
+            const idPart = formEl.id ? `#${formEl.id}` : "";
+            const clsPart = typeof formEl.className === "string" && formEl.className.trim()
+              ? `.${formEl.className.trim().split(/\s+/).slice(0, 2).join(".")}`
+              : "";
+            insecureFormCandidates.push({
+              selector: `form${idPart}${clsPart}`,
+              action: rawAction,
+              hasSensitiveField
+            });
+            if (insecureFormCandidates.length >= 10) break;
+          }
+        } catch {}
+
+        return { broken, overflow, clientSecretInputs, insecureFormCandidates };
+      }).catch(() => ({ broken: 0, overflow: 0, clientSecretInputs: [], insecureFormCandidates: [] }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
       } else if (domStats && typeof domStats === "object") {
         brokenImages = Number(domStats.broken ?? 0);
         overflowPx = Number(domStats.overflow ?? 0);
+        leakedSecrets = classifyClientSecrets(Array.isArray(domStats.clientSecretInputs) ? domStats.clientSecretInputs : []);
+        insecureForms = classifyInsecureForms({
+          pageUrl: finalUrl || url,
+          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : []
+        });
+        if (leakedSecrets.length > 0 && status === "PASSED") {
+          status = "FAILED";
+          error = `Exposed client secret detected (${leakedSecrets[0].provider} in ${leakedSecrets[0].source})`;
+        } else if (insecureForms.length > 0 && status === "PASSED") {
+          status = "FAILED";
+          error = `Insecure HTTP form action detected (${insecureForms[0].selector} posts over ${insecureForms[0].action})`;
+        }
       }
     }
     if (checkKeyboard && status === "PASSED") {
@@ -139,6 +226,10 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
       overflowPx,
       keyboardTrapCount: keyboardTraps.length,
       ...(keyboardTraps.length > 0 ? { keyboardTraps } : {}),
+      leakedSecretCount: leakedSecrets.length,
+      ...(leakedSecrets.length > 0 ? { leakedSecrets } : {}),
+      insecureFormCount: insecureForms.length,
+      ...(insecureForms.length > 0 ? { insecureForms } : {}),
       screenshot: `screens/${filename}`,
       screenshotSha256: sha(pngBytes),
       domSha256: sha(dom),

@@ -307,3 +307,106 @@ test("runUrlCheck supports checkKeyboard to catch Tab focus traps via live Chrom
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test("runUrlCheck fails closed on leaked client secrets via live Chrome CDP", async (t) => {
+  const { findSystemBrowser } = await import("../bin/cdp.mjs");
+  const browserPath = await findSystemBrowser();
+  if (!browserPath) {
+    t.skip("No Chrome/Chromium available for live CDP check security test");
+    return;
+  }
+  const { createServer } = await import("node:http");
+  const fakeStripeKey = ["sk", "live", "51AbCdEfGhIjKlMnOpQrStUvWxYz123456"].join("_");
+  const srv = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Security Check</title></head><body><main><h1>Checkout</h1><p>Ready</p></main><script>window.__TEST_CFG__ = { stripeKey: "${fakeStripeKey}" };</script></body></html>`);
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-sec-"));
+  try {
+    const res = await runUrlCheck(`http://127.0.0.1:${port}/`, {
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      waitMs: 50,
+      lang: "en"
+    });
+    assert.equal(res.verdict, "FAIL");
+    const desktop = res.manifest.steps?.[0];
+    assert.ok((desktop?.leakedSecretCount ?? 0) >= 1, "expected leakedSecretCount >= 1");
+    assert.ok((res.counts?.leakedSecrets ?? 0) >= 1, "expected counts.leakedSecrets >= 1");
+    const summaryMd = await readFile(res.summaryPath, "utf8");
+    assert.match(summaryMd, /client secret|API key/i);
+    const reportHtml = await readFile(res.reportPath, "utf8");
+    assert.match(reportHtml, /leaked-secret/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test("runUrlCheck fails closed on insecure HTTP forms on HTTPS pages", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-form-"));
+  try {
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          async newPage() {
+            return {
+              on() {},
+              async goto() { return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "HTTPS Checkout"; },
+              url() { return "https://app.local/checkout"; },
+              async evaluate() {
+                return {
+                  broken: 0,
+                  overflow: 0,
+                  clientSecretInputs: [],
+                  insecureFormCandidates: [
+                    { selector: "form#pay-form", action: "http://insecure-gateway.example.com/charge", hasSensitiveField: true }
+                  ]
+                };
+              },
+              async screenshot({ path }) {
+                const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+                const rgba = new Uint8Array(24 * 16 * 4);
+                for (let i = 0; i < rgba.length; i += 4) {
+                  rgba[i] = (i / 4) % 2 === 0 ? 40 : 210;
+                  rgba[i + 1] = 110;
+                  rgba[i + 2] = 180;
+                  rgba[i + 3] = 255;
+                }
+                const png = encodePngRgba(24, 16, rgba);
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runUrlCheck("https://app.local/checkout", {
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      waitMs: 0,
+      lang: "en",
+      launcher: fakeLauncher
+    });
+    assert.equal(res.verdict, "FAIL");
+    const desktop = res.manifest.steps?.[0];
+    assert.equal(desktop?.insecureFormCount, 1);
+    assert.equal(res.counts?.insecureForms, 1);
+    const summaryMd = await readFile(res.summaryPath, "utf8");
+    assert.match(summaryMd, /insecure HTTP form/i);
+    const reportHtml = await readFile(res.reportPath, "utf8");
+    assert.match(reportHtml, /insecure-form/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
