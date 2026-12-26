@@ -101,3 +101,24 @@ test("explainEvidenceModel translates step-level keyboardTrapCount from proofrun
   });
   assert.ok(findings.some((f) => f.id === "keyboard-trap"), JSON.stringify(findings));
 });
+
+test("explainEvidenceModel translates step-level leakedSecretCount and insecureFormCount from proofrun check", () => {
+  const findings = explainEvidenceModel({
+    steps: [
+      {
+        id: "01-desktop",
+        label: "Desktop",
+        status: "FAILED",
+        url: "https://app.example.com/",
+        leakedSecretCount: 1,
+        leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]", masked: "sk_live_...5678" }],
+        insecureFormCount: 1,
+        insecureForms: [{ selector: "form#checkout", action: "http://pay.example.com/submit", hasSensitiveField: true }]
+      }
+    ],
+    networkFailures: [],
+    consoleEvents: []
+  });
+  assert.ok(findings.some((f) => f.id === "leaked-secret"), JSON.stringify(findings));
+  assert.ok(findings.some((f) => f.id === "insecure-form"), JSON.stringify(findings));
+});

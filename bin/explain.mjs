@@ -709,18 +709,22 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
         : `mixed-content: ${step.domAudit.mixedContentCount} insecure HTTP resource(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
-    if (step.domAudit?.leakedSecretCount > 0) {
-      const first = step.domAudit.leakedSecrets?.[0];
+    const leakedSecretCount = Number(step.domAudit?.leakedSecretCount ?? step.leakedSecretCount ?? 0);
+    if (leakedSecretCount > 0) {
+      const leakedSecrets = step.domAudit?.leakedSecrets ?? step.leakedSecrets;
+      const first = leakedSecrets?.[0];
       const detail = first
         ? `leaked-secret: ${first.provider} in ${first.source} (${first.masked})`
-        : `leaked-secret: ${step.domAudit.leakedSecretCount} client secret(s) exposed on ${step.label}`;
+        : `leaked-secret: ${leakedSecretCount} client secret(s) exposed on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
-    if (step.domAudit?.insecureFormCount > 0) {
-      const first = step.domAudit.insecureForms?.[0];
+    const insecureFormCount = Number(step.domAudit?.insecureFormCount ?? step.insecureFormCount ?? 0);
+    if (insecureFormCount > 0) {
+      const insecureForms = step.domAudit?.insecureForms ?? step.insecureForms;
+      const first = insecureForms?.[0];
       const detail = first
         ? `insecure-form: ${first.selector} posts over plaintext ${first.action}`
-        : `insecure-form: ${step.domAudit.insecureFormCount} insecure HTTP form action(s) on ${step.label}`;
+        : `insecure-form: ${insecureFormCount} insecure HTTP form action(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {

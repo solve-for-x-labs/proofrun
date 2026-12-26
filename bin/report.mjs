@@ -116,7 +116,9 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     (c) => String(c?.type ?? "").toLowerCase() === "error" || String(c?.type ?? "").toLowerCase() === "pageerror"
   );
   const brokenImages = steps.reduce((sum, s) => sum + Number(s.brokenImages ?? 0), 0);
-  const keyboardTraps = steps.reduce((sum, s) => sum + Number(s.keyboardTrapCount ?? 0), 0);
+  const keyboardTraps = steps.reduce((sum, s) => sum + Number(s.keyboardTrapCount ?? s.domAudit?.keyboardTrapCount ?? 0), 0);
+  const leakedSecrets = steps.reduce((sum, s) => sum + Number(s.leakedSecretCount ?? s.domAudit?.leakedSecretCount ?? 0), 0);
+  const insecureForms = steps.reduce((sum, s) => sum + Number(s.insecureFormCount ?? s.domAudit?.insecureFormCount ?? 0), 0);
 
   const reasonsKo = [];
   const reasonsEn = [];
@@ -145,6 +147,14 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     reasonsKo.push(`키보드 Tab 포커스 트랩 ${keyboardTraps}건이 감지되었습니다.`);
     reasonsEn.push(`${keyboardTraps} keyboard focus trap(s) detected during Tab traversal.`);
   }
+  if (leakedSecrets > 0) {
+    reasonsKo.push(`클라이언트 번들/DOM에 노출된 시크릿 또는 API 키 ${leakedSecrets}건이 감지되었습니다.`);
+    reasonsEn.push(`${leakedSecrets} exposed client secret(s) or API key(s) detected in DOM/scripts.`);
+  }
+  if (insecureForms > 0) {
+    reasonsKo.push(`평문 HTTP 폼 전송(insecure HTTP form) ${insecureForms}건이 감지되었습니다.`);
+    reasonsEn.push(`${insecureForms} insecure HTTP form action(s) detected.`);
+  }
   if (networkFailures.length > 0) {
     reasonsKo.push(`네트워크 요청 실패 ${networkFailures.length}건이 발생했습니다.`);
     reasonsEn.push(`${networkFailures.length} network request failure(s) occurred.`);
@@ -160,6 +170,8 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     blankScreens.length > 0 ||
     missingMedia.length > 0 ||
     keyboardTraps > 0 ||
+    leakedSecrets > 0 ||
+    insecureForms > 0 ||
     (evidence?.status && evidence.status !== "PASSED")
   ) {
     level = "FAIL";
@@ -184,7 +196,13 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
   let headlineKo;
   let headlineEn;
   if (level === "FAIL") {
-    if (blankScreens.length > 0) {
+    if (leakedSecrets > 0) {
+      headlineKo = "노출된 시크릿 키가 감지됐어요";
+      headlineEn = "Exposed client secret detected";
+    } else if (insecureForms > 0) {
+      headlineKo = "비보안 HTTP 폼이 감지됐어요";
+      headlineEn = "Insecure HTTP form detected";
+    } else if (blankScreens.length > 0) {
       headlineKo = "빈 화면이 감지됐어요";
       headlineEn = "Blank screen detected";
     } else if (missingMedia.length > 0) {
@@ -225,6 +243,8 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
       blankScreens: blankScreens.length,
       brokenImages,
       keyboardTraps,
+      leakedSecrets,
+      insecureForms,
       networkFailures: networkFailures.length,
       consoleErrors: consoleErrors.length
     },
@@ -1048,8 +1068,18 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
       error: s.error ?? null,
       durationMs: s.durationMs ?? 0,
       brokenImages: Number(s.brokenImages ?? 0),
-      keyboardTrapCount: Number(s.keyboardTrapCount ?? 0),
-      keyboardTraps: Array.isArray(s.keyboardTraps) ? s.keyboardTraps : [],
+      keyboardTrapCount: Number(s.keyboardTrapCount ?? s.domAudit?.keyboardTrapCount ?? 0),
+      keyboardTraps: Array.isArray(s.keyboardTraps)
+        ? s.keyboardTraps
+        : (Array.isArray(s.domAudit?.keyboardTraps) ? s.domAudit.keyboardTraps : []),
+      leakedSecretCount: Number(s.leakedSecretCount ?? s.domAudit?.leakedSecretCount ?? 0),
+      leakedSecrets: Array.isArray(s.leakedSecrets)
+        ? s.leakedSecrets
+        : (Array.isArray(s.domAudit?.leakedSecrets) ? s.domAudit.leakedSecrets : []),
+      insecureFormCount: Number(s.insecureFormCount ?? s.domAudit?.insecureFormCount ?? 0),
+      insecureForms: Array.isArray(s.insecureForms)
+        ? s.insecureForms
+        : (Array.isArray(s.domAudit?.insecureForms) ? s.domAudit.insecureForms : []),
       media
     });
   }
