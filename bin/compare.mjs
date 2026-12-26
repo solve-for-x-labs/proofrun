@@ -340,6 +340,125 @@ export function classifySeoStructure({
   return issues;
 }
 
+export function maskLeakedSecret(token) {
+  const s = String(token ?? "").trim();
+  if (!s) return "****";
+  if (/^-----BEGIN\b/i.test(s)) return "[PEM-PRIVATE-KEY]";
+  if (s.length <= 10) return `${s.slice(0, 2)}****`;
+  const prefixMatch = /^(sk_live_|rk_live_|sk-ant-api03-|sk-proj-|sk-svcacct-|github_pat_|ghp_|xox[baprs]-|AKIA|eyJ)/.exec(s);
+  const prefix = prefixMatch ? prefixMatch[0] : s.slice(0, 4);
+  return `${prefix}****${s.slice(-4)}`;
+}
+
+function isLikelyPlaceholderSecret(token) {
+  const s = String(token ?? "");
+  if (/EXAMPLE|YOUR[_-]?KEY|REPLACE[_-]?ME|DUMMY|PLACEHOLDER|TEST[_-]?KEY/i.test(s)) return true;
+  if (/(.)\1{9,}/.test(s)) return true;
+  return false;
+}
+
+function decodeJwtPayloadSafe(jwt) {
+  try {
+    const parts = String(jwt ?? "").split(".");
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+    const decoded = Buffer.from(b64 + pad, "base64").toString("utf8");
+    const parsed = JSON.parse(decoded);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const CLIENT_SECRET_RULES = [
+  { provider: "stripe-live-secret", re: /\b[sr]k_live_[0-9A-Za-z]{16,}\b/g },
+  { provider: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/g },
+  { provider: "github-pat", re: /\b(?:ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{30,})\b/g },
+  { provider: "anthropic-api-key", re: /\bsk-ant-api03-[0-9A-Za-z_-]{20,}\b/g },
+  { provider: "openai-api-key", re: /\bsk-(?:proj|svcacct)-[0-9A-Za-z_-]{20,}\b/g },
+  { provider: "slack-token", re: /\bxox[baprs]-[0-9A-Za-z-]{16,}\b/g },
+  { provider: "private-key-pem", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g }
+];
+
+const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+
+export function classifyClientSecrets(sources = []) {
+  if (!Array.isArray(sources) || sources.length === 0) return [];
+  const findings = [];
+  const seen = new Set();
+
+  for (const entry of sources) {
+    const source = String(entry?.source || "inline-script").slice(0, 80);
+    const text = String(entry?.text ?? "");
+    if (!text) continue;
+
+    for (const rule of CLIENT_SECRET_RULES) {
+      rule.re.lastIndex = 0;
+      let match;
+      while ((match = rule.re.exec(text)) !== null) {
+        const raw = match[0];
+        if (rule.provider !== "private-key-pem" && isLikelyPlaceholderSecret(raw)) continue;
+        const masked = maskLeakedSecret(raw);
+        const key = `${rule.provider}|${masked}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({
+          provider: rule.provider,
+          source,
+          masked,
+          reason: "exposed-client-secret"
+        });
+        if (findings.length >= 8) return findings;
+      }
+    }
+
+    JWT_TOKEN_RE.lastIndex = 0;
+    let jwtMatch;
+    while ((jwtMatch = JWT_TOKEN_RE.exec(text)) !== null) {
+      const rawJwt = jwtMatch[0];
+      const payload = decodeJwtPayloadSafe(rawJwt);
+      if (String(payload?.role ?? "").toLowerCase() !== "service_role") continue;
+      const masked = maskLeakedSecret(rawJwt);
+      const key = `supabase-service-role-jwt|${masked}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      findings.push({
+        provider: "supabase-service-role-jwt",
+        source,
+        masked,
+        reason: "exposed-service-role-jwt"
+      });
+      if (findings.length >= 8) return findings;
+    }
+  }
+
+  return findings;
+}
+
+export function classifyInsecureForms({ pageUrl = "", forms = [], strict = false } = {}) {
+  const isHttpsPage = /^https:\/\//i.test(String(pageUrl || "").trim());
+  if (!isHttpsPage && !strict) return [];
+  const findings = [];
+  const seen = new Set();
+  for (const form of Array.isArray(forms) ? forms : []) {
+    const action = String(form?.action ?? "").trim();
+    if (!/^http:\/\//i.test(action) || isLocalhostUrl(action)) continue;
+    const selector = String(form?.selector || "form").slice(0, 120);
+    const key = `${selector}|${action}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    findings.push({
+      selector,
+      action: action.slice(0, 200),
+      hasSensitiveField: Boolean(form?.hasSensitiveField),
+      reason: "insecure-http-form-action"
+    });
+    if (findings.length >= 8) break;
+  }
+  return findings;
+}
+
 export function computeClsFromEntries(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   let maxSession = 0;
@@ -948,6 +1067,8 @@ export async function capturePageSurface(browser, {
     keyboardTrapCount: 0,
     heavyAssetCount: 0,
     mixedContentCount: 0,
+    leakedSecretCount: 0,
+    insecureFormCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -961,7 +1082,9 @@ export async function capturePageSurface(browser, {
     missingFocusOutlines: [],
     keyboardTraps: [],
     heavyAssets: [],
-    mixedContentItems: []
+    mixedContentItems: [],
+    leakedSecrets: [],
+    insecureForms: []
   };
 
   try {
@@ -1628,6 +1751,46 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
+        const clientSecretInputs = [];
+        try {
+          let scIdx = 0;
+          for (const scriptEl of document.querySelectorAll("script")) {
+            if (scriptEl.src) continue;
+            const txt = String(scriptEl.textContent || "");
+            if (!txt.trim()) continue;
+            const label = scriptEl.id ? `script#${scriptEl.id}` : `inline-script[${scIdx}]`;
+            scIdx += 1;
+            clientSecretInputs.push({ source: label, text: txt.slice(0, 65536) });
+            if (clientSecretInputs.length >= 24) break;
+          }
+          for (const metaEl of document.querySelectorAll("meta[content]")) {
+            const c = String(metaEl.getAttribute("content") || "");
+            if (c.length >= 20 && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(c)) {
+              const name = metaEl.getAttribute("name") || metaEl.getAttribute("property") || "meta";
+              clientSecretInputs.push({ source: `meta[${name}]`, text: c.slice(0, 4096) });
+            }
+          }
+          const bodySnippet = String(document.body?.innerText || "");
+          if (bodySnippet && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(bodySnippet)) {
+            clientSecretInputs.push({ source: "dom-text", text: bodySnippet.slice(0, 65536) });
+          }
+        } catch {}
+
+        const insecureFormCandidates = [];
+        try {
+          for (const formEl of document.querySelectorAll("form[action]")) {
+            const rawAction = String(formEl.getAttribute("action") || "").trim();
+            if (!/^http:\/\//i.test(rawAction)) continue;
+            const hasSensitiveField = Boolean(formEl.querySelector('input[type="password"], input[type="email"], input[name*="pass" i], input[name*="card" i], input[name*="token" i]'));
+            insecureFormCandidates.push({
+              selector: describeEl(formEl),
+              action: rawAction,
+              hasSensitiveField
+            });
+            if (insecureFormCandidates.length >= 10) break;
+          }
+        } catch {}
+
         let cls = 0;
         const clsSources = [];
         try {
@@ -1698,7 +1861,7 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls };
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, insecureFormCandidates };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -1715,7 +1878,9 @@ export async function capturePageSurface(browser, {
         missingFocusOutlines: [],
         pageMeta: null,
         resourceEntries: [],
-        domSubresourceUrls: []
+        domSubresourceUrls: [],
+        clientSecretInputs: [],
+        insecureFormCandidates: []
       }));
       if (typeof domStats === "number") {
         brokenImages = domStats;
@@ -1746,6 +1911,11 @@ export async function capturePageSurface(browser, {
           resourceUrls: resourceEntries.map((e) => e?.name),
           domSubresourceUrls: Array.isArray(domStats.domSubresourceUrls) ? domStats.domSubresourceUrls : []
         });
+        const leakedSecrets = classifyClientSecrets(Array.isArray(domStats.clientSecretInputs) ? domStats.clientSecretInputs : []);
+        const insecureForms = classifyInsecureForms({
+          pageUrl: finalUrl,
+          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : []
+        });
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -1761,6 +1931,8 @@ export async function capturePageSurface(browser, {
           keyboardTrapCount: 0,
           heavyAssetCount: heavyAssets.length,
           mixedContentCount: mixedContentItems.length,
+          leakedSecretCount: leakedSecrets.length,
+          insecureFormCount: insecureForms.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -1774,7 +1946,9 @@ export async function capturePageSurface(browser, {
           missingFocusOutlines,
           keyboardTraps: [],
           heavyAssets,
-          mixedContentItems
+          mixedContentItems,
+          leakedSecrets,
+          insecureForms
         };
       }
 
@@ -2171,6 +2345,26 @@ export function collectSurfaceIssues(after) {
       titleKo: `HTTPS 페이지 내 비보안 HTTP 리소스 ${mixedContentItems.length}개`,
       titleEn: `${mixedContentItems.length} insecure HTTP mixed-content resource${mixedContentItems.length === 1 ? "" : "s"}`,
       raw: `mixed-content: ${first.url} (${first.source})`
+    });
+  }
+  const leakedSecrets = after.domAudit?.leakedSecrets ?? [];
+  if (leakedSecrets.length > 0) {
+    const first = leakedSecrets[0];
+    issues.push({
+      kind: "leaked-secret",
+      titleKo: `클라이언트 노출 시크릿/API 키 ${leakedSecrets.length}건 (${first.provider})`,
+      titleEn: `${leakedSecrets.length} leaked client secret${leakedSecrets.length === 1 ? "" : "s"} (${first.provider})`,
+      raw: `leaked-secret: ${first.provider} in ${first.source} (${first.masked})`
+    });
+  }
+  const insecureForms = after.domAudit?.insecureForms ?? [];
+  if (insecureForms.length > 0) {
+    const first = insecureForms[0];
+    issues.push({
+      kind: "insecure-form",
+      titleKo: `비보안 HTTP 폼 전송 ${insecureForms.length}건`,
+      titleEn: `${insecureForms.length} insecure HTTP form action${insecureForms.length === 1 ? "" : "s"}`,
+      raw: `insecure-form: ${first.selector} posts over plaintext ${first.action}`
     });
   }
   if (isBoilerplateTitle(after.title)) {

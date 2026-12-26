@@ -6,13 +6,15 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const BLOCKER_KINDS = new Set(["blank", "step-error", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
+const BLOCKER_KINDS = new Set(["blank", "step-error", "leaked-secret", "insecure-form", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
 const MAJOR_KINDS = new Set(["cls-shift", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block"]);
 
 const ISSUE_PENALTY = {
   blank: 25,
   "step-error": 25,
+  "leaked-secret": 25,
   "cta-occluded": 18,
+  "insecure-form": 18,
   "broken-copy": 14,
   "hydration-mismatch": 14,
   network: 12,

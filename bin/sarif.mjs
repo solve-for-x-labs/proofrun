@@ -227,6 +227,24 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     level: "error",
     shortDescription: "Production SLA monitor check failed.",
     help: "Inspect the linked audit.json or run `proofrun fix-prompt` on monitor.json."
+  },
+  "leaked-secret": {
+    id: "proofrun/leaked-secret",
+    name: "ClientSideSecretExposure",
+    level: "error",
+    securitySeverity: "9.8",
+    cwe: "external/cwe/cwe-798",
+    shortDescription: "Live API key, private key, or Supabase service_role JWT exposed in client-rendered HTML or inline scripts.",
+    help: "Remove the secret from client code immediately, move it to server-side environment variables, and rotate the exposed credential."
+  },
+  "insecure-form": {
+    id: "proofrun/insecure-form",
+    name: "InsecureHttpFormAction",
+    level: "error",
+    securitySeverity: "7.5",
+    cwe: "external/cwe/cwe-319",
+    shortDescription: "HTTPS page submits a form over plaintext HTTP.",
+    help: "Update the form action URL to use HTTPS so submitted credentials and user inputs are encrypted in transit."
   }
 });
 
@@ -271,7 +289,15 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
         name: rule.name,
         shortDescription: { text: rule.shortDescription },
         help: { text: rule.help },
-        defaultConfiguration: { level: rule.level }
+        defaultConfiguration: { level: rule.level },
+        ...(rule.securitySeverity
+          ? {
+              properties: {
+                "security-severity": rule.securitySeverity,
+                tags: ["security", ...(rule.cwe ? [rule.cwe] : [])]
+              }
+            }
+          : {})
       });
     }
   };

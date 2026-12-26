@@ -383,6 +383,32 @@ const RULES = [
     actionEn: "Set an absolute HTTPS `og:image` URL, a custom favicon, and a concise `<meta name=\"description\">`."
   },
   {
+    id: "leaked-secret",
+    severity: "high",
+    match: /leaked-secret|exposed-client-secret|exposed-service-role-jwt/i,
+    titleKo: "클라이언트 코드에 비밀 API 키/시크릿이 노출되었습니다",
+    titleEn: "Live secret key or privileged JWT exposed in client code",
+    meaningKo: "브라우저에 전달되는 HTML·인라인 스크립트에 라이브 비밀 키(Stripe/AWS/OpenAI/Anthropic/GitHub/Supabase service_role 등)가 포함되어 있습니다.",
+    meaningEn: "Rendered HTML or inline scripts expose a live secret key or privileged service_role JWT directly to the browser.",
+    impactKo: "누구나 개발자 도구에서 키를 복사해 결제·데이터베이스·LLM 요금을 악용할 수 있는 치명적 보안 사고로 이어집니다.",
+    impactEn: "Any visitor can extract the credential from browser DevTools to hijack billing, databases, or private APIs.",
+    actionKo: "노출된 키를 즉시 폐기(rotate)하고 클라이언트 코드에서 제거한 뒤 서버 API 라우트와 서버 전용 환경 변수로 옮기세요.",
+    actionEn: "Rotate the exposed credential immediately, remove it from client bundles/HTML, and call the API only from a server-side endpoint using server env vars."
+  },
+  {
+    id: "insecure-form",
+    severity: "high",
+    match: /insecure-form|insecure-http-form-action/i,
+    titleKo: "HTTPS 페이지에서 암호화되지 않은 HTTP로 폼을 전송합니다",
+    titleEn: "HTTPS page submits a form over plaintext HTTP",
+    meaningKo: "보안(HTTPS) 페이지의 `<form action=\"http://...\">`이 입력값을 암호화 없이 전송하도록 설정되어 있습니다.",
+    meaningEn: "A form on an HTTPS page points its `action` attribute to a plaintext `http://` endpoint.",
+    impactKo: "브라우저가 보안 경고를 띄우며 로그인·이메일·결제 입력값이 네트워크 중간에서 탈취될 수 있습니다.",
+    impactEn: "Browsers warn users about insecure submission and form payloads can be intercepted in transit.",
+    actionKo: "폼의 `action` URL을 `https://` 엔드포인트 또는 동일 출처 상대 경로로 변경하세요.",
+    actionEn: "Update the form `action` URL to `https://` or a same-origin relative path."
+  },
+  {
     id: "noindex-block",
     severity: "high",
     match: /noindex-block/i,
@@ -679,6 +705,20 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `mixed-content: ${first.url} (${first.source})`
         : `mixed-content: ${step.domAudit.mixedContentCount} insecure HTTP resource(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.leakedSecretCount > 0) {
+      const first = step.domAudit.leakedSecrets?.[0];
+      const detail = first
+        ? `leaked-secret: ${first.provider} in ${first.source} (${first.masked})`
+        : `leaked-secret: ${step.domAudit.leakedSecretCount} client secret(s) exposed on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.insecureFormCount > 0) {
+      const first = step.domAudit.insecureForms?.[0];
+      const detail = first
+        ? `insecure-form: ${first.selector} posts over plaintext ${first.action}`
+        : `insecure-form: ${step.domAudit.insecureFormCount} insecure HTTP form action(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {

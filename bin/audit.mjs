@@ -42,7 +42,9 @@ const ASSET_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|pdf|zip|tar|gz|mp4|webm|mp3|
 const ISSUE_PENALTY = {
   blank: 25,
   "step-error": 25,
+  "leaked-secret": 25,
   "cta-occluded": 18,
+  "insecure-form": 18,
   "broken-copy": 14,
   "hydration-mismatch": 14,
   network: 12,

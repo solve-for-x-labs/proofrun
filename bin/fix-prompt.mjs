@@ -412,6 +412,24 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const leakedSecrets = surface.domAudit?.leakedSecrets ?? [];
+    for (const item of leakedSecrets) {
+      lines.push(
+        isKo
+          ? `  - [치명적 보안] 클라이언트 노출 시크릿 제거: \`${item.source}\`에서 \`${item.provider}\` (${item.masked})가 감지되었습니다. 브라우저 코드/HTML에서 즉시 제거하고 서버 전용 환경 변수 및 백엔드 API 라우트로 옮긴 뒤 노출된 키를 폐기(rotate)하세요.`
+          : `  - [CRITICAL SECURITY] Remove exposed client secret: \`${item.provider}\` (${item.masked}) detected in \`${item.source}\`. Strip it from client code/HTML immediately, proxy calls through a server route using server-only env vars, and rotate the compromised key.`
+      );
+    }
+
+    const insecureForms = surface.domAudit?.insecureForms ?? [];
+    for (const item of insecureForms) {
+      lines.push(
+        isKo
+          ? `  - 비보안 HTTP 폼 수정: \`${item.selector}\`가 \`${item.action}\`으로 평문 전송합니다. \`https://\` 엔드포인트 또는 동일 출처 상대 경로로 변경하세요.`
+          : `  - Upgrade insecure HTTP form: \`${item.selector}\` posts to plaintext \`${item.action}\`. Switch the form \`action\` to \`https://\` or a same-origin relative path.`
+      );
+    }
+
     const cspIssues = (surface.issues ?? []).filter((i) => i.kind === "csp-violation");
     if (cspIssues.length > 0) {
       lines.push(

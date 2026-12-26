@@ -197,6 +197,8 @@
         "keyboardTrapCount": { "type": "integer", "minimum": 0 },
         "heavyAssetCount": { "type": "integer", "minimum": 0 },
         "mixedContentCount": { "type": "integer", "minimum": 0 },
+        "leakedSecretCount": { "type": "integer", "minimum": 0 },
+        "insecureFormCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -406,6 +408,32 @@
               "source": { "type": "string", "enum": ["resource", "dom"] }
             }
           }
+        },
+        "leakedSecrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["provider", "source", "masked", "reason"],
+            "properties": {
+              "provider": { "type": "string" },
+              "source": { "type": "string" },
+              "masked": { "type": "string" },
+              "reason": { "type": "string", "enum": ["exposed-client-secret", "exposed-service-role-jwt"] }
+            }
+          }
+        },
+        "insecureForms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["selector", "action", "reason"],
+            "properties": {
+              "selector": { "type": "string" },
+              "action": { "type": "string" },
+              "hasSensitiveField": { "type": "boolean" },
+              "reason": { "type": "string", "enum": ["insecure-http-form-action"] }
+            }
+          }
         }
       }
     },
@@ -436,6 +464,8 @@
             "keyboard-trap",
             "heavy-asset",
             "mixed-content",
+            "leaked-secret",
+            "insecure-form",
             "csp-violation",
             "template-title",
             "cls-shift",

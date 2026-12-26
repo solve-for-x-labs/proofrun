@@ -42,6 +42,8 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
   assert.match(docsHtml, /id="tryReceiptDemoBtn"/, "docs/index.html must expose 1-click SHA-256 Receipt Verifier Demo");
   assert.match(docsHtml, /"keyboard-trap":\s*"blocker"/, "docs/index.html must classify keyboard-trap as blocker");
   assert.match(docsHtml, /"noindex-block":\s*"blocker"/, "docs/index.html must classify noindex-block as blocker");
+  assert.match(docsHtml, /"leaked-secret":\s*"blocker"/, "docs/index.html must classify leaked-secret as blocker");
+  assert.match(docsHtml, /"insecure-form":\s*"blocker"/, "docs/index.html must classify insecure-form as blocker");
   assert.match(docsHtml, /"missing-canonical":\s*"minor"/, "docs/index.html must classify missing-canonical as minor");
   assert.match(docsHtml, /"heading-hierarchy":\s*"minor"/, "docs/index.html must classify heading-hierarchy as minor");
   assert.match(docsHtml, /"missing-html-lang":\s*"minor"/, "docs/index.html must classify missing-html-lang as minor");
