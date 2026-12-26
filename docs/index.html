@@ -935,8 +935,8 @@ const DEMO_BROKEN_AUDIT = {
   capturedAt: new Date().toISOString(),
   fingerprint: { gitHead: "demo-sample", dirty: false },
   fixPrompt: {
-    ko: "아래 ProofRun 사이트 진단(62/100 · C)에서 감지된 4개 결함을 수정해 주세요:\n1. [low-contrast] p.vat-hint 텍스트 대비 2.1:1 -> 4.5:1 이상(#596574)으로 어둡게 변경\n2. [broken-copy] span.total-price의 \"$NaN\" 노출 수정 (가격 합계 기본값 처리)\n3. [small-target] button.close-modal 크기 18×18px -> 최소 32×32px로 확대 (WCAG 2.5.8)\n4. [cta-occluded] button#payNow가 div.cookie-banner에 가려지지 않도록 하단 여백 및 z-index 조정",
-    en: "Fix the 4 verified UI defects from ProofRun Site Audit (62/100 · C):\n1. [low-contrast] Darken p.vat-hint from 2.1:1 to >= 4.5:1 (#596574 on #ffffff)\n2. [broken-copy] Fix leaked \"$NaN\" in span.total-price with a safe numeric fallback\n3. [small-target] Enlarge button.close-modal from 18×18px to >= 32×32px (WCAG 2.5.8)\n4. [cta-occluded] Prevent div.cookie-banner from covering button#payNow"
+    ko: "아래 ProofRun 사이트 진단(62/100 · C)에서 감지된 결함을 수정해 주세요:\n1. [supabase-rls-open] `orders` 테이블이 익명 키로 노출됩니다 -> Supabase SQL에 `ALTER TABLE public.\"orders\" ENABLE ROW LEVEL SECURITY;` 추가\n2. [lcp-lazy-loaded] 첫 화면 히어로 이미지(`img.hero-banner`)의 `loading=\"lazy\"`를 제거하고 `fetchpriority=\"high\"` 적용\n3. [low-contrast] p.vat-hint 텍스트 대비 2.1:1 -> 4.5:1 이상(#596574)으로 어둡게 변경\n4. [broken-copy] span.total-price의 \"$NaN\" 노출 수정 (가격 합계 기본값 처리)\n5. [small-target] button.close-modal 크기 18×18px -> 최소 32×32px로 확대 (WCAG 2.5.8)\n6. [cta-occluded] button#payNow가 div.cookie-banner에 가려지지 않도록 하단 여백 및 z-index 조정",
+    en: "Fix the verified defects from ProofRun Site Audit (62/100 · C):\n1. [supabase-rls-open] Table `orders` is readable via anon key -> run `ALTER TABLE public.\"orders\" ENABLE ROW LEVEL SECURITY;` and add owner policies\n2. [lcp-lazy-loaded] Remove `loading=\"lazy\"` on hero image `img.hero-banner` and add `fetchpriority=\"high\"`\n3. [low-contrast] Darken p.vat-hint from 2.1:1 to >= 4.5:1 (#596574 on #ffffff)\n4. [broken-copy] Fix leaked \"$NaN\" in span.total-price with a safe numeric fallback\n5. [small-target] Enlarge button.close-modal from 18×18px to >= 32×32px (WCAG 2.5.8)\n6. [cta-occluded] Prevent div.cookie-banner from covering button#payNow"
   },
   routes: [
     {
@@ -954,12 +954,16 @@ const DEMO_BROKEN_AUDIT = {
             brokenCopyCount: 1,
             smallTargetCount: 1,
             occludedCount: 1,
+            webVitals: { lcpMs: 3120, lcpElement: "img.hero-banner", lcpTag: "img", lcpLazyLoaded: true, ttfbMs: 920 },
+            securityHeaders: { inspected: true, grade: "C", present: ["strict-transport-security", "x-content-type-options"], missing: ["content-security-policy", "x-frame-options", "referrer-policy"], hasHsts: true, hasCsp: false, hasClickjackingDefense: false, hasNosniff: true, hasReferrerPolicy: false },
             lowContrastElements: [{ selector: "p.vat-hint", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }],
             brokenCopyElements: [{ selector: "span.total-price", token: "NaN", text: "Total: $NaN" }],
             smallTargets: [{ selector: "button.close-modal", width: 18, height: 18, minPx: 24 }],
             occludedCtas: [{ selector: "button#payNow", coveredBy: "div.cookie-banner" }]
           },
           issues: [
+            { kind: "supabase-rls-open", titleKo: "Supabase RLS 미설정 테이블 노출 (`orders`)", titleEn: "Supabase table `orders` readable without RLS", raw: "supabase-rls-open: table \"orders\" readable via anon key (ALTER TABLE public.\"orders\" ENABLE ROW LEVEL SECURITY;)" },
+            { kind: "lcp-lazy-loaded", titleKo: "핵심(LCP) 히어로 이미지에 loading=\"lazy\" 오적용", titleEn: "Above-the-fold LCP image uses loading=\"lazy\"", raw: "lcp-lazy-loaded: img.hero-banner has loading=\"lazy\" (use fetchpriority=\"high\" instead)" },
             { kind: "low-contrast", titleKo: "텍스트 대비 부족 1개 (WCAG 2.1)", titleEn: "1 low-contrast text element (WCAG 2.1)", raw: "low-contrast: p.vat-hint (\"VAT excluded\") ratio 2.1:1 < 4.5:1 (#c0c4cc on #ffffff)" },
             { kind: "broken-copy", titleKo: "깨진 텍스트 토큰 노출 1개", titleEn: "1 broken text token leak", raw: "broken-copy: span.total-price leaked \"NaN\" in \"Total: $NaN\"" },
             { kind: "small-target", titleKo: "터치 타깃 크기 부족 1개 (WCAG 2.5.8)", titleEn: "1 undersized touch target (WCAG 2.5.8)", raw: "small-target: button.close-modal size 18×18px < 24×24px" },
@@ -1107,6 +1111,7 @@ const ISSUE_SEVERITY = {
   "noindex-block": "blocker",
   overflow: "major",
   "exposed-sourcemap": "major",
+  "insecure-cookie": "major",
   "low-contrast": "major",
   "unlabeled-control": "major",
   "dead-link": "major",
@@ -1127,6 +1132,7 @@ const ISSUE_SEVERITY = {
   "missing-html-lang": "minor",
   "missing-main-landmark": "minor",
   "form-missing-autocomplete": "minor",
+  "missing-security-headers": "minor",
   "template-title": "minor"
 };
 
@@ -1203,7 +1209,23 @@ function renderPrintableCertHtml(receipt, isKo) {
   const signedAt = String(receipt?.signedAt || "-");
   const digest = String(receipt?.integrity?.digest || "-");
   const titleText = isKo ? `${brand} QA 검수 인증서` : `${brand} QA Sign-Off Certificate`;
-  return `<!doctype html><html lang="${isKo ? "ko" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeCertHtml(titleText)}</title><style>@page{size:A4;margin:16mm}*{box-sizing:border-box}body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif;background:#f8fafc;color:#0f172a;padding:32px 20px}.cert{max-width:780px;margin:0 auto;background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:36px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #e2e8f0;padding-bottom:20px;margin-bottom:24px}.brand{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#1b64da}h1{margin:6px 0 4px;font-size:24px;font-weight:800}.sub{color:#475569;font-size:13px}.badge{padding:6px 14px;border-radius:999px;font-size:13px;font-weight:800;background:${passed ? "#ecfdf5" : "#fef2f2"};color:${passed ? "#047857" : "#c62828"};border:1px solid ${passed ? "#a7f3d0" : "#fecaca"}}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:22px}.cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px}.lbl{font-size:11.5px;font-weight:700;text-transform:uppercase;color:#64748b}.val{font-size:16px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}.digest{background:#0f172a;color:#f8fafc;border-radius:10px;padding:14px 16px;font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;margin-bottom:20px}.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:16px}.btn{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer}@media print{body{background:#fff;padding:0}.cert{border:1px solid #94a3b8;border-radius:0;padding:20px}.no-print{display:none!important}}</style></head><body><article class="cert"><header class="top"><div><div class="brand">${escapeCertHtml(brand)}${client ? ` · ${escapeCertHtml(client)}` : ""}</div><h1>${escapeCertHtml(titleText)}</h1><div class="sub">${isKo ? "위변조 방지 SHA-256 검수 영수증" : "Tamper-Evident SHA-256 Verification Receipt"} · pbp/1.0</div></div><span class="badge">${escapeCertHtml(verdict)}</span></header><section class="grid"><div class="cell"><div class="lbl">${isKo ? "검수 대상" : "Verified Target"}</div><div class="val">${escapeCertHtml(target)}</div></div><div class="cell"><div class="lbl">${isKo ? "건강 점수 / 등급" : "Health Score / Grade"}</div><div class="val">${escapeCertHtml(score)} (${escapeCertHtml(grade)})</div></div><div class="cell"><div class="lbl">${isKo ? "서명 시각 (UTC)" : "Signed At (UTC)"}</div><div class="val">${escapeCertHtml(signedAt)}</div></div><div class="cell"><div class="lbl">${isKo ? "검증 명령어" : "Verify Command"}</div><div class="val"><code>proofrun verify-receipt signoff.json</code></div></div></section><div class="digest"><div><strong>SHA-256 Integrity Digest</strong></div><div>${escapeCertHtml(digest)}</div></div><footer class="foot"><span>ProofRun · Open Proof Bundle Protocol (pbp/1.0)</span><button type="button" class="btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF 저장" : "Print / Save PDF"}</button></footer></article></body></html>\n`;
+  const covRows = isKo
+    ? [
+        ["시각 · 모바일 반응형", "Before/After 픽셀 비교 · 가로 넘침 · 버튼 가림 검증"],
+        ["Core Web Vitals 성능", "실시간 LCP · TTFB · CLS 및 히어로 이미지 우선순위"],
+        ["WCAG 2.1 AA 접근성", "명암비 · 터치 영역 · 키보드 탭 포커스 · 랜드마크"],
+        ["웹 보안 · 시크릿 방어", "클라이언트 시크릿 · HTTP 보안 헤더 · 인증 쿠키 · RLS"],
+        ["위변조 방지 무결성", "SHA-256 PBP v1 영수증으로 독립 재검증 가능"]
+      ]
+    : [
+        ["Visual & Responsive", "Before/After pixel diff, overflow & CTA occlusion checks"],
+        ["Core Web Vitals", "Live LCP, TTFB, CLS & above-the-fold image priority"],
+        ["WCAG 2.1 AA & Keyboard", "Contrast ratio, 24×24px targets, Tab traps & landmarks"],
+        ["Security & Cookie Hygiene", "Client secret scan, HTTP headers, auth cookies & RLS"],
+        ["Tamper-Evident Seal", "Independently verifiable via SHA-256 PBP v1 receipt"]
+      ];
+  const covHtml = covRows.map(([k, d]) => `<li><strong>${escapeCertHtml(k)}</strong><span>${escapeCertHtml(d)}</span></li>`).join("");
+  return `<!doctype html><html lang="${isKo ? "ko" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeCertHtml(titleText)}</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif;background:#f8fafc;color:#0f172a;padding:32px 20px}.cert{max-width:780px;margin:0 auto;background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:34px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #e2e8f0;padding-bottom:18px;margin-bottom:20px}.brand{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#1b64da}h1{margin:6px 0 4px;font-size:24px;font-weight:800}.sub{color:#475569;font-size:13px}.badge{padding:6px 14px;border-radius:999px;font-size:13px;font-weight:800;background:${passed ? "#ecfdf5" : "#fef2f2"};color:${passed ? "#047857" : "#c62828"};border:1px solid ${passed ? "#a7f3d0" : "#fecaca"}}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}.cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px}.lbl{font-size:11.5px;font-weight:700;text-transform:uppercase;color:#475569}.val{font-size:15.5px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}.cov{border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:18px;background:#f8fafc}.cov h2{margin:0 0 10px;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#334155}.cov ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.cov li{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;border-bottom:1px dashed #e2e8f0;padding-bottom:5px}.cov li:last-child{border-bottom:0;padding-bottom:0}.cov li span{color:#475569;text-align:right}.digest{background:#0f172a;color:#f8fafc;border-radius:10px;padding:14px 16px;font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;margin-bottom:18px}.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#475569;border-top:1px solid #e2e8f0;padding-top:14px}.btn{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer}@media print{body{background:#fff;padding:0}.cert{border:1px solid #94a3b8;border-radius:0;padding:20px}.no-print{display:none!important}}</style></head><body><main><article class="cert"><header class="top"><div><div class="brand">${escapeCertHtml(brand)}${client ? ` · ${escapeCertHtml(client)}` : ""}</div><h1>${escapeCertHtml(titleText)}</h1><div class="sub">${isKo ? "위변조 방지 SHA-256 검수 영수증" : "Tamper-Evident SHA-256 Verification Receipt"} · pbp/1.0</div></div><span class="badge">${escapeCertHtml(verdict)}</span></header><section class="grid"><div class="cell"><div class="lbl">${isKo ? "검수 대상" : "Verified Target"}</div><div class="val">${escapeCertHtml(target)}</div></div><div class="cell"><div class="lbl">${isKo ? "건강 점수 / 등급" : "Health Score / Grade"}</div><div class="val">${escapeCertHtml(score)} (${escapeCertHtml(grade)})</div></div><div class="cell"><div class="lbl">${isKo ? "서명 시각 (UTC)" : "Signed At (UTC)"}</div><div class="val">${escapeCertHtml(signedAt)}</div></div><div class="cell"><div class="lbl">${isKo ? "검증 명령어" : "Verify Command"}</div><div class="val"><code>proofrun verify-receipt signoff.json</code></div></div></section><section class="cov"><h2>${isKo ? "자동 검수 검증 매트릭스" : "Verification Coverage Matrix"}</h2><ul>${covHtml}</ul></section><div class="digest"><div><strong>SHA-256 Integrity Digest</strong></div><div>${escapeCertHtml(digest)}</div></div><footer class="foot"><span>ProofRun · Open Proof Bundle Protocol (pbp/1.0)</span><button type="button" class="btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF 저장" : "Print / Save PDF"}</button></footer></article></main></body></html>\n`;
 }
 
 async function renderBundlePanel(bundle) {
@@ -1519,6 +1541,37 @@ async function renderBundlePanel(bundle) {
         p.textContent = `${isKo ? labelKo : labelEn} ${counts[k]}`;
         pillsEl.appendChild(p);
       }
+    }
+    let maxLcp = null;
+    let maxTtfb = null;
+    let secGrade = null;
+    const gradeOrder = { F: 0, C: 1, B: 2, A: 3 };
+    for (const s of surfaces) {
+      const wv = s.domAudit?.webVitals;
+      if (wv && typeof wv.lcpMs === "number") maxLcp = maxLcp === null ? wv.lcpMs : Math.max(maxLcp, wv.lcpMs);
+      if (wv && typeof wv.ttfbMs === "number") maxTtfb = maxTtfb === null ? wv.ttfbMs : Math.max(maxTtfb, wv.ttfbMs);
+      const sh = s.domAudit?.securityHeaders;
+      if (sh?.inspected && sh.grade) {
+        if (secGrade === null || (gradeOrder[sh.grade] ?? 9) < (gradeOrder[secGrade] ?? 9)) secGrade = sh.grade;
+      }
+    }
+    if (maxLcp !== null) {
+      const lp = document.createElement("span");
+      lp.className = `sev-badge ${maxLcp <= 2500 ? "pass" : (maxLcp <= 4000 ? "major" : "blocker")}`;
+      lp.textContent = `LCP ${maxLcp}ms`;
+      pillsEl.appendChild(lp);
+    }
+    if (maxTtfb !== null) {
+      const tp = document.createElement("span");
+      tp.className = `sev-badge ${maxTtfb <= 800 ? "pass" : (maxTtfb <= 1800 ? "major" : "blocker")}`;
+      tp.textContent = `TTFB ${maxTtfb}ms`;
+      pillsEl.appendChild(tp);
+    }
+    if (secGrade !== null) {
+      const sp = document.createElement("span");
+      sp.className = `sev-badge ${secGrade === "A" || secGrade === "B" ? "pass" : (secGrade === "C" ? "major" : "blocker")}`;
+      sp.textContent = `Headers ${secGrade}`;
+      pillsEl.appendChild(sp);
     }
   }
   if (totalRendered === 0) {

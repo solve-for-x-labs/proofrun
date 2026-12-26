@@ -283,7 +283,18 @@ function createCdpPage(client, sessionId, viewport) {
   const requestUrls = new Map();
   let mainFrameId = null;
   let mainDocStatus = null;
+  let mainDocHeaders = {};
   let loadResolvers = [];
+
+  const normalizeLowerHeaders = (rawHeaders) => {
+    const out = {};
+    if (!rawHeaders || typeof rawHeaders !== "object") return out;
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      const lower = String(k || "").trim().toLowerCase();
+      if (lower) out[lower] = Array.isArray(v) ? v.join(", ") : String(v ?? "");
+    }
+    return out;
+  };
 
   const emit = (name, arg) => {
     for (const fn of listeners[name] ?? []) {
@@ -314,10 +325,12 @@ function createCdpPage(client, sessionId, viewport) {
     if (method === "Network.responseReceived") {
       const url = params.response?.url ?? requestUrls.get(params.requestId) ?? "";
       const status = params.response?.status ?? 0;
+      const lowerHeaders = normalizeLowerHeaders(params.response?.headers);
       if (params.type === "Document" && (!mainFrameId || params.frameId === mainFrameId)) {
         mainDocStatus = status;
+        mainDocHeaders = lowerHeaders;
       }
-      emit("response", { status: () => status, url: () => url });
+      emit("response", { status: () => status, url: () => url, headers: () => ({ ...lowerHeaders }) });
       return;
     }
 
@@ -385,6 +398,7 @@ function createCdpPage(client, sessionId, viewport) {
     async goto(url, { timeout = 20_000 } = {}) {
       mainFrameId = null;
       mainDocStatus = null;
+      mainDocHeaders = {};
       inFlight.clear();
       requestUrls.clear();
       lastUrl = url;
@@ -427,7 +441,10 @@ function createCdpPage(client, sessionId, viewport) {
         if (typeof href === "string" && href) lastUrl = href;
       } catch {}
 
-      return { status: () => mainDocStatus ?? 200 };
+      return {
+        status: () => mainDocStatus ?? 200,
+        headers: () => ({ ...mainDocHeaders })
+      };
     },
     async emulateMedia({ colorScheme } = {}) {
       const features = colorScheme

@@ -35,6 +35,7 @@ import { computeSlaSummary, renderMonitorHtml, renderMonitorMarkdown, runMonitor
 import { buildIssuePayload, createIssueFromManifest } from "./issue.mjs";
 import { captureStorageState } from "./auth.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
+import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName, normalizeHeadersMap } from "./security-headers.mjs";
 import { exportFlowToPlaywright, isSensitiveFieldHints, renderFlowReportHtml, runFlowReplay, validateProofRunFlow } from "./flow.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
@@ -361,6 +362,10 @@ export {
   captureStorageState,
   detectSupabaseClientConfig,
   runActiveSecurityProbes,
+  classifySecurityHeaders,
+  classifyInsecureCookies,
+  isAuthCookieName,
+  normalizeHeadersMap,
   validateProofRunFlow,
   exportFlowToPlaywright,
   runFlowReplay,

@@ -481,6 +481,46 @@
             "lcpRect": { "$ref": "#/$defs/rect" },
             "ttfbMs": { "type": ["integer", "null"], "minimum": 0 }
           }
+        },
+        "missingSecurityHeaderCount": { "type": "integer", "minimum": 0 },
+        "missingSecurityHeaders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["header", "reason", "recommendedValue"],
+            "properties": {
+              "header": { "type": "string" },
+              "reason": { "type": "string" },
+              "recommendedValue": { "type": "string" }
+            }
+          }
+        },
+        "securityHeaders": {
+          "type": "object",
+          "properties": {
+            "inspected": { "type": "boolean" },
+            "grade": { "type": ["string", "null"], "enum": ["A", "B", "C", "F", null] },
+            "present": { "type": "array", "items": { "type": "string" } },
+            "missing": { "type": "array", "items": { "type": "string" } },
+            "hasHsts": { "type": "boolean" },
+            "hasCsp": { "type": "boolean" },
+            "hasClickjackingDefense": { "type": "boolean" },
+            "hasNosniff": { "type": "boolean" },
+            "hasReferrerPolicy": { "type": "boolean" }
+          }
+        },
+        "insecureCookieCount": { "type": "integer", "minimum": 0 },
+        "insecureCookies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "missingFlags", "reason"],
+            "properties": {
+              "name": { "type": "string" },
+              "missingFlags": { "type": "array", "items": { "type": "string" } },
+              "reason": { "type": "string" }
+            }
+          }
         }
       }
     },
@@ -519,6 +559,8 @@
             "exposed-env",
             "exposed-git",
             "exposed-sourcemap",
+            "missing-security-headers",
+            "insecure-cookie",
             "csp-violation",
             "template-title",
             "cls-shift",

@@ -94,6 +94,24 @@ export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
   const digest = String(receipt?.integrity?.digest || "-");
   const protocol = String(receipt?.protocol || "pbp/1.0");
   const titleText = isKo ? `${brand} QA 검수 인증서` : `${brand} QA Sign-Off Certificate`;
+  const coverageRows = isKo
+    ? [
+        ["시각 · 모바일 반응형", "Before/After 픽셀 비교 · 가로 넘침 · 버튼 가림 검증"],
+        ["Core Web Vitals 성능", "실시간 LCP · TTFB · CLS 및 히어로 이미지 우선순위"],
+        ["WCAG 2.1 AA 접근성", "명암비 · 24×24px 터치 영역 · 키보드 포커스 · 랜드마크"],
+        ["웹 보안 · 시크릿 방어", "클라이언트 시크릿 · HTTP 보안 헤더 · 인증 쿠키 · RLS"],
+        ["위변조 방지 무결성", "SHA-256 PBP v1 영수증으로 독립 오프라인 검증 가능"]
+      ]
+    : [
+        ["Visual & Responsive", "Before/After pixel diff, overflow & CTA occlusion checks"],
+        ["Core Web Vitals", "Live LCP, TTFB, CLS & above-the-fold image priority"],
+        ["WCAG 2.1 AA & Keyboard", "Contrast ratio, 24×24px targets, Tab traps & landmarks"],
+        ["Security & Cookie Hygiene", "Client secret scan, HTTP headers, auth cookies & RLS"],
+        ["Tamper-Evident Seal", "Independently verifiable offline via SHA-256 PBP v1 receipt"]
+      ];
+  const coverageHtml = coverageRows
+    .map(([label, desc]) => `      <li><strong>${escapeCertHtml(label)}</strong><span>${escapeCertHtml(desc)}</span></li>`)
+    .join("\n");
 
   return `<!doctype html>
 <html lang="${isKo ? "ko" : "en"}">
@@ -103,21 +121,27 @@ export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
   <meta name="color-scheme" content="light">
   <title>${escapeCertHtml(titleText)}</title>
   <style>
-    @page { size: A4; margin: 16mm; }
+    @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
     body { margin: 0; font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; padding: 32px 20px; }
-    .cert { max-width: 780px; margin: 0 auto; background: #ffffff; border: 2px solid #cbd5e1; border-radius: 16px; padding: 36px; }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 24px; }
+    .cert { max-width: 780px; margin: 0 auto; background: #ffffff; border: 2px solid #cbd5e1; border-radius: 16px; padding: 34px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 20px; }
     .brand { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #1b64da; }
     h1 { margin: 6px 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
     .sub { color: #475569; font-size: 13px; }
     .badge { padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 800; background: ${passed ? "#ecfdf5" : "#fef2f2"}; color: ${passed ? "#047857" : "#c62828"}; border: 1px solid ${passed ? "#a7f3d0" : "#fecaca"}; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
     .cell { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
-    .lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: #64748b; }
-    .val { font-size: 16px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
-    .digest-box { background: #0f172a; color: #f8fafc; border-radius: 10px; padding: 14px 16px; font: 12px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; margin-bottom: 20px; }
-    .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+    .lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: #475569; }
+    .val { font-size: 15.5px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+    .coverage { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+    .coverage h2 { margin: 0 0 10px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #334155; }
+    .coverage ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .coverage li { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
+    .coverage li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .coverage li span { color: #475569; text-align: right; }
+    .digest-box { background: #0f172a; color: #f8fafc; border-radius: 10px; padding: 14px 16px; font: 12px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; margin-bottom: 18px; }
+    .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 14px; }
     .print-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
     @media print {
       body { background: #fff; padding: 0; }
@@ -127,6 +151,7 @@ export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
   </style>
 </head>
 <body>
+<main>
 <article class="cert">
   <header class="top">
     <div>
@@ -142,6 +167,12 @@ export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
     <div class="cell"><div class="lbl">${isKo ? "서명 시각 (UTC)" : "Signed At (UTC)"}</div><div class="val">${escapeCertHtml(signedAt)}</div></div>
     <div class="cell"><div class="lbl">${isKo ? "검증 명령어" : "Verify Command"}</div><div class="val"><code>proofrun verify-receipt signoff.json</code></div></div>
   </section>
+  <section class="coverage">
+    <h2>${isKo ? "자동 검수 검증 매트릭스" : "Verification Coverage Matrix"}</h2>
+    <ul>
+${coverageHtml}
+    </ul>
+  </section>
   <div class="digest-box">
     <div><strong>SHA-256 Integrity Digest</strong></div>
     <div>${escapeCertHtml(digest)}</div>
@@ -151,6 +182,7 @@ export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
     <button type="button" class="print-btn no-print" onclick="window.print()">${isKo ? "인쇄 / PDF 저장" : "Print / Save PDF"}</button>
   </footer>
 </article>
+</main>
 </body>
 </html>
 `;

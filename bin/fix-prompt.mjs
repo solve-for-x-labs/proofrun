@@ -541,6 +541,25 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const secHeaderFindings = surface.domAudit?.missingSecurityHeaders ?? [];
+    if (secHeaderFindings.length > 0) {
+      const pairs = secHeaderFindings.map((h) => `${h.header}: ${h.recommendedValue}`).join("; ");
+      lines.push(
+        isKo
+          ? `  - [보안 · HTTP 헤더] 누락된 응답 헤더를 \`vercel.json\` / \`next.config.mjs\`(\`headers()\`) / 서버 설정에 추가하세요: \`${pairs}\`.`
+          : `  - [SECURITY · HTTP Headers] Add missing response headers in \`vercel.json\`, \`next.config.mjs\` (\`headers()\`), or your web server: \`${pairs}\`.`
+      );
+    }
+
+    const insecureCookies = surface.domAudit?.insecureCookies ?? [];
+    for (const ck of insecureCookies.slice(0, 4)) {
+      lines.push(
+        isKo
+          ? `  - [보안 · 인증 쿠키] \`${ck.name}\` 쿠키에 누락된 보안 속성(${ck.missingFlags.join(", ")})을 추가해 \`Set-Cookie: ${ck.name}=...; HttpOnly; Secure; SameSite=Lax\`로 강화하세요.`
+          : `  - [SECURITY · Auth Cookie] Harden cookie \`${ck.name}\` by adding missing flags (${ck.missingFlags.join(", ")}): \`Set-Cookie: ${ck.name}=...; HttpOnly; Secure; SameSite=Lax\`.`
+      );
+    }
+
     const hydrationIssues = (surface.issues ?? []).filter((i) => i.kind === "hydration-mismatch");
     if (hydrationIssues.length > 0) {
       lines.push(

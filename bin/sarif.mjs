@@ -282,6 +282,24 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     shortDescription: "Publicly accessible production JavaScript source map (*.js.map) exposes original source files.",
     help: "Disable public source map generation or upload source maps privately to your error tracker instead of serving *.js.map publicly."
   },
+  "missing-security-headers": {
+    id: "proofrun/missing-security-headers",
+    name: "MissingHttpSecurityHeaders",
+    level: "warning",
+    securitySeverity: "5.0",
+    cwe: "external/cwe/cwe-693",
+    shortDescription: "HTTPS response is missing baseline security headers (Strict-Transport-Security, clickjacking defense, or X-Content-Type-Options: nosniff).",
+    help: "Configure Strict-Transport-Security, X-Frame-Options: DENY (or CSP frame-ancestors), and X-Content-Type-Options: nosniff in vercel.json, next.config.mjs, or your reverse proxy."
+  },
+  "insecure-cookie": {
+    id: "proofrun/insecure-cookie",
+    name: "InsecureAuthCookieFlags",
+    level: "error",
+    securitySeverity: "6.5",
+    cwe: "external/cwe/cwe-614",
+    shortDescription: "Session or authentication cookie is missing HttpOnly, Secure, or SameSite flags.",
+    help: "Set `HttpOnly; Secure; SameSite=Lax` on all session and authentication cookies to prevent XSS token theft and CSRF."
+  },
   "lcp-slow": {
     id: "proofrun/lcp-slow",
     name: "SlowLargestContentfulPaint",
