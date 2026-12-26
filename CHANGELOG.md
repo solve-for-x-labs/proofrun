@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+- **Live CDP Keyboard Tab Focus-Order & Focus-Trap Audit (`--check-keyboard`, `PR #145`, `#148`–`#151`)**: Dispatches real CDP `Input.dispatchKeyEvent` Tab traversal to detect WCAG 2.1.1/2.1.2 keyboard focus traps and unreachable interactive controls across CLI, `init`, `doctor`, `config`, Local Studio, MCP, SARIF 2.1.0, Web Studio severity map, and GitHub Composite Action (`check-keyboard`).
+- **Zero-SaaS CI Auto-Baseline via GitHub Release Tags (`--baseline-tag`, `auto-baseline: true`, `PR #146`, `#148`–`#150`)**: Automatically looks up and publishes `audit.json` baselines on a dedicated GitHub Release tag so `maxScoreDrop` regression gates work out of the box with zero third-party SaaS storage.
+- **Pre-Launch SEO & Document Structure Audit (`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`, `PR #147`, `#151`)**: Blocks accidental staging `robots noindex` leaks and flags missing canonical links, broken `<h1>`–`<h6>` hierarchy, and missing `<html lang>` inside the existing single DOM evaluation pass with zero extra latency across `compare`, `audit`, `explain`, `fix-prompt`, `card`, `sarif`, and Web Studio.
+- **Interactive Web Studio Demos & Full 4-Tab Local Studio Parity (`PR #128`–`#144`, `#151`)**: Adds 1-click Agency Portfolio & live Web Crypto SHA-256 tamper simulation demos in `docs/index.html`, adds the 4th `Portfolio` launch tab in Local Studio (`bin/ui.mjs`) with live HTML/SVG/PDF/CSV/JSON/SARIF/Badge/Verify-Receipt/Copy-Issue-Draft parity across Audit, SLA Monitor, and Agency Portfolio, adds `--retries` auto-retry + `flakyRecovered` tracking across `audit`, `init`, `doctor`, `config`, Studio, and MCP, exposes `signoff-cert-path` / `receiptHtmlPath` across Action/CLI/SDK/MCP, and hardens live CDP Studio E2E polling.
+
 ## 2.2.0
 
 - **Zero-Install Web Studio Cryptographic Receipt Verifier & v2 Bundle Viewers (`docs/index.html`, `viewer/index.html`, `PR #124`)**: Adds in-browser Web Crypto `SHA-256` Sign-Off Receipt verification (`SHA-256 VERIFIED` vs `SHA-256 MISMATCH (TAMPERED)`), 1-click printable PDF Sign-Off Certificate download (`#bundlePrintCertBtn`), canonical `integrity.digest` receipt export interoperable with `proofrun verify-receipt`, native `proofrun-portfolio-rollup` and `proofrun-monitor-ledger` inspection with zero server uploads, and updates the Web Studio hero quickstart copy command to `npx @solve-for-x-labs/proofrun ui`.
