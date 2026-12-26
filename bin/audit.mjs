@@ -75,6 +75,7 @@ const ISSUE_PENALTY = {
   "heavy-asset": 6,
   "launch-meta": 5,
   "noindex-block": 10,
+  "robots-disallow-all": 15,
   "missing-canonical": 5,
   "heading-hierarchy": 5,
   "missing-html-lang": 6,
@@ -1152,6 +1153,7 @@ async function runSiteAuditAttempt({
   const resolvedStrictSecurityProbes = Boolean(strictSecurityProbes);
   const resolvedThrottle = normalizeThrottlePreset(throttle);
   const securityProbeCache = new Map();
+  const launchReadinessCache = new Map();
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const absRepo = resolve(repo);
@@ -1309,6 +1311,7 @@ async function runSiteAuditAttempt({
           probeSecurity: resolvedProbeSecurity,
           strictSecurityProbes: resolvedStrictSecurityProbes,
           securityProbeCache,
+          launchReadinessCache,
           fetchImpl,
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: surfaceClickSelectors,

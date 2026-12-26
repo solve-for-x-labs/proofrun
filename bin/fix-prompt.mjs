@@ -541,6 +541,14 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    if (surface.domAudit?.robotsDisallowAll) {
+      lines.push(
+        isKo
+          ? "  - [출시 SEO 차단] `/robots.txt`에 `User-agent: *` + `Disallow: /`가 남아 전체 사이트가 검색에서 제외됩니다. `public/robots.txt`(또는 `app/robots.ts`)를 `User-agent: *` / `Allow: /`로 변경하고 프로덕션 `Sitemap:` URL을 명시하세요."
+          : "  - [LAUNCH BLOCKER · SEO] `/robots.txt` contains `User-agent: *` + `Disallow: /`, blocking all search engines. Replace it in `public/robots.txt` (or `app/robots.ts`) with `User-agent: *` / `Allow: /` and add your production `Sitemap:` directive."
+      );
+    }
+
     const secHeaderFindings = surface.domAudit?.missingSecurityHeaders ?? [];
     if (secHeaderFindings.length > 0) {
       const pairs = secHeaderFindings.map((h) => `${h.header}: ${h.recommendedValue}`).join("; ");

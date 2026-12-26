@@ -510,6 +510,17 @@
           }
         },
         "insecureCookieCount": { "type": "integer", "minimum": 0 },
+        "robotsDisallowAll": { "type": "boolean" },
+        "launchReadiness": {
+          "type": "object",
+          "properties": {
+            "inspected": { "type": "boolean" },
+            "hasRobotsTxt": { "type": "boolean" },
+            "blocksAllCrawlers": { "type": "boolean" },
+            "hasSitemapDirective": { "type": "boolean" },
+            "hasLlmsTxt": { "type": "boolean" }
+          }
+        },
         "insecureCookies": {
           "type": "array",
           "items": {
@@ -543,6 +554,7 @@
             "dead-link",
             "launch-meta",
             "noindex-block",
+            "robots-disallow-all",
             "missing-canonical",
             "heading-hierarchy",
             "missing-html-lang",

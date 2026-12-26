@@ -193,6 +193,13 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     shortDescription: "Visible headings skip hierarchy levels or contain multiple <h1> elements.",
     help: "Use a single visible <h1> and increment heading levels sequentially (h1 -> h2 -> h3)."
   },
+  "robots-disallow-all": {
+    id: "proofrun/robots-disallow-all",
+    name: "RobotsTxtDisallowAll",
+    level: "error",
+    shortDescription: "Site /robots.txt contains `User-agent: *` with `Disallow: /`, de-indexing the entire site from search engines.",
+    help: "Replace `Disallow: /` in public/robots.txt (or app/robots.ts) with `Allow: /` and link your production sitemap before launch."
+  },
   "missing-html-lang": {
     id: "proofrun/missing-html-lang",
     name: "MissingHtmlLang",

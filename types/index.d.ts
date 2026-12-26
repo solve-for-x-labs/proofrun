@@ -207,6 +207,8 @@ export interface DomAudit {
   securityHeaders?: SecurityHeadersSummary;
   insecureCookieCount?: number;
   insecureCookies?: InsecureCookieFinding[];
+  robotsDisallowAll?: boolean;
+  launchReadiness?: LaunchReadinessSummary;
   missingAutocompleteCount?: number;
   missingAutocompleteInputs?: MissingAutocompleteInput[];
   webVitals?: WebVitalsMetrics;
@@ -234,6 +236,14 @@ export interface InsecureCookieFinding {
   name: string;
   missingFlags: string[];
   reason: string;
+}
+
+export interface LaunchReadinessSummary {
+  inspected: boolean;
+  hasRobotsTxt: boolean;
+  blocksAllCrawlers: boolean;
+  hasSitemapDirective: boolean;
+  hasLlmsTxt: boolean;
 }
 
 export interface WebVitalsMetrics {
@@ -286,6 +296,7 @@ export type SurfaceIssueKind =
   | "dead-link"
   | "launch-meta"
   | "noindex-block"
+  | "robots-disallow-all"
   | "missing-canonical"
   | "heading-hierarchy"
   | "missing-html-lang"

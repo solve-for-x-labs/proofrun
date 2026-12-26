@@ -13,6 +13,7 @@ import { analyzePngPixels, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
 import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName } from "./security-headers.mjs";
+import { inspectLaunchReadiness } from "./launch-readiness.mjs";
 
 const exec = promisify(execFile);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -1042,6 +1043,7 @@ export async function capturePageSurface(browser, {
   probeSecurity = false,
   strictSecurityProbes = false,
   securityProbeCache = null,
+  launchReadinessCache = null,
   throttle = null,
   fetchImpl = globalThis.fetch
 }) {
@@ -1124,9 +1126,11 @@ export async function capturePageSurface(browser, {
     securityProbeCount: 0,
     missingSecurityHeaderCount: 0,
     insecureCookieCount: 0,
+    robotsDisallowAll: false,
     missingAutocompleteCount: 0,
     webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
     securityHeaders: { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
+    launchReadiness: { inspected: false, hasRobotsTxt: false, blocksAllCrawlers: false, hasSitemapDirective: false, hasLlmsTxt: false },
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -2188,6 +2192,28 @@ export async function capturePageSurface(browser, {
           cookies: liveCookies,
           strict: Boolean(strictSecurityProbes)
         });
+        let launchReadiness = { inspected: false, hasRobotsTxt: false, blocksAllCrawlers: false, hasSitemapDirective: false, hasLlmsTxt: false };
+        try {
+          const lrOrigin = new URL(finalUrl).origin;
+          const lrKey = `${lrOrigin}|${Boolean(strictSecurityProbes)}`;
+          if (launchReadinessCache && launchReadinessCache.has(lrKey)) {
+            launchReadiness = launchReadinessCache.get(lrKey);
+          } else {
+            const rawLr = await inspectLaunchReadiness({
+              pageUrl: finalUrl,
+              strict: Boolean(strictSecurityProbes),
+              fetchImpl
+            });
+            launchReadiness = {
+              inspected: Boolean(rawLr.inspected),
+              hasRobotsTxt: Boolean(rawLr.hasRobotsTxt),
+              blocksAllCrawlers: Boolean(rawLr.blocksAllCrawlers),
+              hasSitemapDirective: Boolean(rawLr.hasSitemapDirective),
+              hasLlmsTxt: Boolean(rawLr.hasLlmsTxt)
+            };
+            if (launchReadinessCache) launchReadinessCache.set(lrKey, launchReadiness);
+          }
+        } catch {}
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -2210,9 +2236,11 @@ export async function capturePageSurface(browser, {
           securityProbeCount: securityProbes.length,
           missingSecurityHeaderCount: missingSecurityHeaders.length,
           insecureCookieCount: insecureCookies.length,
+          robotsDisallowAll: Boolean(launchReadiness.blocksAllCrawlers),
           missingAutocompleteCount: missingAutocompleteInputs.length,
           webVitals,
           securityHeaders,
+          launchReadiness,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -2692,6 +2720,14 @@ export function collectSurfaceIssues(after) {
       raw: `template-title: <title> is still starter boilerplate "${after.title}"`
     });
   }
+  if (after.domAudit?.robotsDisallowAll) {
+    issues.push({
+      kind: "robots-disallow-all",
+      titleKo: "robots.txt가 전체 검색 크롤러를 차단 중 (`Disallow: /`)",
+      titleEn: "robots.txt blocks all search crawlers (`User-agent: *` + `Disallow: /`)",
+      raw: "robots-disallow-all: /robots.txt contains User-agent: * with Disallow: /"
+    });
+  }
   const missingSecurityHeaders = after.domAudit?.missingSecurityHeaders ?? [];
   if (missingSecurityHeaders.length > 0) {
     const names = missingSecurityHeaders.map((h) => h.header).join(", ");
@@ -3000,6 +3036,7 @@ export async function runVisualCompare({
   const targets = normalizeViewportSurfaces(viewports, { mobile });
   const surfaceResults = [];
   const securityProbeCache = new Map();
+  const launchReadinessCache = new Map();
 
   try {
     for (const s of targets) {
@@ -3065,6 +3102,7 @@ export async function runVisualCompare({
         probeSecurity: Boolean(probeSecurity),
         strictSecurityProbes: Boolean(strictSecurityProbes),
         securityProbeCache,
+        launchReadinessCache,
         throttle: resolvedThrottle,
         fetchImpl
       });

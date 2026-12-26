@@ -110,13 +110,100 @@ async function injectAndAuditTab(tabId, { showPins = true } = {}) {
   return enriched;
 }
 
+function classifyExtensionSecurityHeaders(pageUrl, headersObj) {
+  const map = {};
+  if (headersObj && typeof headersObj.forEach === "function") {
+    headersObj.forEach((v, k) => {
+      const low = String(k || "").trim().toLowerCase();
+      if (low) map[low] = String(v ?? "").trim();
+    });
+  } else if (headersObj && typeof headersObj === "object") {
+    for (const [k, v] of Object.entries(headersObj)) {
+      const low = String(k || "").trim().toLowerCase();
+      if (low) map[low] = String(v ?? "").trim();
+    }
+  }
+  const hasAny = Object.keys(map).length > 0;
+  const hsts = map["strict-transport-security"] || "";
+  const csp = map["content-security-policy"] || "";
+  const xfo = map["x-frame-options"] || "";
+  const xcto = map["x-content-type-options"] || "";
+  const rp = map["referrer-policy"] || "";
+
+  const hasHsts = /max-age\s*=\s*[1-9]\d*/i.test(hsts);
+  const hasCsp = csp.length > 0;
+  const hasFrameAncestors = /(?:^|;)\s*frame-ancestors\b/i.test(csp);
+  const hasClickjackingDefense = /^(deny|sameorigin)$/i.test(xfo.trim()) || hasFrameAncestors;
+  const hasNosniff = /^nosniff$/i.test(xcto.trim());
+  const hasReferrerPolicy = rp.length > 0;
+
+  const present = [];
+  const missing = [];
+  (hasHsts ? present : missing).push("strict-transport-security");
+  (hasCsp ? present : missing).push("content-security-policy");
+  if (hasClickjackingDefense) present.push(hasFrameAncestors ? "csp:frame-ancestors" : "x-frame-options");
+  else missing.push("x-frame-options");
+  (hasNosniff ? present : missing).push("x-content-type-options");
+  (hasReferrerPolicy ? present : missing).push("referrer-policy");
+
+  const count = [hasHsts, hasCsp, hasClickjackingDefense, hasNosniff, hasReferrerPolicy].filter(Boolean).length;
+  const grade = !hasAny ? null : (count >= 5 ? "A" : (count >= 3 ? "B" : (count >= 2 ? "C" : "F")));
+  const isPublicHttps = Boolean(pageUrl && /^https:\/\//i.test(pageUrl) && !isLocalOrigin(pageUrl));
+
+  const findings = [];
+  if (hasAny && isPublicHttps && !hasHsts) {
+    findings.push({
+      kind: "missing-security-headers",
+      category: "security",
+      severity: "major",
+      penalty: 6,
+      target: "Strict-Transport-Security",
+      endpoint: pageUrl,
+      titleKo: "HTTP 보안 헤더 누락 (`Strict-Transport-Security`)",
+      titleEn: "Missing HTTP security header (`Strict-Transport-Security`)",
+      fixKo: "`vercel.json` / `next.config.mjs` 또는 웹 서버 응답 헤더에 `Strict-Transport-Security: max-age=31536000; includeSubDomains`를 추가하세요.",
+      fixEn: "Add `Strict-Transport-Security: max-age=31536000; includeSubDomains` in `vercel.json`, `next.config.mjs`, or your web server."
+    });
+  }
+  return {
+    summary: {
+      inspected: hasAny,
+      grade,
+      present: hasAny ? present : [],
+      missing: hasAny ? missing : [],
+      hasHsts,
+      hasCsp,
+      hasClickjackingDefense,
+      hasNosniff,
+      hasReferrerPolicy
+    },
+    findings
+  };
+}
+
 async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, sameOriginScriptUrls = [] }) {
   const findings = [];
+  let securityHeaders = null;
   let origin = null;
   try {
     origin = pageUrl ? new URL(pageUrl).origin : null;
   } catch {
     origin = null;
+  }
+
+  // 0. Live main-document HTTP security headers inspection (HEAD -> GET fallback, zero secrets stored)
+  if (pageUrl && isAuditableUrl(pageUrl)) {
+    try {
+      let headRes = await fetchWithTimeout(pageUrl, { method: "HEAD", credentials: "omit" });
+      if (headRes && (headRes.status === 405 || headRes.status === 501)) {
+        headRes = await fetchWithTimeout(pageUrl, { method: "GET", credentials: "omit" });
+      }
+      if (headRes && headRes.headers) {
+        const evalHeaders = classifyExtensionSecurityHeaders(pageUrl, headRes.headers);
+        securityHeaders = evalHeaders.summary;
+        for (const f of evalHeaders.findings) findings.push(f);
+      }
+    } catch {}
   }
 
   // Pull ephemeral anon key directly from the live tab only for this opt-in check (never persisted).
@@ -267,7 +354,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
     }
   }
 
-  return findings;
+  return { findings, securityHeaders };
 }
 
 function recomputeHealthScore(issues) {
@@ -368,20 +455,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: "Audit an http/https page first before running security probes." });
           return;
         }
-        const probeFindings = await runReadOnlySecurityProbes({
+        const probeResult = await runReadOnlySecurityProbes({
           pageUrl: current.url,
           supabaseProjectUrl: current.supabaseProjectUrl || null,
           tabId: current.tabId || null,
           sameOriginScriptUrls: current.sameOriginScriptUrls || []
         });
+        const probeFindings = Array.isArray(probeResult?.findings) ? probeResult.findings : [];
         const baseIssues = (Array.isArray(current.issues) ? current.issues : []).filter(
-          (i) => !["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap"].includes(i.kind)
+          (i) => !["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap", "missing-security-headers"].includes(i.kind)
         );
         const mergedIssues = [...probeFindings, ...baseIssues];
         const scored = recomputeHealthScore(mergedIssues);
         const updated = {
           ...current,
           ...scored,
+          ...(probeResult?.securityHeaders ? { securityHeaders: probeResult.securityHeaders } : {}),
           issues: mergedIssues,
           securityProbeRan: true,
           securityProbeFindingsCount: probeFindings.length,

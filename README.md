@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.4.1 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.4.1) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.5.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.5.0) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -31,14 +31,14 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
    - Click the ProofRun toolbar icon on any **Lovable, v0, Bolt, localhost, or logged-in SaaS** tab to open the persistent Side Panel, drop live numbered `#1–#N` defect pins directly on the page, switch to **Record Flow** for point-and-click no-code user journey recording (auto-redacting passwords, surviving Tailwind rewrites, and exporting clean **Playwright `.spec.ts`** in 1 click), run opt-in read-only **Supabase RLS / `/.env` / `/.git` / source-map security probes**, copy a 1-click AI Fix Prompt (with exact `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` SQL), and export a **1200×630 QA Card PNG** or **SHA-256 Sign-Off Certificate** — 100% local, zero install warnings, zero telemetry ([Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
 2. **Browser-only Web Studio (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
    - Drop any 2 screenshots (**Before / After**) or any PBP v1 manifest (`compare.json`, `audit.json`, `portfolio.json`, `monitor.json`, or `signoff.json`) — computed 100% locally in Canvas & Web Crypto, zero server uploads.
-   - Click **Try Bug Audit Demo** (`62/100 Grade C`, including `LCP`/`TTFB` Web Vitals, `Headers C`, and Supabase RLS SQL), **Try Vibe Flow** (recorded multi-step checkout replay + 1-click Playwright `.spec.ts`), **Try Agency Portfolio** (`96/100 Grade A` 3-client rollup), or **Try SHA-256 Verify** (sign + simulate 1-point tampering in real time with Web Crypto) and download a **Print/PDF Sign-Off Certificate** with a 5-domain Coverage Matrix.
+   - Click **Try Bug Audit Demo** (`62/100 Grade C`, including `LCP`/`TTFB` Web Vitals, `Headers C`, and Supabase RLS SQL), **Try Vibe Flow** (recorded multi-step checkout replay + 1-click Playwright `.spec.ts`), **Try Broken Links** (404/500 link & asset crawler inspection), **Try Agency Portfolio** (`96/100 Grade A` 3-client rollup), or **Try SHA-256 Verify** (sign + simulate 1-point tampering in real time with Web Crypto) and download a **Print/PDF Sign-Off Certificate** with a 5-domain Coverage Matrix.
    - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
    - Export a canonical SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) verifiable offline by both Web Studio and `proofrun verify-receipt`.
 3. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor + Agency Portfolio in your own Chrome):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, **SLA Monitor**, **Portfolio**, and **Vibe Flow** tabs, network throttling presets (`4G` / `Fast 3G` / `Slow 3G`), keyboard focus-trap toggle (`--check-keyboard`), opt-in read-only security probe toggle (`--probe-security`), 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
+   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, **Vibe Flow**, **SLA Monitor**, **Portfolio**, and **Broken Links** tabs, network throttling presets (`4G` / `Fast 3G` / `Slow 3G`), keyboard focus-trap toggle (`--check-keyboard`), opt-in read-only security probe toggle (`--probe-security`), 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
 
 👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
