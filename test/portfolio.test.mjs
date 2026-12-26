@@ -244,3 +244,46 @@ test("generatePortfolioFromPaths resolves monitor directories and monitor.json w
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("generatePortfolioFromPaths resolves links.json (proofrun-link-audit) and evidence.json (proofrun-url-check) directories", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-portfolio-links-"));
+  try {
+    const linksDir = join(dir, "client-links");
+    const checkDir = join(dir, "client-check");
+    await mkdir(linksDir, { recursive: true });
+    await mkdir(checkDir, { recursive: true });
+
+    await writeFile(join(linksDir, "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://links.client.com/",
+      branding: { brand: "Soluni", client: "LinksCo" },
+      verdict: "FAIL",
+      healthScore: 85,
+      grade: "B",
+      pagesCrawled: 3,
+      linksChecked: 14,
+      brokenCount: 1,
+      brokenLinks: [{ url: "https://links.client.com/404", kind: "link", status: 404, isExternal: false }]
+    }, null, 2), "utf8");
+
+    await writeFile(join(checkDir, "evidence.json"), JSON.stringify({
+      kind: "proofrun-url-check",
+      url: "https://check.client.com/",
+      status: "PASSED",
+      steps: [
+        { id: "01-desktop", status: "PASSED", overflowPx: 0, brokenImages: 0 }
+      ]
+    }, null, 2), "utf8");
+
+    const res = await generatePortfolioFromPaths([linksDir, checkDir], { brand: "Soluni", lang: "en" });
+    assert.equal(res.report.projectCount, 2);
+    assert.equal(res.report.projects[0].client, "LinksCo");
+    assert.equal(res.report.projects[0].healthScore, 85);
+    assert.equal(res.report.projects[0].verdict, "FAIL");
+    assert.equal(res.report.projects[1].target, "https://check.client.com/");
+    assert.equal(res.report.projects[1].healthScore, 100);
+    assert.equal(res.report.projects[1].verdict, "PASS");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
