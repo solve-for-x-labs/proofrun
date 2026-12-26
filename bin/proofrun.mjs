@@ -207,6 +207,7 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : undefined;
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : undefined;
     const mobile = argv.includes("--no-mobile") ? false : undefined;
+    const checkKeyboard = argv.includes("--check-keyboard") ? true : undefined;
     const receipt = argv.includes("--receipt") ? true : undefined;
     const sarif = argv.includes("--sarif") ? true : undefined;
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : undefined;
@@ -227,6 +228,7 @@ async function main(argv) {
       viewports,
       storageState,
       mobile,
+      checkKeyboard,
       receipt,
       sarif,
       webhookUrl,
