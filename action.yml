@@ -129,6 +129,10 @@ inputs:
     description: "Run live Chrome CDP Tab keyboard focus-order and focus-trap audit (WCAG 2.1.2)."
     required: false
     default: "false"
+  probe-security:
+    description: "Run opt-in read-only Vibe-Coding security probes (Supabase RLS open tables, /.env, /.git/HEAD, production *.js.map)."
+    required: false
+    default: "false"
   mask:
     description: "Optional newline-separated CSS selectors to mask with solid boxes before capture."
     required: false
@@ -284,6 +288,7 @@ runs:
         INPUT_FREEZE_ANIMATIONS: ${{ inputs.freeze-animations }}
         INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
         INPUT_CHECK_KEYBOARD: ${{ inputs.check-keyboard }}
+        INPUT_PROBE_SECURITY: ${{ inputs.probe-security }}
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
         INPUT_STEPS: ${{ inputs.steps }}
@@ -411,6 +416,9 @@ runs:
         fi
         if [[ "${INPUT_CHECK_KEYBOARD:-false}" == "true" ]]; then
           cmd_args+=(--check-keyboard)
+        fi
+        if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
+          cmd_args+=(--probe-security)
         fi
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
           cmd_args+=(--color-scheme "$INPUT_COLOR_SCHEME")

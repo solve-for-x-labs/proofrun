@@ -199,6 +199,9 @@
         "mixedContentCount": { "type": "integer", "minimum": 0 },
         "leakedSecretCount": { "type": "integer", "minimum": 0 },
         "insecureFormCount": { "type": "integer", "minimum": 0 },
+        "supabaseDetected": { "type": "boolean" },
+        "supabaseProjectUrl": { "type": ["string", "null"] },
+        "securityProbeCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
           "type": "array",
           "items": {
@@ -434,6 +437,22 @@
               "reason": { "type": "string", "enum": ["insecure-http-form-action"] }
             }
           }
+        },
+        "securityProbes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "target", "endpoint", "reason"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap"] },
+              "target": { "type": "string" },
+              "endpoint": { "type": "string" },
+              "columnsCount": { "type": "integer", "minimum": 0 },
+              "approxCount": { "type": "integer", "minimum": 0 },
+              "varCount": { "type": "integer", "minimum": 0 },
+              "reason": { "type": "string" }
+            }
+          }
         }
       }
     },
@@ -466,6 +485,10 @@
             "mixed-content",
             "leaked-secret",
             "insecure-form",
+            "supabase-rls-open",
+            "exposed-env",
+            "exposed-git",
+            "exposed-sourcemap",
             "csp-violation",
             "template-title",
             "cls-shift",

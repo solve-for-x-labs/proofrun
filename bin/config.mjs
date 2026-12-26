@@ -167,6 +167,7 @@ export function validateProofRunConfig(raw) {
   }
   if (raw.freezeAnimations !== undefined) out.freezeAnimations = Boolean(raw.freezeAnimations);
   if (raw.checkKeyboard !== undefined) out.checkKeyboard = Boolean(raw.checkKeyboard);
+  if (raw.probeSecurity !== undefined) out.probeSecurity = Boolean(raw.probeSecurity);
   if (raw.baselineTag !== undefined && raw.baselineTag !== null && String(raw.baselineTag).trim() !== "") {
     const tag = String(raw.baselineTag).trim();
     if (!/^[a-zA-Z0-9._-]+$/.test(tag)) {
@@ -299,6 +300,7 @@ export async function initProofRunConfig({
   retries = null,
   storageState = null,
   checkKeyboard = false,
+  probeSecurity = false,
   baselineTag = null,
   force = false
 } = {}) {
@@ -339,6 +341,7 @@ export async function initProofRunConfig({
     ...(retries !== null && retries !== undefined && retries !== "" ? { retries: Number(retries) } : {}),
     ...(storageState ? { storageState } : {}),
     ...(checkKeyboard ? { checkKeyboard: true } : {}),
+    ...(probeSecurity ? { probeSecurity: true } : {}),
     ...(baselineTag ? { baselineTag } : {})
   };
 
