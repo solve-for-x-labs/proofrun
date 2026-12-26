@@ -105,3 +105,6 @@ Every run produces self-contained evidence you can drop into Slack, Notion, emai
 | **Clipped Text** | Headings or buttons cut off inside narrow containers |
 | **Broken Images & Runtime Errors** | Missing `<img>` assets, HTTP 4xx/5xx API failures, and JavaScript console errors |
 | **YIQ Anti-Aliasing Diff + Regions** | Separates real layout shifts (`diffRegions`) from harmless 1px font smoothing fringes |
+| **Keyboard Tab Audit (`--check-keyboard`)** | Live Chrome CDP `Tab` traversal catches WCAG 2.1.2 keyboard focus traps & unreachable buttons (also available as a 1-click toggle in Local Studio) |
+| **Pre-Launch SEO & Structure** | Zero-overhead detection of `noindex` blocks, missing `canonical`, missing `<html lang>`, and broken H1-H6 heading hierarchies |
+| **Zero-SaaS CI Auto-Baseline** | Automatically compares PRs against the latest `main` baseline via GitHub Releases (`--baseline-tag`, `auto-baseline: "true"`) |

@@ -46,6 +46,9 @@ test("CLI help documents proofrun pr --attach and --asset-tag", async () => {
   assert.match(help.stdout, /--click <selector>/);
   assert.match(help.stdout, /--ignore-aa/);
   assert.match(help.stdout, /--freeze-animations/);
+  assert.match(help.stdout, /--check-keyboard/);
+  assert.match(help.stdout, /--baseline-tag <tag>/);
+  assert.match(help.stdout, /--publish-baseline/);
   assert.match(help.stdout, /--mask <selector>/);
   assert.match(help.stdout, /--color-scheme light\|dark/);
 });
@@ -489,6 +492,7 @@ process.exit(0);
         INPUT_REPO: repoDir,
         INPUT_AUTO_BASELINE: "true",
         INPUT_BASELINE_TAG: "proofrun-baseline",
+        INPUT_CHECK_KEYBOARD: "true",
         GITHUB_EVENT_NAME: "push",
         GITHUB_REF_NAME: "main",
         GITHUB_OUTPUT: ghOutput,
@@ -500,6 +504,7 @@ process.exit(0);
     assert.ok(auditCall, "expected audit invocation");
     assert.equal(auditCall[auditCall.indexOf("--baseline-tag") + 1], "proofrun-baseline");
     assert.ok(auditCall.includes("--publish-baseline"), "expected --publish-baseline on push to main");
+    assert.ok(auditCall.includes("--check-keyboard"), "expected --check-keyboard when check-keyboard is true");
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }
