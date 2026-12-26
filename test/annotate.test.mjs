@@ -136,3 +136,28 @@ test("live Chrome CDP runSiteAudit writes annotated defect PNGs and populates su
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("collectDefectAnnotations pins insecureForms with blocker severity and classifyInsecureForms preserves rect", async () => {
+  const { classifyInsecureForms } = await import("../bin/compare.mjs");
+  const forms = classifyInsecureForms({
+    pageUrl: "https://app.example.com/login",
+    forms: [{
+      selector: "form#login",
+      action: "http://api.example.com/auth",
+      hasSensitiveField: true,
+      rect: { x: 40, y: 120, width: 320, height: 180 }
+    }]
+  });
+  assert.equal(forms.length, 1);
+  assert.deepEqual(forms[0].rect, { x: 40, y: 120, width: 320, height: 180 });
+
+  const pins = collectDefectAnnotations({
+    insecureForms: forms,
+    clippedElements: [],
+    occludedCtas: []
+  });
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].kind, "insecure-form");
+  assert.equal(pins[0].severity, "blocker");
+  assert.equal(pins[0].selector, "form#login");
+});
