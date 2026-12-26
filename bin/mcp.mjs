@@ -16,6 +16,7 @@ import { runMonitorCheck } from "./monitor.mjs";
 import { createIssueFromManifest } from "./issue.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
+import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 
 const VERSION = (() => {
   try {
@@ -353,6 +354,30 @@ export const MCP_TOOLS = Object.freeze([
         tool: { type: "string", enum: ["universal", "lovable", "v0", "cursor", "claude-code"] },
         lang: { type: "string", enum: ["ko", "en"] },
         dryRun: { type: "boolean" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_flow",
+    description:
+      "Replay a ProofRun resilient semantic flow JSON (recorded via Chrome Extension or authored in PBP v1) in local Chrome CDP, verify checkpoints, and export idiomatic Playwright TypeScript (.spec.ts).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        flowPath: { type: "string", description: "Path to a proofrun-flow JSON file" },
+        flow: { type: "object", description: "Inline proofrun-flow JSON object" },
+        baseUrl: { type: "string", description: "Optional override startUrl" },
+        mobile: { type: "boolean", description: "Also replay on mobile viewport (default true)" },
+        viewports: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] },
+        checkKeyboard: { type: "boolean" },
+        probeSecurity: { type: "boolean" },
+        receipt: { type: "boolean" },
+        brand: { type: "string" },
+        client: { type: "string" },
+        lang: { type: "string", enum: ["ko", "en"] },
+        outDir: { type: "string" },
         repo: { type: "string" }
       }
     }
@@ -869,6 +894,39 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       tool: args.tool ?? cfg.targetTool ?? "universal",
       dryRun: Boolean(args.dryRun)
     });
+  }
+
+  if (name === "proofrun_flow") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const input = args.flow ?? (typeof args.flowPath === "string" && args.flowPath.trim() ? resolve(repo, args.flowPath.trim()) : null);
+    if (!input) {
+      throw new Error("proofrun_flow requires `flowPath` or inline `flow` object");
+    }
+    const res = await runFlowReplay(input, {
+      baseUrl: args.baseUrl ?? null,
+      repo,
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : true,
+      viewports: args.viewports ?? null,
+      checkKeyboard: Boolean(args.checkKeyboard),
+      probeSecurity: Boolean(args.probeSecurity),
+      receipt: Boolean(args.receipt),
+      brand: args.brand ?? null,
+      client: args.client ?? null,
+      lang: args.lang ?? "en",
+      launcher: defaults.launcher
+    });
+    return {
+      verdict: res.verdict,
+      healthScore: res.healthScore,
+      grade: res.grade,
+      resultPath: res.resultPath,
+      reportPath: res.reportPath,
+      playwrightPath: res.playwrightPath,
+      playwrightCode: res.playwrightCode,
+      ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
+      surfaces: res.manifest.surfaces
+    };
   }
 
   const err = new Error(`Unknown tool: ${name}`);

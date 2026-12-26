@@ -823,6 +823,91 @@ export function runActiveSecurityProbes(options?: {
   fetchImpl?: typeof fetch;
 }): Promise<{ findings: SecurityProbeFinding[]; probedTargets: string[] }>;
 
+export interface SemanticLocator {
+  testId?: string;
+  role?: string;
+  name?: string;
+  label?: string;
+  placeholder?: string;
+  text?: string;
+  cssFallback?: string;
+}
+
+export interface ProofRunFlowStep {
+  id?: string;
+  action: "navigate" | "click" | "fill" | "select" | "press" | "wait" | "wait-text" | "assert-text" | "assert-url" | "assert-visible" | "audit-checkpoint";
+  label?: string;
+  locator?: SemanticLocator;
+  url?: string;
+  text?: string;
+  key?: string;
+  ms?: number;
+  value?: string;
+  redacted?: boolean;
+  envVar?: string;
+}
+
+export interface ProofRunFlow {
+  schemaVersion: string;
+  protocol: "pbp/1.0";
+  kind: "proofrun-flow";
+  name: string;
+  startUrl: string | null;
+  createdAt: string;
+  steps: ProofRunFlowStep[];
+}
+
+export interface FlowReplayResult {
+  verdict: Verdict;
+  healthScore: number;
+  grade: HealthGrade;
+  manifest: Record<string, unknown>;
+  resultPath: string;
+  reportPath: string;
+  playwrightPath: string;
+  playwrightCode: string;
+  receiptPath?: string;
+  signoffHtmlPath?: string;
+}
+
+export function isSensitiveFieldHints(hints?: {
+  type?: string;
+  name?: string;
+  id?: string;
+  autocomplete?: string;
+  label?: string;
+  placeholder?: string;
+}): boolean;
+export function validateProofRunFlow(raw: unknown): ProofRunFlow;
+export function exportFlowToPlaywright(flow: ProofRunFlow | Record<string, unknown>, options?: { testName?: string | null }): string;
+export function renderFlowReportHtml(manifest: Record<string, unknown>, options?: { lang?: Lang; playwrightCode?: string }): string;
+export function runFlowReplay(
+  flowInput: string | ProofRunFlow | Record<string, unknown>,
+  options?: {
+    baseUrl?: string | null;
+    repo?: string;
+    outDir?: string | null;
+    mobile?: boolean;
+    viewports?: string | string[] | null;
+    colorScheme?: ColorScheme | null;
+    extraHeaders?: Record<string, string> | string[] | null;
+    headers?: Record<string, string> | string[] | null;
+    cookies?: (string | CookieInput)[];
+    storageState?: string | Record<string, unknown> | null;
+    checkKeyboard?: boolean;
+    probeSecurity?: boolean;
+    strictSecurityProbes?: boolean;
+    receipt?: boolean;
+    brand?: string | null;
+    client?: string | null;
+    lang?: Lang;
+    stepTimeoutMs?: number;
+    exportPlaywrightPath?: string | null;
+    env?: Record<string, string | undefined>;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<FlowReplayResult>;
+
 export function buildAuditScoreTrend(
   runs: Array<Record<string, unknown>>,
   activeRun: string | { runId?: string | null; afterOrigin?: string | null; name?: string | null; healthScore?: number; grade?: HealthGrade; capturedAt?: string | null },

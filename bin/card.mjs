@@ -202,12 +202,12 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
     ? m.grade
     : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
   const verdict = String(m.verdict ?? (healthScore === 100 && counts.blocker + counts.major + counts.minor === 0 ? "PASS" : "FAIL")).toUpperCase();
-  const target = String(m.afterOrigin || m.afterUrl || m.afterLabel || "Local UI Verification");
+  const target = String(m.afterOrigin || m.afterUrl || m.afterLabel || m.flowName || m.startUrl || "Local UI Verification");
   const gitSha = m.fingerprint?.gitHead ? String(m.fingerprint.gitHead).slice(0, 8) : null;
   const capturedDate = m.capturedAt ? String(m.capturedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
 
   return {
-    kind: isAudit ? "proofrun-site-audit" : "proofrun-visual-compare",
+    kind: m.kind === "proofrun-flow-result" ? "proofrun-flow-result" : (isAudit ? "proofrun-site-audit" : "proofrun-visual-compare"),
     target: truncate(target, 56),
     verdict,
     healthScore,

@@ -431,7 +431,7 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
     }
   } else if (Array.isArray(manifest.surfaces)) {
     for (const surface of manifest.surfaces) {
-      recordSurfaceIssues(surface, null, manifest.afterUrl ?? surface.after?.url);
+      recordSurfaceIssues(surface, null, manifest.afterUrl ?? manifest.startUrl ?? surface.after?.url);
     }
   } else if (Array.isArray(manifest.steps)) {
     for (const step of manifest.steps) {

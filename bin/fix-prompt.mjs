@@ -247,7 +247,7 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   const lines = [
     toolGuidanceLine(toolId, isKo),
     "",
-    `${isKo ? "대상 화면" : "Target"}: ${manifest?.afterLabel || manifest?.afterUrl || "-"}`
+    `${isKo ? "대상 화면" : "Target"}: ${manifest?.afterLabel || manifest?.afterUrl || manifest?.flowName || manifest?.startUrl || "-"}`
   ];
   if (manifest?.beforeLabel) {
     lines.push(`${isKo ? "비교 기준" : "Baseline"}: ${manifest.beforeLabel}`);
@@ -256,6 +256,14 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
 
   for (const surface of failingSurfaces) {
     lines.push(`### ${formatSurfaceHeader(surface, isKo)}`);
+    const failedSteps = (surface.steps ?? []).filter((st) => st.status === "FAILED");
+    for (const st of failedSteps) {
+      lines.push(
+        isKo
+          ? `  - [플로우 단계 #${st.index} 실패 · ${st.action}] "${st.label}": ${st.error || "요소를 찾지 못했거나 검증에 실패했습니다."}`
+          : `  - [Flow Step #${st.index} FAILED · ${st.action}] "${st.label}": ${st.error || "Element not found or assertion failed."}`
+      );
+    }
     const region = formatRegionLine(surface, isKo);
     if (typeof surface.diffPercent === "number" && surface.diffPercent > 0) {
       lines.push(
