@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.1
+
+- **Fix Keyboard Audit Scroll Restoration (`bin/compare.mjs`)**: `runKeyboardFocusAudit()` now captures `window.scrollX`/`scrollY` before Tab traversal and restores scroll position, blurs focus, and awaits animation-frame paint in `finally`, preventing false blank mobile screenshots when `--check-keyboard` tabs down to below-the-fold footer links.
+- **Privacy Policy WCAG 2.5.8 & OG Meta Polish (`docs/privacy.html`)**: Adds `og:image` metadata and `28px` minimum link target height so both the live Web Studio and Privacy Policy pages pass `--check-keyboard --probe-security` at `100/100 Grade A`.
+
 ## 3.0.0
 
 - **Zero-Dependency Chrome Extension (Manifest V3) — 1-Click Live Page QA (`extension/`, `PR #169`)**:

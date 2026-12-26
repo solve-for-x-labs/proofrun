@@ -369,14 +369,17 @@ test("ProofRun self-dogfooding: docs, viewer, and local Studio score 100/100 Gra
     return;
   }
 
-  const [viewerHtml, docsHtml] = await Promise.all([
+  const [viewerHtml, docsHtml, privacyHtml] = await Promise.all([
     readFile(resolve("viewer/index.html"), "utf8"),
-    readFile(resolve("docs/index.html"), "utf8")
+    readFile(resolve("docs/index.html"), "utf8"),
+    readFile(resolve("docs/privacy.html"), "utf8")
   ]);
 
   const staticServer = createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(req.url === "/viewer" ? viewerHtml : docsHtml);
+    if (req.url === "/viewer") res.end(viewerHtml);
+    else if (req.url === "/privacy.html") res.end(privacyHtml);
+    else res.end(docsHtml);
   });
   await new Promise((r) => staticServer.listen(0, "127.0.0.1", r));
   const staticPort = staticServer.address().port;
@@ -385,13 +388,14 @@ test("ProofRun self-dogfooding: docs, viewer, and local Studio score 100/100 Gra
   const studio = await createUiServer({ repo: tmpDir, port: 0, lang: "ko" });
 
   try {
-    // 1) Dogfood docs/index.html + viewer/index.html on Desktop (1280x800) & Mobile (390x844)
+    // 1) Dogfood docs/index.html + viewer/index.html + docs/privacy.html (with --check-keyboard) on Desktop & Mobile
     const pagesAudit = await runSiteAudit({
       afterUrl: `http://127.0.0.1:${staticPort}/`,
-      routes: ["/", "/viewer"],
+      routes: ["/", "/viewer", "/privacy.html"],
       repo: tmpDir,
       outDir: join(tmpDir, "audit-pages"),
       mobile: true,
+      checkKeyboard: true,
       lang: "en"
     });
     const pageIssues = pagesAudit.manifest.routes.flatMap((r) =>
