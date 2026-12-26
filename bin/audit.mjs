@@ -12,7 +12,7 @@ import { sendWebhookNotification } from "./notify.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { discoverSafeExploreTargets, normalizeThemes } from "./explore.mjs";
-import { resolveBrowserLauncher } from "./cdp.mjs";
+import { normalizeThrottlePreset, resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import {
   DEFAULT_SURFACES,
@@ -1109,6 +1109,7 @@ async function runSiteAuditAttempt({
   checkKeyboard = false,
   probeSecurity = false,
   strictSecurityProbes = false,
+  throttle = null,
   maskSelectors = [],
   clickSelectors = [],
   flowSteps = [],
@@ -1147,6 +1148,7 @@ async function runSiteAuditAttempt({
   const resolvedCheckKeyboard = Boolean(checkKeyboard);
   const resolvedProbeSecurity = Boolean(probeSecurity);
   const resolvedStrictSecurityProbes = Boolean(strictSecurityProbes);
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
   const securityProbeCache = new Map();
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
@@ -1235,7 +1237,8 @@ async function runSiteAuditAttempt({
           timeoutMs,
           extraHeaders: resolvedExtraHeaders,
           cookies: resolvedCookies,
-          storageState: loadedStorageState
+          storageState: loadedStorageState,
+          throttle: resolvedThrottle
         });
         routeExploreTargets = discovered.targets;
         exploreBlockedCount = discovered.blockedCount;
@@ -1279,7 +1282,8 @@ async function runSiteAuditAttempt({
             flowSteps: resolvedFlowSteps,
             colorScheme: surfaceColorScheme,
             extraHeaders: resolvedExtraHeaders,
-            cookies: resolvedCookies
+            cookies: resolvedCookies,
+            throttle: resolvedThrottle
           });
           beforeBytes = capB.pngBytes;
           beforeMeta = {
@@ -1310,7 +1314,8 @@ async function runSiteAuditAttempt({
           colorScheme: surfaceColorScheme,
           extraHeaders: resolvedExtraHeaders,
           cookies: resolvedCookies,
-          storageState: loadedStorageState
+          storageState: loadedStorageState,
+          throttle: resolvedThrottle
         });
 
         let diffPixels = 0;
@@ -1509,6 +1514,7 @@ async function runSiteAuditAttempt({
       freezeAnimations: resolvedFreeze,
       maskSelectors: resolvedMaskSelectors,
       colorScheme: resolvedColorScheme,
+      ...(resolvedThrottle !== "none" ? { throttle: resolvedThrottle } : {}),
       ...(resolvedClickSelectors.length > 0 ? { clickSelectors: resolvedClickSelectors } : {}),
       ...(resolvedFlowSteps.length > 0 ? { flowSteps: resolvedFlowSteps } : {}),
       ...(Object.keys(resolvedExtraHeaders).length > 0 ? { extraHeaderNames: Object.keys(resolvedExtraHeaders) } : {}),

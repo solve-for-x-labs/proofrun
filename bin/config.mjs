@@ -6,8 +6,9 @@
  * or `npx proofrun compare` with zero repeated CLI flags while keeping CLI
  * flags authoritative as overrides.
  */
-import { readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { normalizeThrottlePreset } from "./cdp.mjs";
 import { normalizeViewportSurfaces } from "./compare.mjs";
 import { validateWebhookUrl } from "./notify.mjs";
 
@@ -252,6 +253,9 @@ export function validateProofRunConfig(raw) {
     }
     out.retries = r;
   }
+  if (raw.throttle !== undefined && raw.throttle !== null && raw.throttle !== "") {
+    out.throttle = normalizeThrottlePreset(raw.throttle);
+  }
 
   return out;
 }
@@ -281,6 +285,62 @@ export async function loadProofRunConfig({ repo = process.cwd(), configPath = nu
   };
 }
 
+export function generateCiWorkflowYaml(config = {}, { framework = "generic", mode = "audit", flowFile = null } = {}) {
+  const resolvedMode = ["audit", "compare", "flow"].includes(mode) ? mode : "audit";
+  const url = String(config.url || "http://localhost:3000").trim();
+  const routes = Array.isArray(config.routes) && config.routes.length > 0 ? config.routes.join(",") : "/";
+  const minScore = typeof config.minScore === "number" ? config.minScore : 85;
+  const throttle = config.throttle && config.throttle !== "none" ? config.throttle : null;
+  const devCmdHint = framework === "nextjs"
+    ? "npm run build && npm run start"
+    : (framework === "vite" || framework === "astro" || framework === "sveltekit"
+      ? "npm run build && npm run preview -- --host 127.0.0.1"
+      : "npm run dev");
+
+  const withLines = [
+    `          mode: ${resolvedMode}`,
+    resolvedMode === "flow"
+      ? `          flow-file: ${flowFile || "./checkout.flow.json"}`
+      : null,
+    `          after-url: \${{ vars.PROOFRUN_PREVIEW_URL || '${url}' }}`,
+    resolvedMode === "audit" ? `          routes: '${routes}'` : null,
+    resolvedMode === "audit" ? `          min-score: '${minScore}'` : null,
+    config.checkKeyboard ? "          check-keyboard: 'true'" : null,
+    config.probeSecurity ? "          probe-security: 'true'" : null,
+    config.sarif !== false && resolvedMode === "audit" ? "          sarif: 'true'" : null,
+    config.receipt ? "          receipt: 'true'" : null,
+    throttle ? `          throttle: '${throttle}'` : null,
+    "          comment-pr: 'true'"
+  ].filter(Boolean);
+
+  return [
+    "# Scaffolded by `proofrun init --ci` — Zero-install Visual, CWV, WCAG & Security QA Gate",
+    "name: ProofRun QA Gate",
+    "",
+    "on:",
+    "  pull_request:",
+    "  workflow_dispatch:",
+    "",
+    "permissions:",
+    "  contents: read",
+    "  pull-requests: write",
+    "  security-events: write",
+    "",
+    "jobs:",
+    "  proofrun-qa:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      # Optional: start your local preview server when PROOFRUN_PREVIEW_URL is not set:",
+    `      # - run: ${devCmdHint} &`,
+    "      - name: Run ProofRun QA Gate",
+    "        uses: solve-for-x-labs/proofrun@v3",
+    "        with:",
+    ...withLines,
+    ""
+  ].join("\n");
+}
+
 export async function initProofRunConfig({
   repo = process.cwd(),
   configPath = null,
@@ -302,6 +362,11 @@ export async function initProofRunConfig({
   checkKeyboard = false,
   probeSecurity = false,
   baselineTag = null,
+  throttle = null,
+  ci = false,
+  ciPath = null,
+  ciMode = "audit",
+  flowFile = null,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -342,13 +407,31 @@ export async function initProofRunConfig({
     ...(storageState ? { storageState } : {}),
     ...(checkKeyboard ? { checkKeyboard: true } : {}),
     ...(probeSecurity ? { probeSecurity: true } : {}),
-    ...(baselineTag ? { baselineTag } : {})
+    ...(baselineTag ? { baselineTag } : {}),
+    ...(throttle ? { throttle: normalizeThrottlePreset(throttle) } : {})
   };
 
   const normalized = validateProofRunConfig(payload);
   await writeFile(targetPath, JSON.stringify(normalized, null, 2) + "\n", "utf8");
+
+  let workflowPath = null;
+  if (ci) {
+    workflowPath = ciPath ? resolve(ciPath) : join(absRepo, ".github", "workflows", "proofrun.yml");
+    if (!force && (await pathExists(workflowPath))) {
+      throw new Error(`Workflow already exists at ${workflowPath}. Pass --force to overwrite.`);
+    }
+    await mkdir(dirname(workflowPath), { recursive: true });
+    const yaml = generateCiWorkflowYaml(normalized, {
+      framework: detected.framework,
+      mode: ciMode,
+      flowFile
+    });
+    await writeFile(workflowPath, yaml, "utf8");
+  }
+
   return {
     configPath: targetPath,
+    ...(workflowPath ? { workflowPath } : {}),
     framework: detected.framework,
     config: normalized
   };

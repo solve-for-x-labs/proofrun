@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { resolveBrowserLauncher } from "./cdp.mjs";
+import { normalizeThrottlePreset, resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import {
   applyStorageState,
@@ -672,6 +672,7 @@ export async function runFlowReplay(flowInput, {
   baselineFlow = null,
   maxDiffRatio = 0.01,
   ignoreAntialiasing = false,
+  throttle = null,
   receipt = false,
   brand = null,
   client = null,
@@ -702,6 +703,7 @@ export async function runFlowReplay(flowInput, {
   await mkdir(screensDir, { recursive: true });
 
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
   const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
   const resolvedCookies = normalizeCookies(cookies);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
@@ -734,6 +736,9 @@ export async function runFlowReplay(flowInput, {
       const page = await context.newPage();
       if (resolvedColorScheme && typeof page.emulateMedia === "function") {
         await page.emulateMedia({ colorScheme: resolvedColorScheme });
+      }
+      if (resolvedThrottle !== "none" && typeof page.setNetworkThrottle === "function") {
+        await page.setNetworkThrottle(resolvedThrottle);
       }
 
       const consoleErrors = [];

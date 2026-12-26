@@ -1,4 +1,5 @@
 export type Verdict = "PASS" | "FAIL";
+export type NetworkThrottlePreset = "none" | "4g" | "fast-3g" | "slow-3g" | "offline";
 export type RunStatus = "PASSED" | "FAILED";
 export type Lang = "ko" | "en";
 export type ColorScheme = "light" | "dark";
@@ -561,6 +562,12 @@ export interface PixelDiffResult {
 }
 
 export const PBP_PROTOCOL_VERSION: "pbp/1.0";
+export const NETWORK_THROTTLE_PRESETS: Readonly<Record<NetworkThrottlePreset, { offline: boolean; latency: number; downloadThroughput: number; uploadThroughput: number; connectionType: string } | null>>;
+export function normalizeThrottlePreset(input?: string | null | false): NetworkThrottlePreset;
+export function generateCiWorkflowYaml(
+  config?: Record<string, unknown>,
+  options?: { framework?: string; mode?: "audit" | "compare" | "flow"; flowFile?: string | null }
+): string;
 export const DEFAULT_CONFIG_FILENAME: "proofrun.config.json";
 
 export interface ProofRunConfig {

@@ -1324,6 +1324,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
         <label for="keyboardOpt" id="keyboardWrap" class="chk"><input type="checkbox" id="keyboardOpt"> <span data-i18n="keyboardOpt">키보드 탭 감사</span></label>
         <label for="probeSecurityOpt" id="probeSecurityWrap" class="chk"><input type="checkbox" id="probeSecurityOpt"> <span data-i18n="probeSecurityOpt">보안 프로브 (읽기 전용)</span></label>
+        <label for="throttleSelect" id="throttleWrap" class="chk"><span data-i18n="throttleLabel">네트워크</span> <select id="throttleSelect" class="tool-select" aria-label="Network throttle"><option value="none">Normal</option><option value="4g">4G</option><option value="fast-3g">Fast 3G</option><option value="slow-3g">Slow 3G</option></select></label>
         <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
         <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
         <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
@@ -1394,6 +1395,7 @@ const COPY = {
     exploreOpt: "안전 자동 탐색",
     keyboardOpt: "키보드 탭 감사",
     probeSecurityOpt: "보안 프로브 (읽기 전용)",
+    throttleLabel: "네트워크",
     bothThemesOpt: "라이트+다크",
     sitemapOpt: "Sitemap 자동 탐색",
     minScoreLabel: "합격 기준",
@@ -1480,6 +1482,7 @@ const COPY = {
     exploreOpt: "Safe Auto-Explore",
     keyboardOpt: "Keyboard Tab Audit",
     probeSecurityOpt: "Security Probes (Read-Only)",
+    throttleLabel: "Network",
     bothThemesOpt: "Light + Dark",
     sitemapOpt: "Sitemap auto-discover",
     minScoreLabel: "Min score",
@@ -2870,6 +2873,7 @@ async function runFlowAction(flowText, overrideUrl) {
         mobile: document.getElementById("mobileOpt").checked,
         checkKeyboard: document.getElementById("keyboardOpt").checked,
         probeSecurity: document.getElementById("probeSecurityOpt").checked,
+        throttle: document.getElementById("throttleSelect")?.value || "none",
         lang
       })
     });
@@ -3591,6 +3595,7 @@ export async function createUiServer({
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             storageState: body.storageState ?? projectCfg.storageState ?? null,
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
             lang: runLang,
             launcher,
             fetchImpl,
@@ -3675,6 +3680,7 @@ export async function createUiServer({
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
             storageState: body.storageState ?? projectCfg.storageState ?? null,
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
             launcher,
             fetchImpl
           });
@@ -4118,6 +4124,7 @@ export async function createUiServer({
             storageState: body.storageState ?? projectCfg.storageState ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,

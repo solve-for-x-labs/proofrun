@@ -138,6 +138,10 @@ inputs:
     description: "Run opt-in read-only Vibe-Coding security probes (Supabase RLS open tables, /.env, /.git/HEAD, production *.js.map)."
     required: false
     default: "false"
+  throttle:
+    description: "Optional Chrome CDP network throttling preset: none, 4g, fast-3g, slow-3g, or offline."
+    required: false
+    default: ""
   mask:
     description: "Optional newline-separated CSS selectors to mask with solid boxes before capture."
     required: false
@@ -295,6 +299,7 @@ runs:
         INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
         INPUT_CHECK_KEYBOARD: ${{ inputs.check-keyboard }}
         INPUT_PROBE_SECURITY: ${{ inputs.probe-security }}
+        INPUT_THROTTLE: ${{ inputs.throttle }}
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
         INPUT_STEPS: ${{ inputs.steps }}
@@ -445,6 +450,9 @@ runs:
         fi
         if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
           cmd_args+=(--probe-security)
+        fi
+        if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
+          cmd_args+=(--throttle "$INPUT_THROTTLE")
         fi
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
           cmd_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
