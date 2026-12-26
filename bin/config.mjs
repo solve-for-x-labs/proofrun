@@ -298,6 +298,8 @@ export async function initProofRunConfig({
   notifyOn = null,
   retries = null,
   storageState = null,
+  checkKeyboard = false,
+  baselineTag = null,
   force = false
 } = {}) {
   const absRepo = resolve(repo);
@@ -335,7 +337,9 @@ export async function initProofRunConfig({
     ...(webhookUrl ? { webhookUrl } : {}),
     ...(notifyOn ? { notifyOn } : {}),
     ...(retries !== null && retries !== undefined && retries !== "" ? { retries: Number(retries) } : {}),
-    ...(storageState ? { storageState } : {})
+    ...(storageState ? { storageState } : {}),
+    ...(checkKeyboard ? { checkKeyboard: true } : {}),
+    ...(baselineTag ? { baselineTag } : {})
   };
 
   const normalized = validateProofRunConfig(payload);
