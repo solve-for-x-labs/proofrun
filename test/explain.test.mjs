@@ -83,3 +83,21 @@ test("explainEvidenceModel aggregates deduplicated 2-layer findings and formats 
   assert.match(koText, /기술 원문/);
   assert.match(enText, /Plain-Language Explanations \(9\)/);
 });
+
+test("explainEvidenceModel translates step-level keyboardTrapCount from proofrun check", () => {
+  const findings = explainEvidenceModel({
+    steps: [
+      {
+        id: "01-desktop",
+        label: "Desktop",
+        status: "FAILED",
+        url: "https://app.example.com/",
+        keyboardTrapCount: 1,
+        keyboardTraps: [{ selector: "button#trap", reason: "focus-stuck" }]
+      }
+    ],
+    networkFailures: [],
+    consoleEvents: []
+  });
+  assert.ok(findings.some((f) => f.id === "keyboard-trap"), JSON.stringify(findings));
+});
