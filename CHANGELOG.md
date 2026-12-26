@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0
+
+- **Zero-Dependency Chrome Extension (Manifest V3) — 1-Click Live Page QA (`extension/`, `PR #169`)**:
+  - **Chrome Side Panel + Live Shadow-DOM `#1–#N` Defect Pin Overlay**: Click the ProofRun toolbar icon on any live tab (Lovable, v0, Bolt, `localhost`, or logged-in production SaaS) to audit visual layout, WCAG 2.1 AA contrast, `<24x24px` touch targets, unlabeled controls, dead links, occluded CTAs, broken copy (`$NaN`/`undefined`), SEO/meta, fail-closed masked client secrets, and insecure HTTP forms with zero CLI setup and zero server cost.
+  - **Zero Scary Install Warnings**: Requests only `activeTab`, `scripting`, `sidePanel`, `storage` at install time, with single-origin `optional_host_permissions` requested synchronously on-demand for re-audits or opt-in read-only security probes.
+  - **1-Click Share & Sign-Off**: Generates Lovable/v0/Cursor/Claude Code AI Fix Prompts (including exact Supabase RLS SQL), 1200×630 Shareable QA Card PNGs via Canvas, canonical PBP v1 SHA-256 Sign-Off Receipts (cryptographically verified by `proofrun verify-receipt`), printable PDF Sign-Off Certificates, KO/EN + Light/Dark/System themes, and optional White-Label Brand/Client settings stored strictly on-device.
+- **Passive Supabase Detection & Opt-In Read-Only Vibe-Coding Security Probes (`bin/security-probes.mjs`, `--probe-security`, `PR #168`)**:
+  - Passively detects Supabase project URLs across inline & cached same-origin JS bundles with zero extra network requests (`domAudit.supabaseDetected` / sanitized `supabaseProjectUrl`).
+  - Opt-in `--probe-security` (CLI, `proofrun.config.json`, Local Studio, MCP, GitHub Action, and 1-click Side Panel banner) runs strictly read-only `GET` probes for `supabase-rls-open` (max 3 high-risk prioritized tables, `limit=1`, 0 row PII persisted, exact `ALTER TABLE public."<table>" ENABLE ROW LEVEL SECURITY;` SQL in AI fix prompts, SARIF `9.8` `CWE-284`), `exposed-env` (`/.env`, rejects SPA HTML 200 fallbacks, 0 file contents persisted, SARIF `9.8`), `exposed-git` (`/.git/HEAD`, SARIF `9.1`), and `exposed-sourcemap` (`*.js.map`, SARIF `5.3`).
+- **Pure-Node Chrome Web Store Packager & Compliance Kit (`scripts/build-extension.mjs`, `CHROMEWEBSTORE.md`, `docs/privacy.html`)**:
+  - `npm run build:extension` validates MV3 manifest, real PNG icon dimensions (`16×16`, `48×48`, `128×128`), and strict CSP before writing a reproducible PKZIP archive (`dist/proofrun-extension-v3.0.0.zip`) with zero external binaries.
+  - Publishes live zero-telemetry Privacy Policy (`https://solve-for-x-labs.github.io/proofrun/privacy.html`) and complete CWS store listing & permission justifications in `CHROMEWEBSTORE.md`.
+
 ## 2.4.0
 
 - **Fail-Closed Client Secret & Same-Origin JS Bundle Leak Guard (`leaked-secret`, `PR #157`, `#161`)**: Scans rendered HTML, inline scripts, meta tags, and cached same-origin external JS bundles (`/assets/*.js`, `/_next/static/chunks/*.js`) for live secrets (Stripe `sk_live_`/`rk_live_`, AWS `AKIA`, GitHub PATs, LLM API keys, Slack tokens, PEM private keys, and decoded Supabase `service_role` JWTs) while ignoring publishable keys (`pk_live_`), Supabase `anon` JWTs, and doc placeholders. Strictly masks every match (`prefix****last4`) so raw secrets never enter `audit.json`, `scorecard.html`, `results.sarif`, `pr-comment.md`, or AI fix prompts, and emits GitHub Code Scanning **SARIF 2.1.0 security alerts (`security-severity: 9.8`, `cwe-798`)**.

@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v2.4.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.4.0) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -24,18 +24,21 @@
 
 ## 10초 만에 시작하기
 
-### 트랙 A — 비개발자 · 바이브 코더 · PM (설치 없이 바로 사용)
+### 트랙 A — 비개발자 · 바이브 코더 · PM (터미널 설정 0)
 
-1. **브라우저만 열기 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
+1. **Chrome 확장 프로그램 (MV3) — 원클릭 실시간 탭 QA** (`extension/`):
+   - `chrome://extensions`에서 `extension/` 폴더를 바로 로드하거나 `npm run build:extension`으로 Chrome Web Store `.zip` 패키지를 생성합니다.
+   - **Lovable · v0 · Bolt · localhost · 로그인된 운영 대시보드** 어느 탭에서든 ProofRun 아이콘을 한 번 클릭하면 Side Panel이 열리고 페이지 위에 `#1–#N` 결함 핀이 즉시 표시됩니다. Supabase가 감지되면 원클릭 읽기 전용 **RLS 보안 프로브**(`/.env`·`/.git`·소스맵 포함)와 정확한 SQL 수정문(`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`)이 포함된 AI 수정 프롬프트 복사, **1200×630 QA 카드 PNG**, **SHA-256 검수 인증서** 내보내기까지 100% 기기 내에서 완료됩니다([개인정보 처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
+2. **브라우저 웹 스튜디오 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
    - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
    - **깨진 UI 진단 체험**(`62/100 C`), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
    - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
    - 검수 완료 시 `proofrun verify-receipt` 및 웹 스튜디오 양쪽에서 검증 가능한 표준 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
-2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터 + 에이전시 포트폴리오):
+3. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터 + 에이전시 포트폴리오):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오** 4개 탭과 키보드 트랩 점검(`--check-keyboard`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
+   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오** 4개 탭과 키보드 트랩 점검(`--check-keyboard`), 옵트인 읽기 전용 보안 프로브(`--probe-security`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
 
 👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -48,9 +51,9 @@
 # 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
 npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
 
-# 이후 URL/옵션 반복 입력 없이 바로 실행 (안전 자동 탐색 + 라이트/다크 매트릭스 지원)
+# 이후 URL/옵션 반복 입력 없이 바로 실행 (옵트인 읽기 전용 보안 프로브 + 라이트/다크 매트릭스 지원)
 npx @solve-for-x-labs/proofrun audit
-npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark
+npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark --probe-security
 
 # 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
 npx @solve-for-x-labs/proofrun audit http://localhost:3000/dashboard \
@@ -90,7 +93,7 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
 `ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전후 비교([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml))와 사이트 전체 건강 점수 + 결함 핀 주석 감사([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml))를 모두 지원합니다:
 
 ```yaml
-- uses: solve-for-x-labs/proofrun@v2
+- uses: solve-for-x-labs/proofrun@v3
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
@@ -99,6 +102,7 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
     sitemap: "true"
     explore: "true"
     themes: "light,dark"
+    probe-security: "true" # 옵트인 읽기 전용 Supabase RLS · /.env · /.git · *.js.map 점검
     min-score: "85"
     receipt: "true"
     post-comment: "true"

@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.4.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.4.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.0) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -24,18 +24,21 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 
 ## Choose Your Path (10 Seconds to Value)
 
-### Track A — Non-Developers, Vibe-Coders & PMs (Zero Install)
+### Track A — Non-Developers, Vibe-Coders & PMs (Zero Terminal Setup)
 
-1. **Browser-only (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
+1. **Chrome Extension (MV3) — 1-Click Live QA on Any Tab** (`extension/`):
+   - Load `extension/` unpacked in `chrome://extensions` (or run `npm run build:extension` for the Chrome Web Store `.zip`).
+   - Click the ProofRun toolbar icon on any **Lovable, v0, Bolt, localhost, or logged-in SaaS** tab to open the persistent Side Panel, drop live numbered `#1–#N` defect pins directly on the page, run opt-in read-only **Supabase RLS / `/.env` / `/.git` / source-map security probes**, copy a 1-click AI Fix Prompt (with exact `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` SQL), and export a **1200×630 QA Card PNG** or **SHA-256 Sign-Off Certificate** — 100% local, zero install warnings, zero telemetry ([Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
+2. **Browser-only Web Studio (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
    - Drop any 2 screenshots (**Before / After**) or any PBP v1 manifest (`compare.json`, `audit.json`, `portfolio.json`, `monitor.json`, or `signoff.json`) — computed 100% locally in Canvas & Web Crypto, zero server uploads.
    - Click **Try Bug Audit Demo** (`62/100 Grade C`), **Try Agency Portfolio** (`96/100 Grade A` 3-client rollup), or **Try SHA-256 Verify** (sign + simulate 1-point tampering in real time with Web Crypto) and download a **Print/PDF Sign-Off Certificate**.
    - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
    - Export a canonical SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) verifiable offline by both Web Studio and `proofrun verify-receipt`.
-2. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor + Agency Portfolio in your own Chrome):
+3. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor + Agency Portfolio in your own Chrome):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, **SLA Monitor**, and **Portfolio** tabs, keyboard focus-trap toggle (`--check-keyboard`), 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
+   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, **SLA Monitor**, and **Portfolio** tabs, keyboard focus-trap toggle (`--check-keyboard`), opt-in read-only security probe toggle (`--probe-security`), 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
 
 👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -48,9 +51,9 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 # Detect your framework port (Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) and create proofrun.config.json once
 npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool cursor
 
-# Run with zero repeated flags (or pass explicit URL/routes, Safe Auto-Explore, and Light+Dark matrix)
+# Run with zero repeated flags (or add opt-in read-only Vibe-Coding security probes & Light+Dark matrix)
 npx @solve-for-x-labs/proofrun audit
-npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark
+npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark --probe-security
 
 # Audit behind-login dashboards with fail-closed secret redaction (values never written to disk)
 npx @solve-for-x-labs/proofrun audit http://localhost:3000/dashboard \
@@ -90,7 +93,7 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
 Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. Supports both Before/After visual diff ([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)) and full-site Health Score + Annotated Defect PNG audits ([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)):
 
 ```yaml
-- uses: solve-for-x-labs/proofrun@v2
+- uses: solve-for-x-labs/proofrun@v3
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:
@@ -99,6 +102,7 @@ Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no extern
     sitemap: "true"
     explore: "true"
     themes: "light,dark"
+    probe-security: "true" # opt-in read-only Supabase RLS, /.env, /.git, *.js.map checks
     min-score: "85"
     receipt: "true"
     post-comment: "true"
