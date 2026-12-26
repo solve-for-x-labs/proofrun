@@ -1299,10 +1299,10 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       <div class="segmented" role="tablist" id="launchTabs" aria-label="Studio mode">
         <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
-        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="links" data-i18n="tabLinks">깨진 링크</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="flow" data-i18n="tabFlow">Vibe 플로우</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">SLA 모니터</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="portfolio" data-i18n="tabPortfolio">포트폴리오</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="links" data-i18n="tabLinks">깨진 링크</button>
       </div>
     </div>
     <form id="emptyForm" class="compare-form">
