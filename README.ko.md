@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v2.2.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.2.0) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v2.3.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.3.0) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -28,14 +28,14 @@
 
 1. **브라우저만 열기 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
    - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
-   - **깨진 UI 진단 체험** 버튼으로 실제 `62/100 (C등급)` QA 리포트를 원클릭 체험하거나, `signoff.json` 영수증을 끌어다 놓아 **SHA-256 위변조 검증**과 **인쇄/PDF 검수 인증서 저장**을 바로 실행할 수 있습니다.
+   - **깨진 UI 진단 체험**(`62/100 C`), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
    - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
    - 검수 완료 시 `proofrun verify-receipt` 및 웹 스튜디오 양쪽에서 검증 가능한 표준 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
-2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터):
+2. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터 + 에이전시 포트폴리오):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터** 탭과 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
+   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오** 4개 탭과 키보드 트랩 점검(`--check-keyboard`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
 
 👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -176,8 +176,8 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | **시각 비교 · 주석 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **순수 Node 결함 번호 핀 PNG(`#1`–`#10`)**, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--themes light,dark` |
 | **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달·메뉴 등 비파괴 UI 상태를 자동 순회하며 숨겨진 결함까지 포착 (삭제·결제·로그아웃·폼 제출은 **Fail-Closed 차단**) |
-| **접근성 (WCAG 2.1 & 2.5.8)** | **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
-| **UI 깨짐 · 레이아웃 기하** | **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
+| **접근성 (WCAG 2.1 & 2.5.8)** | **라이브 CDP 키보드 `Tab` 포커스 순서·트랩 감사**(`--check-keyboard`, WCAG 2.1.1/2.1.2), **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
+| **UI 깨짐 · SEO · 레이아웃 기하** | **출시 SEO·문서 구조 점검**(`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
 | **런타임 · 성능 · 보안** | Lighthouse 없는 **`PerformanceResourceTiming` 대용량 에셋 게이트**(`> 500KB` 이미지/JS 번들), **HTTPS Mixed Content** · **CSP 위반** 자동 분류, 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 시크릿 레닥션이 적용된 `--header` / `--cookie` 인증 세션 주입, 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
 | **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
 
@@ -206,8 +206,8 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
 | `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
-| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터 탭, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
-| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--storage-state`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터·포트폴리오 4탭, 키보드 트랩 점검, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
+| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--check-keyboard`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun monitor [url]` | 연속 프로덕션 SLA 모니터 (`monitor.html`, 누적 가용성 %, `--retries` 오탐 복구, `--notify-on change` 상태 전이 알림) |
 | `proofrun auth <url> --out <file>` | 비개발자용 Chrome 대화형 로그인 캡처 (`cookies` + `localStorage` `0600` Playwright 호환 `storageState` 저장) |
 | `proofrun issue [manifest]` | `audit.json` · `monitor.json` · `portfolio.json` 결함에서 Linear / GitHub Issue 티켓 자동 생성 |

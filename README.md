@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.2.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.2.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v2.3.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v2.3.0) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -28,14 +28,14 @@ Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review 
 
 1. **Browser-only (0 install)**: Open **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)**.
    - Drop any 2 screenshots (**Before / After**) or any PBP v1 manifest (`compare.json`, `audit.json`, `portfolio.json`, `monitor.json`, or `signoff.json`) — computed 100% locally in Canvas & Web Crypto, zero server uploads.
-   - Click **Try Bug Audit Demo** to inspect a real `62/100 (Grade C)` QA audit right away, or drop a `signoff.json` to cryptographically verify its **SHA-256 signature** and download a **Print/PDF Sign-Off Certificate**.
+   - Click **Try Bug Audit Demo** (`62/100 Grade C`), **Try Agency Portfolio** (`96/100 Grade A` 3-client rollup), or **Try SHA-256 Verify** (sign + simulate 1-point tampering in real time with Web Crypto) and download a **Print/PDF Sign-Off Certificate**.
    - Select your AI builder (**Lovable**, **v0**, **Cursor**, **Claude Code**) and click **Copy AI Fix Prompt**.
    - Export a canonical SHA-256 **Sign-Off Receipt** (`proofrun-signoff.json`) verifiable offline by both Web Studio and `proofrun verify-receipt`.
-2. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor in your own Chrome):
+2. **One-command Local Studio** (live URL diff + 0–100 Site Audit + Continuous SLA Monitor + Agency Portfolio in your own Chrome):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, and **SLA Monitor** tabs, YIQ anti-aliasing toggle, 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
+   Opens `http://127.0.0.1:4318` with **Before / After Diff**, **Site Audit (0–100)**, **SLA Monitor**, and **Portfolio** tabs, keyboard focus-trap toggle (`--check-keyboard`), 1-click **PDF Certificate**, **Verify Receipt**, **Copy Issue Draft**, **SARIF / Badge / CSV / JSON / HTML** exports, and 1-click AI Fix Prompts.
 
 👉 Full step-by-step workflows for Lovable, v0, Bolt, Cursor, and client reviews: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -176,8 +176,8 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **pure-Node severity-colored defect pin PNGs (`#1`–`#10`)**, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--themes light,dark` |
 | **Safe Auto-Explore** | Non-destructive interactive state discovery (`--explore`: tabs, accordions, disclosures, menus, modals) with **Fail-Closed destructive guard** blocking delete/pay/checkout/logout/form submits |
-| **Accessibility (WCAG 2.1 & 2.5.8)** | **Low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls**, **missing `img[alt]`**, **suppressed focus outlines** (`outline: none` without replacement ring) |
-| **Broken UI & Layout Geometry** | **Leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **launch metadata** (default `vite.svg` favicon, localhost/relative `og:image`, missing description), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
+| **Accessibility (WCAG 2.1 & 2.5.8)** | **Live CDP keyboard `Tab` focus-order & focus-trap audit** (`--check-keyboard`, WCAG 2.1.1/2.1.2), **low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls**, **missing `img[alt]`**, **suppressed focus outlines** (`outline: none` without replacement ring) |
+| **Broken UI, SEO & Layout Geometry** | **Pre-launch SEO & document structure** (`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **launch metadata** (default `vite.svg` favicon, localhost/relative `og:image`, missing description), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
 | **Runtime, Performance & Security** | Zero-Lighthouse **`PerformanceResourceTiming` heavy-asset gate** (`> 500KB` images/JS bundles), **HTTPS Mixed Content** & **CSP violation** classifiers, declarative `--step` flows (`fill`, `click`, `wait`, `assert-text`), authenticated `--header` / `--cookie` session injection with fail-closed secret redaction, broken `<img>` assets, HTTP 4xx/5xx failures, JS console & page errors |
 | **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
 
@@ -206,8 +206,8 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | --- | --- |
 | `proofrun init` | Auto-detect framework port and create `proofrun.config.json` for zero-flag CLI, Studio & MCP runs |
 | `proofrun setup-ai` | Non-destructively wire ProofRun MCP & QA rules into Cursor, Claude Code, Windsurf, and VS Code |
-| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`: Compare, Site Audit & SLA Monitor tabs, PDF Certificate, Verify Receipt, Issue Draft, SARIF/Badge/CSV/JSON exports) |
-| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--themes`, `--viewports`, `--storage-state`, `--min-score`, `--baseline-audit`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`: Compare, Site Audit, SLA Monitor & Portfolio tabs, keyboard-trap toggle, PDF Certificate, Verify Receipt, Issue Draft, SARIF/Badge/CSV/JSON exports) |
+| `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--check-keyboard`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun monitor [url]` | Continuous production SLA monitor (`monitor.html`, rolling uptime %, `--retries` flake recovery, `--notify-on change` alerts) |
 | `proofrun auth <url> --out <file>` | Zero-config interactive Chrome login capture saving `cookies` + `localStorage` (`0600` Playwright-compatible `storageState`) |
 | `proofrun issue [manifest]` | File Linear or GitHub Issues directly from `audit.json` / `monitor.json` / `portfolio.json` with AI Fix Prompts |
