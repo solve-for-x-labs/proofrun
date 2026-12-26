@@ -256,3 +256,35 @@ test("buildSarifReport maps proofrun-monitor-ledger failing checks into SARIF 2.
   const passSarif = buildSarifReport(passingMonitor, { toolVersion: "2.0.0" });
   assert.equal(passSarif.runs[0].results.length, 0);
 });
+
+test("buildSarifReport maps proofrun-url-check (evidence.json) steps into SARIF 2.1.0", () => {
+  const sarif = buildSarifReport({
+    kind: "proofrun-url-check",
+    url: "https://app.example.com",
+    status: "FAILED",
+    steps: [
+      {
+        id: "01-desktop",
+        status: "FAILED",
+        url: "https://app.example.com/",
+        overflowPx: 24,
+        brokenImages: 1,
+        keyboardTrapCount: 1,
+        keyboardTraps: [{ selector: "button#trap", reason: "focus-stuck" }]
+      },
+      {
+        id: "02-mobile",
+        status: "PASSED",
+        url: "https://app.example.com/",
+        overflowPx: 0,
+        brokenImages: 0,
+        keyboardTrapCount: 0
+      }
+    ]
+  }, { toolVersion: "2.3.1" });
+  assert.equal(sarif.version, "2.1.0");
+  const ruleIds = sarif.runs[0].results.map((r) => r.ruleId);
+  assert.ok(ruleIds.includes("proofrun/keyboard-trap"));
+  assert.ok(ruleIds.includes("proofrun/overflow"));
+  assert.ok(ruleIds.includes("proofrun/broken-image"));
+});
