@@ -288,3 +288,31 @@ test("buildSarifReport maps proofrun-url-check (evidence.json) steps into SARIF 
   assert.ok(ruleIds.includes("proofrun/overflow"));
   assert.ok(ruleIds.includes("proofrun/broken-image"));
 });
+
+test("buildSarifReport emits CVSS 9.8/8.0 alerts for proofrun-url-check leakedSecretCount and insecureFormCount", () => {
+  const sarif = buildSarifReport({
+    kind: "proofrun-url-check",
+    url: "https://app.example.com",
+    status: "FAILED",
+    steps: [
+      {
+        id: "01-desktop",
+        status: "FAILED",
+        url: "https://app.example.com/checkout",
+        leakedSecretCount: 1,
+        leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]", masked: "sk_live_...5678" }],
+        insecureFormCount: 1,
+        insecureForms: [{ selector: "form#pay", action: "http://pay.example.com/submit", hasSensitiveField: true }]
+      }
+    ]
+  }, { toolVersion: "2.4.0" });
+  const ruleIds = sarif.runs[0].results.map((r) => r.ruleId);
+  assert.ok(ruleIds.includes("proofrun/leaked-secret"), JSON.stringify(ruleIds));
+  assert.ok(ruleIds.includes("proofrun/insecure-form"), JSON.stringify(ruleIds));
+  const secretResult = sarif.runs[0].results.find((r) => r.ruleId === "proofrun/leaked-secret");
+  assert.equal(secretResult.level, "error");
+  assert.match(secretResult.message.text, /Stripe Live Secret Key/);
+  const formResult = sarif.runs[0].results.find((r) => r.ruleId === "proofrun/insecure-form");
+  assert.equal(formResult.level, "error");
+  assert.match(formResult.message.text, /http:\/\/pay\.example\.com\/submit/);
+});
