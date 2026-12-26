@@ -1,21 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runSiteAudit } from "../bin/audit.mjs";
+import { extractCardMetrics } from "../bin/card.mjs";
 import { findSystemBrowser } from "../bin/cdp.mjs";
 import {
   HEAVY_ASSET_BYTES,
+  classifyClientSecrets,
   classifyHeavyAssets,
+  classifyInsecureForms,
   classifyMixedContent,
   collectSurfaceIssues,
   isCspViolationMessage,
   isMixedContentConsoleMessage,
+  maskLeakedSecret,
   runVisualCompare
 } from "../bin/compare.mjs";
 import { translateDiagnostic } from "../bin/explain.mjs";
 import { buildFixPrompt } from "../bin/fix-prompt.mjs";
+import { buildSarifReport } from "../bin/sarif.mjs";
 import { validateProofBundle } from "../bin/sdk.mjs";
 
 test("classifyHeavyAssets ranks oversized images and scripts using transfer or decoded fallback", () => {
@@ -192,6 +198,134 @@ test("live Chrome CDP detects >500KB JS bundle bloat and classifies CSP console 
     assert.ok(surf.issues.some((i) => i.kind === "heavy-asset"));
     assert.ok(surf.issues.some((i) => i.kind === "csp-violation"), JSON.stringify(surf.issues));
     assert.equal(validateProofBundle(heavy.manifest).valid, true);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+function makeSyntheticJwt(payloadObj) {
+  const b64url = (obj) => Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
+  return [b64url({ alg: "HS256", typ: "JWT" }), b64url(payloadObj), "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"].join(".");
+}
+
+test("classifyClientSecrets catches live keys and Supabase service_role JWTs with strict masking and zero false positives", () => {
+  const synthStripeLive = ["sk", "live", "9xK2mP7qR4vT8wZ1nB5cD3fG6hJ"].join("_");
+  const synthStripePub = ["pk", "live", "9xK2mP7qR4vT8wZ1nB5cD3fG6hJ"].join("_");
+  const synthAwsKey = ["AKIA", "9X7M", "2P4Q", "8R5T", "6W1Z"].join("");
+  const synthAwsDocExample = ["AKIA", "IOSFODNN7", "EXAMPLE"].join("");
+  const synthServiceRoleJwt = makeSyntheticJwt({ iss: "supabase", role: "service_role", iat: 1700000000 });
+  const synthAnonJwt = makeSyntheticJwt({ iss: "supabase", role: "anon", iat: 1700000000 });
+  const synthDummyStripe = ["sk", "live", "00000000000000000000"].join("_");
+
+  // Safe public tokens and documentation examples produce 0 findings
+  const safeFindings = classifyClientSecrets([
+    { source: "inline-script[0]", text: `window.CFG = { pk: "${synthStripePub}", anon: "${synthAnonJwt}", doc: "${synthAwsDocExample}", dummy: "${synthDummyStripe}" };` }
+  ]);
+  assert.deepEqual(safeFindings, []);
+
+  // Exposed live credentials and service_role JWT are caught and strictly masked
+  const leaked = classifyClientSecrets([
+    { source: "inline-script[0]", text: `const a="${synthStripeLive}"; const b="${synthAwsKey}"; const c="${synthServiceRoleJwt}";` }
+  ]);
+  assert.equal(leaked.length, 3);
+  assert.deepEqual(leaked.map((f) => f.provider), ["stripe-live-secret", "aws-access-key", "supabase-service-role-jwt"]);
+  const serialized = JSON.stringify(leaked);
+  assert.ok(!serialized.includes(synthStripeLive), "raw Stripe secret must never appear in findings");
+  assert.ok(!serialized.includes(synthAwsKey), "raw AWS key must never appear in findings");
+  assert.ok(!serialized.includes(synthServiceRoleJwt), "raw service_role JWT must never appear in findings");
+  assert.match(leaked[0].masked, /^sk_live_\*\*\*\*G6hJ$/i);
+  assert.equal(maskLeakedSecret(["-----BEGIN", "PRIVATE KEY-----"].join(" ")), "[PEM-PRIVATE-KEY]");
+
+  // Insecure HTTP form detection on HTTPS pages vs localhost
+  const insecureForms = classifyInsecureForms({
+    pageUrl: "https://app.example.com/login",
+    forms: [
+      { selector: "form#login", action: "http://api.example.com/login", hasSensitiveField: true },
+      { selector: "form#ok", action: "https://api.example.com/login", hasSensitiveField: true },
+      { selector: "form#local", action: "http://localhost:3000/login", hasSensitiveField: true }
+    ]
+  });
+  assert.equal(insecureForms.length, 1);
+  assert.equal(insecureForms[0].selector, "form#login");
+  assert.equal(translateDiagnostic("leaked-secret: stripe-live-secret in inline-script[0] (sk_live_****6hJ)").id, "leaked-secret");
+  assert.equal(translateDiagnostic("insecure-form: form#login posts over plaintext http://api.example.com/login").id, "insecure-form");
+});
+
+test("live Chrome CDP runSiteAudit flags client leaked secrets with fail-closed redaction across audit.json, scorecard, SARIF, card, and fix-prompt", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const synthStripeLive = ["sk", "live", "8mN3qW9rY2vX7kL4pJ6hT5cV9zB"].join("_");
+  const synthServiceRoleJwt = makeSyntheticJwt({ iss: "supabase", role: "service_role", iat: 1700000100 });
+  const leakyHtml = `<!doctype html>
+  <html lang="en">
+  <head><meta charset="utf-8"><title>Checkout Preview</title><meta name="description" content="Demo checkout"><link rel="canonical" href="https://shop.example.com/"></head>
+  <body>
+    <main><h1>Checkout</h1><p>Pay safely.</p></main>
+    <script>
+      window.__APP_CONFIG__ = {
+        stripeKey: "${synthStripeLive}",
+        supabaseKey: "${synthServiceRoleJwt}"
+      };
+    </script>
+  </body>
+  </html>`;
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(leakyHtml);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-secret-e2e-"));
+
+  try {
+    const audit = await runSiteAudit({
+      afterUrl: `http://127.0.0.1:${port}/`,
+      routes: ["/"],
+      repo: repoDir,
+      outDir: join(repoDir, "out"),
+      mobile: false,
+      sarif: true,
+      lang: "en"
+    });
+    assert.equal(audit.verdict, "FAIL");
+    const surf = audit.manifest.routes[0].surfaces[0];
+    assert.equal(surf.domAudit.leakedSecretCount, 2);
+    assert.ok(surf.issues.some((i) => i.kind === "leaked-secret"));
+    assert.equal(validateProofBundle(audit.manifest).valid, true);
+
+    const sarif = buildSarifReport(audit.manifest);
+    const secRule = sarif.runs[0].tool.driver.rules.find((r) => r.id === "proofrun/leaked-secret");
+    assert.ok(secRule, "SARIF must include proofrun/leaked-secret rule");
+    assert.equal(secRule.properties?.["security-severity"], "9.8");
+
+    const cardMetrics = extractCardMetrics(audit.manifest, { lang: "en" });
+    assert.ok(cardMetrics.counts.blocker >= 1, "QA card must count leaked-secret as blocker");
+
+    const fixPrompt = buildFixPrompt(audit.manifest, { lang: "en", targetTool: "lovable" });
+    assert.match(fixPrompt.prompt, /CRITICAL SECURITY/i);
+    assert.match(fixPrompt.prompt, /stripe-live-secret/);
+
+    // Fail-closed redaction verification across every generated artifact
+    const [auditJsonText, scorecardText, sarifText] = await Promise.all([
+      readFile(audit.auditPath, "utf8"),
+      readFile(audit.scorecardPath, "utf8"),
+      readFile(audit.sarifPath, "utf8")
+    ]);
+    for (const [label, content] of [
+      ["audit.json", auditJsonText],
+      ["scorecard.html", scorecardText],
+      ["results.sarif", sarifText],
+      ["fixPrompt", fixPrompt.prompt]
+    ]) {
+      assert.ok(!content.includes(synthStripeLive), `${label} must never contain raw Stripe secret`);
+      assert.ok(!content.includes(synthServiceRoleJwt), `${label} must never contain raw service_role JWT`);
+    }
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });
