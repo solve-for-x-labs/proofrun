@@ -529,6 +529,41 @@ function renderReport(report) {
   document.getElementById("blockerCount").textContent = String(counts.blocker);
   document.getElementById("majorCount").textContent = String(counts.major);
   document.getElementById("minorCount").textContent = String(counts.minor);
+  const vitalsRow = document.getElementById("vitalsRow");
+  const wv = report.webVitals && typeof report.webVitals === "object" ? report.webVitals : null;
+  if (vitalsRow) {
+    if (wv && (typeof wv.lcpMs === "number" || typeof wv.ttfbMs === "number" || typeof wv.cls === "number")) {
+      vitalsRow.hidden = false;
+      const lcpEl = document.getElementById("lcpChip");
+      const ttfbEl = document.getElementById("ttfbChip");
+      const clsEl = document.getElementById("clsChip");
+      if (lcpEl) {
+        if (typeof wv.lcpMs === "number") {
+          lcpEl.textContent = `LCP ${wv.lcpMs}ms`;
+          lcpEl.className = `vital-chip ${wv.lcpMs <= 2500 ? "good" : (wv.lcpMs <= 4000 ? "warn" : "poor")}`;
+        } else {
+          lcpEl.textContent = "LCP —";
+          lcpEl.className = "vital-chip";
+        }
+      }
+      if (ttfbEl) {
+        if (typeof wv.ttfbMs === "number") {
+          ttfbEl.textContent = `TTFB ${wv.ttfbMs}ms`;
+          ttfbEl.className = `vital-chip ${wv.ttfbMs <= 800 ? "good" : (wv.ttfbMs <= 1800 ? "warn" : "poor")}`;
+        } else {
+          ttfbEl.textContent = "TTFB —";
+          ttfbEl.className = "vital-chip";
+        }
+      }
+      if (clsEl) {
+        const clsVal = Number(wv.cls ?? 0);
+        clsEl.textContent = `CLS ${clsVal.toFixed(2)}`;
+        clsEl.className = `vital-chip ${clsVal <= 0.1 ? "good" : (clsVal <= 0.25 ? "warn" : "poor")}`;
+      }
+    } else {
+      vitalsRow.hidden = true;
+    }
+  }
   for (const cat of ["all", "security", "visual", "wcag", "seo"]) {
     const el = document.getElementById(`cnt-${cat}`);
     if (el) el.textContent = String(counts[cat]);

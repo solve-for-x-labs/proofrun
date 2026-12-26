@@ -25,7 +25,7 @@ import {
   normalizeViewportSurfaces,
   runKeyboardFocusAudit
 } from "./compare.mjs";
-import { analyzePngPixels } from "./png-pixel.mjs";
+import { analyzePngPixels, diffPngBuffers, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
@@ -575,17 +575,25 @@ export function renderFlowReportHtml(manifest, { lang = "ko", playwrightCode = "
     const stepRows = (surf.steps || []).map((st, idx) => {
       const stOk = st.status === "PASSED";
       const matchBadge = st.matchedBy ? `<span class="chip">${escapeHtml(st.matchedBy)}</span>` : "";
+      const diffBadge = st.visualDiff
+        ? `<span class="pill ${st.visualDiff.exceededThreshold ? "fail" : "pass"}">Diff ${escapeHtml(String(st.visualDiff.diffPercent))}%</span>`
+        : "";
       const errLine = st.error ? `<div class="err-msg">${escapeHtml(st.error)}</div>` : "";
       const imgTag = st.screenshotDataUri ? `<img class="shot" src="${st.screenshotDataUri}" alt="Step ${idx + 1} screenshot">` : "";
+      const diffImgTag = st.diffHeatmapDataUri ? `<img class="shot" src="${st.diffHeatmapDataUri}" alt="Step ${idx + 1} visual diff heatmap">` : "";
+      const mediaGrid = imgTag && diffImgTag
+        ? `<div class="shot-pair">${imgTag}${diffImgTag}</div>`
+        : `${imgTag}${diffImgTag}`;
       return `<article class="step-card ${stOk ? "ok" : "bad"}">
         <div class="step-head">
           <span class="pill ${stOk ? "pass" : "fail"}">#${idx + 1} ${escapeHtml(st.action)}</span>
           <strong>${escapeHtml(st.label)}</strong>
           ${matchBadge}
+          ${diffBadge}
           <span class="ms">${st.durationMs ?? 0}ms</span>
         </div>
         ${errLine}
-        ${imgTag}
+        ${mediaGrid}
       </article>`;
     }).join("");
 
@@ -622,6 +630,7 @@ export function renderFlowReportHtml(manifest, { lang = "ko", playwrightCode = "
     .ms { margin-left: auto; font-size: 11.5px; color: var(--muted); }
     .err-msg { padding: 8px; border-radius: 8px; background: var(--fail-bg); color: var(--fail); font-size: 12.5px; font-family: ui-monospace, monospace; }
     .shot { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+    .shot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
     pre { overflow: auto; padding: 12px; border-radius: 10px; border: 1px solid var(--line); font: 12px/1.5 ui-monospace, monospace; }
     @media print { @page { size: A4; margin: 12mm; } body { background: #fff; padding: 0; } main { border: none; padding: 0; } }
   </style>
@@ -660,6 +669,9 @@ export async function runFlowReplay(flowInput, {
   checkKeyboard = false,
   probeSecurity = false,
   strictSecurityProbes = false,
+  baselineFlow = null,
+  maxDiffRatio = 0.01,
+  ignoreAntialiasing = false,
   receipt = false,
   brand = null,
   client = null,
@@ -682,6 +694,10 @@ export async function runFlowReplay(flowInput, {
 
   const absRepo = resolve(repo);
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "flow"));
+  const absBaselineFlow = baselineFlow ? resolve(absRepo, String(baselineFlow)) : null;
+  const resolvedMaxDiffRatio = Number.isFinite(Number(maxDiffRatio))
+    ? Math.max(0, Math.min(1, Number(maxDiffRatio)))
+    : 0.01;
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
 
@@ -820,6 +836,8 @@ export async function runFlowReplay(flowInput, {
           // Capture screenshot on checkpoint, final step, or failure
           let screenshotRel = null;
           let screenshotDataUri = null;
+          let diffHeatmapDataUri = null;
+          let visualDiff = null;
           if (status === "FAILED" || step.action === "audit-checkpoint" || i === flow.steps.length - 1) {
             const shotRel = `screens/${s.id}-step-${i + 1}.png`;
             const shotAbs = join(absOut, shotRel);
@@ -839,6 +857,51 @@ export async function runFlowReplay(flowInput, {
               }
               screenshotRel = shotRel;
               screenshotDataUri = `data:image/png;base64,${pngBytes.toString("base64")}`;
+
+              if (absBaselineFlow) {
+                const baseShotAbs = join(absBaselineFlow, shotRel);
+                let basePng = null;
+                try {
+                  basePng = await readFile(baseShotAbs);
+                } catch {}
+                if (basePng) {
+                  const diffStats = diffPngBuffers(basePng, pngBytes, { ignoreAntialiasing: Boolean(ignoreAntialiasing) });
+                  const diffRatio = Number(diffStats.diffRatio ?? 0);
+                  const diffPercent = Number((diffRatio * 100).toFixed(2));
+                  const exceededThreshold = diffRatio > resolvedMaxDiffRatio;
+                  let diffHeatmapRel = null;
+                  if (diffStats.diffPixels > 0) {
+                    const heatmapRes = renderDiffHeatmapPng(basePng, pngBytes, { ignoreAntialiasing: Boolean(ignoreAntialiasing) });
+                    const heatmapBuf = Buffer.isBuffer(heatmapRes) ? heatmapRes : heatmapRes.pngBuffer;
+                    diffHeatmapRel = `screens/${s.id}-step-${i + 1}-diff.png`;
+                    await writeFile(join(absOut, diffHeatmapRel), heatmapBuf);
+                    diffHeatmapDataUri = `data:image/png;base64,${heatmapBuf.toString("base64")}`;
+                  }
+                  visualDiff = {
+                    baselineScreenshot: shotRel,
+                    ...(diffHeatmapRel ? { diffHeatmap: diffHeatmapRel } : {}),
+                    diffPixels: diffStats.diffPixels,
+                    totalPixels: diffStats.totalPixels,
+                    diffRatio: Number(diffRatio.toFixed(6)),
+                    diffPercent,
+                    aaPixels: diffStats.aaPixels ?? 0,
+                    maxDiffRatio: resolvedMaxDiffRatio,
+                    exceededThreshold
+                  };
+                  if (exceededThreshold) {
+                    const maxPct = (resolvedMaxDiffRatio * 100).toFixed(2);
+                    const diffMsg = `diff-threshold: step #${i + 1} visual diff ${diffPercent}% > ${maxPct}% (${diffStats.diffPixels} px)`;
+                    stepIssues.push({
+                      kind: "diff-threshold",
+                      titleKo: `단계 #${i + 1} 비주얼 회귀 감지 (${diffPercent}% > ${maxPct}%)`,
+                      titleEn: `Visual regression at step #${i + 1} (${diffPercent}% > ${maxPct}%)`,
+                      raw: diffMsg
+                    });
+                    status = "FAILED";
+                    error = error ? `${error}; ${diffMsg}` : diffMsg;
+                  }
+                }
+              }
             } catch {}
           }
 
@@ -863,6 +926,8 @@ export async function runFlowReplay(flowInput, {
             durationMs: Date.now() - t0,
             ...(screenshotRel ? { screenshot: screenshotRel } : {}),
             ...(screenshotDataUri ? { screenshotDataUri } : {}),
+            ...(diffHeatmapDataUri ? { diffHeatmapDataUri } : {}),
+            ...(visualDiff ? { visualDiff } : {}),
             issues: stepIssues
           });
 
@@ -957,7 +1022,7 @@ export async function runFlowReplay(flowInput, {
   // Strip embedded data URIs from persisted flow-result.json to keep JSON lean
   const jsonSurfaces = surfaceResults.map((s) => ({
     ...s,
-    steps: s.steps.map(({ screenshotDataUri: _omit, ...rest }) => rest)
+    steps: s.steps.map(({ screenshotDataUri: _omit, diffHeatmapDataUri: _omitDiff, ...rest }) => rest)
   }));
 
   const manifestCore = {

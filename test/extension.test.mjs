@@ -84,11 +84,18 @@ test("live Chrome CDP verifies audit-overlay.js passive audit, secret masking, a
   <title>Vite + React</title>
 </head>
 <body style="margin:0;padding:32px;background:#ffffff;color:#111111;font-family:sans-serif">
-  <h1>Demo Vibe App</h1>
-  <p id="price">$NaN per month</p>
-  <p id="faint" style="color:#d4d4d4;background:#ffffff">Barely readable helper text</p>
-  <a id="deadLink" href="#">Broken CTA link</a>
-  <button id="tinyBtn" type="button" style="width:14px;height:14px;padding:0;border:1px solid #000"></button>
+  <main>
+    <h1>Demo Vibe App</h1>
+    <p id="price">$NaN per month</p>
+    <p id="faint" style="color:#d4d4d4;background:#ffffff">Barely readable helper text</p>
+    <a id="deadLink" href="#">Broken CTA link</a>
+    <button id="tinyBtn" type="button" style="width:14px;height:14px;padding:0;border:1px solid #000"></button>
+    <form action="/signup" method="post">
+      <label for="extEmail">Email</label>
+      <input id="extEmail" name="email" type="email">
+    </form>
+  </main>
+  <main><p>Duplicate landmark</p></main>
   <script>
     window.__DEMO_STRIPE__ = "${syntheticStripeKey}";
     window.__DEMO_SB_URL__ = "https://extdemo.supabase.co";
@@ -136,6 +143,10 @@ test("live Chrome CDP verifies audit-overlay.js passive audit, secret masking, a
     assert.ok(kinds.has("unlabeled-control"));
     assert.ok(kinds.has("template-title"));
     assert.ok(kinds.has("missing-html-lang"));
+    assert.ok(kinds.has("missing-main-landmark"));
+    assert.ok(kinds.has("form-missing-autocomplete"));
+    assert.ok(report.webVitals && typeof report.webVitals.ttfbMs === "number", JSON.stringify(report.webVitals));
+    assert.ok(typeof report.webVitals.cls === "number", JSON.stringify(report.webVitals));
 
     // Fail-closed: raw secret and raw anon JWT must NEVER appear in the returned report
     const serialized = JSON.stringify(report);
@@ -215,6 +226,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       verdict: "FAIL",
       supabaseDetected: true,
       supabaseProjectUrl: "https://vibe-saas.supabase.co",
+      webVitals: { lcpMs: 1420, ttfbMs: 120, cls: 0.02 },
       pinCount: 1,
       auditedAt: "2026-12-26T16:00:00.000Z",
       issues: [
@@ -248,6 +260,10 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     const result = await page.evaluate(async (rep) => {
       globalThis.__PROOFRUN_SIDEPANEL__.setReport(rep);
       const sbVisible = !document.getElementById("supabaseBanner").hidden;
+      const vitalsVisible = !document.getElementById("vitalsRow").hidden;
+      const lcpText = document.getElementById("lcpChip").textContent;
+      const ttfbText = document.getElementById("ttfbChip").textContent;
+      const clsText = document.getElementById("clsChip").textContent;
       const totalCards = document.querySelectorAll(".finding-card").length;
 
       // Filter to Security tab via click
@@ -263,10 +279,14 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
+    assert.equal(result.vitalsVisible, true);
+    assert.equal(result.lcpText, "LCP 1420ms");
+    assert.equal(result.ttfbText, "TTFB 120ms");
+    assert.equal(result.clsText, "CLS 0.02");
     assert.equal(result.totalCards, 2);
     assert.equal(result.securityCards, 1);
     assert.equal(result.securitySelected, "true");

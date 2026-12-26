@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0
+
+- **Core Web Vitals (`LCP`, `TTFB`, `lcp-lazy-loaded`) & WCAG 1.3.1 / 1.3.5 Auditing (`bin/compare.mjs`, `extension/`, `PR #176`, `#177`)**:
+  - Measures real browser **Largest Contentful Paint (`LCP`)**, **Time to First Byte (`TTFB`)**, and **Cumulative Layout Shift (`CLS`)** with zero runtime dependencies via native `PerformanceObserver` and Navigation Timing APIs.
+  - Detects `lcp-slow` (`> 2500ms`), `ttfb-slow` (`> 800ms`), `lcp-lazy-loaded` (above-the-fold hero `<img>` erroneously using `loading="lazy"` instead of `fetchpriority="high"`), `missing-main-landmark` (WCAG 1.3.1), and `form-missing-autocomplete` (WCAG 1.3.5 on personal-data inputs with exact recommended `autocomplete` tokens), wired end-to-end across scoring, defect PNG pins, SARIF, QA cards, plain-language `explain`, AI fix prompts, and live Chrome Extension Web Vitals KPI chips.
+- **Multi-Step Vibe Flow Visual Regression Diff (`bin/flow.mjs`, `--baseline-flow`, `proofrun_flow`, `action.yml`)**:
+  - Compare checkpoint and final screenshots from any multi-step user journey (`Login → Dashboard → Checkout`) against a baseline flow directory (`--baseline-flow <dir> --max-diff-ratio 0.01 --ignore-antialiasing`), generating per-step red diff heatmaps and `diff-threshold` verdicts inside `flow-result.json` and `flow-report.html`.
+- **Local Studio 5th Launch Tab — Interactive `Vibe Flow` Runner (`bin/ui.mjs`)**:
+  - Paste or drop recorded `proofrun-flow.json` bundles (or launch the 1-click Sample Flow), navigate launch tabs via keyboard arrow keys, replay live in Chrome CDP, inspect `matchedBy` semantic locator pills, open HTML reports (`/runs/:id/flow-report.html`), and copy Playwright `.spec.ts` or AI fix prompts in one click.
+- **Shareable QA Cards for `proofrun-url-check` Bundles (`bin/card.mjs`, `PR #175`)**: Extended `proofrun card` to render editorial 1200×630 cards directly from single-URL `evidence.json` check runs.
+
 ## 3.1.0
 
 - **Point-and-Click No-Code Vibe Flow Recorder & Resilient Replay (`bin/flow.mjs`, `extension/`, `PR #172`, `#173`)**:
