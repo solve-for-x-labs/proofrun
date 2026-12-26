@@ -263,6 +263,59 @@ function normalizeUrlCheckManifest(manifest) {
   };
 }
 
+function buildLinkAuditFixPrompt(manifest, { isKo, toolId }) {
+  const brokenLinks = Array.isArray(manifest?.brokenLinks) ? manifest.brokenLinks : [];
+  const target = manifest?.entryUrl || manifest?.entryOrigin || "-";
+  const verdict = String(manifest?.verdict ?? (brokenLinks.length === 0 ? "PASS" : "FAIL")).toUpperCase();
+  if (verdict === "PASS" && brokenLinks.length === 0) {
+    return {
+      verdict: "PASS",
+      lang: isKo ? "ko" : "en",
+      targetTool: toolId,
+      hasIssues: false,
+      issueCount: 0,
+      summary: isKo ? "깨진 링크 없음" : "No broken links",
+      prompt: isKo
+        ? `ProofRun 링크 크롤링 검증 결과 깨진 링크/에셋이 없습니다 (PASS). 대상: ${target}`
+        : `No broken links or assets detected by ProofRun (PASS). Target: ${target}`
+    };
+  }
+  const scoreLine = typeof manifest?.healthScore === "number"
+    ? `${manifest.healthScore}/100 (${manifest.grade || "-"})`
+    : verdict;
+  const lines = [
+    toolGuidanceLine(toolId, isKo),
+    "",
+    `${isKo ? "대상 사이트" : "Target"}: ${target}`,
+    `${isKo ? "링크 건강 점수" : "Link Health"}: ${scoreLine} · ${isKo ? "깨진 항목" : "Broken"} ${brokenLinks.length}`,
+    ""
+  ];
+  for (const item of brokenLinks.slice(0, 20)) {
+    const scope = item?.isExternal ? (isKo ? "외부" : "external") : (isKo ? "내부" : "internal");
+    const sources = Array.isArray(item?.foundOn) && item.foundOn.length > 0 ? ` (${isKo ? "발견 페이지" : "found on"}: ${item.foundOn.slice(0, 2).join(", ")})` : "";
+    lines.push(
+      isKo
+        ? `- [${item?.status || "ERR"} · ${scope} ${item?.kind || "link"}] \`${item?.url || ""}\`${sources}`
+        : `- [${item?.status || "ERR"} · ${scope} ${item?.kind || "link"}] \`${item?.url || ""}\`${sources}`
+    );
+  }
+  lines.push(
+    "",
+    isKo
+      ? "깨진 내부 라우트/에셋 경로를 복구하거나 올바른 URL로 수정한 뒤 다시 크롤링해 확인해 주세요."
+      : "Fix or redirect each broken route/asset URL above and re-run the link audit to confirm 0 broken links."
+  );
+  return {
+    verdict: "FAIL",
+    lang: isKo ? "ko" : "en",
+    targetTool: toolId,
+    hasIssues: true,
+    issueCount: brokenLinks.length,
+    summary: isKo ? `깨진 링크/에셋 ${brokenLinks.length}건` : `${brokenLinks.length} broken link(s)/asset(s)`,
+    prompt: lines.join("\n") + "\n"
+  };
+}
+
 export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
@@ -272,6 +325,9 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   }
   if (manifest?.kind === "proofrun-monitor-ledger") {
     return buildMonitorFixPrompt(manifest, { isKo, toolId, toolMeta });
+  }
+  if (manifest?.kind === "proofrun-link-audit") {
+    return buildLinkAuditFixPrompt(manifest, { isKo, toolId });
   }
   const isUrlCheck = manifest?.kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.surfaces) && !Array.isArray(manifest?.routes));
   const normalizedManifest = isUrlCheck

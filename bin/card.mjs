@@ -170,6 +170,59 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
       capturedDate
     };
   }
+  if (m.kind === "proofrun-link-audit") {
+    const brokenLinks = Array.isArray(m.brokenLinks) ? m.brokenLinks : [];
+    const warnings = Array.isArray(m.warnings) ? m.warnings : [];
+    const counts = { blocker: 0, major: 0, minor: 0 };
+    const flagged = [];
+    for (const item of brokenLinks) {
+      const sev = item?.isExternal ? "major" : "blocker";
+      counts[sev] += 1;
+      const statusTag = item?.status ? `[${item.status}]` : "[ERR]";
+      const kindTag = item?.kind === "asset" ? (isKo ? "에셋" : "asset") : (isKo ? "링크" : "link");
+      flagged.push({
+        severity: sev,
+        kind: item?.kind === "asset" ? "broken-asset" : "broken-link",
+        text: truncate(`${statusTag} ${kindTag} ${item?.url || ""}`, 68)
+      });
+    }
+    for (const w of warnings) {
+      counts.minor += 1;
+      const statusTag = w?.status ? `[${w.status}]` : "[WARN]";
+      flagged.push({
+        severity: "minor",
+        kind: "link-warning",
+        text: truncate(`${statusTag} ${w?.url || ""}`, 68)
+      });
+    }
+    const order = { blocker: 0, major: 1, minor: 2 };
+    flagged.sort((a, b) => order[a.severity] - order[b.severity]);
+    const healthScore = typeof m.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(m.healthScore))) : (brokenLinks.length === 0 ? 100 : 50);
+    const grade = typeof m.grade === "string" && m.grade
+      ? m.grade
+      : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
+    const verdict = String(m.verdict ?? (brokenLinks.length === 0 ? "PASS" : "FAIL")).toUpperCase();
+    const target = String(m.entryUrl || m.entryOrigin || "Link Audit");
+    const gitSha = m.fingerprint?.gitHead ? String(m.fingerprint.gitHead).slice(0, 8) : null;
+    const capturedDate = m.capturedAt ? String(m.capturedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return {
+      kind: "proofrun-link-audit",
+      target: truncate(target, 56),
+      verdict,
+      healthScore,
+      grade,
+      minScore: null,
+      scoreDelta: null,
+      baselineScore: null,
+      routeCount: Number(m.pagesCrawled ?? 1),
+      surfaceCount: Number(m.linksChecked ?? brokenLinks.length),
+      totalIssues: counts.blocker + counts.major + counts.minor,
+      counts,
+      topIssues: flagged.slice(0, 3),
+      gitSha,
+      capturedDate
+    };
+  }
   const isUrlCheck = m.kind === "proofrun-url-check" || (Array.isArray(m.steps) && !Array.isArray(m.routes) && !Array.isArray(m.surfaces));
   const isAudit = !isUrlCheck && (m.kind === "proofrun-site-audit" || Array.isArray(m.routes));
   const urlCheckSurfaces = isUrlCheck

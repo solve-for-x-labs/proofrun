@@ -365,3 +365,46 @@ test("extractCardMetrics and renderShareableQaCardSvg support proofrun-url-check
   assert.equal(passMetrics.grade, "A");
   assert.equal(passMetrics.surfaceCount, 2);
 });
+
+test("extractCardMetrics and renderShareableQaCardSvg support proofrun-link-audit (links.json) manifests", () => {
+  const failingLinks = {
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    entryOrigin: "https://agency.example.com",
+    verdict: "FAIL",
+    status: "FAILED",
+    healthScore: 62,
+    grade: "D",
+    pagesCrawled: 4,
+    linksChecked: 28,
+    brokenCount: 3,
+    warningCount: 1,
+    capturedAt: "2026-12-27T05:10:00Z",
+    fingerprint: { gitHead: "deadbeef123" },
+    brokenLinks: [
+      { url: "https://agency.example.com/pricing", kind: "link", status: 404, isExternal: false, foundOn: ["https://agency.example.com/"] },
+      { url: "https://agency.example.com/hero.webp", kind: "asset", status: 500, isExternal: false, foundOn: ["https://agency.example.com/"] },
+      { url: "https://ext.example.org/docs", kind: "link", status: 404, isExternal: true, foundOn: ["https://agency.example.com/about"] }
+    ],
+    warnings: [
+      { url: "https://ext.example.org/slow", kind: "link", status: 429, foundOn: ["https://agency.example.com/"] }
+    ]
+  };
+  const metrics = extractCardMetrics(failingLinks, { lang: "en" });
+  assert.equal(metrics.kind, "proofrun-link-audit");
+  assert.equal(metrics.verdict, "FAIL");
+  assert.equal(metrics.healthScore, 62);
+  assert.equal(metrics.grade, "D");
+  assert.equal(metrics.routeCount, 4);
+  assert.equal(metrics.surfaceCount, 28);
+  assert.equal(metrics.counts.blocker, 2);
+  assert.equal(metrics.counts.major, 1);
+  assert.equal(metrics.counts.minor, 1);
+  assert.equal(metrics.gitSha, "deadbeef");
+  assert.ok(metrics.topIssues.some((i) => /404|pricing/.test(i.text)));
+
+  const svg = renderShareableQaCardSvg(failingLinks, { lang: "en", brand: "Soluni" });
+  assert.match(svg, /agency\.example\.com/);
+  assert.match(svg, /62/);
+  assert.match(svg, /Soluni/);
+});
