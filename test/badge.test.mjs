@@ -170,3 +170,39 @@ test("resolveBadgeMetrics surfaces scoreComparison delta and prevents green badg
   assert.equal(improved.color, "#047857");
   assert.equal(improved.value, "96/100 A (+4)");
 });
+
+test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-url-check (evidence.json) manifests", () => {
+  const passManifest = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/",
+    status: "PASSED",
+    steps: [
+      { id: "01-desktop", status: "PASSED", overflowPx: 0, brokenImages: 0 },
+      { id: "02-mobile", status: "PASSED", overflowPx: 0, brokenImages: 0 }
+    ]
+  };
+  const passMetrics = resolveBadgeMetrics(passManifest);
+  assert.equal(passMetrics.verdict, "PASS");
+  assert.equal(passMetrics.color, "#047857");
+  assert.equal(passMetrics.value, "100/100 A");
+
+  const failManifest = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/checkout",
+    status: "FAILED",
+    steps: [
+      {
+        id: "01-desktop",
+        status: "FAILED",
+        leakedSecretCount: 1,
+        insecureFormCount: 1
+      }
+    ]
+  };
+  const failMetrics = resolveBadgeMetrics(failManifest);
+  assert.equal(failMetrics.verdict, "FAIL");
+  assert.equal(failMetrics.color, "#c62828");
+  assert.match(failMetrics.value, /^\d+\/100 [A-F]$/);
+  const svg = renderProofBadgeSvg(failManifest);
+  assert.match(svg, /#c62828/);
+});

@@ -8,6 +8,7 @@
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { extractCardMetrics } from "./card.mjs";
 
 function escapeXml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -61,6 +62,20 @@ export function resolveBadgeMetrics(manifest) {
       value: `${score}/100 ${grade}${deltaSuffix}`,
       color,
       verdict: resolvedVerdict
+    };
+  }
+
+  if (manifest.kind === "proofrun-url-check" || (Array.isArray(manifest.steps) && !Array.isArray(manifest.routes) && !Array.isArray(manifest.surfaces))) {
+    const card = extractCardMetrics(manifest);
+    const verdict = card.verdict;
+    const score = card.healthScore;
+    const color = verdict === "PASS" && score >= 85
+      ? "#047857"
+      : (verdict === "PASS" && score >= 70 ? "#b45309" : "#c62828");
+    return {
+      value: `${score}/100 ${card.grade}`,
+      color,
+      verdict
     };
   }
 
