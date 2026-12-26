@@ -8,6 +8,7 @@
  */
 
 const SESSION_KEY = "proofrun_latest_audit";
+const FLOW_SESSION_KEY = "proofrun_recorded_flow";
 const HIGH_RISK_TABLE_HINTS = [
   "users", "user", "profiles", "profile", "accounts", "customers", "orders",
   "payments", "invoices", "subscriptions", "bookings", "leads", "contacts",
@@ -417,6 +418,110 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           },
           args: [message]
         });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "GET_RECORDED_FLOW") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(FLOW_SESSION_KEY);
+        sendResponse({ ok: true, flowState: stored?.[FLOW_SESSION_KEY] || null });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "RECORDED_STEP") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(FLOW_SESSION_KEY);
+        const cur = stored?.[FLOW_SESSION_KEY] || { recording: true, name: "Vibe Flow", startUrl: message.startUrl || "", steps: [] };
+        const steps = Array.isArray(cur.steps) ? [...cur.steps, message.step] : [message.step];
+        const next = { ...cur, startUrl: cur.startUrl || message.startUrl || "", steps };
+        await chrome.storage.session.set({ [FLOW_SESSION_KEY]: next });
+        try {
+          await chrome.runtime.sendMessage({ type: "FLOW_UPDATED", flowState: next });
+        } catch {}
+        sendResponse({ ok: true, flowState: next });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "START_RECORDING" || message.type === "STOP_RECORDING" || message.type === "REPLAY_FLOW") {
+    (async () => {
+      try {
+        const auditStored = await chrome.storage.session.get([SESSION_KEY, FLOW_SESSION_KEY]);
+        const tabId = message.tabId || auditStored?.[SESSION_KEY]?.tabId;
+        if (!tabId) {
+          sendResponse({ ok: false, error: "Click the ProofRun toolbar icon once on the target tab first." });
+          return;
+        }
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["content/audit-overlay.js"] });
+        if (message.type === "START_RECORDING") {
+          const curFlow = auditStored?.[FLOW_SESSION_KEY] || { name: message.name || "Vibe Flow", startUrl: auditStored?.[SESSION_KEY]?.url || "", steps: [] };
+          const res = await chrome.scripting.executeScript({
+            target: { tabId },
+            func: (steps) => globalThis.__PROOFRUN_AUDIT__?.startRecording({ initialSteps: steps }),
+            args: [curFlow.steps || []]
+          });
+          const data = res?.[0]?.result || {};
+          const next = {
+            recording: true,
+            name: message.name || curFlow.name || "Vibe Flow",
+            startUrl: data.startUrl || curFlow.startUrl || "",
+            steps: Array.isArray(data.steps) ? data.steps : (curFlow.steps || [])
+          };
+          await chrome.storage.session.set({ [FLOW_SESSION_KEY]: next });
+          sendResponse({ ok: true, flowState: next });
+          return;
+        }
+        if (message.type === "STOP_RECORDING") {
+          const curFlow = auditStored?.[FLOW_SESSION_KEY] || { name: "Vibe Flow", startUrl: "", steps: [] };
+          const res = await chrome.scripting.executeScript({
+            target: { tabId },
+            func: () => globalThis.__PROOFRUN_AUDIT__?.stopRecording()
+          });
+          const data = res?.[0]?.result || {};
+          const next = {
+            ...curFlow,
+            recording: false,
+            startUrl: curFlow.startUrl || data.startUrl || "",
+            steps: Array.isArray(curFlow.steps) && curFlow.steps.length > 0 ? curFlow.steps : (data.steps || [])
+          };
+          await chrome.storage.session.set({ [FLOW_SESSION_KEY]: next });
+          sendResponse({ ok: true, flowState: next });
+          return;
+        }
+        if (message.type === "REPLAY_FLOW") {
+          const res = await chrome.scripting.executeScript({
+            target: { tabId },
+            func: async (flowPayload) => globalThis.__PROOFRUN_AUDIT__?.replayRecordedFlow(flowPayload),
+            args: [message.flow]
+          });
+          sendResponse({ ok: true, replay: res?.[0]?.result || { ok: false, stepResults: [] } });
+          return;
+        }
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "SAVE_FLOW_STATE") {
+    (async () => {
+      try {
+        await chrome.storage.session.set({ [FLOW_SESSION_KEY]: message.flowState });
         sendResponse({ ok: true });
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || String(err) });

@@ -34,6 +34,14 @@
   let rafScrollPending = false;
   let scrollListenerBound = false;
   let ephemeralSupabaseKey = null;
+  let isRecording = false;
+  let recordedSteps = [];
+  let recordedStartUrl = "";
+  let secretSeq = 1;
+  let recClickHandler = null;
+  let recChangeHandler = null;
+  let recKeyHandler = null;
+  const SENSITIVE_FIELD_RE = /(?:^|[\s_-])(pass(?:word)?|pwd|secret|token|api[_-]?key|otp|pin|cvv|cvc|card|cc|ssn|auth)(?:$|[\s_-])|(?:password|passwd|secret|cvv|cvc|credit.?card|api.?key)/i;
 
   function maskSecret(val) {
     const s = String(val || "").trim();
@@ -198,6 +206,35 @@
       .ring.major { border-color: #d97706; background: rgba(217, 119, 6, 0.09); }
       .ring.minor { border-color: #2563eb; background: rgba(37, 99, 235, 0.08); }
       .ring.pulse { animation: pr-pulse 1.1s ease-out 2; }
+      .ring.ok { border-color: #10b981; background: rgba(16, 185, 129, 0.14); }
+      .rec-pill {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 800;
+        border: 1.5px solid #ef4444;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.42);
+        pointer-events: none;
+      }
+      .rec-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #ef4444;
+        animation: pr-blink 1.2s ease-in-out infinite;
+      }
+      @keyframes pr-blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.25; }
+      }
       @keyframes pr-pulse {
         0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
         100% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
@@ -837,11 +874,433 @@
     };
   }
 
+  function getImplicitRole(el) {
+    if (!el || el.nodeType !== 1) return "";
+    const explicit = (el.getAttribute("role") || "").trim().toLowerCase();
+    if (explicit) return explicit;
+    const tag = el.tagName.toLowerCase();
+    if (tag === "button") return "button";
+    if (tag === "a" && el.hasAttribute("href")) return "link";
+    if (tag === "select") return "combobox";
+    if (tag === "textarea") return "textbox";
+    if (tag === "input") {
+      const t = (el.getAttribute("type") || "text").toLowerCase();
+      if (["button", "submit", "reset"].includes(t)) return "button";
+      if (t === "checkbox") return "checkbox";
+      if (t === "radio") return "radio";
+      if (t === "search") return "searchbox";
+      return "textbox";
+    }
+    return "";
+  }
+
+  function getAccessibleNameForRecorder(el) {
+    if (!el || el.nodeType !== 1) return "";
+    const aria = (el.getAttribute("aria-label") || "").trim();
+    if (aria) return aria;
+    const lb = el.getAttribute("aria-labelledby");
+    if (lb) {
+      const txt = lb.split(/\s+/).map((id) => document.getElementById(id)?.innerText || "").join(" ").trim();
+      if (txt) return txt;
+    }
+    if (el.labels && el.labels.length > 0) {
+      const lt = [...el.labels].map((l) => l.innerText || "").join(" ").trim();
+      if (lt) return lt;
+    }
+    if (el.id) {
+      try {
+        const linked = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        if (linked?.innerText?.trim()) return linked.innerText.trim();
+      } catch {}
+    }
+    const ph = (el.getAttribute("placeholder") || "").trim();
+    if (ph) return ph;
+    const title = (el.getAttribute("title") || "").trim();
+    if (title) return title;
+    const txt = (el.innerText || "").replace(/\s+/g, " ").trim();
+    if (txt) return txt.slice(0, 80);
+    return (el.querySelector?.("img[alt]")?.getAttribute("alt") || "").trim();
+  }
+
+  function extractSemanticLocator(el) {
+    const loc = {};
+    const testId = (el.getAttribute("data-testid") || el.getAttribute("data-test") || el.getAttribute("data-cy") || "").trim();
+    if (testId) loc.testId = testId.slice(0, 120);
+
+    const role = getImplicitRole(el);
+    const accName = getAccessibleNameForRecorder(el).slice(0, 120);
+    if (role) loc.role = role;
+    if (accName) loc.name = accName;
+
+    if (el.labels && el.labels.length > 0) {
+      const lbl = [...el.labels].map((l) => l.innerText || "").join(" ").replace(/\s+/g, " ").trim();
+      if (lbl) loc.label = lbl.slice(0, 120);
+    } else if (el.id) {
+      try {
+        const linked = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        if (linked?.innerText?.trim()) loc.label = linked.innerText.replace(/\s+/g, " ").trim().slice(0, 120);
+      } catch {}
+    }
+
+    const ph = (el.getAttribute("placeholder") || "").trim();
+    if (ph) loc.placeholder = ph.slice(0, 120);
+
+    const visibleText = (el.innerText || "").replace(/\s+/g, " ").trim();
+    if (visibleText && visibleText.length <= 80 && el.tagName.toLowerCase() !== "select") {
+      loc.text = visibleText;
+    }
+
+    const tag = el.tagName.toLowerCase();
+    if (el.id) {
+      loc.cssFallback = `${tag}#${el.id}`;
+    } else if (el.getAttribute("name")) {
+      loc.cssFallback = `${tag}[name="${el.getAttribute("name")}"]`;
+    } else {
+      loc.cssFallback = tag;
+    }
+    return loc;
+  }
+
+  function isSensitiveInputEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    if (type === "password") return true;
+    const combined = [
+      el.getAttribute("name") || "",
+      el.id || "",
+      el.getAttribute("autocomplete") || "",
+      el.getAttribute("placeholder") || "",
+      getAccessibleNameForRecorder(el)
+    ].join(" ");
+    return SENSITIVE_FIELD_RE.test(combined);
+  }
+
+  function flashElementRing(el, kind = "ok") {
+    if (!el || !el.isConnected) return;
+    const root = ensureOverlayHost();
+    const layer = root.getElementById("pr-layer");
+    if (!layer) return;
+    layer.classList.remove("hidden");
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const ring = document.createElement("div");
+    ring.className = `ring ${kind}`;
+    ring.style.left = `${Math.max(0, Math.round(r.left) - 3)}px`;
+    ring.style.top = `${Math.max(0, Math.round(r.top) - 3)}px`;
+    ring.style.width = `${Math.round(r.width) + 6}px`;
+    ring.style.height = `${Math.round(r.height) + 6}px`;
+    layer.appendChild(ring);
+    setTimeout(() => {
+      ring.style.opacity = "0";
+      setTimeout(() => ring.remove(), 220);
+    }, 650);
+  }
+
+  function updateRecPill() {
+    if (!overlayRoot) return;
+    const layer = overlayRoot.getElementById("pr-layer");
+    if (!layer) return;
+    let pill = overlayRoot.getElementById("pr-rec-pill");
+    if (!isRecording) {
+      if (pill) pill.remove();
+      return;
+    }
+    layer.classList.remove("hidden");
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.id = "pr-rec-pill";
+      pill.className = "rec-pill";
+      const dot = document.createElement("span");
+      dot.className = "rec-dot";
+      const txt = document.createElement("span");
+      txt.id = "pr-rec-text";
+      pill.append(dot, txt);
+      layer.appendChild(pill);
+    }
+    const label = overlayRoot.getElementById("pr-rec-text");
+    if (label) label.textContent = `REC · ${recordedSteps.length} step${recordedSteps.length === 1 ? "" : "s"}`;
+  }
+
+  function pushRecordedStep(step, targetEl = null) {
+    const entry = {
+      id: `step-${recordedSteps.length + 1}`,
+      ...step
+    };
+    recordedSteps.push(entry);
+    updateRecPill();
+    if (targetEl) flashElementRing(targetEl, "ok");
+    try {
+      chrome.runtime?.sendMessage?.({ type: "RECORDED_STEP", step: entry, startUrl: recordedStartUrl });
+    } catch {}
+    return entry;
+  }
+
+  function startRecording({ initialSteps = [] } = {}) {
+    if (isRecording) return { ok: true, recording: true, startUrl: recordedStartUrl, steps: recordedSteps };
+    isRecording = true;
+    recordedStartUrl = window.location.href;
+    recordedSteps = Array.isArray(initialSteps) ? [...initialSteps] : [];
+    secretSeq = 1;
+    ensureOverlayHost();
+    updateRecPill();
+
+    recClickHandler = (ev) => {
+      const raw = ev.target;
+      if (!raw || raw.nodeType !== 1 || raw.closest(`#${HOST_ID}`)) return;
+      const el = raw.closest("button, a[href], [role='button'], [role='link'], [role='tab'], input[type='submit'], input[type='button'], input[type='checkbox'], input[type='radio']") || raw;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "input" && !["submit", "button", "checkbox", "radio"].includes((el.type || "").toLowerCase())) return;
+      if (tag === "textarea" || tag === "select" || tag === "html" || tag === "body") return;
+      const locator = extractSemanticLocator(el);
+      const label = locator.name || locator.text || locator.testId || locator.cssFallback || tag;
+      pushRecordedStep({ action: "click", label: `Click ${label}`, locator }, el);
+    };
+
+    recChangeHandler = (ev) => {
+      const el = ev.target;
+      if (!el || el.nodeType !== 1 || el.closest(`#${HOST_ID}`)) return;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "select") {
+        const locator = extractSemanticLocator(el);
+        const selText = el.options?.[el.selectedIndex]?.textContent?.trim() || el.value;
+        pushRecordedStep({
+          action: "select",
+          label: `Select "${selText}" in ${locator.label || locator.name || "select"}`,
+          locator,
+          value: el.value
+        }, el);
+      } else if (tag === "input" || tag === "textarea") {
+        const type = (el.getAttribute("type") || "text").toLowerCase();
+        if (["checkbox", "radio", "submit", "button", "file"].includes(type)) return;
+        const locator = extractSemanticLocator(el);
+        const sensitive = isSensitiveInputEl(el);
+        const fieldLabel = locator.label || locator.placeholder || locator.name || "field";
+        if (sensitive) {
+          const envVar = `PROOFRUN_SECRET_${secretSeq}`;
+          secretSeq += 1;
+          pushRecordedStep({
+            action: "fill",
+            label: `Fill ${fieldLabel} (redacted)`,
+            locator,
+            value: `$${envVar}`,
+            envVar,
+            redacted: true
+          }, el);
+        } else {
+          pushRecordedStep({
+            action: "fill",
+            label: `Fill ${fieldLabel}`,
+            locator,
+            value: String(el.value ?? "").slice(0, 200)
+          }, el);
+        }
+      }
+    };
+
+    recKeyHandler = (ev) => {
+      if (ev.key !== "Enter") return;
+      const el = ev.target;
+      if (!el || el.nodeType !== 1 || el.closest(`#${HOST_ID}`)) return;
+      if (el.tagName.toLowerCase() === "input") {
+        pushRecordedStep({ action: "press", key: "Enter", label: "Press Enter" }, el);
+      }
+    };
+
+    document.addEventListener("click", recClickHandler, true);
+    document.addEventListener("change", recChangeHandler, true);
+    document.addEventListener("keydown", recKeyHandler, true);
+    return { ok: true, recording: true, startUrl: recordedStartUrl, steps: recordedSteps };
+  }
+
+  function stopRecording() {
+    isRecording = false;
+    if (recClickHandler) document.removeEventListener("click", recClickHandler, true);
+    if (recChangeHandler) document.removeEventListener("change", recChangeHandler, true);
+    if (recKeyHandler) document.removeEventListener("keydown", recKeyHandler, true);
+    recClickHandler = null;
+    recChangeHandler = null;
+    recKeyHandler = null;
+    updateRecPill();
+    return {
+      ok: true,
+      recording: false,
+      startUrl: recordedStartUrl || window.location.href,
+      steps: [...recordedSteps]
+    };
+  }
+
+  function resolveSemanticElementInPage(loc) {
+    const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (loc?.testId) {
+      try {
+        const esc = CSS.escape(loc.testId);
+        const el = document.querySelector(`[data-testid="${esc}"], [data-test="${esc}"], [data-cy="${esc}"]`);
+        if (el && isVisibleElement(el)) return { el, matchedBy: "testid" };
+      } catch {}
+    }
+    if (loc?.role && loc?.name) {
+      const wantRole = norm(loc.role);
+      const wantName = norm(loc.name);
+      for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role]")) {
+        if (!isVisibleElement(el)) continue;
+        if (getImplicitRole(el) !== wantRole) continue;
+        const acc = norm(getAccessibleNameForRecorder(el));
+        if (acc === wantName || acc.includes(wantName)) return { el, matchedBy: "role-name" };
+      }
+    }
+    if (loc?.label) {
+      const wantLabel = norm(loc.label);
+      for (const lbl of document.querySelectorAll("label")) {
+        const lt = norm(lbl.innerText);
+        if (!lt || (lt !== wantLabel && !lt.includes(wantLabel))) continue;
+        const target = lbl.control || (lbl.htmlFor ? document.getElementById(lbl.htmlFor) : lbl.querySelector("input, select, textarea"));
+        if (target && isVisibleElement(target)) return { el: target, matchedBy: "label" };
+      }
+    }
+    if (loc?.placeholder) {
+      const wantPh = norm(loc.placeholder);
+      for (const el of document.querySelectorAll("input[placeholder], textarea[placeholder]")) {
+        if (!isVisibleElement(el)) continue;
+        const ph = norm(el.getAttribute("placeholder"));
+        if (ph === wantPh || ph.includes(wantPh)) return { el, matchedBy: "placeholder" };
+      }
+    }
+    if (loc?.text) {
+      const wantText = norm(loc.text);
+      for (const el of document.querySelectorAll("button, a, [role='button'], [role='link'], [role='tab'], label, h1, h2, h3, p, span")) {
+        if (!isVisibleElement(el)) continue;
+        const txt = norm(el.innerText);
+        if (txt === wantText || (txt.length <= wantText.length + 24 && txt.includes(wantText))) {
+          return { el, matchedBy: "text" };
+        }
+      }
+    }
+    if (loc?.cssFallback) {
+      try {
+        const el = document.querySelector(loc.cssFallback);
+        if (el && isVisibleElement(el)) return { el, matchedBy: "css" };
+      } catch {}
+    }
+    return null;
+  }
+
+  async function replayRecordedFlow(flow, { stepDelayMs = 220 } = {}) {
+    if (isRecording) stopRecording();
+    const steps = Array.isArray(flow?.steps) ? flow.steps : [];
+    const results = [];
+    let allOk = true;
+
+    for (let i = 0; i < steps.length; i += 1) {
+      const step = steps[i];
+      const t0 = Date.now();
+      let status = "PASSED";
+      let error = null;
+      let matchedBy = null;
+
+      try {
+        if (["click", "fill", "select", "assert-visible"].includes(step.action)) {
+          let hit = null;
+          const deadline = Date.now() + 2500;
+          while (Date.now() <= deadline) {
+            hit = resolveSemanticElementInPage(step.locator);
+            if (hit) break;
+            await new Promise((r) => setTimeout(r, 120));
+          }
+          if (!hit) {
+            status = "FAILED";
+            error = `Element not found for "${step.label || step.action}"`;
+          } else {
+            matchedBy = hit.matchedBy;
+            hit.el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+            flashElementRing(hit.el, "ok");
+            const tag = hit.el.tagName.toLowerCase();
+            if (step.action === "click") {
+              hit.el.focus?.();
+              hit.el.click();
+            } else if (step.action === "fill") {
+              hit.el.focus?.();
+              const val = step.redacted ? "" : String(step.value ?? "");
+              const proto = tag === "textarea" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+              const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+              if (setter) setter.call(hit.el, val);
+              else hit.el.value = val;
+              hit.el.dispatchEvent(new Event("input", { bubbles: true }));
+              hit.el.dispatchEvent(new Event("change", { bubbles: true }));
+            } else if (step.action === "select") {
+              hit.el.focus?.();
+              hit.el.value = String(step.value ?? "");
+              hit.el.dispatchEvent(new Event("input", { bubbles: true }));
+              hit.el.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          }
+        } else if (step.action === "assert-text" || step.action === "wait-text") {
+          const deadline = Date.now() + 2000;
+          let matched = false;
+          while (Date.now() <= deadline) {
+            if (String(document.body?.innerText || "").toLowerCase().includes(String(step.text || "").toLowerCase())) {
+              matched = true;
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 120));
+          }
+          if (!matched) {
+            status = "FAILED";
+            error = `Expected text "${step.text}" not visible`;
+          } else {
+            matchedBy = "text";
+          }
+        } else if (step.action === "assert-url") {
+          if (!window.location.href.includes(String(step.url || ""))) {
+            status = "FAILED";
+            error = `Expected URL to contain "${step.url}"`;
+          }
+        } else if (step.action === "audit-checkpoint") {
+          const rep = await runPassiveAudit({ showPins: true });
+          if (rep.verdict !== "PASS") {
+            status = "FAILED";
+            error = `Checkpoint QA score ${rep.healthScore}/100 (${rep.issues.length} issues)`;
+          }
+        }
+      } catch (err) {
+        status = "FAILED";
+        error = err?.message || String(err);
+      }
+
+      results.push({
+        id: step.id || `step-${i + 1}`,
+        index: i + 1,
+        action: step.action,
+        label: step.label || step.action,
+        status,
+        ...(matchedBy ? { matchedBy } : {}),
+        ...(error ? { error } : {}),
+        durationMs: Date.now() - t0
+      });
+
+      if (status === "FAILED") {
+        allOk = false;
+        if (step.action !== "audit-checkpoint") break;
+      }
+      if (stepDelayMs > 0) await new Promise((r) => setTimeout(r, stepDelayMs));
+    }
+
+    return {
+      ok: allOk,
+      stepsPassed: results.filter((r) => r.status === "PASSED").length,
+      stepsTotal: steps.length,
+      stepResults: results
+    };
+  }
+
   globalThis.__PROOFRUN_AUDIT__ = {
     runPassiveAudit,
     highlightPin,
     setPinsVisible,
     clearPins,
+    startRecording,
+    stopRecording,
+    replayRecordedFlow,
+    extractSemanticLocator,
     getEphemeralSupabaseKey: () => ephemeralSupabaseKey,
     getPinCount: () => pinnedEntries.length
   };

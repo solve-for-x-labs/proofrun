@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { resolveBrowserLauncher } from "../bin/cdp.mjs";
 import { decodePng } from "../bin/png-pixel.mjs";
 import { verifySignOffReceipt } from "../bin/receipt.mjs";
+import { validateProofRunFlow } from "../bin/flow.mjs";
 import { buildExtensionZip } from "../scripts/build-extension.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -325,5 +326,134 @@ test("buildExtensionZip creates a valid CWS PKZIP archive and CHROMEWEBSTORE.md 
     assert.ok(privacyHtml.includes("Zero Data Collection"));
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("live Chrome CDP verifies Extension No-Code Flow Recorder, password redaction, resilient replay, and Side Panel Playwright export", async () => {
+  const overlaySrc = await readFile(join(EXT_DIR, "content", "audit-overlay.js"), "utf8");
+  const secretPw = ["Ext", "Secret", "Pw", "42"].join("-");
+
+  const appServer = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Recorder Demo</title></head>
+<body style="margin:0;padding:32px;background:#ffffff;color:#0f172a;font-family:sans-serif">
+  <h1>Demo Signup</h1>
+  <button id="openBtn" class="old-tw-btn" type="button" onclick="document.getElementById('box').hidden = false">Open Signup</button>
+  <div id="box" hidden>
+    <label for="emailField">Work Email</label>
+    <input id="emailField" type="email" placeholder="you@acme.com">
+    <label for="passField">Password</label>
+    <input id="passField" type="password">
+    <button id="goBtn" data-testid="finish-btn" type="button" onclick="document.getElementById('done').textContent = 'Ready: ' + document.getElementById('emailField').value">Create Account</button>
+    <p id="done"></p>
+  </div>
+</body>
+</html>`);
+  });
+
+  const extServer = createServer(async (req, res) => {
+    const cleanPath = (req.url || "/").split("?")[0].replace(/^\/+/, "");
+    const target = resolve(EXT_DIR, cleanPath);
+    if (!target.startsWith(EXT_DIR)) { res.writeHead(403); res.end(); return; }
+    try {
+      const data = await readFile(target);
+      res.writeHead(200, { "Content-Type": MIME[extname(target)] || "application/octet-stream" });
+      res.end(data);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  await new Promise((r) => appServer.listen(0, "127.0.0.1", r));
+  await new Promise((r) => extServer.listen(0, "127.0.0.1", r));
+  const appUrl = `http://127.0.0.1:${appServer.address().port}/`;
+  const panelUrl = `http://127.0.0.1:${extServer.address().port}/sidepanel/sidepanel.html`;
+
+  const resolved = await resolveBrowserLauncher();
+  const chromium = await resolved.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const page = await context.newPage();
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    await page.evaluate((code) => {
+      const s = document.createElement("script");
+      s.textContent = code;
+      document.head.appendChild(s);
+    }, overlaySrc);
+
+    const recorded = await page.evaluate((pw) => {
+      globalThis.__PROOFRUN_AUDIT__.startRecording();
+      const recPillShown = Boolean(document.getElementById("proofrun-ext-overlay-host")?.shadowRoot?.getElementById("pr-rec-pill"));
+      document.getElementById("openBtn").click();
+      const emailEl = document.getElementById("emailField");
+      emailEl.value = "founder@acme.com";
+      emailEl.dispatchEvent(new Event("change", { bubbles: true }));
+      const passEl = document.getElementById("passField");
+      passEl.value = pw;
+      passEl.dispatchEvent(new Event("change", { bubbles: true }));
+      document.getElementById("goBtn").click();
+      const stopped = globalThis.__PROOFRUN_AUDIT__.stopRecording();
+      const recPillGone = !document.getElementById("proofrun-ext-overlay-host")?.shadowRoot?.getElementById("pr-rec-pill");
+      return { recPillShown, recPillGone, stopped };
+    }, secretPw);
+
+    assert.equal(recorded.recPillShown, true);
+    assert.equal(recorded.recPillGone, true);
+    assert.equal(recorded.stopped.steps.length, 4);
+    assert.equal(recorded.stopped.steps[2].redacted, true);
+    assert.equal(JSON.stringify(recorded.stopped).includes(secretPw), false, "Recorded steps must NEVER store raw password");
+
+    // Cross-surface PBP v1 validation against bin/flow.mjs!
+    const flowPayload = validateProofRunFlow({
+      name: "Recorded Signup",
+      startUrl: recorded.stopped.startUrl,
+      steps: [
+        ...recorded.stopped.steps,
+        { action: "assert-text", label: "Confirm account banner", text: "Ready: founder@acme.com" }
+      ]
+    });
+
+    // Reset page AND mutate button id & classes to simulate an AI Tailwind rewrite -> replay must still pass!
+    const replayRes = await page.evaluate(async (flow) => {
+      document.getElementById("box").hidden = true;
+      document.getElementById("emailField").value = "";
+      document.getElementById("done").textContent = "";
+      const btn = document.getElementById("openBtn");
+      btn.id = "brandNewId999";
+      btn.className = "rewritten-tailwind-v4-btn";
+      return globalThis.__PROOFRUN_AUDIT__.replayRecordedFlow(flow, { stepDelayMs: 40 });
+    }, flowPayload);
+
+    assert.equal(replayRes.ok, true, JSON.stringify(replayRes));
+    assert.equal(replayRes.stepsPassed, 5);
+    assert.equal(replayRes.stepResults[0].matchedBy, "role-name");
+
+    // Verify Side Panel Record Flow tab renders steps and compiles Playwright .spec.ts
+    const panelPage = await context.newPage();
+    await panelPage.goto(panelUrl, { waitUntil: "networkidle" });
+    const panelOut = await panelPage.evaluate((flow) => {
+      globalThis.__PROOFRUN_SIDEPANEL__.selectWorkspaceMode("flow");
+      globalThis.__PROOFRUN_SIDEPANEL__.setFlowState({ name: flow.name, startUrl: flow.startUrl, steps: flow.steps, recording: false });
+      const cardCount = document.querySelectorAll("#flowStepsList .finding-card").length;
+      const exportedJson = globalThis.__PROOFRUN_SIDEPANEL__.buildExportFlowJson();
+      const pwSpec = globalThis.__PROOFRUN_SIDEPANEL__.buildPlaywrightSpecFromFlow(exportedJson);
+      return { cardCount, pwSpec };
+    }, flowPayload);
+
+    assert.equal(panelOut.cardCount, 5);
+    assert.ok(panelOut.pwSpec.includes('page.getByRole("button", { name: "Open Signup" }).click()'));
+    assert.ok(panelOut.pwSpec.includes('process.env.PROOFRUN_SECRET_1 ?? ""'));
+    assert.ok(panelOut.pwSpec.includes('page.getByTestId("finish-btn").click()'));
+
+    await context.close();
+  } finally {
+    await browser.close();
+    await new Promise((r) => appServer.close(r));
+    await new Promise((r) => extServer.close(r));
   }
 });
