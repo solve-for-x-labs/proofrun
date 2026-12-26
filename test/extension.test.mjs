@@ -1,0 +1,292 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { resolveBrowserLauncher } from "../bin/cdp.mjs";
+import { decodePng } from "../bin/png-pixel.mjs";
+import { verifySignOffReceipt } from "../bin/receipt.mjs";
+
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const EXT_DIR = join(ROOT, "extension");
+
+function makeSyntheticJwt(payloadObj) {
+  const h = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const p = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
+  const s = Buffer.from("synthetic-extension-test-sig").toString("base64url");
+  return [h, p, s].join(".");
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".png": "image/png",
+  ".json": "application/json; charset=utf-8"
+};
+
+test("Chrome Extension manifest.json, icons, and MV3 CSP/permission rules are strictly compliant", async () => {
+  const manifest = JSON.parse(await readFile(join(EXT_DIR, "manifest.json"), "utf8"));
+  assert.equal(manifest.manifest_version, 3);
+  assert.ok(manifest.name.length > 0 && manifest.name.length <= 75);
+  assert.ok(manifest.description.length > 0 && manifest.description.length <= 132);
+  assert.ok(manifest.action && typeof manifest.action === "object");
+  assert.equal(manifest.action.default_popup, undefined, "Must omit default_popup so action.onClicked opens sidePanel");
+  assert.equal(manifest.side_panel?.default_path, "sidepanel/sidepanel.html");
+  assert.equal(manifest.background?.service_worker, "background/service-worker.js");
+  assert.equal(manifest.background?.type, "module");
+
+  // Zero scary install-time warnings: no <all_urls> in host_permissions, no tabs permission
+  assert.deepEqual([...manifest.permissions].sort(), ["activeTab", "scripting", "sidePanel", "storage"]);
+  assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.optional_host_permissions, ["http://*/*", "https://*/*"]);
+
+  // Every declared icon exists and has exact pixel dimensions
+  for (const [sizeStr, relPath] of Object.entries(manifest.icons)) {
+    const expected = Number(sizeStr);
+    const pngBytes = await readFile(join(EXT_DIR, relPath));
+    const decoded = decodePng(pngBytes);
+    assert.equal(decoded.width, expected, `${relPath} width must be ${expected}`);
+    assert.equal(decoded.height, expected, `${relPath} height must be ${expected}`);
+  }
+
+  // Strict MV3 CSP: zero inline <script> and zero inline on*= handlers in HTML
+  const sidepanelHtml = await readFile(join(EXT_DIR, "sidepanel", "sidepanel.html"), "utf8");
+  const scriptTags = [...sidepanelHtml.matchAll(/<script\b([^>]*)>/gi)];
+  assert.ok(scriptTags.length >= 2);
+  for (const m of scriptTags) {
+    assert.ok(/\bsrc\s*=/.test(m[1]), `Found inline <script> tag violating MV3 CSP: ${m[0]}`);
+  }
+  assert.equal(/\bon(?:click|change|input|submit|load|keydown)\s*=/i.test(sidepanelHtml), false, "Inline event handlers violate MV3 CSP");
+
+  // Service worker checks: no openPanelOnActionIconClick typo, async/await without .then() chains
+  const swCode = await readFile(join(EXT_DIR, "background", "service-worker.js"), "utf8");
+  assert.equal(swCode.includes("openPanelOnActionIconClick"), false);
+  assert.ok(swCode.includes("chrome.sidePanel.open"));
+  assert.ok(swCode.includes("return true;"));
+});
+
+test("live Chrome CDP verifies audit-overlay.js passive audit, secret masking, and Shadow-DOM #1-#N pins", async () => {
+  const overlaySrc = await readFile(join(EXT_DIR, "content", "audit-overlay.js"), "utf8");
+  const syntheticStripeKey = ["sk", "live", "AbCdEfGhIjKlMnOpQrStUvWxYz1234"].join("_");
+  const anonJwt = makeSyntheticJwt({ iss: "supabase", ref: "extdemo", role: "anon" });
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Vite + React</title>
+</head>
+<body style="margin:0;padding:32px;background:#ffffff;color:#111111;font-family:sans-serif">
+  <h1>Demo Vibe App</h1>
+  <p id="price">$NaN per month</p>
+  <p id="faint" style="color:#d4d4d4;background:#ffffff">Barely readable helper text</p>
+  <a id="deadLink" href="#">Broken CTA link</a>
+  <button id="tinyBtn" type="button" style="width:14px;height:14px;padding:0;border:1px solid #000"></button>
+  <script>
+    window.__DEMO_STRIPE__ = "${syntheticStripeKey}";
+    window.__DEMO_SB_URL__ = "https://extdemo.supabase.co";
+    window.__DEMO_SB_KEY__ = "${anonJwt}";
+  </script>
+</body>
+</html>`);
+  });
+
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}/`;
+
+  const resolved = await resolveBrowserLauncher();
+  const chromium = await resolved.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+    await page.goto(url, { waitUntil: "networkidle" });
+    await page.evaluate((code) => {
+      const s = document.createElement("script");
+      s.textContent = code;
+      document.head.appendChild(s);
+    }, overlaySrc);
+
+    const report = await page.evaluate(async () => globalThis.__PROOFRUN_AUDIT__.runPassiveAudit({ showPins: true }));
+    assert.equal(report.verdict, "FAIL");
+    assert.ok(report.healthScore < 60, `Expected low health score, got ${report.healthScore}`);
+    assert.equal(report.supabaseDetected, true);
+    assert.equal(report.supabaseProjectUrl, "https://extdemo.supabase.co");
+    assert.equal(report.hasSupabaseAnonKey, true);
+
+    const kinds = new Set(report.issues.map((i) => i.kind));
+    assert.ok(kinds.has("leaked-secret"));
+    assert.ok(kinds.has("broken-copy"));
+    assert.ok(kinds.has("low-contrast"));
+    assert.ok(kinds.has("dead-link"));
+    assert.ok(kinds.has("small-target"));
+    assert.ok(kinds.has("unlabeled-control"));
+    assert.ok(kinds.has("template-title"));
+    assert.ok(kinds.has("missing-html-lang"));
+
+    // Fail-closed: raw secret and raw anon JWT must NEVER appear in the returned report
+    const serialized = JSON.stringify(report);
+    assert.equal(serialized.includes(syntheticStripeKey), false, "Raw Stripe key leaked into report");
+    assert.equal(serialized.includes(anonJwt), false, "Raw Supabase anon JWT leaked into report");
+
+    // Verify Shadow DOM #1-#N pins rendered & interactive highlight/toggle/clear work cleanly
+    const pinCheck = await page.evaluate(async () => {
+      const host = document.getElementById("proofrun-ext-overlay-host");
+      const pins = host?.shadowRoot?.querySelectorAll("button.pin") || [];
+      const highlighted = globalThis.__PROOFRUN_AUDIT__.highlightPin(1);
+      await new Promise((r) => setTimeout(r, 240));
+      const rings = host?.shadowRoot?.querySelectorAll(".ring.pulse")?.length || 0;
+      const hiddenState = globalThis.__PROOFRUN_AUDIT__.setPinsVisible(false);
+      const isHiddenClass = host?.shadowRoot?.getElementById("pr-layer")?.classList.contains("hidden") || false;
+      globalThis.__PROOFRUN_AUDIT__.clearPins();
+      const hostAfterClear = document.getElementById("proofrun-ext-overlay-host");
+      return { pinCount: pins.length, highlighted, rings, hiddenState, isHiddenClass, cleared: !hostAfterClear };
+    });
+
+    assert.ok(pinCheck.pinCount >= 4, `Expected >= 4 shadow pins, got ${pinCheck.pinCount}`);
+    assert.equal(pinCheck.highlighted, true);
+    assert.equal(pinCheck.rings, 1);
+    assert.equal(pinCheck.hiddenState, false);
+    assert.equal(pinCheck.isHiddenClass, true);
+    assert.equal(pinCheck.cleared, true);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await browser.close();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt, PBP v1 SHA-256 receipt parity, and 1200x630 QA Card PNG", async () => {
+  const server = createServer(async (req, res) => {
+    const cleanPath = (req.url || "/").split("?")[0].replace(/^\/+/, "");
+    const target = resolve(EXT_DIR, cleanPath);
+    if (!target.startsWith(EXT_DIR)) {
+      res.writeHead(403);
+      res.end("Forbidden");
+      return;
+    }
+    try {
+      const data = await readFile(target);
+      res.writeHead(200, { "Content-Type": MIME[extname(target)] || "application/octet-stream" });
+      res.end(data);
+    } catch {
+      res.writeHead(404);
+      res.end("Not found");
+    }
+  });
+
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const panelUrl = `http://127.0.0.1:${port}/sidepanel/sidepanel.html`;
+
+  const resolved = await resolveBrowserLauncher();
+  const chromium = await resolved.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 380, height: 760 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+    await page.goto(panelUrl, { waitUntil: "networkidle" });
+
+    const sampleReport = {
+      url: "https://vibe-saas.example.com/checkout",
+      origin: "https://vibe-saas.example.com",
+      title: "Checkout",
+      healthScore: 55,
+      grade: "C",
+      verdict: "FAIL",
+      supabaseDetected: true,
+      supabaseProjectUrl: "https://vibe-saas.supabase.co",
+      pinCount: 1,
+      auditedAt: "2026-12-26T16:00:00.000Z",
+      issues: [
+        {
+          kind: "supabase-rls-open",
+          category: "security",
+          severity: "blocker",
+          penalty: 25,
+          target: "users",
+          endpoint: "https://vibe-saas.supabase.co/rest/v1/users",
+          titleKo: "Supabase RLS 미설정 테이블 노출 (`users`)",
+          titleEn: "Supabase table `users` readable without RLS",
+          fixKo: 'ALTER TABLE public."users" ENABLE ROW LEVEL SECURITY; 를 적용하세요.',
+          fixEn: 'Run ALTER TABLE public."users" ENABLE ROW LEVEL SECURITY; and add owner policies.'
+        },
+        {
+          kind: "low-contrast",
+          category: "wcag",
+          severity: "major",
+          penalty: 8,
+          pinIndex: 1,
+          selector: "button.pay-btn",
+          titleKo: "명암비 부족 2.10:1 < 4.5:1 (button.pay-btn)",
+          titleEn: "Low contrast 2.10:1 < 4.5:1 (button.pay-btn)",
+          fixKo: "버튼 명암비를 4.5:1 이상으로 높이세요.",
+          fixEn: "Increase button contrast to >= 4.5:1."
+        }
+      ]
+    };
+
+    const result = await page.evaluate(async (rep) => {
+      globalThis.__PROOFRUN_SIDEPANEL__.setReport(rep);
+      const sbVisible = !document.getElementById("supabaseBanner").hidden;
+      const totalCards = document.querySelectorAll(".finding-card").length;
+
+      // Filter to Security tab via click
+      document.getElementById("tab-security").click();
+      const securityCards = document.querySelectorAll(".finding-card").length;
+      const securitySelected = document.getElementById("tab-security").getAttribute("aria-selected");
+
+      // Switch to Korean and verify copy updates
+      document.getElementById("langBtn").click();
+      const koHeading = document.querySelector('[data-i18n="aiFixTitle"]').textContent;
+
+      const promptEn = globalThis.__PROOFRUN_SIDEPANEL__.buildFixPromptText(rep, { tool: "lovable", lang: "en" });
+      const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
+      const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
+
+      return { sbVisible, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+    }, sampleReport);
+
+    assert.equal(result.sbVisible, true);
+    assert.equal(result.totalCards, 2);
+    assert.equal(result.securityCards, 1);
+    assert.equal(result.securitySelected, "true");
+    assert.ok(result.koHeading.includes("프롬프트"));
+    assert.ok(result.promptEn.includes('ALTER TABLE public."users" ENABLE ROW LEVEL SECURITY;'));
+
+    // Cross-surface PBP v1 cryptographic verification parity!
+    const verified = verifySignOffReceipt(result.receipt);
+    assert.equal(verified.ok, true, `Extension receipt must pass ProofRun CLI verifySignOffReceipt: ${verified.reason}`);
+    assert.equal(verified.verdict, "FAIL");
+    assert.equal(verified.healthScore, 55);
+
+    // 1200x630 Shareable QA Card PNG verification
+    assert.ok(result.cardDataUrl.startsWith("data:image/png;base64,"));
+    const pngBuf = Buffer.from(result.cardDataUrl.slice("data:image/png;base64,".length), "base64");
+    const decodedCard = decodePng(pngBuf);
+    assert.equal(decodedCard.width, 1200);
+    assert.equal(decodedCard.height, 630);
+    assert.deepEqual(errors, []);
+
+    await context.close();
+  } finally {
+    await browser.close();
+    await new Promise((r) => server.close(r));
+  }
+});

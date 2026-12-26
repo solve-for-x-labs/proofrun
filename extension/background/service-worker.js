@@ -1,0 +1,429 @@
+/**
+ * ProofRun Chrome Extension (MV3) Background Service Worker.
+ *
+ * Guarantees:
+ * - Zero global mutable state (ephemeral SW — state stored in chrome.storage.session/local).
+ * - Opens Side Panel synchronously on action click before awaiting tab injection.
+ * - Strictly read-only opt-in security probes (GET only, max 3 Supabase tables, limit=1, 0 PII stored).
+ */
+
+const SESSION_KEY = "proofrun_latest_audit";
+const HIGH_RISK_TABLE_HINTS = [
+  "users", "user", "profiles", "profile", "accounts", "customers", "orders",
+  "payments", "invoices", "subscriptions", "bookings", "leads", "contacts",
+  "messages", "chats", "secrets", "api_keys", "tokens", "sessions", "admins"
+];
+
+function isAuditableUrl(url) {
+  if (typeof url !== "string" || !url) return false;
+  return /^https?:\/\//i.test(url);
+}
+
+function isLocalOrigin(urlStr) {
+  try {
+    const h = new URL(urlStr).hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".local");
+  } catch {
+    return false;
+  }
+}
+
+function isHtmlContentType(res) {
+  const ct = String(res?.headers?.get?.("content-type") ?? "").toLowerCase();
+  return ct.includes("text/html") || ct.includes("application/xhtml");
+}
+
+function rankSupabaseTables(tableNames) {
+  const score = (name) => {
+    const low = name.toLowerCase();
+    const idx = HIGH_RISK_TABLE_HINTS.findIndex((h) => low === h || low.includes(h));
+    return idx === -1 ? 999 : idx;
+  };
+  return [...tableNames].sort((a, b) => score(a) - score(b) || a.localeCompare(b));
+}
+
+function parseContentRangeCount(headerVal) {
+  const m = /\/(\d+)$/.exec(String(headerVal ?? "").trim());
+  return m ? Number(m[1]) : null;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 4000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      redirect: "manual",
+      ...options,
+      signal: ctrl.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function updateBadgeForReport(tabId, report) {
+  try {
+    if (!tabId || !report || typeof report.healthScore !== "number") return;
+    const score = Math.max(0, Math.min(100, Math.round(report.healthScore)));
+    const color = report.verdict === "PASS"
+      ? "#047857"
+      : (score >= 70 ? "#d97706" : "#dc2626");
+    await chrome.action.setBadgeText({ tabId, text: String(score) });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color });
+  } catch {}
+}
+
+async function injectAndAuditTab(tabId, { showPins = true } = {}) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ["content/audit-overlay.js"]
+  });
+
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: async (opts) => {
+      if (typeof globalThis.__PROOFRUN_AUDIT__?.runPassiveAudit !== "function") {
+        throw new Error("ProofRun overlay failed to initialize.");
+      }
+      return await globalThis.__PROOFRUN_AUDIT__.runPassiveAudit(opts);
+    },
+    args: [{ showPins }]
+  });
+
+  const report = results?.[0]?.result;
+  if (!report || typeof report !== "object") {
+    throw new Error("Empty audit result returned from tab.");
+  }
+  const enriched = {
+    ...report,
+    tabId,
+    auditedAt: new Date().toISOString()
+  };
+  await chrome.storage.session.set({ [SESSION_KEY]: enriched });
+  await updateBadgeForReport(tabId, enriched);
+  try {
+    await chrome.runtime.sendMessage({ type: "AUDIT_UPDATED", report: enriched });
+  } catch {
+    // Side panel may still be mounting; it reads SESSION_KEY on boot.
+  }
+  return enriched;
+}
+
+async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, sameOriginScriptUrls = [] }) {
+  const findings = [];
+  let origin = null;
+  try {
+    origin = pageUrl ? new URL(pageUrl).origin : null;
+  } catch {
+    origin = null;
+  }
+
+  // Pull ephemeral anon key directly from the live tab only for this opt-in check (never persisted).
+  let ephemeralAnonKey = null;
+  if (supabaseProjectUrl && tabId) {
+    try {
+      const res = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => globalThis.__PROOFRUN_AUDIT__?.getEphemeralSupabaseKey?.() || null
+      });
+      ephemeralAnonKey = res?.[0]?.result || null;
+    } catch {}
+  }
+
+  // 1. Supabase PostgREST RLS open-table probe (GET only, max 3 tables, limit=1, 0 row data stored)
+  if (supabaseProjectUrl && ephemeralAnonKey) {
+    const base = String(supabaseProjectUrl).replace(/\/+$/, "");
+    const headers = {
+      apikey: ephemeralAnonKey,
+      Authorization: `Bearer ${ephemeralAnonKey}`,
+      Accept: "application/openapi+json, application/json"
+    };
+    try {
+      const specRes = await fetchWithTimeout(`${base}/rest/v1/`, { method: "GET", headers });
+      if (specRes && specRes.ok && !isHtmlContentType(specRes)) {
+        const spec = await specRes.json().catch(() => null);
+        const rawPaths = spec && typeof spec === "object" && spec.paths && typeof spec.paths === "object"
+          ? Object.keys(spec.paths)
+          : [];
+        const tables = rawPaths
+          .map((p) => String(p).replace(/^\/+/, ""))
+          .filter((name) => /^[A-Za-z0-9_-]{1,64}$/.test(name) && !name.startsWith("rpc"));
+        const candidates = rankSupabaseTables(tables).slice(0, 3);
+        for (const table of candidates) {
+          try {
+            const tableUrl = `${base}/rest/v1/${encodeURIComponent(table)}?select=*&limit=1`;
+            const rowRes = await fetchWithTimeout(tableUrl, {
+              method: "GET",
+              headers: { ...headers, Prefer: "count=exact" }
+            });
+            if (!rowRes || rowRes.status !== 200 || isHtmlContentType(rowRes)) continue;
+            const rows = await rowRes.json().catch(() => null);
+            if (Array.isArray(rows) && rows.length > 0 && rows[0] && typeof rows[0] === "object") {
+              const approxCount = parseContentRangeCount(rowRes.headers?.get?.("content-range"));
+              findings.push({
+                kind: "supabase-rls-open",
+                category: "security",
+                severity: "blocker",
+                penalty: 25,
+                target: table,
+                endpoint: `${base}/rest/v1/${table}`,
+                columnsCount: Object.keys(rows[0]).length,
+                ...(approxCount !== null ? { approxCount } : {}),
+                titleKo: `Supabase RLS 미설정 테이블 노출 (\`${table}\`)`,
+                titleEn: `Supabase table \`${table}\` readable without RLS`,
+                fixKo: `ALTER TABLE public."${table.replace(/"/g, "\"\"")}" ENABLE ROW LEVEL SECURITY; 실행 후 auth.uid() 기반 정책을 추가하세요.`,
+                fixEn: `Run ALTER TABLE public."${table.replace(/"/g, "\"\"")}" ENABLE ROW LEVEL SECURITY; and add least-privilege auth.uid() policies.`
+              });
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Exposed /.env check (never stores content)
+  if (origin) {
+    try {
+      const envUrl = `${origin}/.env`;
+      const envRes = await fetchWithTimeout(envUrl, { method: "GET" });
+      if (envRes && envRes.status === 200 && !isHtmlContentType(envRes)) {
+        const body = (await envRes.text().catch(() => "")).slice(0, 8192);
+        if (!/<!doctype html|<html\b/i.test(body)) {
+          const envLines = body.split(/\r?\n/).filter((l) => /^\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=\s*\S+/.test(l));
+          const hasSensitiveKey = /\b(?:DATABASE_URL|SUPABASE_|STRIPE_|OPENAI_|ANTHROPIC_|SECRET|PRIVATE_KEY|API_KEY|AWS_)\w*\s*=/i.test(body);
+          if (envLines.length >= 2 || (envLines.length >= 1 && hasSensitiveKey)) {
+            findings.push({
+              kind: "exposed-env",
+              category: "security",
+              severity: "blocker",
+              penalty: 25,
+              target: "/.env",
+              endpoint: envUrl,
+              varCount: envLines.length,
+              titleKo: "환경 변수 파일(`/.env`) 외부 공개 노출",
+              titleEn: "Publicly accessible `/.env` file exposed",
+              fixKo: "공개 배포 디렉터리에서 .env를 삭제하고 웹 서버/CDN에서 dotfile 접근을 차단한 뒤 모든 키를 재발급하세요.",
+              fixEn: "Remove .env from public assets, block dotfiles at your server/CDN, and rotate every exposed secret."
+            });
+          }
+        }
+      }
+    } catch {}
+
+    // 3. Exposed /.git/HEAD check
+    try {
+      const gitUrl = `${origin}/.git/HEAD`;
+      const gitRes = await fetchWithTimeout(gitUrl, { method: "GET" });
+      if (gitRes && gitRes.status === 200 && !isHtmlContentType(gitRes)) {
+        const body = (await gitRes.text().catch(() => "")).trim().slice(0, 512);
+        if (/^ref:\s*refs\/heads\/[^\s]+$/.test(body) || /^[a-f0-9]{40}$/i.test(body)) {
+          findings.push({
+            kind: "exposed-git",
+            category: "security",
+            severity: "blocker",
+            penalty: 22,
+            target: "/.git/HEAD",
+            endpoint: gitUrl,
+            titleKo: "Git 메타데이터(`/.git/HEAD`) 외부 공개 노출",
+            titleEn: "Publicly accessible `/.git/HEAD` repository metadata",
+            fixKo: "배포 산출물에서 .git 폴더를 제외하고 웹 서버에서 /.git/* 접근을 403/404로 차단하세요.",
+            fixEn: "Exclude .git from deployments and deny HTTP access to /.git/*."
+          });
+        }
+      }
+    } catch {}
+
+    // 4. Production *.js.map source maps (skip localhost)
+    if (!isLocalOrigin(origin)) {
+      const checked = new Set();
+      for (const rawUrl of (Array.isArray(sameOriginScriptUrls) ? sameOriginScriptUrls : []).slice(0, 3)) {
+        try {
+          const parsed = new URL(rawUrl, origin);
+          if (parsed.origin !== origin || !/\.m?js$/i.test(parsed.pathname)) continue;
+          const mapUrl = `${parsed.origin}${parsed.pathname}.map`;
+          if (checked.has(mapUrl)) continue;
+          checked.add(mapUrl);
+          const mapRes = await fetchWithTimeout(mapUrl, { method: "GET" });
+          if (mapRes && mapRes.status === 200 && !isHtmlContentType(mapRes)) {
+            const snippet = (await mapRes.text().catch(() => "")).slice(0, 4096);
+            if (/"version"\s*:\s*3\b/.test(snippet) && /"sources"\s*:\s*\[/.test(snippet)) {
+              findings.push({
+                kind: "exposed-sourcemap",
+                category: "security",
+                severity: "major",
+                penalty: 8,
+                target: `${parsed.pathname}.map`,
+                endpoint: mapUrl,
+                titleKo: `프로덕션 소스맵(\`${parsed.pathname}.map\`) 공개 노출`,
+                titleEn: `Production source map \`${parsed.pathname}.map\` publicly accessible`,
+                fixKo: "프로덕션 빌드에서 공개 소스맵(sourcemap: false 또는 hidden)을 비활성화하세요.",
+                fixEn: "Disable public source maps (sourcemap: false or hidden) in production builds."
+              });
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  return findings;
+}
+
+function recomputeHealthScore(issues) {
+  let score = 100;
+  for (const item of issues) {
+    score -= Number(item?.penalty ?? 6);
+  }
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const grade = clamped >= 90 ? "A" : (clamped >= 75 ? "B" : (clamped >= 55 ? "C" : (clamped >= 40 ? "D" : "F")));
+  const hasBlocker = issues.some((i) => i.severity === "blocker");
+  const verdict = !hasBlocker && issues.length === 0 ? "PASS" : "FAIL";
+  return { healthScore: clamped, grade, verdict };
+}
+
+chrome.action.onClicked.addListener(async (tab) => {
+  // Open Side Panel synchronously first while user gesture is active.
+  const openPanelPromise = chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+
+  if (!tab?.id || !isAuditableUrl(tab.url)) {
+    const restricted = {
+      restricted: true,
+      url: tab?.url || "",
+      title: tab?.title || "",
+      tabId: tab?.id || null,
+      auditedAt: new Date().toISOString(),
+      error: "ProofRun can audit http:// and https:// pages only (Chrome internal pages cannot be inspected)."
+    };
+    await chrome.storage.session.set({ [SESSION_KEY]: restricted });
+    await openPanelPromise;
+    try {
+      await chrome.runtime.sendMessage({ type: "AUDIT_UPDATED", report: restricted });
+    } catch {}
+    return;
+  }
+
+  await openPanelPromise;
+  try {
+    await injectAndAuditTab(tab.id, { showPins: true });
+  } catch (err) {
+    const failed = {
+      restricted: true,
+      url: tab.url,
+      title: tab.title || "",
+      tabId: tab.id,
+      auditedAt: new Date().toISOString(),
+      error: err?.message || String(err)
+    };
+    await chrome.storage.session.set({ [SESSION_KEY]: failed });
+    try {
+      await chrome.runtime.sendMessage({ type: "AUDIT_UPDATED", report: failed });
+    } catch {}
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message !== "object") return false;
+
+  if (message.type === "GET_LATEST_AUDIT") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(SESSION_KEY);
+        sendResponse({ ok: true, report: stored?.[SESSION_KEY] || null });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "RE_AUDIT_TAB") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(SESSION_KEY);
+        const tabId = message.tabId || stored?.[SESSION_KEY]?.tabId;
+        if (!tabId) {
+          sendResponse({ ok: false, needsIconClick: true, error: "Click the ProofRun toolbar icon on the page you want to audit." });
+          return;
+        }
+        const report = await injectAndAuditTab(tabId, { showPins: message.showPins !== false });
+        sendResponse({ ok: true, report });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          needsIconClick: true,
+          error: err?.message || "Click the ProofRun toolbar icon once on this tab to grant one-time page access."
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "RUN_SECURITY_PROBE") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(SESSION_KEY);
+        const current = stored?.[SESSION_KEY];
+        if (!current || !isAuditableUrl(current.url)) {
+          sendResponse({ ok: false, error: "Audit an http/https page first before running security probes." });
+          return;
+        }
+        const probeFindings = await runReadOnlySecurityProbes({
+          pageUrl: current.url,
+          supabaseProjectUrl: current.supabaseProjectUrl || null,
+          tabId: current.tabId || null,
+          sameOriginScriptUrls: current.sameOriginScriptUrls || []
+        });
+        const baseIssues = (Array.isArray(current.issues) ? current.issues : []).filter(
+          (i) => !["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap"].includes(i.kind)
+        );
+        const mergedIssues = [...probeFindings, ...baseIssues];
+        const scored = recomputeHealthScore(mergedIssues);
+        const updated = {
+          ...current,
+          ...scored,
+          issues: mergedIssues,
+          securityProbeRan: true,
+          securityProbeFindingsCount: probeFindings.length,
+          securityProbeAt: new Date().toISOString()
+        };
+        await chrome.storage.session.set({ [SESSION_KEY]: updated });
+        await updateBadgeForReport(updated.tabId, updated);
+        sendResponse({ ok: true, report: updated, probeFindings });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "HIGHLIGHT_PIN" || message.type === "TOGGLE_PINS" || message.type === "CLEAR_PINS") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(SESSION_KEY);
+        const tabId = message.tabId || stored?.[SESSION_KEY]?.tabId;
+        if (!tabId) {
+          sendResponse({ ok: false, error: "No active audited tab." });
+          return;
+        }
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (cmd) => {
+            const api = globalThis.__PROOFRUN_AUDIT__;
+            if (!api) return false;
+            if (cmd.type === "HIGHLIGHT_PIN") return api.highlightPin(cmd.pinIndex);
+            if (cmd.type === "TOGGLE_PINS") return api.setPinsVisible(Boolean(cmd.visible));
+            if (cmd.type === "CLEAR_PINS") return api.clearPins();
+            return false;
+          },
+          args: [message]
+        });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  return false;
+});

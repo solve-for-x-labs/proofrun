@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "ProofRun — 1-Click QA & Vibe Security",
+  "short_name": "ProofRun",
+  "version": "3.0.0",
+  "description": "1-click visual, WCAG, SEO & Supabase security QA for any live page with numbered defect pins and copy-paste AI fix prompts.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "ProofRun — 1-Click QA Audit",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}
