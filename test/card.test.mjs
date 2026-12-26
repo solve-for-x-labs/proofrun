@@ -305,3 +305,63 @@ test("extractCardMetrics classifies keyboard-trap and noindex-block as major sev
   assert.ok(metrics.topIssues.some((i) => i.kind === "keyboard-trap" && i.severity === "major"));
   assert.ok(metrics.topIssues.some((i) => i.kind === "noindex-block" && i.severity === "major"));
 });
+
+test("extractCardMetrics and renderShareableQaCardSvg support proofrun-url-check (evidence.json) manifests", () => {
+  const failingCheck = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/checkout",
+    status: "FAILED",
+    capturedAt: "2026-12-27T02:10:00Z",
+    fingerprint: { gitHead: "abc12345def" },
+    steps: [
+      {
+        id: "01-desktop",
+        status: "FAILED",
+        url: "https://vibe.example.com/checkout",
+        overflowPx: 0,
+        brokenImages: 0,
+        leakedSecretCount: 1,
+        leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]" }],
+        insecureFormCount: 1,
+        insecureForms: [{ selector: "form#pay", action: "http://pay.example.com/submit" }]
+      },
+      {
+        id: "02-mobile",
+        status: "FAILED",
+        url: "https://vibe.example.com/checkout",
+        overflowPx: 32,
+        brokenImages: 1,
+        keyboardTrapCount: 1,
+        keyboardTraps: [{ selector: "button#trap", reason: "focus-stuck" }]
+      }
+    ]
+  };
+  const metrics = extractCardMetrics(failingCheck, { lang: "en" });
+  assert.equal(metrics.kind, "proofrun-url-check");
+  assert.equal(metrics.verdict, "FAIL");
+  assert.equal(metrics.surfaceCount, 2);
+  assert.equal(metrics.counts.blocker, 3);
+  assert.equal(metrics.counts.major, 2);
+  assert.ok(metrics.healthScore < 50, `expected healthScore < 50, got ${metrics.healthScore}`);
+  assert.equal(metrics.gitSha, "abc12345");
+  assert.ok(metrics.topIssues.some((i) => i.kind === "leaked-secret"));
+  assert.ok(metrics.topIssues.some((i) => i.kind === "insecure-form"));
+  const svg = renderShareableQaCardSvg(failingCheck, { lang: "en" });
+  assert.match(svg, /vibe\.example\.com\/checkout/);
+  assert.match(svg, /FAIL/);
+
+  const passingCheck = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/",
+    status: "PASSED",
+    steps: [
+      { id: "01-desktop", status: "PASSED", url: "https://vibe.example.com/", overflowPx: 0, brokenImages: 0 },
+      { id: "02-mobile", status: "PASSED", url: "https://vibe.example.com/", overflowPx: 0, brokenImages: 0 }
+    ]
+  };
+  const passMetrics = extractCardMetrics(passingCheck, { lang: "ko" });
+  assert.equal(passMetrics.verdict, "PASS");
+  assert.equal(passMetrics.healthScore, 100);
+  assert.equal(passMetrics.grade, "A");
+  assert.equal(passMetrics.surfaceCount, 2);
+});
