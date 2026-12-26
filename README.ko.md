@@ -13,8 +13,15 @@
 ---
 
 <p align="center">
+  <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome 확장 Side Panel이 결제 버튼 가림(#1), $NaN 가격 누출(#2), 저대비 텍스트(#3), Supabase RLS 미설정 테이블을 원클릭으로 감지하고 AI 수정 프롬프트를 생성하는 화면" width="100%">
+</p>
+
+<details>
+<summary>로컬 스튜디오 Before / After 슬라이더 미리보기</summary>
+<p align="center">
   <img src="docs/assets/studio-slider.png" alt="ProofRun 실시간 Before / After 슬라이더 스튜디오" width="100%">
 </p>
+</details>
 
 **ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **Playwright 설치도, 400MB 브라우저 다운로드도, SaaS 회원가입도, 외부 런타임 의존성도 0개**입니다.
 
@@ -234,6 +241,13 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun hook claude` | 미검증·오래된 증거 상태의 완료/푸시를 차단하는 Fail-Closed 훅 |
 
 ---
+
+## 커뮤니티 & 기여하기
+
+- **질문 및 활용 사례 공유**: [GitHub Discussions](https://github.com/solve-for-x-labs/proofrun/discussions)
+- **오픈소스 기여**: [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [`good first issue`](https://github.com/solve-for-x-labs/proofrun/labels/good%20first%20issue) 이슈에서 첫 PR을 시작해 보세요 (외부 런타임 의존성 0개, 순수 Node 22+ & 웹 표준)
+- **보안 정책**: [SECURITY.md](SECURITY.md) (텔레메트리 0%, 시크릿·쿠키 미저장, 비공개 취약점 제보)
+- ProofRun이 깨진 화면이나 열린 DB 배포를 막는 데 도움이 되었다면, 더 많은 비개발자와 팀이 찾을 수 있도록 GitHub **Star**를 눌러 응원해 주세요.
 
 ## 요구 사항 & 라이선스
 

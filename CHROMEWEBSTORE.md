@@ -48,10 +48,11 @@ English
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `extension/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | `docs/assets/audit-scorecard.png` |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/annotated-defects.png` |
-| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/studio-slider.png` |
-| Screenshot 4 | 1280×800 | ✅ Ready | `docs/assets/diff-regions.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | `docs/assets/extension-sidepanel-pins.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/audit-scorecard.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/annotated-defects.png` |
+| Screenshot 4 | 1280×800 | ✅ Ready | `docs/assets/studio-slider.png` |
+| Screenshot 5 | 1280×800 | ✅ Ready | `docs/assets/diff-regions.png` |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | `docs/assets/cws-promo-440x280.png` |
 | Marquee Promo Tile | 1400×560 | ✅ Ready | `docs/assets/cws-marquee-1400x560.png` |
 

@@ -13,8 +13,15 @@
 ---
 
 <p align="center">
+  <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome Extension Side Panel catching occluded Pay Now CTA (#1), leaked $NaN price (#2), low contrast text (#3), and unprotected Supabase RLS users table with 1-click AI fix prompt" width="100%">
+</p>
+
+<details>
+<summary>See Local Studio Before / After Visual Diff Slider Preview</summary>
+<p align="center">
   <img src="docs/assets/studio-slider.png" alt="ProofRun live Before / After visual diff slider studio" width="100%">
 </p>
+</details>
 
 **ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your computer via native Node 22 WebSocket + Chrome DevTools Protocol — **no Playwright download, no 400MB browser install, no SaaS login, and zero runtime dependencies**.
 
@@ -234,6 +241,13 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun hook claude` | Fail-closed Stop / PreToolUse guard blocking unverified or stale commits/pushes |
 
 ---
+
+## Community & Contributing
+
+- **Questions & Show-and-Tell**: Join [GitHub Discussions](https://github.com/solve-for-x-labs/proofrun/discussions)
+- **Contribute**: Read [CONTRIBUTING.md](CONTRIBUTING.md) and explore [`good first issue`](https://github.com/solve-for-x-labs/proofrun/labels/good%20first%20issue) tickets (zero runtime dependencies, pure Node 22+ & Vanilla Web APIs)
+- **Security**: See [SECURITY.md](SECURITY.md) for our fail-closed zero-telemetry architecture and private vulnerability reporting
+- If ProofRun saves you from shipping a broken layout or open database table, consider giving the repo a **Star** so more vibe-coders and teams can discover it.
 
 ## Requirements & License
 

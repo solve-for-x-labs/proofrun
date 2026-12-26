@@ -1,13 +1,12 @@
-## What changed
+## Summary
+<!-- What user-visible problem, QA rule, or workflow improvement does this PR deliver? -->
 
-## Why
+## Changes
+-
 
-## Evidence
-- [ ] `npm test`
-- [ ] `npm run build:baseline`
-- [ ] Every displayed claim has source provenance.
-- [ ] No credentials, external writes, or unreviewed generated artifacts included.
-
-## Human decision
-- [ ] Approved by the designated code owner.
-- [ ] Rollback/recovery path is documented if this changes execution behavior.
+## Verification
+- [ ] Zero runtime dependencies added to `package.json`
+- [ ] `npm test` (or targeted `node --test`) passes locally
+- [ ] `git diff --check` is clean
+- [ ] No raw secrets, tokens, cookies, or PII persisted to artifacts
+- [ ] UI changes verified in Light & Dark themes on Desktop & Mobile (if applicable)

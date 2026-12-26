@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new QA rule, AI builder prompt template, Extension improvement, or CI integration
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Workflow Gap
+      description: What bug or QA pain point should ProofRun catch or automate?
+      placeholder: When shipping a Lovable / Next.js app, I want ProofRun to automatically catch...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you'd expect this to work across Extension, Studio, CLI, MCP, or GitHub Action.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to help implement this with a PR (zero runtime dependencies)
