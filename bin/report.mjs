@@ -1049,6 +1049,7 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
       durationMs: s.durationMs ?? 0,
       brokenImages: Number(s.brokenImages ?? 0),
       keyboardTrapCount: Number(s.keyboardTrapCount ?? 0),
+      keyboardTraps: Array.isArray(s.keyboardTraps) ? s.keyboardTraps : [],
       media
     });
   }

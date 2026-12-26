@@ -686,11 +686,13 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
         : `focus-outline: ${step.domAudit.missingFocusOutlineCount} control(s) missing focus outline on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
-    if (step.domAudit?.keyboardTrapCount > 0) {
-      const first = step.domAudit.keyboardTraps?.[0];
+    const kbTrapCount = Number(step.domAudit?.keyboardTrapCount ?? step.keyboardTrapCount ?? 0);
+    if (kbTrapCount > 0) {
+      const kbTraps = step.domAudit?.keyboardTraps ?? step.keyboardTraps;
+      const first = kbTraps?.[0];
       const detail = first
         ? `keyboard-trap: ${first.selector} (${first.reason})`
-        : `keyboard-trap: ${step.domAudit.keyboardTrapCount} keyboard focus trap(s) on ${step.label}`;
+        : `keyboard-trap: ${kbTrapCount} keyboard focus trap(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.domAudit?.heavyAssetCount > 0) {
