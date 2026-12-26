@@ -12,6 +12,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { analyzePngPixels, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
+import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName } from "./security-headers.mjs";
 
 const exec = promisify(execFile);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -1121,8 +1122,11 @@ export async function capturePageSurface(browser, {
     supabaseDetected: false,
     supabaseProjectUrl: null,
     securityProbeCount: 0,
+    missingSecurityHeaderCount: 0,
+    insecureCookieCount: 0,
     missingAutocompleteCount: 0,
     webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
+    securityHeaders: { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -1140,12 +1144,15 @@ export async function capturePageSurface(browser, {
     leakedSecrets: [],
     insecureForms: [],
     securityProbes: [],
+    missingSecurityHeaders: [],
+    insecureCookies: [],
     missingAutocompleteInputs: []
   };
 
   try {
     const resp = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
     httpStatus = resp?.status?.() ?? null;
+    const responseHeaders = typeof resp?.headers === "function" ? resp.headers() : {};
     if (waitMs > 0) await page.waitForTimeout(waitMs);
     if (httpStatus !== null && httpStatus >= 400) {
       status = "FAILED";
@@ -1786,7 +1793,8 @@ export async function capturePageSurface(browser, {
           visibleH1Count,
           headingJump,
           hasMainLandmark: mainLandmarks.length > 0,
-          mainLandmarkCount: mainLandmarks.length
+          mainLandmarkCount: mainLandmarks.length,
+          hasSensitiveForm: Boolean(document.querySelector('form input[type="password"], form input[type="email"], form input[name*="pass" i], form input[name*="card" i]'))
         };
 
         const missingAutocompleteInputs = [];
@@ -2162,6 +2170,24 @@ export async function capturePageSurface(browser, {
             if (securityProbeCache) securityProbeCache.set(cacheKey, securityProbes);
           }
         }
+        const liveCookies = typeof context.cookies === "function"
+          ? await context.cookies().catch(() => [])
+          : [];
+        const hasAuthCookies = Array.isArray(liveCookies) && liveCookies.some((c) => isAuthCookieName(c?.name));
+        const secHeaderEval = classifySecurityHeaders({
+          pageUrl: finalUrl,
+          headers: responseHeaders,
+          hasSensitiveForm: Boolean(domStats.pageMeta?.hasSensitiveForm),
+          hasAuthCookies,
+          strict: Boolean(strictSecurityProbes)
+        });
+        const securityHeaders = secHeaderEval.summary;
+        const missingSecurityHeaders = secHeaderEval.findings;
+        const insecureCookies = classifyInsecureCookies({
+          pageUrl: finalUrl,
+          cookies: liveCookies,
+          strict: Boolean(strictSecurityProbes)
+        });
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -2182,8 +2208,11 @@ export async function capturePageSurface(browser, {
           supabaseDetected: Boolean(supabaseConfig.detected),
           supabaseProjectUrl: supabaseConfig.projectUrl || null,
           securityProbeCount: securityProbes.length,
+          missingSecurityHeaderCount: missingSecurityHeaders.length,
+          insecureCookieCount: insecureCookies.length,
           missingAutocompleteCount: missingAutocompleteInputs.length,
           webVitals,
+          securityHeaders,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -2201,6 +2230,8 @@ export async function capturePageSurface(browser, {
           leakedSecrets,
           insecureForms,
           securityProbes,
+          missingSecurityHeaders,
+          insecureCookies,
           missingAutocompleteInputs
         };
       }
@@ -2659,6 +2690,26 @@ export function collectSurfaceIssues(after) {
       titleKo: `기본 템플릿 제목 그대로 노출 ("${after.title}")`,
       titleEn: `Default starter template <title> left unchanged ("${after.title}")`,
       raw: `template-title: <title> is still starter boilerplate "${after.title}"`
+    });
+  }
+  const missingSecurityHeaders = after.domAudit?.missingSecurityHeaders ?? [];
+  if (missingSecurityHeaders.length > 0) {
+    const names = missingSecurityHeaders.map((h) => h.header).join(", ");
+    issues.push({
+      kind: "missing-security-headers",
+      titleKo: `HTTP 보안 헤더 누락 (${names})`,
+      titleEn: `Missing HTTP security headers (${names})`,
+      raw: `missing-security-headers: ${names}`
+    });
+  }
+  const insecureCookies = after.domAudit?.insecureCookies ?? [];
+  if (insecureCookies.length > 0) {
+    const first = insecureCookies[0];
+    issues.push({
+      kind: "insecure-cookie",
+      titleKo: `보안 플래그 누락 인증 쿠키 ${insecureCookies.length}개 (${first.name})`,
+      titleEn: `${insecureCookies.length} insecure auth cookie${insecureCookies.length === 1 ? "" : "s"} (${first.name} missing ${first.missingFlags.join("/")})`,
+      raw: `insecure-cookie: cookie "${first.name}" missing ${first.missingFlags.join(", ")} (${first.reason})`
     });
   }
   const missingAutocompleteInputs = after.domAudit?.missingAutocompleteInputs ?? [];

@@ -66,6 +66,8 @@ const ISSUE_PENALTY = {
   "text-clipped": 8,
   "broken-image": 8,
   "exposed-sourcemap": 8,
+  "missing-security-headers": 6,
+  "insecure-cookie": 10,
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,

@@ -59,10 +59,15 @@ function defaultDomAudit(raw) {
     supabaseDetected: Boolean(d.supabaseDetected),
     supabaseProjectUrl: d.supabaseProjectUrl ?? null,
     securityProbeCount: d.securityProbeCount ?? 0,
+    missingSecurityHeaderCount: d.missingSecurityHeaderCount ?? 0,
+    insecureCookieCount: d.insecureCookieCount ?? 0,
     missingAutocompleteCount: d.missingAutocompleteCount ?? 0,
     webVitals: d.webVitals && typeof d.webVitals === "object"
       ? d.webVitals
       : { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
+    securityHeaders: d.securityHeaders && typeof d.securityHeaders === "object"
+      ? d.securityHeaders
+      : { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
@@ -80,6 +85,8 @@ function defaultDomAudit(raw) {
     leakedSecrets: Array.isArray(d.leakedSecrets) ? d.leakedSecrets : [],
     insecureForms: Array.isArray(d.insecureForms) ? d.insecureForms : [],
     securityProbes: Array.isArray(d.securityProbes) ? d.securityProbes : [],
+    missingSecurityHeaders: Array.isArray(d.missingSecurityHeaders) ? d.missingSecurityHeaders : [],
+    insecureCookies: Array.isArray(d.insecureCookies) ? d.insecureCookies : [],
     missingAutocompleteInputs: Array.isArray(d.missingAutocompleteInputs) ? d.missingAutocompleteInputs : []
   };
 }
