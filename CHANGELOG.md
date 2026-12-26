@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.5.0
+
+- **Local Studio 6th Launch Tab (`Broken Links`) & Zero-Install Web Studio `proofrun-link-audit` Viewer (`bin/ui.mjs`, `docs/index.html`, `PR #184`)**:
+  - Adds a 6th horizontal-scrolling keyboard-accessible **Broken Links** tab (`POST /api/links`) inside `proofrun ui` with responsive semantic broken-link tables (`links.html`, `links.json`, `links.sarif`, `signoff.html`, `receipt.json`, and 1-click AI Fix Prompt).
+  - Adds native drag-and-drop `proofrun-link-audit` inspection and a 1-click **Try Broken Links** (`#tryLinksDemoBtn`) demo inside the serverless Web Studio (`docs/index.html`).
+- **Production Launch Readiness Auditor — `robots.txt` Disallow-All Disaster Guard & `/llms.txt` Telemetry (`bin/launch-readiness.mjs`, `PR #185`)**:
+  - Inspects `/robots.txt` once per origin (skipping localhost unless `--strict`) to block the #1 post-launch SEO disaster — staging `User-agent: *` + `Disallow: /` accidentally shipped to production (`robots-disallow-all`, SARIF error, plain-language KO/EN `explain`, and exact `public/robots.txt` / Next.js `app/robots.ts` AI Fix Prompt) while rejecting SPA HTML 200 fallbacks.
+  - Passively reports `hasSitemapDirective` and `/llms.txt` AI-agent discoverability (`domAudit.launchReadiness`) with zero false positives.
+- **Chrome Extension Live HTTP Security Headers Grade Chip & Audit (`extension/`, `PR #185`)**:
+  - Inspects main-document HTTP security headers (`HSTS`, `CSP`, `X-Frame-Options`/`frame-ancestors`, `X-Content-Type-Options`, `Referrer-Policy`) during opt-in single-origin Security Probes with zero new permissions, surfacing a live `Headers A/B/C/F` chip alongside `LCP`, `TTFB`, and `CLS` in the Side Panel and emitting `missing-security-headers` findings with copy-paste `vercel.json`/`next.config.mjs` fixes.
+
 ## 3.4.1
 
 - **Fix Chrome CDP Disk-Cache Security Header Stripping (`bin/cdp.mjs`)**: Preserves live network `Strict-Transport-Security` and other OWASP security headers across multi-surface (`desktop` + `mobile`) navigations when Chromium serves subsequent surfaces from its HTTP disk cache (`fromDiskCache` / `304`), merges raw wire headers from `Network.responseReceivedExtraInfo`, and disables disk cache while active `--throttle` emulation is enabled so mobile throttling never bypasses simulated bandwidth/latency.

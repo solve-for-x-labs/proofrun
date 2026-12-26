@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.4.1 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.4.1) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.5.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.5.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -31,14 +31,14 @@
    - **Lovable · v0 · Bolt · localhost · 로그인된 운영 대시보드** 어느 탭에서든 ProofRun 아이콘을 한 번 클릭하면 Side Panel이 열리고 페이지 위에 `#1–#N` 결함 핀이 즉시 표시됩니다. **플로우 녹화** 탭에서 클릭만으로 노코드 사용자 여정(로그인·요금제·결제)을 녹화(비밀번호 자동 마스킹, Tailwind 개편 내성 리플레이, **Playwright `.spec.ts` 원클릭 복사**)하고, Supabase 감지 시 원클릭 읽기 전용 **RLS 보안 프로브**(`/.env`·`/.git`·소스맵 포함)와 정확한 SQL 수정문(`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`)이 포함된 AI 수정 프롬프트 복사, **1200×630 QA 카드 PNG**, **SHA-256 검수 인증서** 내보내기까지 100% 기기 내에서 완료됩니다([개인정보 처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
 2. **브라우저 웹 스튜디오 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
    - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
-   - **깨진 UI 진단 체험**(`62/100 C`, `LCP`/`TTFB` 웹 바이탈 · `Headers C` · Supabase RLS SQL 포함), **Vibe Flow 체험**(다단계 결제 여정 리플레이 + 원클릭 Playwright `.spec.ts` 복사), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 5대 영역 커버리지 매트릭스가 포함된 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
+   - **깨진 UI 진단 체험**(`62/100 C`, `LCP`/`TTFB` 웹 바이탈 · `Headers C` · Supabase RLS SQL 포함), **Vibe Flow 체험**(다단계 결제 여정 리플레이 + 원클릭 Playwright `.spec.ts` 복사), **깨진 링크 체험**(404/500 링크·이미지 크롤러 검사), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 5대 영역 커버리지 매트릭스가 포함된 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
    - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
    - 검수 완료 시 `proofrun verify-receipt` 및 웹 스튜디오 양쪽에서 검증 가능한 표준 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
 3. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터 + 에이전시 포트폴리오):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오**, **Vibe Flow** 5개 탭과 모바일 네트워크 속도 제한(`4G`/`Fast 3G`/`Slow 3G`), 키보드 트랩 점검(`--check-keyboard`), 옵트인 읽기 전용 보안 프로브(`--probe-security`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
+   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **Vibe Flow**, **SLA 모니터**, **포트폴리오**, **깨진 링크** 6개 탭과 모바일 네트워크 속도 제한(`4G`/`Fast 3G`/`Slow 3G`), 키보드 트랩 점검(`--check-keyboard`), 옵트인 읽기 전용 보안 프로브(`--probe-security`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
 
 👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 

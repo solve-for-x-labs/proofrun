@@ -565,6 +565,19 @@ const RULES = [
     actionEn: "Remove `noindex` from `<meta name=\"robots\">` for production releases."
   },
   {
+    id: "robots-disallow-all",
+    severity: "high",
+    match: /robots-disallow-all/i,
+    titleKo: "`/robots.txt`가 사이트 전체 검색 색인을 차단(`Disallow: /`)하고 있습니다",
+    titleEn: "`/robots.txt` blocks all search crawlers (`User-agent: *` + `Disallow: /`)",
+    meaningKo: "사이트 루트의 `/robots.txt` 파일에 스테이징용 `Disallow: /` 규칙이 그대로 남아 있어 Google·Naver·AI 검색엔진이 모든 페이지를 색인에서 제외합니다.",
+    meaningEn: "The root `/robots.txt` file contains `User-agent: *` with `Disallow: /`, instructing Google, Bing, and AI crawlers to de-index the entire site.",
+    impactKo: "출시 후에도 브랜드명이나 서비스 URL이 검색 결과에서 완전히 사라질 수 있습니다.",
+    impactEn: "Organic search traffic and AI search citations drop to zero until the rule is fixed.",
+    actionKo: "`public/robots.txt`(또는 Next.js `app/robots.ts`)를 `User-agent: *\\nAllow: /`로 수정하고 `Sitemap: https://...`을 추가하세요.",
+    actionEn: "Update `public/robots.txt` (or Next.js `app/robots.ts`) to `User-agent: *\\nAllow: /` and add your production `Sitemap:` URL."
+  },
+  {
     id: "missing-canonical",
     severity: "medium",
     match: /missing-canonical/i,

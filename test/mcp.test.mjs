@@ -265,6 +265,7 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       securityProbeCount: 0,
       missingSecurityHeaderCount: 0,
       insecureCookieCount: 0,
+      robotsDisallowAll: false,
       missingAutocompleteCount: 0,
       webVitals: {
         lcpMs: null,
@@ -284,6 +285,13 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
         hasClickjackingDefense: false,
         hasNosniff: false,
         hasReferrerPolicy: false
+      },
+      launchReadiness: {
+        inspected: false,
+        hasRobotsTxt: false,
+        blocksAllCrawlers: false,
+        hasSitemapDirective: false,
+        hasLlmsTxt: false
       },
       clippedElements: [],
       occludedCtas: [],

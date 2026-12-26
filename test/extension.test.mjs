@@ -227,6 +227,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       supabaseDetected: true,
       supabaseProjectUrl: "https://vibe-saas.supabase.co",
       webVitals: { lcpMs: 1420, ttfbMs: 120, cls: 0.02 },
+      securityHeaders: { inspected: true, grade: "C", present: ["strict-transport-security", "x-content-type-options"], missing: ["content-security-policy", "x-frame-options", "referrer-policy"] },
       pinCount: 1,
       auditedAt: "2026-12-26T16:00:00.000Z",
       issues: [
@@ -264,6 +265,8 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const lcpText = document.getElementById("lcpChip").textContent;
       const ttfbText = document.getElementById("ttfbChip").textContent;
       const clsText = document.getElementById("clsChip").textContent;
+      const headersChip = document.getElementById("headersChip");
+      const headersText = headersChip && !headersChip.hidden ? headersChip.textContent : "";
       const totalCards = document.querySelectorAll(".finding-card").length;
 
       // Filter to Security tab via click
@@ -279,7 +282,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
@@ -287,6 +290,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     assert.equal(result.lcpText, "LCP 1420ms");
     assert.equal(result.ttfbText, "TTFB 120ms");
     assert.equal(result.clsText, "CLS 0.02");
+    assert.equal(result.headersText, "Headers C");
     assert.equal(result.totalCards, 2);
     assert.equal(result.securityCards, 1);
     assert.equal(result.securitySelected, "true");

@@ -45,6 +45,7 @@ const ISSUE_PENALTY = {
   "heavy-asset": 6,
   "launch-meta": 5,
   "noindex-block": 10,
+  "robots-disallow-all": 15,
   "missing-canonical": 5,
   "heading-hierarchy": 5,
   "missing-html-lang": 6,
