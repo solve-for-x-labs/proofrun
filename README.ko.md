@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.5.1 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.5.1) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.6.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 

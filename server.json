@@ -1,9 +1,9 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.solve-for-x-labs/proofrun",
   "title": "ProofRun",
-  "description": "Zero-install Chrome CDP visual diff, WCAG & Core Web Vitals audit, HTTP security headers & Supabase RLS probes, broken link crawler, no-code Vibe Flow replay, and 1-click AI fix prompts.",
-  "version": "3.5.1",
+  "description": "Zero-install Chrome CDP visual diff, WCAG, CWV, security, link audit & AI fix prompts.",
+  "version": "3.6.0",
   "websiteUrl": "https://solve-for-x-labs.github.io/proofrun/",
   "repository": {
     "url": "https://github.com/solve-for-x-labs/proofrun",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@solve-for-x-labs/proofrun",
-      "version": "3.5.1",
+      "version": "3.6.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.6.0
+
+- **Official MCP Registry (`registry.modelcontextprotocol.io`) Automated OIDC Publishing (`server.json`, `package.json`, `.github/workflows/publish-npm.yml`)**:
+  - Added `mcpName: "io.github.solve-for-x-labs/proofrun"` to `package.json`, upgraded `server.json` to the `2025-12-11` schema with strict `<= 100`-character validation, and wired Cosign-verified `mcp-publisher` (`github-oidc`) into GitHub Releases so every release automatically publishes to both **npm (with Sigstore Provenance)** and the **Official MCP Registry** with zero stored secrets.
+- **Open-Source Community Governance & 1280×800 Live Extension Hero Showcase (`PR #189`)**:
+  - Upgraded `CONTRIBUTING.md`, `SECURITY.md`, added `CODE_OF_CONDUCT.md` (Contributor Covenant v2.1), YAML GitHub Issue Forms (`.github/ISSUE_TEMPLATE/`), enabled GitHub Discussions, opened `good first issue` onboarding tickets, and added a real 1280×800 Chrome CDP Side Panel + `#1–#3` Defect Pins showcase screenshot (`docs/assets/extension-sidepanel-pins.png`) for both README and Chrome Web Store.
+
 ## 3.5.1
 
 - **AI Fix Prompt Support for `proofrun-url-check` Manifests (`bin/fix-prompt.mjs`, `PR #186`)**: Compiles actionable bilingual AI fix prompts directly from single-URL `evidence.json` check runs.

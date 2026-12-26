@@ -1,6 +1,7 @@
 {
   "name": "@solve-for-x-labs/proofrun",
-  "version": "3.5.1",
+  "version": "3.6.0",
+  "mcpName": "io.github.solve-for-x-labs/proofrun",
   "publishConfig": {
     "access": "public"
   },
