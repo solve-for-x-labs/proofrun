@@ -299,6 +299,9 @@ test("runUrlCheck supports checkKeyboard to catch Tab focus traps via live Chrom
     const desktop = res.manifest.steps?.[0];
     assert.ok((desktop?.keyboardTrapCount ?? 0) >= 1, "expected keyboardTrapCount >= 1");
     assert.match(desktop?.error ?? "", /focus trap/i);
+    assert.ok((res.counts?.keyboardTraps ?? 0) >= 1, "expected counts.keyboardTraps >= 1");
+    const summaryMd = await readFile(res.summaryPath, "utf8");
+    assert.match(summaryMd, /keyboard focus trap/i);
   } finally {
     await rm(dir, { recursive: true, force: true });
     await new Promise((resolve) => srv.close(resolve));

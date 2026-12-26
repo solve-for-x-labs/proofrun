@@ -116,6 +116,7 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     (c) => String(c?.type ?? "").toLowerCase() === "error" || String(c?.type ?? "").toLowerCase() === "pageerror"
   );
   const brokenImages = steps.reduce((sum, s) => sum + Number(s.brokenImages ?? 0), 0);
+  const keyboardTraps = steps.reduce((sum, s) => sum + Number(s.keyboardTrapCount ?? 0), 0);
 
   const reasonsKo = [];
   const reasonsEn = [];
@@ -140,6 +141,10 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     reasonsKo.push(`깨진 이미지 ${brokenImages}개가 발견되었습니다.`);
     reasonsEn.push(`${brokenImages} broken image(s) detected on the page.`);
   }
+  if (keyboardTraps > 0) {
+    reasonsKo.push(`키보드 Tab 포커스 트랩 ${keyboardTraps}건이 감지되었습니다.`);
+    reasonsEn.push(`${keyboardTraps} keyboard focus trap(s) detected during Tab traversal.`);
+  }
   if (networkFailures.length > 0) {
     reasonsKo.push(`네트워크 요청 실패 ${networkFailures.length}건이 발생했습니다.`);
     reasonsEn.push(`${networkFailures.length} network request failure(s) occurred.`);
@@ -154,6 +159,7 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
     failedSteps.length > 0 ||
     blankScreens.length > 0 ||
     missingMedia.length > 0 ||
+    keyboardTraps > 0 ||
     (evidence?.status && evidence.status !== "PASSED")
   ) {
     level = "FAIL";
@@ -218,6 +224,7 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
       screenshots: steps.filter((s) => Boolean(s.media.imageDataUrl || s.media.screenshotPath)).length,
       blankScreens: blankScreens.length,
       brokenImages,
+      keyboardTraps,
       networkFailures: networkFailures.length,
       consoleErrors: consoleErrors.length
     },
@@ -1041,6 +1048,7 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
       error: s.error ?? null,
       durationMs: s.durationMs ?? 0,
       brokenImages: Number(s.brokenImages ?? 0),
+      keyboardTrapCount: Number(s.keyboardTrapCount ?? 0),
       media
     });
   }
