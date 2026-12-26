@@ -1305,7 +1305,7 @@ test("live Chrome CDP --check-keyboard detects Tab focus traps and emits keyboar
   const server = createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     if (req.url === "/clean") {
-      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean Keyboard</title></head><body><main><h1>Clean</h1><button id="b1">First</button><button id="b2">Second</button><a href="/next">Next</a></main></body></html>`);
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean Keyboard</title></head><body><main><h1>Clean</h1><button type="button" class="seg-btn">Slider</button><button type="button" class="seg-btn">Side</button><button type="button" class="seg-btn">Diff</button><a href="/next">Next</a></main></body></html>`);
       return;
     }
     res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trap Keyboard</title></head><body><main><h1>Trap</h1><button id="trap-btn">Stuck</button><button id="unreachable-btn">Unreachable</button></main><script>document.getElementById('trap-btn').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });</script></body></html>`);
@@ -1314,6 +1314,21 @@ test("live Chrome CDP --check-keyboard detects Tab focus traps and emits keyboar
   const { port } = server.address();
   const dir = await mkdtemp(join(tmpdir(), "proofrun-keyboard-"));
   try {
+    // 1. Consecutive sibling buttons sharing identical class name without IDs must NOT false-positive as focus-stuck
+    const cleanCmp = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/clean`,
+      repo: dir,
+      outDir: join(dir, "out-clean"),
+      mobile: false,
+      checkKeyboard: true,
+      lang: "en"
+    });
+    const cleanDesktop = cleanCmp.manifest.surfaces.find((s) => s.id === "desktop");
+    assert.equal(cleanDesktop?.domAudit?.keyboardTrapCount ?? 0, 0, "sibling buttons sharing class name must not trigger focus-stuck");
+    assert.ok(!cleanDesktop?.issues?.some((i) => i.kind === "keyboard-trap"), "clean sibling buttons must have zero keyboard-trap issues");
+
+    // 2. Real Tab keydown preventDefault() trap must still be caught
     const cmp = await runVisualCompare({
       beforeUrl: `http://127.0.0.1:${port}/clean`,
       afterUrl: `http://127.0.0.1:${port}/trap`,
