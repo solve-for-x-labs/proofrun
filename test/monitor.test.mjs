@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -335,5 +336,39 @@ test("runMonitorCheck retries transient failures with --retries and suppresses f
     assert.match(res.latest.signoffHtmlPath ?? "", /signoff\.html$/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runMonitorCheck forwards checkKeyboard and catches Tab focus traps in SLA monitor", async (t) => {
+  const { findSystemBrowser } = await import("../bin/cdp.mjs");
+  const browserPath = await findSystemBrowser();
+  if (!browserPath) {
+    t.skip("No Chrome/Chromium available for live CDP monitor keyboard test");
+    return;
+  }
+  const srv = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Monitor Keyboard</title></head><body><main><h1>Monitor</h1><button id="trap-btn">Stuck</button><button id="next-btn">Next</button></main><script>document.getElementById('trap-btn').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });</script></body></html>`);
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-kb-"));
+  try {
+    const res = await runMonitorCheck({
+      afterUrl: `http://127.0.0.1:${port}/`,
+      routes: ["/"],
+      repo: dir,
+      mobile: false,
+      checkKeyboard: true,
+      lang: "en"
+    });
+    assert.equal(res.verdict, "FAIL");
+    const audit = JSON.parse(await readFile(res.latest.auditPath, "utf8"));
+    const desktop = audit.routes?.[0]?.surfaces?.find((s) => s.id === "desktop");
+    assert.ok((desktop?.domAudit?.keyboardTrapCount ?? 0) >= 1, "expected keyboardTrapCount >= 1");
+    assert.ok(desktop?.issues?.some((i) => i.kind === "keyboard-trap"), "expected keyboard-trap issue");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
   }
 });

@@ -3774,6 +3774,7 @@ export async function createUiServer({
             brand: body.brand,
             client: body.client,
             mobile: body.mobile,
+            checkKeyboard: body.checkKeyboard,
             viewports: body.viewports,
             storageState: body.storageState,
             receipt: body.receipt,
