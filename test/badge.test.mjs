@@ -146,3 +146,27 @@ test("CLI `proofrun badge` falls back to .proofrun/monitor/monitor.json when no 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("resolveBadgeMetrics surfaces scoreComparison delta and prevents green badge when gate/verdict failed", () => {
+  const regressed = resolveBadgeMetrics({
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    gatePassed: false,
+    healthScore: 89,
+    grade: "B",
+    scoreComparison: { baselineScore: 95, overallDelta: -6 }
+  });
+  assert.equal(regressed.verdict, "FAIL");
+  assert.equal(regressed.color, "#c62828");
+  assert.equal(regressed.value, "89/100 B (-6)");
+
+  const improved = resolveBadgeMetrics({
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 96,
+    grade: "A",
+    scoreComparison: { baselineScore: 92, overallDelta: 4 }
+  });
+  assert.equal(improved.color, "#047857");
+  assert.equal(improved.value, "96/100 A (+4)");
+});

@@ -52,11 +52,15 @@ export function resolveBadgeMetrics(manifest) {
     const rawGrade = manifest.kind === "proofrun-portfolio-rollup" ? manifest.overallGrade : manifest.grade;
     const score = Math.max(0, Math.min(100, Math.round(Number(rawScore ?? 0))));
     const grade = String(rawGrade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
-    const color = score >= 85 ? "#047857" : score >= 70 ? "#b45309" : "#c62828";
+    const resolvedVerdict = String(manifest.verdict ?? (score >= 70 ? "PASS" : "FAIL")).toUpperCase();
+    const gateFailed = manifest.gatePassed === false || (resolvedVerdict === "FAIL" && score >= 85);
+    const color = gateFailed ? "#c62828" : (score >= 85 ? "#047857" : score >= 70 ? "#b45309" : "#c62828");
+    const delta = typeof manifest.scoreComparison?.overallDelta === "number" ? manifest.scoreComparison.overallDelta : null;
+    const deltaSuffix = delta !== null ? ` (${delta >= 0 ? "+" : ""}${delta})` : "";
     return {
-      value: `${score}/100 ${grade}`,
+      value: `${score}/100 ${grade}${deltaSuffix}`,
       color,
-      verdict: manifest.verdict ?? (score >= 70 ? "PASS" : "FAIL")
+      verdict: resolvedVerdict
     };
   }
 
