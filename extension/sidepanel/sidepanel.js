@@ -54,6 +54,25 @@ const COPY = {
     probeClean: "Security probe passed — 0 exposed RLS/env/git/sourcemap issues",
     probeFound: (n) => `Security probe found ${n} issue(s)`,
     clickIconHint: "Click the ProofRun toolbar icon once on the target tab to audit it.",
+    modeAudit: "Page Audit",
+    modeFlow: "Record Flow",
+    flowTitle: "No-Code Vibe Flow Recorder",
+    flowSub: "Click through any user journey (Login, Pricing, Checkout). ProofRun captures resilient role & label locators that survive AI layout rewrites — passwords are auto-redacted.",
+    flowNameLabel: "Flow Name",
+    startRecBtn: "Start Recording",
+    stopRecBtn: "Stop Recording",
+    replayFlowBtn: "Replay Live",
+    clearFlowBtn: "Clear",
+    addAssertBtn: "+ Assert Text",
+    addCheckpointBtn: "+ QA Checkpoint",
+    flowExportTitle: "Run Anywhere & Graduate to Playwright",
+    downloadFlowBtn: "Export Flow JSON",
+    copyPlaywrightBtn: "Copy Playwright .spec.ts",
+    flowEmpty: "No steps recorded yet. Click Start Recording and interact with the page.",
+    flowDownloaded: "Downloaded proofrun-flow.json",
+    pwCopied: "Copied Playwright .spec.ts to clipboard",
+    replayPass: (n) => `Replay PASSED (${n}/${n} steps)`,
+    replayFail: (p, total) => `Replay FAILED (${p}/${total} steps passed)`,
     tabLabels: { all: "All", security: "Security", visual: "Visual", wcag: "WCAG", seo: "SEO" }
   },
   ko: {
@@ -99,15 +118,42 @@ const COPY = {
     probeClean: "보안 프로브 통과 — RLS/env/git/소스맵 노출 없음",
     probeFound: (n) => `보안 프로브에서 ${n}건의 노출 위험을 감지했습니다`,
     clickIconHint: "진단할 탭에서 브라우저 상단 ProofRun 아이콘을 한 번 클릭하세요.",
+    modeAudit: "페이지 진단",
+    modeFlow: "플로우 녹화",
+    flowTitle: "노코드 Vibe Flow 레코더",
+    flowSub: "로그인·요금제·결제 화면을 클릭만 하세요. AI가 레이아웃을 바꿔도 깨지지 않는 역할·라벨 로케이터로 기록하며 비밀번호는 자동 마스킹됩니다.",
+    flowNameLabel: "플로우 이름",
+    startRecBtn: "녹화 시작",
+    stopRecBtn: "녹화 중지",
+    replayFlowBtn: "라이브 리플레이",
+    clearFlowBtn: "초기화",
+    addAssertBtn: "+ 텍스트 검증",
+    addCheckpointBtn: "+ QA 체크포인트",
+    flowExportTitle: "어디서나 재실행 & Playwright 변환",
+    downloadFlowBtn: "Flow JSON 저장",
+    copyPlaywrightBtn: "Playwright .spec.ts 복사",
+    flowEmpty: "기록된 단계가 없습니다. 녹화 시작을 누르고 페이지에서 클릭/입력해 보세요.",
+    flowDownloaded: "proofrun-flow.json 저장됨",
+    pwCopied: "Playwright .spec.ts 코드 복사됨",
+    replayPass: (n) => `리플레이 통과 (${n}/${n} 단계)`,
+    replayFail: (p, total) => `리플레이 실패 (${p}/${total} 단계 통과)`,
     tabLabels: { all: "전체", security: "보안", visual: "시각", wcag: "WCAG", seo: "SEO" }
   }
 };
 
 const state = {
   report: null,
+  activeMode: "audit",
   activeCategory: "all",
   pinsVisible: true,
   selectedPinIndex: null,
+  flowState: {
+    recording: false,
+    name: "Checkout Flow",
+    startUrl: "",
+    steps: [],
+    lastReplay: null
+  },
   settings: {
     lang: "en",
     theme: "system",
@@ -957,22 +1003,344 @@ function bindEvents() {
         selectCategoryTab("all");
         const activeCard = document.querySelector(`.finding-card[data-pin-index="${state.selectedPinIndex}"]`);
         activeCard?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else if (message?.type === "FLOW_UPDATED" && message.flowState) {
+        state.flowState = { ...state.flowState, ...message.flowState };
+        renderFlowState();
       }
     });
   }
+
+  // Mode tabs (Page Audit | Record Flow)
+  const modeTabs = [...document.querySelectorAll('#modeTabs [role="tab"]')];
+  modeTabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => selectWorkspaceMode(tab.dataset.mode));
+    tab.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        const nextIdx = (idx + 1) % modeTabs.length;
+        selectWorkspaceMode(modeTabs[nextIdx].dataset.mode, { focusTab: true });
+      }
+    });
+  });
+
+  document.getElementById("flowNameInput").addEventListener("input", (ev) => {
+    state.flowState.name = ev.target.value.trim() || "Checkout Flow";
+    sendRuntimeMessage({ type: "SAVE_FLOW_STATE", flowState: state.flowState });
+  });
+
+  document.getElementById("recToggleBtn").addEventListener("click", requestOriginAndToggleRecording);
+  document.getElementById("replayFlowBtn").addEventListener("click", requestOriginAndReplayFlow);
+
+  document.getElementById("clearFlowBtn").addEventListener("click", async () => {
+    state.flowState = {
+      recording: false,
+      name: document.getElementById("flowNameInput").value.trim() || "Checkout Flow",
+      startUrl: state.report?.url || "",
+      steps: [],
+      lastReplay: null
+    };
+    await sendRuntimeMessage({ type: "SAVE_FLOW_STATE", flowState: state.flowState });
+    renderFlowState();
+  });
+
+  document.getElementById("addAssertBtn").addEventListener("click", async () => {
+    const input = document.getElementById("assertTextInput");
+    const txt = (input?.value || "").trim();
+    if (!txt) return;
+    const step = {
+      id: `step-${state.flowState.steps.length + 1}`,
+      action: "assert-text",
+      label: `Assert "${txt}"`,
+      text: txt
+    };
+    state.flowState.steps = [...state.flowState.steps, step];
+    state.flowState.startUrl = state.flowState.startUrl || state.report?.url || "";
+    input.value = "";
+    await sendRuntimeMessage({ type: "SAVE_FLOW_STATE", flowState: state.flowState });
+    renderFlowState();
+  });
+
+  document.getElementById("addCheckpointBtn").addEventListener("click", async () => {
+    const step = {
+      id: `step-${state.flowState.steps.length + 1}`,
+      action: "audit-checkpoint",
+      label: `QA Checkpoint #${state.flowState.steps.length + 1}`
+    };
+    state.flowState.steps = [...state.flowState.steps, step];
+    state.flowState.startUrl = state.flowState.startUrl || state.report?.url || "";
+    await sendRuntimeMessage({ type: "SAVE_FLOW_STATE", flowState: state.flowState });
+    renderFlowState();
+  });
+
+  document.getElementById("downloadFlowBtn").addEventListener("click", () => {
+    const payload = buildExportFlowJson();
+    triggerDownload("proofrun-flow.json", JSON.stringify(payload, null, 2) + "\n", "application/json");
+    showToast(t("flowDownloaded"));
+  });
+
+  document.getElementById("copyPlaywrightBtn").addEventListener("click", async () => {
+    const code = buildPlaywrightSpecFromFlow(buildExportFlowJson());
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast(t("pwCopied"));
+    } catch {}
+  });
+}
+
+function selectWorkspaceMode(mode, { focusTab = false } = {}) {
+  state.activeMode = mode === "flow" ? "flow" : "audit";
+  const auditPanel = document.getElementById("auditModePanel");
+  const flowPanel = document.getElementById("flowModePanel");
+  if (auditPanel) auditPanel.hidden = state.activeMode !== "audit";
+  if (flowPanel) flowPanel.hidden = state.activeMode !== "flow";
+  for (const tab of document.querySelectorAll('#modeTabs [role="tab"]')) {
+    const sel = tab.dataset.mode === state.activeMode;
+    tab.setAttribute("aria-selected", String(sel));
+    tab.tabIndex = sel ? 0 : -1;
+    if (sel && focusTab) tab.focus();
+  }
+  if (state.activeMode === "flow") renderFlowState();
+}
+
+function formatLocatorLabel(loc) {
+  if (!loc) return "";
+  if (loc.testId) return `testid="${loc.testId}"`;
+  if (loc.role && loc.name) return `role="${loc.role}" · "${loc.name}"`;
+  if (loc.label) return `label="${loc.label}"`;
+  if (loc.placeholder) return `placeholder="${loc.placeholder}"`;
+  if (loc.text) return `text="${loc.text}"`;
+  return loc.cssFallback || "";
+}
+
+function buildExportFlowJson() {
+  return {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-flow",
+    name: (document.getElementById("flowNameInput")?.value || state.flowState.name || "Checkout Flow").trim(),
+    startUrl: state.flowState.startUrl || state.report?.url || "https://example.com/",
+    createdAt: new Date().toISOString(),
+    steps: state.flowState.steps.map((s, idx) => ({
+      ...s,
+      id: `step-${idx + 1}`
+    }))
+  };
+}
+
+function formatPwLocator(loc) {
+  if (!loc) return 'page.locator("body")';
+  if (loc.testId) return `page.getByTestId(${JSON.stringify(loc.testId)})`;
+  if (loc.role && loc.name) return `page.getByRole(${JSON.stringify(loc.role)}, { name: ${JSON.stringify(loc.name)} })`;
+  if (loc.label) return `page.getByLabel(${JSON.stringify(loc.label)})`;
+  if (loc.placeholder) return `page.getByPlaceholder(${JSON.stringify(loc.placeholder)})`;
+  if (loc.text) return `page.getByText(${JSON.stringify(loc.text)})`;
+  if (loc.cssFallback) return `page.locator(${JSON.stringify(loc.cssFallback)})`;
+  return 'page.locator("body")';
+}
+
+function buildPlaywrightSpecFromFlow(flow) {
+  const lines = [
+    'import { test, expect } from "@playwright/test";',
+    "",
+    `test(${JSON.stringify(flow.name || "Vibe Flow")}, async ({ page }) => {`
+  ];
+  if (flow.startUrl) lines.push(`  await page.goto(${JSON.stringify(flow.startUrl)});`);
+  let secretIdx = 1;
+  for (const step of flow.steps || []) {
+    if (step.action === "navigate") {
+      lines.push(`  await page.goto(${JSON.stringify(step.url || "")});`);
+    } else if (step.action === "click") {
+      lines.push(`  await ${formatPwLocator(step.locator)}.click();`);
+    } else if (step.action === "fill") {
+      let expr = JSON.stringify(step.value || "");
+      if (step.redacted) {
+        const envName = step.envVar || `PROOFRUN_SECRET_${secretIdx++}`;
+        expr = `process.env.${envName} ?? ""`;
+      }
+      lines.push(`  await ${formatPwLocator(step.locator)}.fill(${expr});`);
+    } else if (step.action === "select") {
+      lines.push(`  await ${formatPwLocator(step.locator)}.selectOption(${JSON.stringify(step.value || "")});`);
+    } else if (step.action === "press") {
+      lines.push(`  await page.keyboard.press(${JSON.stringify(step.key || "Enter")});`);
+    } else if (step.action === "assert-text" || step.action === "wait-text") {
+      lines.push(`  await expect(page.getByText(${JSON.stringify(step.text || "")})).toBeVisible();`);
+    } else if (step.action === "assert-url") {
+      lines.push(`  await expect(page).toHaveURL(new RegExp(${JSON.stringify(String(step.url || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))}));`);
+    } else if (step.action === "audit-checkpoint") {
+      lines.push(`  // ProofRun checkpoint: ${step.label || "QA Checkpoint"}`);
+      lines.push('  await expect(page.locator("body")).toBeVisible();');
+    }
+  }
+  lines.push("});", "");
+  return lines.join("\n");
+}
+
+function renderFlowState() {
+  const recBtn = document.getElementById("recToggleBtn");
+  const recBadge = document.getElementById("recBadge");
+  const list = document.getElementById("flowStepsList");
+  if (!list) return;
+
+  if (recBtn) recBtn.textContent = state.flowState.recording ? t("stopRecBtn") : t("startRecBtn");
+  if (recBadge) recBadge.hidden = !state.flowState.recording;
+
+  list.innerHTML = "";
+  const steps = Array.isArray(state.flowState.steps) ? state.flowState.steps : [];
+  if (steps.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "finding-card";
+    empty.textContent = t("flowEmpty");
+    list.appendChild(empty);
+    return;
+  }
+
+  const replayMap = new Map();
+  for (const r of state.flowState.lastReplay?.stepResults || []) {
+    replayMap.set(r.index, r);
+  }
+
+  steps.forEach((step, idx) => {
+    const rep = replayMap.get(idx + 1);
+    const card = document.createElement("article");
+    card.className = "finding-card";
+
+    const top = document.createElement("div");
+    top.className = "step-card-row";
+    const head = document.createElement("div");
+    head.className = "finding-head";
+    const num = document.createElement("span");
+    num.className = `pin-badge ${rep ? (rep.status === "PASSED" ? "minor" : "blocker") : "minor"}`;
+    num.textContent = `#${idx + 1}`;
+    const act = document.createElement("span");
+    act.className = `sev-tag ${step.redacted ? "major" : "minor"}`;
+    act.textContent = step.action;
+    head.append(num, act);
+
+    if (rep) {
+      const stPill = document.createElement("span");
+      stPill.className = `verdict-pill ${rep.status === "PASSED" ? "pass" : "fail"}`;
+      stPill.textContent = rep.matchedBy ? `${rep.status} · ${rep.matchedBy}` : rep.status;
+      head.appendChild(stPill);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "mini-btn";
+    delBtn.setAttribute("aria-label", `Remove step ${idx + 1}`);
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", async () => {
+      state.flowState.steps = state.flowState.steps.filter((_, i) => i !== idx);
+      await sendRuntimeMessage({ type: "SAVE_FLOW_STATE", flowState: state.flowState });
+      renderFlowState();
+    });
+    top.append(head, delBtn);
+
+    const title = document.createElement("div");
+    title.className = "finding-title";
+    title.textContent = step.label || step.action;
+
+    const locText = step.redacted
+      ? `Redacted (${step.envVar || "$PROOFRUN_SECRET"}) · ${formatLocatorLabel(step.locator)}`
+      : (formatLocatorLabel(step.locator) || step.text || step.url || "");
+    const locEl = locText ? document.createElement("div") : null;
+    if (locEl) {
+      locEl.className = "step-loc-pill";
+      locEl.textContent = locText;
+    }
+
+    card.append(top, title);
+    if (locEl) card.appendChild(locEl);
+    if (rep?.error) {
+      const errEl = document.createElement("p");
+      errEl.className = "finding-fix";
+      errEl.textContent = rep.error;
+      card.appendChild(errEl);
+    }
+    list.appendChild(card);
+  });
+}
+
+function requestOriginAndToggleRecording() {
+  const origin = state.report?.origin;
+  const permPromise = (origin && typeof chrome !== "undefined" && chrome.permissions?.request)
+    ? chrome.permissions.request({ origins: [`${origin}/*`] })
+    : Promise.resolve(true);
+
+  (async () => {
+    const granted = await permPromise;
+    if (!granted) {
+      showToast(t("clickIconHint"));
+      return;
+    }
+    const msgType = state.flowState.recording ? "STOP_RECORDING" : "START_RECORDING";
+    const resp = await sendRuntimeMessage({
+      type: msgType,
+      tabId: state.report?.tabId,
+      name: document.getElementById("flowNameInput")?.value?.trim() || "Checkout Flow"
+    });
+    if (resp?.ok && resp.flowState) {
+      state.flowState = { ...state.flowState, ...resp.flowState, lastReplay: null };
+      renderFlowState();
+    } else {
+      showToast(resp?.error || t("clickIconHint"));
+    }
+  })();
+}
+
+function requestOriginAndReplayFlow() {
+  if (!state.flowState.steps.length) {
+    showToast(t("flowEmpty"));
+    return;
+  }
+  const origin = state.report?.origin;
+  const permPromise = (origin && typeof chrome !== "undefined" && chrome.permissions?.request)
+    ? chrome.permissions.request({ origins: [`${origin}/*`] })
+    : Promise.resolve(true);
+
+  (async () => {
+    const granted = await permPromise;
+    if (!granted) {
+      showToast(t("clickIconHint"));
+      return;
+    }
+    const payload = buildExportFlowJson();
+    const resp = await sendRuntimeMessage({ type: "REPLAY_FLOW", tabId: state.report?.tabId, flow: payload });
+    if (resp?.ok && resp.replay) {
+      state.flowState.lastReplay = resp.replay;
+      renderFlowState();
+      showToast(resp.replay.ok
+        ? t("replayPass")(resp.replay.stepsTotal)
+        : t("replayFail")(resp.replay.stepsPassed, resp.replay.stepsTotal));
+    } else {
+      showToast(resp?.error || t("clickIconHint"));
+    }
+  })();
 }
 
 async function init() {
   bindEvents();
   await loadSettings();
-  const resp = await sendRuntimeMessage({ type: "GET_LATEST_AUDIT" });
-  if (resp?.ok && resp.report) {
-    renderReport(resp.report);
+  const [auditResp, flowResp] = await Promise.all([
+    sendRuntimeMessage({ type: "GET_LATEST_AUDIT" }),
+    sendRuntimeMessage({ type: "GET_RECORDED_FLOW" })
+  ]);
+  if (auditResp?.ok && auditResp.report) {
+    renderReport(auditResp.report);
+  }
+  if (flowResp?.ok && flowResp.flowState) {
+    state.flowState = { ...state.flowState, ...flowResp.flowState };
+    const nameEl = document.getElementById("flowNameInput");
+    if (nameEl && state.flowState.name) nameEl.value = state.flowState.name;
+    renderFlowState();
   }
 }
 
 globalThis.__PROOFRUN_SIDEPANEL__ = {
   setReport: renderReport,
+  setFlowState: (fs) => { state.flowState = { ...state.flowState, ...fs }; renderFlowState(); },
+  selectWorkspaceMode,
+  buildExportFlowJson,
+  buildPlaywrightSpecFromFlow,
   buildFixPromptText,
   buildCanonicalReceipt,
   renderQaCardDataUrl

@@ -25,6 +25,12 @@
   </header>
 
   <main class="main">
+    <div role="tablist" id="modeTabs" class="mode-tablist" aria-label="Workspace mode">
+      <button type="button" role="tab" id="mode-audit" data-mode="audit" aria-selected="true" tabindex="0" data-i18n="modeAudit">Page Audit</button>
+      <button type="button" role="tab" id="mode-flow" data-mode="flow" aria-selected="false" tabindex="-1" data-i18n="modeFlow">Record Flow</button>
+    </div>
+
+    <div id="auditModePanel" role="tabpanel" aria-labelledby="mode-audit">
     <section id="emptyState" class="card empty-card">
       <h2 data-i18n="emptyTitle">1-Click Live Page QA</h2>
       <p data-i18n="emptyDesc">Click the ProofRun icon on any webpage (Lovable, v0, Bolt, localhost, or production) to inspect visual layout, WCAG accessibility, SEO, and exposed secrets with numbered pins.</p>
@@ -106,6 +112,42 @@
           <button type="button" id="downloadCardBtn" class="btn-secondary" data-i18n="downloadCardBtn">QA Card PNG (1200×630)</button>
           <button type="button" id="downloadReceiptBtn" class="btn-secondary" data-i18n="downloadReceiptBtn">SHA-256 Receipt JSON</button>
           <button type="button" id="downloadCertBtn" class="btn-secondary full-span" data-i18n="downloadCertBtn">Print / PDF Sign-Off Certificate</button>
+        </div>
+      </section>
+    </div>
+    </div>
+
+    <div id="flowModePanel" role="tabpanel" aria-labelledby="mode-flow" hidden>
+      <section class="card flow-card">
+        <div class="card-head">
+          <h2 data-i18n="flowTitle">No-Code Vibe Flow Recorder</h2>
+          <span id="recBadge" class="verdict-pill fail" hidden>● REC</span>
+        </div>
+        <p class="flow-sub" data-i18n="flowSub">Click through any user journey (Login, Pricing, Checkout). ProofRun captures resilient role &amp; label locators that survive AI layout rewrites — passwords are auto-redacted.</p>
+        <div class="field">
+          <label for="flowNameInput" data-i18n="flowNameLabel">Flow Name</label>
+          <input id="flowNameInput" type="text" maxlength="80" value="Checkout Flow" placeholder="Checkout Flow">
+        </div>
+        <div class="flow-controls">
+          <button type="button" id="recToggleBtn" class="btn-danger" data-i18n="startRecBtn">Start Recording</button>
+          <button type="button" id="replayFlowBtn" class="btn-primary" data-i18n="replayFlowBtn">Replay Live</button>
+          <button type="button" id="clearFlowBtn" class="btn-secondary" data-i18n="clearFlowBtn">Clear</button>
+        </div>
+        <div class="assert-row">
+          <label for="assertTextInput" class="sr-only">Assert visible text</label>
+          <input id="assertTextInput" type="text" maxlength="160" placeholder="Expected visible text (e.g. Order Confirmed)">
+          <button type="button" id="addAssertBtn" class="mini-btn" data-i18n="addAssertBtn">+ Assert Text</button>
+          <button type="button" id="addCheckpointBtn" class="mini-btn" data-i18n="addCheckpointBtn">+ QA Checkpoint</button>
+        </div>
+      </section>
+
+      <section id="flowStepsList" class="findings-list" aria-label="Recorded flow steps"></section>
+
+      <section class="card export-card">
+        <h2 data-i18n="flowExportTitle">Run Anywhere &amp; Graduate to Playwright</h2>
+        <div class="export-grid">
+          <button type="button" id="downloadFlowBtn" class="btn-secondary" data-i18n="downloadFlowBtn">Export Flow JSON</button>
+          <button type="button" id="copyPlaywrightBtn" class="btn-primary" data-i18n="copyPlaywrightBtn">Copy Playwright .spec.ts</button>
         </div>
       </section>
     </div>
