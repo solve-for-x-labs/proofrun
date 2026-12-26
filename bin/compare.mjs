@@ -760,6 +760,8 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) visibleFocusableCount += 1;
     }
+    window.__proofrunFocusMap = new WeakMap();
+    window.__proofrunFocusSeq = 0;
     return { visibleFocusableCount };
   });
   const visibleFocusableCount = setup?.visibleFocusableCount ?? 0;
@@ -768,64 +770,82 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
   }
 
   const keyboardTraps = [];
-  const visitedSelectors = new Set();
+  const visitedNodeIds = new Set();
   const limit = Math.min(maxTabs, Math.max(visibleFocusableCount + 4, 8));
-  let prevSelector = null;
+  let prevNodeId = null;
   let consecutiveSame = 0;
   let stepsRun = 0;
 
-  for (let i = 0; i < limit; i += 1) {
-    stepsRun = i + 1;
-    await page.keyboard.press("Tab");
-    const info = await page.evaluate(() => {
-      const el = document.activeElement;
-      if (!el || el === document.body || el === document.documentElement) {
-        return { isBody: true, selector: "body", tag: "body", text: "", bbox: null };
-      }
-      const tag = el.tagName.toLowerCase();
-      const idPart = el.id ? `#${el.id}` : "";
-      const classPart = !idPart && typeof el.className === "string" && el.className.trim()
-        ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}`
-        : "";
-      const selector = `${tag}${idPart}${classPart}`;
-      const text = String(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || "")
-        .trim()
-        .replace(/\s+/g, " ")
-        .slice(0, 60);
-      const r = el.getBoundingClientRect();
-      const bbox = r && r.width > 0 && r.height > 0
-        ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
-        : null;
-      return { isBody: false, selector, tag, text, bbox };
-    });
+  try {
+    for (let i = 0; i < limit; i += 1) {
+      stepsRun = i + 1;
+      await page.keyboard.press("Tab");
+      const info = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body || el === document.documentElement) {
+          return { isBody: true, nodeId: null, selector: "body", tag: "body", text: "", bbox: null };
+        }
+        if (!window.__proofrunFocusMap) {
+          window.__proofrunFocusMap = new WeakMap();
+          window.__proofrunFocusSeq = 0;
+        }
+        let nodeId = window.__proofrunFocusMap.get(el);
+        if (!nodeId) {
+          nodeId = ++window.__proofrunFocusSeq;
+          window.__proofrunFocusMap.set(el, nodeId);
+        }
+        const tag = el.tagName.toLowerCase();
+        const idPart = el.id ? `#${el.id}` : "";
+        const classPart = !idPart && typeof el.className === "string" && el.className.trim()
+          ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}`
+          : "";
+        const selector = `${tag}${idPart}${classPart}`;
+        const text = String(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 60);
+        const r = el.getBoundingClientRect();
+        const bbox = r && r.width > 0 && r.height > 0
+          ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
+          : null;
+        return { isBody: false, nodeId, selector, tag, text, bbox };
+      });
 
-    if (!info || info.isBody) {
-      prevSelector = null;
-      consecutiveSame = 0;
-      continue;
-    }
-
-    visitedSelectors.add(info.selector);
-    if (info.selector === prevSelector) {
-      consecutiveSame += 1;
-      if (consecutiveSame >= 2 && visibleFocusableCount > 1) {
-        keyboardTraps.push({
-          selector: info.selector,
-          tag: info.tag,
-          text: info.text,
-          reason: "focus-stuck",
-          tabCount: stepsRun,
-          bbox: info.bbox
-        });
-        break;
+      if (!info || info.isBody) {
+        prevNodeId = null;
+        consecutiveSame = 0;
+        continue;
       }
-    } else {
-      prevSelector = info.selector;
-      consecutiveSame = 0;
+
+      visitedNodeIds.add(info.nodeId);
+      if (info.nodeId === prevNodeId) {
+        consecutiveSame += 1;
+        if (consecutiveSame >= 2 && visibleFocusableCount > 1) {
+          keyboardTraps.push({
+            selector: info.selector,
+            tag: info.tag,
+            text: info.text,
+            reason: "focus-stuck",
+            tabCount: stepsRun,
+            bbox: info.bbox
+          });
+          break;
+        }
+      } else {
+        prevNodeId = info.nodeId;
+        consecutiveSame = 0;
+      }
     }
+  } finally {
+    try {
+      await page.evaluate(() => {
+        delete window.__proofrunFocusMap;
+        delete window.__proofrunFocusSeq;
+      });
+    } catch {}
   }
 
-  if (keyboardTraps.length === 0 && visitedSelectors.size === 0 && visibleFocusableCount > 0) {
+  if (keyboardTraps.length === 0 && visitedNodeIds.size === 0 && visibleFocusableCount > 0) {
     keyboardTraps.push({
       selector: "body",
       tag: "body",
@@ -836,7 +856,7 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
     });
   }
 
-  return { keyboardTraps, visitedCount: visitedSelectors.size };
+  return { keyboardTraps, visitedCount: visitedNodeIds.size };
 }
 
 export async function capturePageSurface(browser, {
