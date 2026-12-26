@@ -270,3 +270,37 @@ test("runUrlCheck hydrates storageState cookies and localStorage origins without
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck supports checkKeyboard to catch Tab focus traps via live Chrome CDP", async (t) => {
+  const { findSystemBrowser } = await import("../bin/cdp.mjs");
+  const browserPath = await findSystemBrowser();
+  if (!browserPath) {
+    t.skip("No Chrome/Chromium available for live CDP check keyboard test");
+    return;
+  }
+  const { createServer } = await import("node:http");
+  const srv = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Check Keyboard</title></head><body><main><h1>Check</h1><button id="trap-btn">Stuck</button><button id="next-btn">Next</button></main><script>document.getElementById('trap-btn').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });</script></body></html>`);
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-kb-"));
+  try {
+    const res = await runUrlCheck(`http://127.0.0.1:${port}/`, {
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      checkKeyboard: true,
+      waitMs: 50,
+      lang: "en"
+    });
+    assert.equal(res.verdict, "FAIL");
+    const desktop = res.manifest.steps?.[0];
+    assert.ok((desktop?.keyboardTrapCount ?? 0) >= 1, "expected keyboardTrapCount >= 1");
+    assert.match(desktop?.error ?? "", /focus trap/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});

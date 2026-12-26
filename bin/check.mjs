@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
-import { applyStorageState, loadStorageState, normalizeViewportSurfaces } from "./compare.mjs";
+import { applyStorageState, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -36,7 +36,7 @@ async function defaultPlaywrightLauncher() {
   }
 }
 
-async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null }) {
+async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false }) {
   const started = Date.now();
   const contextOptions = { viewport };
   if (videoDir) contextOptions.recordVideo = { dir: videoDir, size: viewport };
@@ -62,6 +62,7 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
   let finalUrl = url;
   let brokenImages = 0;
   let overflowPx = 0;
+  let keyboardTraps = [];
 
   try {
     const response = await page.goto(url, { waitUntil: "networkidle", timeout: timeoutMs });
@@ -85,6 +86,14 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
       } else if (domStats && typeof domStats === "object") {
         brokenImages = Number(domStats.broken ?? 0);
         overflowPx = Number(domStats.overflow ?? 0);
+      }
+    }
+    if (checkKeyboard && status === "PASSED") {
+      const kbAudit = await runKeyboardFocusAudit(page);
+      keyboardTraps = kbAudit.keyboardTraps ?? [];
+      if (keyboardTraps.length > 0) {
+        status = "FAILED";
+        error = `Keyboard focus trap detected at ${keyboardTraps[0].selector} (${keyboardTraps[0].reason})`;
       }
     }
   } catch (caught) {
@@ -128,6 +137,8 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
       viewport,
       brokenImages,
       overflowPx,
+      keyboardTrapCount: keyboardTraps.length,
+      ...(keyboardTraps.length > 0 ? { keyboardTraps } : {}),
       screenshot: `screens/${filename}`,
       screenshotSha256: sha(pngBytes),
       domSha256: sha(dom),
@@ -152,6 +163,7 @@ export async function runUrlCheck(rawUrl, {
   timeoutMs = 20_000,
   waitMs = 300,
   storageState = null,
+  checkKeyboard = false,
   launcher = null
 } = {}) {
   const url = validateCheckUrl(rawUrl);
@@ -200,7 +212,8 @@ export async function runUrlCheck(rawUrl, {
         videoDir: surface.recordVideo ? videoDir : null,
         timeoutMs,
         waitMs,
-        storageState: loadedStorageState
+        storageState: loadedStorageState,
+        checkKeyboard: Boolean(checkKeyboard)
       });
       steps.push(captured.step);
       consoleEvents.push(...captured.consoleEvents);
