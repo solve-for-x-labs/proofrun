@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.1
+
+- **Fix Chrome CDP Disk-Cache Security Header Stripping (`bin/cdp.mjs`)**: Preserves live network `Strict-Transport-Security` and other OWASP security headers across multi-surface (`desktop` + `mobile`) navigations when Chromium serves subsequent surfaces from its HTTP disk cache (`fromDiskCache` / `304`), merges raw wire headers from `Network.responseReceivedExtraInfo`, and disables disk cache while active `--throttle` emulation is enabled so mobile throttling never bypasses simulated bandwidth/latency.
+- **Web Studio Privacy Policy Footer Link (`docs/index.html`)**: Links directly to `./privacy.html` in the footer so users, Chrome Web Store reviewers, and `proofrun links` automatically discover and verify both pages.
+
 ## 3.4.0
 
 - **Zero-Dependency Multi-Page Broken Link & Asset Crawler (`bin/links.mjs`, `proofrun links`, `proofrun_links` MCP, `action.yml` `mode: links`)**:
