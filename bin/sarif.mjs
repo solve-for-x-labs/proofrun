@@ -172,6 +172,34 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     shortDescription: "Missing or localhost og:image, meta description, or default scaffold favicon.",
     help: "Set an absolute HTTPS og:image, meta description, and custom favicon before launch."
   },
+  "noindex-block": {
+    id: "proofrun/noindex-block",
+    name: "RobotsNoindexBlock",
+    level: "error",
+    shortDescription: "Page contains a robots noindex directive that prevents search engine indexing.",
+    help: "Remove noindex from <meta name=\"robots\"> before production launch."
+  },
+  "missing-canonical": {
+    id: "proofrun/missing-canonical",
+    name: "MissingCanonicalLink",
+    level: "warning",
+    shortDescription: "Public page is missing a <link rel=\"canonical\"> tag.",
+    help: "Add <link rel=\"canonical\" href=\"https://...\"> in <head>."
+  },
+  "heading-hierarchy": {
+    id: "proofrun/heading-hierarchy",
+    name: "BrokenHeadingHierarchy",
+    level: "warning",
+    shortDescription: "Visible headings skip hierarchy levels or contain multiple <h1> elements.",
+    help: "Use a single visible <h1> and increment heading levels sequentially (h1 -> h2 -> h3)."
+  },
+  "missing-html-lang": {
+    id: "proofrun/missing-html-lang",
+    name: "MissingHtmlLang",
+    level: "warning",
+    shortDescription: "Root <html> element is missing a non-empty lang attribute.",
+    help: "Set <html lang=\"en\"> (or the page's primary language code) for accessibility and SEO."
+  },
   "template-title": {
     id: "proofrun/template-title",
     name: "BoilerplateDocumentTitle",

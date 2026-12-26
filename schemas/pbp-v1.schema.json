@@ -191,6 +191,7 @@
         "unlabeledControlCount": { "type": "integer", "minimum": 0 },
         "deadLinkCount": { "type": "integer", "minimum": 0 },
         "launchMetaIssueCount": { "type": "integer", "minimum": 0 },
+        "seoStructureCount": { "type": "integer", "minimum": 0 },
         "missingAltCount": { "type": "integer", "minimum": 0 },
         "missingFocusOutlineCount": { "type": "integer", "minimum": 0 },
         "keyboardTrapCount": { "type": "integer", "minimum": 0 },
@@ -326,6 +327,19 @@
             }
           }
         },
+        "seoStructureIssues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "selector", "reason"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["noindex-block", "missing-canonical", "heading-hierarchy", "missing-html-lang"] },
+              "selector": { "type": "string" },
+              "value": { "type": "string" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
         "missingAltImages": {
           "type": "array",
           "items": {
@@ -413,6 +427,10 @@
             "unlabeled-control",
             "dead-link",
             "launch-meta",
+            "noindex-block",
+            "missing-canonical",
+            "heading-hierarchy",
+            "missing-html-lang",
             "missing-alt",
             "focus-outline",
             "keyboard-trap",

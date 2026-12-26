@@ -157,6 +157,13 @@ export interface CookieInput {
   sameSite?: "Strict" | "Lax" | "None";
 }
 
+export interface SeoStructureIssue {
+  kind: "noindex-block" | "missing-canonical" | "heading-hierarchy" | "missing-html-lang";
+  selector: string;
+  value?: string;
+  reason: string;
+}
+
 export interface DomAudit {
   clippedCount: number;
   occludedCount: number;
@@ -166,6 +173,7 @@ export interface DomAudit {
   unlabeledControlCount?: number;
   deadLinkCount?: number;
   launchMetaIssueCount?: number;
+  seoStructureCount?: number;
   missingAltCount?: number;
   missingFocusOutlineCount?: number;
   keyboardTrapCount?: number;
@@ -179,6 +187,7 @@ export interface DomAudit {
   unlabeledControls?: UnlabeledControlElement[];
   deadLinks?: DeadLinkElement[];
   launchMetaIssues?: LaunchMetaIssue[];
+  seoStructureIssues?: SeoStructureIssue[];
   missingAltImages?: MissingAltImage[];
   missingFocusOutlines?: MissingFocusOutlineElement[];
   keyboardTraps?: KeyboardTrapElement[];
@@ -198,6 +207,10 @@ export type SurfaceIssueKind =
   | "unlabeled-control"
   | "dead-link"
   | "launch-meta"
+  | "noindex-block"
+  | "missing-canonical"
+  | "heading-hierarchy"
+  | "missing-html-lang"
   | "missing-alt"
   | "focus-outline"
   | "keyboard-trap"
