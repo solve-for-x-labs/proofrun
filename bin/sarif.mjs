@@ -445,12 +445,40 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
       if (Number(step?.brokenImages ?? 0) > 0) {
         stepIssues.push({ kind: "broken-image", titleEn: `${step.brokenImages} broken image(s)`, raw: `brokenImages=${step.brokenImages}` });
       }
-      if (Number(step?.keyboardTrapCount ?? 0) > 0) {
-        const firstTrap = step.keyboardTraps?.[0];
+      const kbTrapCount = Number(step?.domAudit?.keyboardTrapCount ?? step?.keyboardTrapCount ?? 0);
+      if (kbTrapCount > 0) {
+        const kbTraps = step?.domAudit?.keyboardTraps ?? step?.keyboardTraps;
+        const firstTrap = kbTraps?.[0];
         stepIssues.push({
           kind: "keyboard-trap",
-          titleEn: `${step.keyboardTrapCount} keyboard focus trap(s)`,
-          raw: firstTrap ? `${firstTrap.selector} (${firstTrap.reason})` : `keyboardTrapCount=${step.keyboardTrapCount}`
+          titleEn: `${kbTrapCount} keyboard focus trap(s)`,
+          raw: firstTrap ? `${firstTrap.selector} (${firstTrap.reason})` : `keyboardTrapCount=${kbTrapCount}`
+        });
+      }
+      const leakedSecretCount = Number(step?.domAudit?.leakedSecretCount ?? step?.leakedSecretCount ?? 0);
+      if (leakedSecretCount > 0) {
+        const leakedSecrets = step?.domAudit?.leakedSecrets ?? step?.leakedSecrets;
+        const firstSecret = leakedSecrets?.[0];
+        stepIssues.push({
+          kind: "leaked-secret",
+          titleEn: firstSecret
+            ? `${leakedSecretCount} leaked client secret(s) (${firstSecret.provider})`
+            : `${leakedSecretCount} leaked client secret(s)`,
+          raw: firstSecret
+            ? `${firstSecret.provider} in ${firstSecret.source} (${firstSecret.masked})`
+            : `leakedSecretCount=${leakedSecretCount}`
+        });
+      }
+      const insecureFormCount = Number(step?.domAudit?.insecureFormCount ?? step?.insecureFormCount ?? 0);
+      if (insecureFormCount > 0) {
+        const insecureForms = step?.domAudit?.insecureForms ?? step?.insecureForms;
+        const firstForm = insecureForms?.[0];
+        stepIssues.push({
+          kind: "insecure-form",
+          titleEn: `${insecureFormCount} insecure HTTP form action(s)`,
+          raw: firstForm
+            ? `${firstForm.selector} posts over plaintext ${firstForm.action}`
+            : `insecureFormCount=${insecureFormCount}`
         });
       }
       if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) {
