@@ -297,7 +297,8 @@ test("buildExtensionZip creates a valid CWS PKZIP archive and CHROMEWEBSTORE.md 
   const outDir = await mkdtemp(join(tmpdir(), "proofrun-cws-zip-"));
   try {
     const built = await buildExtensionZip({ extensionDir: EXT_DIR, outDir });
-    assert.equal(built.filename, "proofrun-extension-v3.0.0.zip");
+    const manifest = JSON.parse(await readFile(join(EXT_DIR, "manifest.json"), "utf8"));
+    assert.equal(built.filename, `proofrun-extension-v${manifest.version}.zip`);
     assert.ok(built.fileCount >= 10);
     assert.ok(built.files.includes("manifest.json"));
     assert.ok(built.files.includes("background/service-worker.js"));
@@ -312,7 +313,6 @@ test("buildExtensionZip creates a valid CWS PKZIP archive and CHROMEWEBSTORE.md 
     assert.equal(zipBytes.readUInt32LE(zipBytes.length - 22), 0x06054b50);
 
     // Verify CHROMEWEBSTORE.md matches manifest name/version and live privacy policy URL
-    const manifest = JSON.parse(await readFile(join(EXT_DIR, "manifest.json"), "utf8"));
     const cwsMd = await readFile(join(ROOT, "CHROMEWEBSTORE.md"), "utf8");
     assert.ok(cwsMd.includes(manifest.name));
     assert.ok(cwsMd.includes(manifest.version));

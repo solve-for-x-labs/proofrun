@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.0) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.1 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.1) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
 
 ---
 

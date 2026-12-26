@@ -121,6 +121,7 @@ https://solve-for-x-labs.github.io/proofrun/
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.0.1 | 2026-12-26 | Accessibility & OG metadata polish on live privacy policy page; restore page scroll position after keyboard focus-trap audits. | Draft |
 | 3.0.0 | 2026-12-26 | Initial Manifest V3 release: 1-click Side Panel QA, numbered on-page defect pins, Lovable/v0/Cursor/Claude AI fix prompts, opt-in read-only Supabase RLS & security probes, 1200×630 QA Card PNG export, SHA-256 Sign-Off Receipt & printable PDF certificate, optional white-label settings. | Draft |
 
 ## Review Notes
@@ -128,7 +129,7 @@ https://solve-for-x-labs.github.io/proofrun/
 ### Known Issues / Limitations
 - Chrome internal pages (`chrome://`, `chrome-extension://`, Chrome Web Store pages) cannot be inspected per Chrome security policy; the side panel displays a clear explanation rather than failing silently.
 - Active security probes are strictly opt-in, issue read-only `GET` requests only, check at most 3 Supabase tables with `limit=1`, and never store table row values, `.env` file contents, or raw API keys.
-- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.0.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
+- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.0.1.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
 
 ### Rejection History
 None.

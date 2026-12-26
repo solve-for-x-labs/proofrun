@@ -866,6 +866,8 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
     return { keyboardTraps: [], visitedCount: 0 };
   }
   const setup = await page.evaluate(() => {
+    const savedScrollX = window.scrollX || 0;
+    const savedScrollY = window.scrollY || 0;
     try {
       if (document.activeElement && typeof document.activeElement.blur === "function") {
         document.activeElement.blur();
@@ -892,8 +894,10 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
     }
     window.__proofrunFocusMap = new WeakMap();
     window.__proofrunFocusSeq = 0;
-    return { visibleFocusableCount };
+    return { visibleFocusableCount, savedScrollX, savedScrollY };
   });
+  const savedScrollX = setup?.savedScrollX ?? 0;
+  const savedScrollY = setup?.savedScrollY ?? 0;
   const visibleFocusableCount = setup?.visibleFocusableCount ?? 0;
   if (visibleFocusableCount === 0) {
     return { keyboardTraps: [], visitedCount: 0 };
@@ -968,10 +972,15 @@ export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
     }
   } finally {
     try {
-      await page.evaluate(() => {
+      await page.evaluate(async ({ sx, sy }) => {
         delete window.__proofrunFocusMap;
         delete window.__proofrunFocusSeq;
-      });
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
+        window.scrollTo(sx, sy);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }, { sx: savedScrollX, sy: savedScrollY });
     } catch {}
   }
 
