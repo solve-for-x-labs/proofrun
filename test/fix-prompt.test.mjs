@@ -303,3 +303,43 @@ test("buildFixPrompt compiles targeted AI Fix Prompt for failing proofrun-url-ch
   assert.equal(passCompiled.issueCount, 0);
   assert.match(passCompiled.prompt, /vibe\.example\.com/);
 });
+
+test("buildFixPrompt compiles targeted AI Fix Prompt for proofrun-link-audit (links.json) manifests", () => {
+  const failingLinks = {
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    verdict: "FAIL",
+    healthScore: 70,
+    grade: "C",
+    pagesCrawled: 3,
+    linksChecked: 15,
+    brokenCount: 2,
+    brokenLinks: [
+      { url: "https://agency.example.com/missing", kind: "link", status: 404, isExternal: false, foundOn: ["https://agency.example.com/"] },
+      { url: "https://agency.example.com/logo.png", kind: "asset", status: 404, isExternal: false, foundOn: ["https://agency.example.com/about"] }
+    ]
+  };
+  const compiled = buildFixPrompt(failingLinks, { lang: "en", targetTool: "claude-code" });
+  assert.equal(compiled.verdict, "FAIL");
+  assert.equal(compiled.hasIssues, true);
+  assert.equal(compiled.issueCount, 2);
+  assert.match(compiled.prompt, /Claude Code/);
+  assert.match(compiled.prompt, /https:\/\/agency\.example\.com\/missing/);
+  assert.match(compiled.prompt, /https:\/\/agency\.example\.com\/logo\.png/);
+  assert.match(compiled.prompt, /404/);
+
+  const passingLinks = {
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A",
+    brokenCount: 0,
+    brokenLinks: []
+  };
+  const passCompiled = buildFixPrompt(passingLinks, { lang: "ko", targetTool: "cursor" });
+  assert.equal(passCompiled.verdict, "PASS");
+  assert.equal(passCompiled.hasIssues, false);
+  assert.equal(passCompiled.issueCount, 0);
+  assert.match(passCompiled.prompt, /agency\.example\.com/);
+});
