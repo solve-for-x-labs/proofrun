@@ -3259,6 +3259,7 @@ export async function createUiServer({
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             storageState: body.storageState ?? projectCfg.storageState ?? null,
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             lang: runLang,
             launcher,
             writeRepoEvidence: false
@@ -3637,6 +3638,7 @@ export async function createUiServer({
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== undefined ? projectCfg.mobile : true),
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             storageState: body.storageState ?? projectCfg.storageState ?? null,
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             lang: runLang,
             launcher
           });

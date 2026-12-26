@@ -281,7 +281,8 @@ export const MCP_TOOLS = Object.freeze([
         lang: { type: "string", enum: ["ko", "en"], description: "Report language (default en)" },
         waitMs: { type: "number", minimum: 0, description: "Optional post-load settle wait in milliseconds" },
         timeoutMs: { type: "number", minimum: 1000, description: "Optional navigation timeout in milliseconds" },
-        storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" }
+        storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
+        checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" }
       }
     }
   },
@@ -752,6 +753,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       waitMs: typeof args.waitMs === "number" ? args.waitMs : 0,
       timeoutMs: typeof args.timeoutMs === "number" ? args.timeoutMs : 30000,
       storageState: args.storageState ?? cfg.storageState ?? null,
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(cfg.checkKeyboard),
       launcher: defaults.launcher
     });
     return {
