@@ -107,6 +107,8 @@ export async function runDoctor({
         webhookFormat ? `webhook:${webhookFormat}` : null,
         storageStateToken,
         typeof loaded.config.retries === "number" ? `retries:${loaded.config.retries}` : null,
+        loaded.config.checkKeyboard ? "checkKeyboard" : null,
+        loaded.config.baselineTag ? `baselineTag:${loaded.config.baselineTag}` : null,
         loaded.config.sarif ? "sarif" : null,
         loaded.config.receipt ? "receipt" : null
       ].filter(Boolean);
@@ -126,6 +128,8 @@ export async function runDoctor({
             ...(typeof loaded.config.minScore === "number" ? { minScore: loaded.config.minScore } : {}),
             ...(typeof loaded.config.maxScoreDrop === "number" ? { maxScoreDrop: loaded.config.maxScoreDrop } : {}),
             ...(typeof loaded.config.retries === "number" ? { retries: loaded.config.retries } : {}),
+            ...(loaded.config.checkKeyboard ? { checkKeyboard: true } : {}),
+            ...(loaded.config.baselineTag ? { baselineTag: loaded.config.baselineTag } : {}),
             ...(loaded.config.sarif ? { sarif: true } : {}),
             ...(loaded.config.receipt ? { receipt: true } : {})
           }

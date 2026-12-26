@@ -101,8 +101,10 @@ async function main(argv) {
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", null) : null;
     const retries = argv.includes("--retries") ? Number(option("--retries", null)) : null;
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : null;
+    const checkKeyboard = argv.includes("--check-keyboard");
+    const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, baselineTag, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`

@@ -165,3 +165,28 @@ test("runDoctor validates configured storageState without leaking secrets and wa
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("initProofRunConfig and runDoctor support checkKeyboard and baselineTag gates", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-kb-"));
+  try {
+    const { initProofRunConfig } = await import("../bin/config.mjs");
+    const created = await initProofRunConfig({
+      repo: dir,
+      url: "https://agency.example.com/",
+      checkKeyboard: true,
+      baselineTag: "proofrun-baseline"
+    });
+    assert.equal(created.config.checkKeyboard, true);
+    assert.equal(created.config.baselineTag, "proofrun-baseline");
+
+    const report = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfg = report.checks.find((c) => c.id === "config");
+    assert.equal(cfg?.status, "PASS");
+    assert.equal(cfg?.gates?.checkKeyboard, true);
+    assert.equal(cfg?.gates?.baselineTag, "proofrun-baseline");
+    assert.match(cfg?.detail ?? "", /checkKeyboard/);
+    assert.match(cfg?.detail ?? "", /baselineTag:proofrun-baseline/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
