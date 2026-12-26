@@ -117,6 +117,15 @@ export interface MissingFocusOutlineElement {
   rect: Rect;
 }
 
+export interface KeyboardTrapElement {
+  tag: string;
+  selector: string;
+  text?: string;
+  reason: "focus-stuck" | "no-reachable-controls";
+  tabCount?: number;
+  bbox?: Rect | null;
+}
+
 export interface HeavyAssetElement {
   url: string;
   resourceType: "image" | "script";
@@ -159,6 +168,7 @@ export interface DomAudit {
   launchMetaIssueCount?: number;
   missingAltCount?: number;
   missingFocusOutlineCount?: number;
+  keyboardTrapCount?: number;
   heavyAssetCount?: number;
   mixedContentCount?: number;
   clippedElements: ClippedElement[];
@@ -171,6 +181,7 @@ export interface DomAudit {
   launchMetaIssues?: LaunchMetaIssue[];
   missingAltImages?: MissingAltImage[];
   missingFocusOutlines?: MissingFocusOutlineElement[];
+  keyboardTraps?: KeyboardTrapElement[];
   heavyAssets?: HeavyAssetElement[];
   mixedContentItems?: MixedContentItem[];
 }
@@ -189,6 +200,7 @@ export type SurfaceIssueKind =
   | "launch-meta"
   | "missing-alt"
   | "focus-outline"
+  | "keyboard-trap"
   | "heavy-asset"
   | "mixed-content"
   | "csp-violation"

@@ -375,6 +375,15 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const keyboardTraps = surface.domAudit?.keyboardTraps ?? [];
+    for (const item of keyboardTraps) {
+      lines.push(
+        isKo
+          ? `  - 키보드 포커스 트랩 해결: \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""}에서 Tab 키 이동이 막혔습니다 (${item.reason}). \`keydown\`에서 \`Tab\` 기본 동작 차단을 제거하고 모든 대화형 요소에 Tab으로 도달 가능하게 하세요.`
+          : `  - Fix keyboard focus trap: Tab navigation is stuck or unreachable at \`${item.selector}\`${item.text ? ` ("${item.text}")` : ""} (${item.reason}). Remove \`Tab\` keydown blocking and ensure all interactive controls are reachable via Tab.`
+      );
+    }
+
     const heavyAssets = surface.domAudit?.heavyAssets ?? [];
     for (const item of heavyAssets) {
       const kb = Math.round(Number(item.bytes ?? 0) / 1024);

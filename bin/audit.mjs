@@ -60,6 +60,7 @@ const ISSUE_PENALTY = {
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,
+  "keyboard-trap": 10,
   "heavy-asset": 6,
   "launch-meta": 5,
   "template-title": 5
@@ -1001,6 +1002,7 @@ async function runSiteAuditAttempt({
   timeoutMs = 20_000,
   waitMs = 250,
   freezeAnimations = false,
+  checkKeyboard = false,
   maskSelectors = [],
   clickSelectors = [],
   flowSteps = [],
@@ -1036,6 +1038,7 @@ async function runSiteAuditAttempt({
   const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
   const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
+  const resolvedCheckKeyboard = Boolean(checkKeyboard);
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const absRepo = resolve(repo);
@@ -1161,6 +1164,7 @@ async function runSiteAuditAttempt({
             timeoutMs,
             waitMs,
             freezeAnimations: resolvedFreeze,
+          checkKeyboard: resolvedCheckKeyboard,
             maskSelectors: resolvedMaskSelectors,
             clickSelectors: surfaceClickSelectors,
             flowSteps: resolvedFlowSteps,
@@ -1186,6 +1190,7 @@ async function runSiteAuditAttempt({
           timeoutMs,
           waitMs,
           freezeAnimations: resolvedFreeze,
+          checkKeyboard: resolvedCheckKeyboard,
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: surfaceClickSelectors,
           flowSteps: resolvedFlowSteps,

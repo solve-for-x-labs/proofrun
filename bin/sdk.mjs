@@ -158,6 +158,13 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.missingFocusOutlineCount: must match missingFocusOutlines.length`);
         }
       }
+      if (d.keyboardTraps !== undefined) {
+        if (!Array.isArray(d.keyboardTraps)) {
+          errors.push(`${prefix}.domAudit.keyboardTraps: expected array`);
+        } else if (d.keyboardTrapCount !== undefined && d.keyboardTrapCount !== d.keyboardTraps.length) {
+          errors.push(`${prefix}.domAudit.keyboardTrapCount: must match keyboardTraps.length`);
+        }
+      }
       if (d.heavyAssets !== undefined) {
         if (!Array.isArray(d.heavyAssets)) {
           errors.push(`${prefix}.domAudit.heavyAssets: expected array`);

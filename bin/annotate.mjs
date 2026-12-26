@@ -224,6 +224,13 @@ export function collectDefectAnnotations(domAudit, { maxAnnotations = 10 } = {})
     (i) => `키보드 포커스 링 제거됨 (${i.selector})`,
     (i) => `Keyboard focus outline removed (${i.selector})`
   );
+  pushGroup(
+    (domAudit.keyboardTraps ?? []).map((t) => ({ ...t, rect: t.bbox || t.rect })).filter((t) => t.rect),
+    "keyboard-trap",
+    "major",
+    (i) => `키보드 포커스 트랩 (${i.selector})`,
+    (i) => `Keyboard focus trap (${i.selector})`
+  );
 
   const deduped = [];
   const seen = new Set();

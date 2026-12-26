@@ -49,6 +49,7 @@ function defaultDomAudit(raw) {
     launchMetaIssueCount: d.launchMetaIssueCount ?? 0,
     missingAltCount: d.missingAltCount ?? 0,
     missingFocusOutlineCount: d.missingFocusOutlineCount ?? 0,
+    keyboardTrapCount: d.keyboardTrapCount ?? 0,
     heavyAssetCount: d.heavyAssetCount ?? 0,
     mixedContentCount: d.mixedContentCount ?? 0,
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
@@ -61,6 +62,7 @@ function defaultDomAudit(raw) {
     launchMetaIssues: Array.isArray(d.launchMetaIssues) ? d.launchMetaIssues : [],
     missingAltImages: Array.isArray(d.missingAltImages) ? d.missingAltImages : [],
     missingFocusOutlines: Array.isArray(d.missingFocusOutlines) ? d.missingFocusOutlines : [],
+    keyboardTraps: Array.isArray(d.keyboardTraps) ? d.keyboardTraps : [],
     heavyAssets: Array.isArray(d.heavyAssets) ? d.heavyAssets : [],
     mixedContentItems: Array.isArray(d.mixedContentItems) ? d.mixedContentItems : []
   };

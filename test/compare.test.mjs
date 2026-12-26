@@ -23,6 +23,7 @@ import {
   normalizeCookies,
   normalizeExtraHeaders,
   normalizeFlowSteps,
+  runKeyboardFocusAudit,
   normalizeMaskSelectors,
   parseCssRgba,
   postPrComment,
@@ -1292,5 +1293,47 @@ test("storageState hydrates cookies and localStorage origins while redacting sec
     assert.equal(cmp.manifest.auth?.storageState, true);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("live Chrome CDP --check-keyboard detects Tab focus traps and emits keyboard-trap issue", async (t) => {
+  const browserPath = await findSystemBrowser();
+  if (!browserPath) {
+    t.skip("No Chrome/Chromium available for live CDP keyboard test");
+    return;
+  }
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    if (req.url === "/clean") {
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean Keyboard</title></head><body><main><h1>Clean</h1><button id="b1">First</button><button id="b2">Second</button><a href="/next">Next</a></main></body></html>`);
+      return;
+    }
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trap Keyboard</title></head><body><main><h1>Trap</h1><button id="trap-btn">Stuck</button><button id="unreachable-btn">Unreachable</button></main><script>document.getElementById('trap-btn').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });</script></body></html>`);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-keyboard-"));
+  try {
+    const cmp = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/trap`,
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      checkKeyboard: true,
+      lang: "en"
+    });
+    assert.equal(cmp.verdict, "FAIL");
+    const desktop = cmp.manifest.surfaces.find((s) => s.id === "desktop");
+    assert.ok((desktop?.domAudit?.keyboardTrapCount ?? 0) >= 1, "expected keyboardTrapCount >= 1");
+    assert.ok(desktop?.issues?.some((i) => i.kind === "keyboard-trap"), "expected keyboard-trap issue");
+    const { validateProofBundle } = await import("../bin/sdk.mjs");
+    assert.equal(validateProofBundle(cmp.manifest).valid, true);
+    const { buildFixPrompt } = await import("../bin/fix-prompt.mjs");
+    const fp = buildFixPrompt(cmp.manifest, { lang: "en", targetTool: "cursor" });
+    assert.match(fp.prompt, /focus|Tab|trap-btn/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolve) => server.close(resolve));
   }
 });

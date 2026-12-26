@@ -399,6 +399,7 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = collectAll("--mask");
     const cliClicks = collectAll("--click");
@@ -423,6 +424,7 @@ async function main(argv) {
       ignoreAntialiasing,
       lang,
       freezeAnimations,
+      checkKeyboard,
       maskSelectors,
       clickSelectors,
       flowSteps,
@@ -534,6 +536,7 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
+    const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = collectAll("--mask");
     const cliClicks = collectAll("--click");
@@ -577,6 +580,7 @@ async function main(argv) {
       ignoreAntialiasing,
       lang,
       freezeAnimations,
+      checkKeyboard,
       maskSelectors,
       clickSelectors,
       flowSteps,
@@ -1131,6 +1135,7 @@ async function main(argv) {
       viewports,
       fullPage,
       freezeAnimations,
+      checkKeyboard,
       maskSelectors,
       clickSelectors,
       flowSteps,

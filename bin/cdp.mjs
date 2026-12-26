@@ -424,6 +424,39 @@ function createCdpPage(client, sessionId, viewport) {
       if (path) await writeFile(path, buf);
       return buf;
     },
+    keyboard: {
+      async press(key, { modifiers = 0 } = {}) {
+        const keyMap = {
+          Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+          Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
+          Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+          Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " }
+        };
+        const spec = keyMap[key] || {
+          key,
+          code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+          windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
+          text: key.length === 1 ? key : undefined
+        };
+        await client.send("Input.dispatchKeyEvent", {
+          type: "rawKeyDown",
+          modifiers,
+          key: spec.key,
+          code: spec.code,
+          windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+          nativeVirtualKeyCode: spec.windowsVirtualKeyCode,
+          ...(spec.text ? { text: spec.text, unmodifiedText: spec.text } : {})
+        }, sessionId);
+        await client.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          modifiers,
+          key: spec.key,
+          code: spec.code,
+          windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+          nativeVirtualKeyCode: spec.windowsVirtualKeyCode
+        }, sessionId);
+      }
+    },
     video() {
       return null;
     },

@@ -30,6 +30,7 @@ const ISSUE_PENALTY = {
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,
+  "keyboard-trap": 10,
   "heavy-asset": 6,
   "launch-meta": 5,
   "template-title": 5

@@ -254,6 +254,7 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       launchMetaIssueCount: 0,
       missingAltCount: 0,
       missingFocusOutlineCount: 0,
+      keyboardTrapCount: 0,
       heavyAssetCount: 0,
       mixedContentCount: 0,
       clippedElements: [],
@@ -266,6 +267,7 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       launchMetaIssues: [],
       missingAltImages: [],
       missingFocusOutlines: [],
+      keyboardTraps: [],
       heavyAssets: [],
       mixedContentItems: []
     });
