@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runSiteAudit } from "../bin/audit.mjs";
 import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
-import { buildSignOffReceipt } from "../bin/receipt.mjs";
+import { buildSignOffReceipt, renderSignOffCertificateHtml } from "../bin/receipt.mjs";
 import { createUiServer } from "../bin/ui.mjs";
 
 test("docs/index.html and viewer/index.html are self-contained OSS pages without internal URLs", async () => {
@@ -223,6 +223,10 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.equal(demoClick.panelVisible, true, "1-click Try Bug Audit Demo must open bundle panel");
     assert.match(demoClick.panelText, /62\/100/);
     assert.match(demoClick.panelText, /NaN/);
+    assert.match(demoClick.panelText, /LCP 3120ms/, "Web Studio bundle inspector must display LCP badge");
+    assert.match(demoClick.panelText, /TTFB 920ms/, "Web Studio bundle inspector must display TTFB badge");
+    assert.match(demoClick.panelText, /Headers C/, "Web Studio bundle inspector must display HTTP Security Headers grade badge");
+    assert.match(demoClick.panelText, /ENABLE ROW LEVEL SECURITY/, "Demo audit must highlight Supabase RLS SQL remediation");
 
     const docsCheck = await page2.evaluate(async (payload) => {
       const toggle = document.getElementById("ignoreAaToggle");
@@ -325,6 +329,12 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
 
     assert.match(v2BundleChecks.validRes.badgeClass, /\bpass\b/, "valid CLI receipt must verify cleanly in browser");
     assert.match(v2BundleChecks.validRes.text, /Acme Corp/);
+    const certEn = renderSignOffCertificateHtml(validReceipt, { lang: "en" });
+    const certKo = renderSignOffCertificateHtml(validReceipt, { lang: "ko" });
+    assert.match(certEn, /Verification Coverage Matrix/);
+    assert.match(certEn, /Core Web Vitals/);
+    assert.match(certEn, /Security &amp; Cookie Hygiene/);
+    assert.match(certKo, /자동 검수 검증 매트릭스/);
     assert.match(v2BundleChecks.tamperedRes.badgeClass, /\bblocker\b/, "tampered receipt must fail SHA-256 verification in browser");
     assert.match(v2BundleChecks.portfolioRes.text, /Acme Web/);
     assert.match(v2BundleChecks.portfolioRes.text, /100%/);
