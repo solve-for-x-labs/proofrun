@@ -1,19 +1,29 @@
+<div align="center">
+
 # ProofRun
 
-**Zero-install visual QA, WCAG accessibility audit, 0–100 site health scorecard, and 1-click AI fix prompts — built for non-developers, vibe-coders, and AI coding agents.**
+**Don't ship broken AI apps.**<br>
+1-click visual QA, vibe-coding security &amp; deterministic AI fix prompts — **0 install, 0 dependencies, `$0` LLM cost.**
 
 [![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
-[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
+[![npm downloads](https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
+[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-5319e7?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=solve-for-x-labs)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
-[![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[한국어 문서](README.ko.md) · [Try Live in Browser (0 Install)](https://solve-for-x-labs.github.io/proofrun/) · [v3.6.0 Release](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [Chrome Extension (MV3)](extension/) · [Non-Developer & Vibe-Coder Guide](docs/NON-DEV-GUIDE.md)
+[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.6.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+
+</div>
 
 ---
 
 <p align="center">
   <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome Extension Side Panel catching occluded Pay Now CTA (#1), leaked $NaN price (#2), low contrast text (#3), and unprotected Supabase RLS users table with 1-click AI fix prompt" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/vibe-qa-loop.svg" alt="ProofRun 4-step Vibe-QA loop: Build with AI -> 1-Click Live Audit -> Copy AI Fix Prompt ($0 LLM cost) -> Ship 100/100 Grade A with SHA-256 Sign-Off" width="100%">
 </p>
 
 <details>
@@ -23,9 +33,18 @@
 </p>
 </details>
 
-**ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your computer via native Node 22 WebSocket + Chrome DevTools Protocol — **no Playwright download, no 400MB browser install, no SaaS login, and zero runtime dependencies**.
+### The Problem ProofRun Solves
 
-Whether you build apps in **Lovable, v0, Bolt, Cursor, or Claude Code**, review agency deliverables as a PM, or guard pull requests in CI, ProofRun catches real visual and accessibility bugs and compiles an exact **1-click AI Fix Prompt** you can paste right back into your builder.
+> **AI says *"Fixed!"* — but your live page still has a blocked checkout button, `$NaN` text, unreadable contrast, or an open Supabase database table.**
+
+**ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your machine via native Node 22 WebSocket + Chrome DevTools Protocol — **no 400MB Playwright download, no LLM API keys, no SaaS login, and 0 bytes uploaded to external servers**.
+
+| Metric | **ProofRun (`v3.6`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| --- | --- | --- | --- | --- |
+| **Install & Runtime Deps** | **`0` deps · `0MB` browser install** | ~400MB browser + config | Python/SDK + API keys | Paid SaaS + CI setup |
+| **Cost per QA Run** | **`$0` (`0` LLM tokens · 100% local)** | `$0` (manual code only) | Paid LLM/vision tokens every turn | `$199–$999+/mo` |
+| **Non-Dev 1-Click UX** | **Chrome Side Panel + `#1–#N` live pins + 0-install Web Studio** | Developer CLI/code only | Developer scripts/prompts | PR review UI only |
+| **Full-Stack Launch Proof** | **Visual Diff + WCAG + CWV + Supabase RLS SQL + Secrets/Headers/Cookies + `robots.txt` + Broken Links + No-Code Flow + SHA-256 PDF Cert** | Split tools, no security or fix loop | Actions only, no security or sign-off | Pixel diff only |
 
 ---
 

@@ -10,11 +10,14 @@
       if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
     } catch (e) {}
   </script>
-  <title>ProofRun — Before / After UI Visual Diff</title>
+  <title>ProofRun — 1-Click Visual QA, Security &amp; AI Fix Prompts</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
-  <meta name="description" content="Zero-install Before/After visual diff, DOM geometry audit, and 1-click AI fix prompt verifier.">
+  <meta name="description" content="1-click visual QA, WCAG, Core Web Vitals, Supabase RLS &amp; security checks, and AI fix prompts for vibe-coded apps. 0 install, 0 dependencies, $0 LLM cost.">
   <link rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/">
-  <meta property="og:image" content="https://solve-for-x-labs.github.io/proofrun/assets/studio-slider.png">
+  <meta property="og:title" content="ProofRun — Don't ship broken AI apps">
+  <meta property="og:description" content="1-click visual QA, security &amp; AI fix prompts for vibe-coded apps — 0 install, 0 runtime deps, $0 LLM cost, 100% local.">
+  <meta property="og:image" content="https://solve-for-x-labs.github.io/proofrun/assets/extension-sidepanel-pins.png">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     :root {
       color-scheme: light;
@@ -264,6 +267,15 @@
       color: var(--ink-2); font-weight: 600;
     }
     footer a:hover { color: var(--ink); text-decoration: underline; }
+    .trust-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px;
+    }
+    .trust-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink-2);
+      font-size: 12px; font-weight: 600;
+    }
+    .trust-chip strong { color: var(--ink); font-weight: 800; }
 
     dialog.lightbox {
       max-width: min(94vw, 1200px); max-height: 92vh;
@@ -309,14 +321,21 @@
 <main class="shell">
   <section class="hero">
     <div>
-      <h1 data-i18n="heroTitle">UI 변경, 말 대신 슬라이더로 검증하세요</h1>
-      <p data-i18n="heroSub">이미지 2장을 끌어다 놓거나 로컬 Chrome으로 설치 없이 Before / After 화면을 비교하고 수정 프롬프트를 복사합니다</p>
+      <h1 data-i18n="heroTitle">AI가 만든 웹앱, 깨진 화면과 열린 DB 없이 배포하세요</h1>
+      <p data-i18n="heroSub">설치 0 · LLM 비용 0원 · 100% 로컬 — 1클릭 Chrome QA, 시각 비교, Supabase RLS·보안 점검, AI 수정 프롬프트까지</p>
     </div>
     <div class="cmd-pill">
       <code>npx @solve-for-x-labs/proofrun ui</code>
       <button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy">복사</button>
     </div>
   </section>
+
+  <div class="trust-strip" aria-label="ProofRun highlights">
+    <span class="trust-chip"><strong>0</strong> <span data-i18n="trustDeps">런타임 의존성</span></span>
+    <span class="trust-chip"><strong>$0</strong> <span data-i18n="trustLlm">LLM 토큰 비용</span></span>
+    <span class="trust-chip"><strong>100%</strong> <span data-i18n="trustLocal">로컬 · 서버 전송 0</span></span>
+    <span class="trust-chip"><strong>MCP + npm</strong> <span data-i18n="trustRegistry">공식 레지스트리 · Provenance</span></span>
+  </div>
 
   <section class="showcase-wrap">
     <div class="bar">
@@ -427,8 +446,12 @@
 <script>
 const COPY = {
   ko: {
-    heroTitle: "UI 변경, 말 대신 슬라이더로 검증하세요",
-    heroSub: "이미지 2장을 끌어다 놓거나 로컬 Chrome으로 설치 없이 Before / After 화면을 비교하고 수정 프롬프트를 복사합니다",
+    heroTitle: "AI가 만든 웹앱, 깨진 화면과 열린 DB 없이 배포하세요",
+    heroSub: "설치 0 · LLM 비용 0원 · 100% 로컬 — 1클릭 Chrome QA, 시각 비교, Supabase RLS·보안 점검, AI 수정 프롬프트까지",
+    trustDeps: "런타임 의존성",
+    trustLlm: "LLM 토큰 비용",
+    trustLocal: "로컬 · 서버 전송 0",
+    trustRegistry: "공식 레지스트리 · Provenance",
     copy: "복사",
     mSlider: "슬라이더",
     mSide: "나란히",
@@ -471,8 +494,12 @@ const COPY = {
     receiptSaved: "승인 영수증 저장됨"
   },
   en: {
-    heroTitle: "Verify UI changes with a live slider, not claims",
-    heroSub: "Drop 2 screenshots right here or run zero-install Chrome visual diffs and copy 1-click AI fix prompts",
+    heroTitle: "Don't ship broken AI apps — verify with 1-click proof",
+    heroSub: "0 install · $0 LLM cost · 100% local — live visual diff, WCAG & CWV, Supabase RLS & security checks, and 1-click AI fix prompts",
+    trustDeps: "Runtime deps",
+    trustLlm: "LLM token cost",
+    trustLocal: "Local · 0 telemetry",
+    trustRegistry: "Official MCP · npm Provenance",
     copy: "Copy",
     mSlider: "Slider",
     mSide: "Side by side",

@@ -1,19 +1,29 @@
+<div align="center">
+
 # ProofRun
 
-**설치 없이 Before / After 시각 비교, WCAG 접근성 진단, 0~100 사이트 건강 점수, 원클릭 AI 수정 프롬프트까지 — 비개발자·바이브 코더·AI 코딩 에이전트를 위한 시각 검증 스튜디오**
+**깨진 AI 웹앱, 그대로 배포하지 마세요.**<br>
+바이브코딩·웹앱의 UI 깨짐·Supabase 보안 구멍을 1클릭으로 잡고 AI 수정 프롬프트까지 뽑는 오픈소스 QA 스튜디오 — **설치 0 · 의존성 0 · LLM 비용 0원**
 
 [![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
-[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
+[![npm downloads](https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
+[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-5319e7?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=solve-for-x-labs)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
-[![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.6.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.6.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+
+</div>
 
 ---
 
 <p align="center">
   <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome 확장 Side Panel이 결제 버튼 가림(#1), $NaN 가격 누출(#2), 저대비 텍스트(#3), Supabase RLS 미설정 테이블을 원클릭으로 감지하고 AI 수정 프롬프트를 생성하는 화면" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/vibe-qa-loop.svg" alt="ProofRun 4단계 Vibe-QA 루프: AI로 제작 -> 1클릭 라이브 진단 -> LLM 토큰 0원 AI 수정 프롬프트 복사 -> 100/100 Grade A 및 SHA-256 검수 인증서 발급" width="100%">
 </p>
 
 <details>
@@ -23,9 +33,18 @@
 </p>
 </details>
 
-**ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **Playwright 설치도, 400MB 브라우저 다운로드도, SaaS 회원가입도, 외부 런타임 의존성도 0개**입니다.
+### ProofRun이 해결하는 단 하나의 문제
 
-**Lovable · v0 · Bolt · Cursor · Claude Code**로 만든 화면을 배포 전에 검증하거나, PM·디자이너가 외주/팀 결과물을 검수하거나, GitHub PR에 실제 화면 증거를 자동으로 붙일 때 — ProofRun은 깨진 UI와 접근성 결함을 자동으로 찾아 **바로 붙여넣는 AI 수정 프롬프트**로 만들어 줍니다.
+> **AI가 *"수정 완료했습니다!"*라고 말했지만, 실제 라이브 화면은 결제 버튼이 가려져 있거나 `$NaN`이 노출되거나 Supabase DB가 외부에 통째로 열려 있습니다.**
+
+**ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **400MB Playwright 다운로드도, 유료 LLM API 키도, SaaS 회원가입도, 외부 서버 전송도 0%**입니다.
+
+| 비교 항목 | **ProofRun (`v3.6`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| --- | --- | --- | --- | --- |
+| **설치 및 런타임 의존성** | **`0` deps · `0MB` 브라우저 설치** | ~400MB 브라우저 + 코드 설정 | Python/SDK + API 키 필수 | 유료 SaaS + CI 연동 |
+| **실행당 비용** | **`0원` (`0` LLM 토큰 · 100% 로컬)** | `0원` (직접 테스트 코드 작성) | 매 스텝 비전/LLM 토큰 과금 | 월 `$199–$999+` |
+| **비개발자 1-Click UX** | **Chrome Side Panel + `#1–#N` 핀 + 무설치 웹 스튜디오** | 개발자 CLI/코드 전용 | 개발자 스크립트/프롬프트 | PR 리뷰 화면 전용 |
+| **풀스택 출시 검증 범위** | **시각 디프 + WCAG + CWV + Supabase RLS SQL + 시크릿/헤더/쿠키 + `robots.txt` + 깨진 링크 + 노코드 플로우 + SHA-256 PDF 인증서** | 개별 도구 분산, 보안·수정 루프 없음 | 브라우저 액션 위주, 보안·영수증 없음 | 픽셀 비교 전용 |
 
 ---
 

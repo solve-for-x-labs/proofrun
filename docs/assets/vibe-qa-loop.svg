@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 248" width="1200" height="248" role="img" aria-labelledby="title desc">
+  <title id="title">ProofRun 1-Click Vibe-Coding QA Loop</title>
+  <desc id="desc">Four-step workflow: Build with Lovable, v0, Cursor or Claude Code, click ProofRun to pin visual, WCAG, Core Web Vitals and Supabase RLS bugs locally at zero LLM cost, copy a tailored AI fix prompt, and ship 100/100 Grade A with a SHA-256 sign-off certificate.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+      .step-num { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+      .step-title { font-size: 16px; font-weight: 800; fill: #f8fafc; }
+      .step-sub { font-size: 12px; font-weight: 500; fill: #94a3b8; }
+      .chip { font-size: 11px; font-weight: 700; }
+      .flow-line { stroke: url(#accent); stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; }
+      @media (prefers-reduced-motion: no-preference) {
+        .flow-line { animation: dash 1.6s linear infinite; }
+      }
+      @keyframes dash {
+        from { stroke-dashoffset: 26; }
+        to { stroke-dashoffset: 0; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="248" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="246" rx="17" fill="none" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Top Header Strip -->
+  <text x="32" y="34" class="f" font-size="13" font-weight="800" fill="#f8fafc" letter-spacing=".02em">PROOFRUN VIBE-QA LOOP</text>
+  <rect x="218" y="19" width="102" height="22" rx="11" fill="#064e3b" stroke="#10b981" stroke-opacity=".5"/>
+  <text x="269" y="34" text-anchor="middle" class="f chip" fill="#6ee7b7">0 RUNTIME DEPS</text>
+  <rect x="330" y="19" width="98" height="22" rx="11" fill="#1e3a8a" stroke="#60a5fa" stroke-opacity=".5"/>
+  <text x="379" y="34" text-anchor="middle" class="f chip" fill="#bfdbfe">$0 LLM COST</text>
+  <rect x="438" y="19" width="136" height="22" rx="11" fill="#312e81" stroke="#818cf8" stroke-opacity=".5"/>
+  <text x="506" y="34" text-anchor="middle" class="f chip" fill="#c7d2fe">100% LOCAL · 0 TELEMETRY</text>
+  <text x="1168" y="34" text-anchor="end" class="f" font-size="12" font-weight="600" fill="#94a3b8">Chrome Extension · CLI · MCP · GitHub Action @v3</text>
+
+  <!-- Animated Connector Arrows -->
+  <path class="flow-line" d="M 284 134 L 318 134"/>
+  <polygon points="316,129 326,134 316,139" fill="#60a5fa"/>
+  <path class="flow-line" d="M 580 134 L 614 134"/>
+  <polygon points="612,129 622,134 612,139" fill="#38bdf8"/>
+  <path class="flow-line" d="M 876 134 L 910 134"/>
+  <polygon points="908,129 918,134 908,139" fill="#10b981"/>
+
+  <!-- Step 1 -->
+  <g transform="translate(32,58)">
+    <rect width="252" height="156" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+    <rect x="16" y="16" width="66" height="20" rx="10" fill="#1d4ed8"/>
+    <text x="49" y="30" text-anchor="middle" class="f step-num" fill="#eff6ff">STEP 1</text>
+    <text x="16" y="64" class="f step-title">Build Fast with AI</text>
+    <text x="16" y="88" class="f step-sub">Lovable · v0 · Bolt · Cursor</text>
+    <text x="16" y="106" class="f step-sub">or Claude Code deploys a page.</text>
+    <rect x="16" y="122" width="220" height="22" rx="6" fill="#0f172a"/>
+    <text x="26" y="137" class="f" font-size="11" font-weight="600" fill="#fca5a5">AI: "Fixed!" -> Still broken?</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g transform="translate(328,58)">
+    <rect width="252" height="156" rx="14" fill="#1e293b" stroke="#ef4444" stroke-opacity=".65" stroke-width="1.5"/>
+    <rect x="16" y="16" width="66" height="20" rx="10" fill="#dc2626"/>
+    <text x="49" y="30" text-anchor="middle" class="f step-num" fill="#fef2f2">STEP 2</text>
+    <text x="16" y="64" class="f step-title">1-Click Live Audit</text>
+    <text x="16" y="88" class="f step-sub">Pins #1-#N defects directly on</text>
+    <text x="16" y="106" class="f step-sub">the page + runs security checks.</text>
+    <rect x="16" y="122" width="220" height="22" rx="6" fill="#450a0a"/>
+    <text x="26" y="137" class="f" font-size="11" font-weight="700" fill="#fecaca">55/100 C · $NaN · Open RLS</text>
+  </g>
+
+  <!-- Step 3 -->
+  <g transform="translate(624,58)">
+    <rect width="252" height="156" rx="14" fill="#1e293b" stroke="#3b82f6" stroke-opacity=".75" stroke-width="1.5"/>
+    <rect x="16" y="16" width="66" height="20" rx="10" fill="#2563eb"/>
+    <text x="49" y="30" text-anchor="middle" class="f step-num" fill="#eff6ff">STEP 3</text>
+    <text x="16" y="64" class="f step-title">Copy AI Fix Prompt</text>
+    <text x="16" y="88" class="f step-sub">Exact selectors, WCAG ratios,</text>
+    <text x="16" y="106" class="f step-sub">&amp; ENABLE ROW LEVEL SECURITY SQL.</text>
+    <rect x="16" y="122" width="220" height="22" rx="6" fill="#172554"/>
+    <text x="26" y="137" class="f" font-size="11" font-weight="700" fill="#93c5fd">Deterministic · 0 LLM Tokens</text>
+  </g>
+
+  <!-- Step 4 -->
+  <g transform="translate(920,58)">
+    <rect width="248" height="156" rx="14" fill="#1e293b" stroke="#10b981" stroke-opacity=".8" stroke-width="1.5"/>
+    <rect x="16" y="16" width="66" height="20" rx="10" fill="#059669"/>
+    <text x="49" y="30" text-anchor="middle" class="f step-num" fill="#ecfdf5">STEP 4</text>
+    <text x="16" y="64" class="f step-title">Ship with Proof</text>
+    <text x="16" y="88" class="f step-sub">Re-verify to 100/100 Grade A,</text>
+    <text x="16" y="106" class="f step-sub">export QA Card &amp; PDF Receipt.</text>
+    <rect x="16" y="122" width="216" height="22" rx="6" fill="#064e3b"/>
+    <text x="26" y="137" class="f" font-size="11" font-weight="700" fill="#6ee7b7">PASS 100/100 A · SHA-256</text>
+  </g>
+</svg>
