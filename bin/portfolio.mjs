@@ -262,7 +262,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
     let auditPath = abs;
     if (info.isDirectory()) {
       auditPath = join(abs, "audit.json");
-      for (const candidateName of ["audit.json", "monitor.json", "compare.json"]) {
+      for (const candidateName of ["audit.json", "monitor.json", "compare.json", "links.json", "evidence.json"]) {
         const candidatePath = join(abs, candidateName);
         if (await stat(candidatePath).then((s) => s.isFile()).catch(() => false)) {
           auditPath = candidatePath;

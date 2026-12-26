@@ -285,3 +285,38 @@ test("buildSignOffReceipt fails closed on proofrun-url-check FAILED status and r
   assert.equal(linkReceipt.grade, "C");
   assert.equal(verifySignOffReceipt(linkReceipt).ok, true);
 });
+
+test("validateProofBundle validates proofrun-link-audit PBP v1 bundles", () => {
+  const validLinks = validateProofBundle({
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-link-audit",
+    entryUrl: "https://example.com/",
+    verdict: "PASS",
+    status: "PASSED",
+    healthScore: 100,
+    grade: "A",
+    capturedAt: "2026-12-27T08:10:00Z",
+    fingerprint: { gitHead: "abc1234" },
+    brokenLinks: [],
+    artifactSha256: "a".repeat(64)
+  });
+  assert.equal(validLinks.valid, true, JSON.stringify(validLinks.errors));
+
+  const invalidLinks = validateProofBundle({
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-link-audit",
+    verdict: "FAIL",
+    status: "FAILED",
+    healthScore: 120,
+    capturedAt: "2026-12-27T08:10:00Z",
+    fingerprint: {},
+    brokenLinks: "not-an-array",
+    artifactSha256: "b".repeat(64)
+  });
+  assert.equal(invalidLinks.valid, false);
+  assert.ok(invalidLinks.errors.some((e) => /entryUrl/.test(e)));
+  assert.ok(invalidLinks.errors.some((e) => /healthScore/.test(e)));
+  assert.ok(invalidLinks.errors.some((e) => /brokenLinks/.test(e)));
+});

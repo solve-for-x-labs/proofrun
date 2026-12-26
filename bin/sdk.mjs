@@ -46,6 +46,7 @@ export const PBP_PROTOCOL_VERSION = "pbp/1.0";
 const VALID_KINDS = new Set([
   "proofrun-visual-compare",
   "proofrun-site-audit",
+  "proofrun-link-audit",
   "proofrun-signoff-receipt"
 ]);
 const VALID_VERDICTS = new Set(["PASS", "FAIL"]);
@@ -260,6 +261,16 @@ export function validateProofBundle(bundle) {
           route.surfaces.forEach((s, sIdx) => validateSurface(s, `routes[${rIdx}].surfaces[${sIdx}]`, errors));
         }
       });
+    }
+  } else if (bundle.kind === "proofrun-link-audit") {
+    if (typeof bundle.entryUrl !== "string" || !bundle.entryUrl.trim()) {
+      errors.push("entryUrl: required non-empty string");
+    }
+    if (typeof bundle.healthScore !== "number" || bundle.healthScore < 0 || bundle.healthScore > 100) {
+      errors.push("healthScore: expected number in [0, 100]");
+    }
+    if (!Array.isArray(bundle.brokenLinks)) {
+      errors.push("brokenLinks: expected array");
     }
   } else {
     if (!Array.isArray(bundle.surfaces) || bundle.surfaces.length === 0) {
