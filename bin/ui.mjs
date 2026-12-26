@@ -662,6 +662,89 @@ export function buildRunExportCsv(manifest) {
     return rows.join("\n") + "\n";
   }
 
+  if (kind === "proofrun-link-audit") {
+    const broken = Array.isArray(manifest.brokenLinks) ? manifest.brokenLinks : [];
+    const warnings = Array.isArray(manifest.warnings) ? manifest.warnings : [];
+    const items = [
+      ...broken.map((b) => ({
+        verdict: "FAIL",
+        issueKind: b?.kind === "asset" ? "broken-asset" : "broken-link",
+        detail: `[${b?.status ?? "ERR"}] ${b?.url ?? ""}`,
+        route: Array.isArray(b?.foundOn) && b.foundOn[0] ? b.foundOn[0] : "/"
+      })),
+      ...warnings.map((w) => ({
+        verdict: "WARN",
+        issueKind: "link-warning",
+        detail: `[${w?.status ?? "WARN"}] ${w?.url ?? ""}`,
+        route: Array.isArray(w?.foundOn) && w.foundOn[0] ? w.foundOn[0] : "/"
+      }))
+    ];
+    if (items.length === 0) {
+      items.push({ verdict: String(manifest.verdict || "PASS").toUpperCase(), issueKind: "none", detail: "PASS", route: "/" });
+    }
+    for (const item of items) {
+      rows.push([
+        kind,
+        manifest.entryUrl ?? manifest.entryOrigin ?? "",
+        item.route,
+        "crawler",
+        item.verdict,
+        manifest.healthScore ?? "",
+        manifest.grade ?? "",
+        0,
+        0,
+        item.issueKind,
+        item.detail
+      ].map(escapeCsvCell).join(","));
+    }
+    return rows.join("\n") + "\n";
+  }
+
+  if (kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.routes) && !Array.isArray(manifest?.surfaces))) {
+    const steps = Array.isArray(manifest?.steps) ? manifest.steps : [];
+    for (const step of steps) {
+      const stepIssues = [];
+      if (step?.pixelCheck?.isBlank) stepIssues.push({ kind: "blank", raw: step.error || "blank" });
+      if (Number(step?.leakedSecretCount ?? step?.domAudit?.leakedSecretCount ?? 0) > 0) {
+        const first = (step?.leakedSecrets ?? step?.domAudit?.leakedSecrets)?.[0];
+        stepIssues.push({ kind: "leaked-secret", raw: first ? `${first.provider} in ${first.source}` : "leaked-secret" });
+      }
+      if (Number(step?.insecureFormCount ?? step?.domAudit?.insecureFormCount ?? 0) > 0) {
+        const first = (step?.insecureForms ?? step?.domAudit?.insecureForms)?.[0];
+        stepIssues.push({ kind: "insecure-form", raw: first ? `${first.selector} -> ${first.action}` : "insecure-form" });
+      }
+      if (Number(step?.keyboardTrapCount ?? step?.domAudit?.keyboardTrapCount ?? 0) > 0) {
+        stepIssues.push({ kind: "keyboard-trap", raw: "keyboard-trap" });
+      }
+      if (Number(step?.overflowPx ?? 0) > 0) stepIssues.push({ kind: "overflow", raw: `+${step.overflowPx}px` });
+      if (Number(step?.brokenImages ?? 0) > 0) stepIssues.push({ kind: "broken-image", raw: `${step.brokenImages} broken` });
+      if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) {
+        stepIssues.push({ kind: "network", raw: step.error || `HTTP ${step.httpStatus ?? 0}` });
+      }
+      if (Number(step?.consoleCount ?? 0) > 0) stepIssues.push({ kind: "console", raw: `${step.consoleCount} console` });
+      if (stepIssues.length === 0 && step?.status && step.status !== "PASSED") {
+        stepIssues.push({ kind: "step-error", raw: step.error || step.status });
+      }
+      const list = stepIssues.length > 0 ? stepIssues : [null];
+      for (const iss of list) {
+        rows.push([
+          kind,
+          manifest?.url ?? step?.url ?? "",
+          "/",
+          step?.id ?? "",
+          step?.status === "PASSED" && stepIssues.length === 0 ? "PASS" : "FAIL",
+          "",
+          "",
+          0,
+          step?.overflowPx ?? 0,
+          iss ? iss.kind : "none",
+          iss ? iss.raw : "PASS"
+        ].map(escapeCsvCell).join(","));
+      }
+    }
+    return rows.join("\n") + "\n";
+  }
+
   for (const s of manifest?.surfaces ?? []) {
     const issues = Array.isArray(s.issues) && s.issues.length > 0 ? s.issues : [null];
     for (const iss of issues) {
@@ -691,7 +774,47 @@ export function buildRunExportMarkdown(manifest) {
   if (kind === "proofrun-monitor-ledger") {
     return renderMonitorMarkdown(manifest, { lang: "en" });
   }
-  if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
+  if (kind === "proofrun-link-audit") {
+    const broken = Array.isArray(manifest.brokenLinks) ? manifest.brokenLinks : [];
+    lines.push(`# ${brand} Link Audit — ${manifest.entryUrl ?? manifest.entryOrigin ?? "Site"}`);
+    lines.push("");
+    if (client) lines.push(`- **Client**: ${client}`);
+    lines.push(`- **Verdict**: ${manifest.verdict ?? "UNKNOWN"}`);
+    lines.push(`- **Health Score**: ${manifest.healthScore ?? 0}/100 (Grade ${manifest.grade ?? "?"})`);
+    lines.push(`- **Pages Crawled**: ${manifest.pagesCrawled ?? 0} · **Links Checked**: ${manifest.linksChecked ?? 0}`);
+    lines.push("");
+    if (broken.length > 0) {
+      lines.push("| Status | Scope | Kind | URL | Found On |");
+      lines.push("| --- | --- | --- | --- | --- |");
+      for (const b of broken) {
+        const found = Array.isArray(b?.foundOn) ? b.foundOn.slice(0, 2).join(", ") : "-";
+        lines.push(`| ${b?.status ?? "ERR"} | ${b?.isExternal ? "External" : "Internal"} | ${b?.kind ?? "link"} | \`${b?.url ?? ""}\` | ${found} |`);
+      }
+    } else {
+      lines.push("No broken links or assets detected.");
+    }
+  } else if (kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.routes) && !Array.isArray(manifest?.surfaces))) {
+    lines.push(`# ${brand} URL Check — ${manifest?.url ?? "Page"}`);
+    lines.push("");
+    if (client) lines.push(`- **Client**: ${client}`);
+    lines.push(`- **Verdict**: ${manifest?.status === "PASSED" ? "PASS" : (manifest?.status ? "FAIL" : (manifest?.verdict ?? "UNKNOWN"))}`);
+    lines.push("");
+    lines.push("| Surface | Status | Overflow | Issues |");
+    lines.push("| --- | --- | --- | --- |");
+    for (const step of manifest?.steps ?? []) {
+      const kinds = [];
+      if (step?.pixelCheck?.isBlank) kinds.push("`blank`");
+      if (Number(step?.leakedSecretCount ?? step?.domAudit?.leakedSecretCount ?? 0) > 0) kinds.push("`leaked-secret`");
+      if (Number(step?.insecureFormCount ?? step?.domAudit?.insecureFormCount ?? 0) > 0) kinds.push("`insecure-form`");
+      if (Number(step?.keyboardTrapCount ?? step?.domAudit?.keyboardTrapCount ?? 0) > 0) kinds.push("`keyboard-trap`");
+      if (Number(step?.overflowPx ?? 0) > 0) kinds.push("`overflow`");
+      if (Number(step?.brokenImages ?? 0) > 0) kinds.push("`broken-image`");
+      if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) kinds.push("`network`");
+      if (Number(step?.consoleCount ?? 0) > 0) kinds.push("`console`");
+      const ok = step?.status === "PASSED" && kinds.length === 0;
+      lines.push(`| ${step?.id ?? "step"} | ${ok ? "PASS" : "FAIL"} | ${step?.overflowPx ?? 0}px | ${kinds.length > 0 ? kinds.join(", ") : "None"} |`);
+    }
+  } else if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
     lines.push(`# ${brand} Site Audit — ${manifest.afterOrigin ?? "Site"}`);
     lines.push("");
     if (client) lines.push(`- **Client**: ${client}`);
