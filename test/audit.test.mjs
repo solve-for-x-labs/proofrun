@@ -11,9 +11,11 @@ import {
   buildAuditPrMarkdown,
   computeHealthScore,
   discoverSitemapRoutes,
+  downloadBaselineAuditFromRelease,
   normalizeMinScore,
   normalizeRoutes,
   parseSitemapXml,
+  publishBaselineAuditToRelease,
   runSiteAudit,
   uploadAuditPrVisualAssets
 } from "../bin/audit.mjs";
@@ -638,6 +640,91 @@ test("runSiteAudit retries transient failures, sets flakyRecovered, and suppress
     const saved = JSON.parse(await readFile(res.auditPath, "utf8"));
     assert.equal(saved.attempts, 2);
     assert.equal(saved.flakyRecovered, true);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("zero-saas auto-baseline downloads main baseline from GitHub Release tag and publishes passing baseline", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-auto-base-"));
+  const png = makeShot(64, 64, [245, 247, 250]);
+  const ghCalls = [];
+  const baselineBundle = {
+    kind: "proofrun-site-audit",
+    healthScore: 95,
+    grade: "A",
+    routes: [{ route: "/", healthScore: 95, grade: "A" }]
+  };
+  let releaseCreated = false;
+  const fakeGh = async (args) => {
+    ghCalls.push(args);
+    if (args[0] === "release" && args[1] === "download") {
+      const dirIdx = args.indexOf("--dir");
+      const outDir = args[dirIdx + 1];
+      await writeFile(join(outDir, "audit-baseline.json"), JSON.stringify(baselineBundle), "utf8");
+      return { stdout: "" };
+    }
+    if (args[0] === "release" && args[1] === "view") {
+      if (!releaseCreated) throw new Error("release not found");
+      return { stdout: "proofrun-baseline\n" };
+    }
+    if (args[0] === "release" && args[1] === "create") {
+      releaseCreated = true;
+      return { stdout: "" };
+    }
+    if (args[0] === "release" && args[1] === "upload") {
+      return { stdout: "" };
+    }
+    throw new Error(`Unexpected gh args: ${args.join(" ")}`);
+  };
+
+  const makeHealthyLauncher = () => async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          async goto() { return { status: () => 200 }; },
+          async waitForTimeout() {},
+          on() {},
+          async title() { return "Auto Baseline Test"; },
+          url() { return "https://autobaselocal.test/"; },
+          async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+          async screenshot({ path }) { await writeFile(path, png); return png; }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  try {
+    const res = await runSiteAudit({
+      afterUrl: "https://autobaselocal.test",
+      routes: ["/"],
+      repo: repoDir,
+      mobile: false,
+      baselineTag: "proofrun-baseline",
+      publishBaseline: true,
+      maxScoreDrop: 10,
+      lang: "en",
+      launcher: makeHealthyLauncher(),
+      runGh: fakeGh
+    });
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.manifest.scoreComparison?.baselineScore, 95);
+    assert.equal(res.baselinePublished?.tag, "proofrun-baseline");
+    assert.equal(res.baselinePublished?.uploaded, true);
+    assert.ok(ghCalls.some((c) => c[0] === "release" && c[1] === "download"));
+    assert.ok(ghCalls.some((c) => c[0] === "release" && c[1] === "create"));
+    assert.ok(ghCalls.some((c) => c[0] === "release" && c[1] === "upload"));
+
+    await assert.rejects(
+      () => downloadBaselineAuditFromRelease({ repo: repoDir, tag: "bad tag!" }),
+      /Invalid baseline tag/
+    );
+    await assert.rejects(
+      () => publishBaselineAuditToRelease({ manifest: baselineBundle, repo: repoDir, tag: "bad tag!" }),
+      /Invalid baseline tag/
+    );
   } finally {
     await rm(repoDir, { recursive: true, force: true });
   }

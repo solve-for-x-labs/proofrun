@@ -439,6 +439,72 @@ if (argv[0] === "audit") {
   }
 });
 
+test("GitHub Composite Action shell step supports auto-baseline and publish-baseline on push to main", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  assert.match(actionYaml, /^\s+auto-baseline:/m);
+  assert.match(actionYaml, /^\s+baseline-tag:/m);
+  const runScript = extractActionRunScript(actionYaml);
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-autobasel-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    const outDir = join(repoDir, ".proofrun", "audit");
+    const callsLog = join(workDir, "calls.jsonl");
+    const ghOutput = join(workDir, "github-output.txt");
+    const ghSummary = join(workDir, "github-summary.md");
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+appendFileSync(process.env.CALLS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "audit") {
+  const outIdx = args.indexOf("--out");
+  const out = args[outIdx + 1];
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "audit.json"), JSON.stringify({ kind: "proofrun-site-audit", verdict: "PASS", healthScore: 98, grade: "A", routes: [{ route: "/" }] }));
+  writeFileSync(join(out, "scorecard.html"), "<html></html>");
+  writeFileSync(join(out, "pr-comment.md"), "## ProofRun Site Audit PASS");
+}
+process.exit(0);
+`,
+      "utf8"
+    );
+    await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
+    const stepPath = join(workDir, "step.sh");
+    await writeFile(stepPath, runScript, "utf8");
+    await run("bash", [stepPath], {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        CALLS_LOG: callsLog,
+        GITHUB_ACTION_PATH: fakeActionDir,
+        INPUT_MODE: "audit",
+        INPUT_AFTER_URL: "https://example.com/",
+        INPUT_OUT: outDir,
+        INPUT_REPO: repoDir,
+        INPUT_AUTO_BASELINE: "true",
+        INPUT_BASELINE_TAG: "proofrun-baseline",
+        GITHUB_EVENT_NAME: "push",
+        GITHUB_REF_NAME: "main",
+        GITHUB_OUTPUT: ghOutput,
+        GITHUB_STEP_SUMMARY: ghSummary
+      }
+    });
+    const calls = (await readFile(callsLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    const auditCall = calls.find((c) => c[0] === "audit");
+    assert.ok(auditCall, "expected audit invocation");
+    assert.equal(auditCall[auditCall.indexOf("--baseline-tag") + 1], "proofrun-baseline");
+    assert.ok(auditCall.includes("--publish-baseline"), "expected --publish-baseline on push to main");
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});
+
 test("GitHub Composite Action shell step supports mode=monitor with SLA ledger outputs", async () => {
   const actionYaml = await readFile("action.yml", "utf8");
   const runScript = extractActionRunScript(actionYaml);
