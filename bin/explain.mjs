@@ -526,6 +526,32 @@ const RULES = [
     actionEn: "Disable public source maps in production builds (`sourcemap: false` or `hidden`) and upload them privately to your error tracker."
   },
   {
+    id: "missing-security-headers",
+    severity: "medium",
+    match: /missing-security-headers/i,
+    titleKo: "필수 HTTP 보안 헤더(HSTS / 클릭재킹 방어 / nosniff)가 누락되었습니다",
+    titleEn: "Baseline HTTP security headers (HSTS / clickjacking / nosniff) are missing",
+    meaningKo: "웹 서버 응답에 `Strict-Transport-Security`, `X-Frame-Options`(또는 CSP `frame-ancestors`), `X-Content-Type-Options: nosniff` 헤더가 빠져 있습니다.",
+    meaningEn: "The HTTPS document response omits HSTS, clickjacking defense, or `X-Content-Type-Options: nosniff`.",
+    impactKo: "로그인·결제 페이지가 악성 iframe에 삽입(클릭재킹)되거나 다운그레이드·MIME 스니핑 공격에 노출될 수 있습니다.",
+    impactEn: "Login and checkout pages can be framed for clickjacking or downgraded on untrusted networks.",
+    actionKo: "`vercel.json`, `next.config.mjs`의 `headers()`, 또는 리버스 프록시에 `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`를 추가하세요.",
+    actionEn: "Configure `Strict-Transport-Security`, `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff` in `vercel.json`, `next.config.mjs`, or your web server."
+  },
+  {
+    id: "insecure-cookie",
+    severity: "high",
+    match: /insecure-cookie|auth-cookie-missing-/i,
+    titleKo: "로그인·세션 쿠키에 보안 속성(`HttpOnly`/`Secure`/`SameSite`)이 빠져 있습니다",
+    titleEn: "Authentication/session cookie is missing `HttpOnly`, `Secure`, or `SameSite` flags",
+    meaningKo: "인증·세션 쿠키가 자바스크립트(`document.cookie`)나 평문 HTTP·크로스 사이트 요청에 노출되도록 설정되어 있습니다.",
+    meaningEn: "A session or auth token cookie omits mandatory browser protection flags (`HttpOnly`, `Secure`, `SameSite`).",
+    impactKo: "XSS 스크립트나 CSRF 공격으로 사용자 계정이 즉시 탈취될 수 있습니다.",
+    impactEn: "Session tokens can be stolen via XSS or abused via cross-site request forgery.",
+    actionKo: "서버의 `Set-Cookie` 설정에 `HttpOnly; Secure; SameSite=Lax` 옵션을 반드시 추가하세요.",
+    actionEn: "Set `HttpOnly; Secure; SameSite=Lax` on every session and authentication cookie."
+  },
+  {
     id: "noindex-block",
     severity: "high",
     match: /noindex-block/i,

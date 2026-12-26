@@ -202,9 +202,38 @@ export interface DomAudit {
   leakedSecrets?: Array<{ provider: string; source: string; masked: string; reason: string }>;
   insecureForms?: Array<{ selector: string; action: string; hasSensitiveField?: boolean; reason: string }>;
   securityProbes?: SecurityProbeFinding[];
+  missingSecurityHeaderCount?: number;
+  missingSecurityHeaders?: MissingSecurityHeaderFinding[];
+  securityHeaders?: SecurityHeadersSummary;
+  insecureCookieCount?: number;
+  insecureCookies?: InsecureCookieFinding[];
   missingAutocompleteCount?: number;
   missingAutocompleteInputs?: MissingAutocompleteInput[];
   webVitals?: WebVitalsMetrics;
+}
+
+export interface SecurityHeadersSummary {
+  inspected: boolean;
+  grade: "A" | "B" | "C" | "F" | null;
+  present: string[];
+  missing: string[];
+  hasHsts: boolean;
+  hasCsp: boolean;
+  hasClickjackingDefense: boolean;
+  hasNosniff: boolean;
+  hasReferrerPolicy: boolean;
+}
+
+export interface MissingSecurityHeaderFinding {
+  header: string;
+  reason: string;
+  recommendedValue: string;
+}
+
+export interface InsecureCookieFinding {
+  name: string;
+  missingFlags: string[];
+  reason: string;
 }
 
 export interface WebVitalsMetrics {
@@ -273,6 +302,8 @@ export type SurfaceIssueKind =
   | "exposed-env"
   | "exposed-git"
   | "exposed-sourcemap"
+  | "missing-security-headers"
+  | "insecure-cookie"
   | "csp-violation"
   | "template-title"
   | "cls-shift"
@@ -568,6 +599,19 @@ export function generateCiWorkflowYaml(
   config?: Record<string, unknown>,
   options?: { framework?: string; mode?: "audit" | "compare" | "flow"; flowFile?: string | null }
 ): string;
+export function classifySecurityHeaders(options?: {
+  pageUrl?: string;
+  headers?: Record<string, string | string[]> | null;
+  hasSensitiveForm?: boolean;
+  hasAuthCookies?: boolean;
+  strict?: boolean;
+}): { summary: SecurityHeadersSummary; findings: MissingSecurityHeaderFinding[] };
+export function classifyInsecureCookies(options?: {
+  pageUrl?: string;
+  cookies?: Array<{ name: string; secure?: boolean; httpOnly?: boolean; sameSite?: string }>;
+  strict?: boolean;
+}): InsecureCookieFinding[];
+export function isAuthCookieName(name: string): boolean;
 export const DEFAULT_CONFIG_FILENAME: "proofrun.config.json";
 
 export interface ProofRunConfig {
