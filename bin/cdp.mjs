@@ -277,11 +277,13 @@ export function normalizeThrottlePreset(input) {
   return key;
 }
 
-function createCdpPage(client, sessionId, viewport) {
+function createCdpPage(client, sessionId, viewport, networkHeadersCache = null) {
   const listeners = { console: [], pageerror: [], requestfailed: [], response: [] };
   const inFlight = new Set();
   const requestUrls = new Map();
   let mainFrameId = null;
+  let mainDocRequestId = null;
+  let mainDocUrlKey = null;
   let mainDocStatus = null;
   let mainDocHeaders = {};
   let loadResolvers = [];
@@ -316,8 +318,9 @@ function createCdpPage(client, sessionId, viewport) {
     if (method === "Network.requestWillBeSent") {
       inFlight.add(params.requestId);
       requestUrls.set(params.requestId, params.request?.url ?? "");
-      if (params.type === "Document" && !mainFrameId && params.frameId) {
-        mainFrameId = params.frameId;
+      if (params.type === "Document" && (!mainFrameId || params.frameId === mainFrameId)) {
+        if (!mainFrameId && params.frameId) mainFrameId = params.frameId;
+        mainDocRequestId = params.requestId;
       }
       return;
     }
@@ -326,11 +329,37 @@ function createCdpPage(client, sessionId, viewport) {
       const url = params.response?.url ?? requestUrls.get(params.requestId) ?? "";
       const status = params.response?.status ?? 0;
       const lowerHeaders = normalizeLowerHeaders(params.response?.headers);
+      const fromCache = Boolean(params.response?.fromDiskCache || params.response?.fromPrefetchCache || status === 304);
+      const urlKey = String(url).split("#")[0];
       if (params.type === "Document" && (!mainFrameId || params.frameId === mainFrameId)) {
         mainDocStatus = status;
-        mainDocHeaders = lowerHeaders;
+        mainDocRequestId = params.requestId;
+        mainDocUrlKey = urlKey;
+        const cached = networkHeadersCache?.get(urlKey) || null;
+        if (!fromCache && Object.keys(lowerHeaders).length > 0) {
+          mainDocHeaders = { ...lowerHeaders };
+          if (networkHeadersCache && urlKey) networkHeadersCache.set(urlKey, { ...lowerHeaders });
+        } else {
+          // Chromium strips headers like Strict-Transport-Security from disk-cached responses;
+          // preserve the live network response headers observed earlier for this URL.
+          mainDocHeaders = cached ? { ...cached, ...lowerHeaders } : { ...lowerHeaders };
+        }
       }
       emit("response", { status: () => status, url: () => url, headers: () => ({ ...lowerHeaders }) });
+      return;
+    }
+
+    if (method === "Network.responseReceivedExtraInfo") {
+      if (params.requestId && params.requestId === mainDocRequestId && params.headers) {
+        const extraLower = normalizeLowerHeaders(params.headers);
+        if (Object.keys(extraLower).length > 0) {
+          mainDocHeaders = { ...mainDocHeaders, ...extraLower };
+          if (networkHeadersCache && mainDocUrlKey) {
+            const prev = networkHeadersCache.get(mainDocUrlKey) || {};
+            networkHeadersCache.set(mainDocUrlKey, { ...prev, ...extraLower });
+          }
+        }
+      }
       return;
     }
 
@@ -397,6 +426,8 @@ function createCdpPage(client, sessionId, viewport) {
     },
     async goto(url, { timeout = 20_000 } = {}) {
       mainFrameId = null;
+      mainDocRequestId = null;
+      mainDocUrlKey = null;
       mainDocStatus = null;
       mainDocHeaders = {};
       inFlight.clear();
@@ -519,6 +550,7 @@ function createCdpPage(client, sessionId, viewport) {
       const normalized = normalizeThrottlePreset(preset);
       const spec = NETWORK_THROTTLE_PRESETS[normalized];
       if (!spec) {
+        await client.send("Network.setCacheDisabled", { cacheDisabled: false }, sessionId).catch(() => {});
         await client.send("Network.emulateNetworkConditions", {
           offline: false,
           latency: 0,
@@ -527,6 +559,7 @@ function createCdpPage(client, sessionId, viewport) {
         }, sessionId);
         return "none";
       }
+      await client.send("Network.setCacheDisabled", { cacheDisabled: true }, sessionId).catch(() => {});
       await client.send("Network.emulateNetworkConditions", { ...spec }, sessionId);
       return normalized;
     },
@@ -557,6 +590,7 @@ export function createCdpLauncher({ executablePath }) {
         throw err;
       }
 
+      const networkHeadersCache = new Map();
       return {
         async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null, extraHTTPHeaders = null, networkThrottle = null } = {}) {
           const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
@@ -584,7 +618,7 @@ export function createCdpLauncher({ executablePath }) {
           if (extraHTTPHeaders && typeof extraHTTPHeaders === "object" && Object.keys(extraHTTPHeaders).length > 0) {
             await client.send("Network.setExtraHTTPHeaders", { headers: extraHTTPHeaders }, sessionId);
           }
-          const page = createCdpPage(client, sessionId, viewport);
+          const page = createCdpPage(client, sessionId, viewport, networkHeadersCache);
           if (networkThrottle) {
             const preset = normalizeThrottlePreset(networkThrottle);
             if (preset !== "none") {

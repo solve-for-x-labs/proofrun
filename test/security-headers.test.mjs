@@ -133,6 +133,7 @@ test("live Chrome CDP inspects main-document HTTP response headers and session c
     if (req.url === "/hardened") {
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=600",
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
         "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
@@ -163,13 +164,17 @@ test("live Chrome CDP inspects main-document HTTP response headers and session c
       afterUrl: `http://127.0.0.1:${port}/hardened`,
       repo: repoDir,
       outDir: join(repoDir, "clean"),
-      mobile: false,
+      mobile: true,
       waitMs: 50,
       strictSecurityProbes: true
     });
-    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces[0].issues));
-    assert.equal(clean.manifest.surfaces[0].domAudit.securityHeaders.grade, "A");
-    assert.equal(clean.manifest.surfaces[0].domAudit.missingSecurityHeaderCount, 0);
+    assert.equal(clean.verdict, "PASS", JSON.stringify(clean.manifest.surfaces.map((s) => s.issues)));
+    assert.equal(clean.manifest.surfaces.length, 2);
+    for (const s of clean.manifest.surfaces) {
+      assert.equal(s.domAudit.securityHeaders.grade, "A", `Expected Grade A on ${s.id} even with Cache-Control`);
+      assert.equal(s.domAudit.securityHeaders.hasHsts, true, `Expected HSTS preserved on cached ${s.id}`);
+      assert.equal(s.domAudit.missingSecurityHeaderCount, 0);
+    }
 
     const weak = await runVisualCompare({
       beforeUrl: `http://127.0.0.1:${port}/hardened`,
