@@ -135,3 +135,26 @@ test("CLI `proofrun issue --dry-run --json` resolves default manifest and output
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("buildIssuePayload renders [MAJOR] for keyboard-trap and noindex-block defects", () => {
+  const payload = buildIssuePayload({
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    healthScore: 80,
+    grade: "B",
+    afterOrigin: "https://agency.example.com",
+    routes: [{
+      route: "/",
+      surfaces: [{
+        id: "desktop",
+        ok: false,
+        issues: [
+          { kind: "keyboard-trap", titleEn: "Keyboard trap on #modal-close" },
+          { kind: "noindex-block", titleEn: "Robots noindex detected" }
+        ]
+      }]
+    }]
+  }, { target: "github", lang: "en" });
+  assert.match(payload.body, /\*\*\[MAJOR\]\*\* `keyboard-trap`/);
+  assert.match(payload.body, /\*\*\[MAJOR\]\*\* `noindex-block`/);
+});

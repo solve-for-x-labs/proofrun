@@ -279,3 +279,29 @@ test("CLI `proofrun card` falls back to .proofrun/monitor/monitor.json when no f
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("extractCardMetrics classifies keyboard-trap and noindex-block as major severity", () => {
+  const metrics = extractCardMetrics({
+    kind: "proofrun-site-audit",
+    verdict: "FAIL",
+    healthScore: 80,
+    grade: "B",
+    afterOrigin: "https://example.com",
+    routes: [{
+      route: "/",
+      surfaces: [{
+        id: "desktop",
+        ok: false,
+        issues: [
+          { kind: "keyboard-trap", titleEn: "Keyboard trap at #modal" },
+          { kind: "noindex-block", titleEn: "Search indexing blocked by noindex" },
+          { kind: "missing-canonical", titleEn: "Missing canonical link" }
+        ]
+      }]
+    }]
+  }, { lang: "en" });
+  assert.equal(metrics.counts.major, 2);
+  assert.equal(metrics.counts.minor, 1);
+  assert.ok(metrics.topIssues.some((i) => i.kind === "keyboard-trap" && i.severity === "major"));
+  assert.ok(metrics.topIssues.some((i) => i.kind === "noindex-block" && i.severity === "major"));
+});
