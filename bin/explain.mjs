@@ -409,6 +409,19 @@ const RULES = [
     actionEn: "Restore the default outline or add a clear `:focus-visible` outline or `box-shadow` ring."
   },
   {
+    id: "keyboard-trap",
+    severity: "high",
+    match: /keyboard-trap|focus-stuck|no-reachable-controls/i,
+    titleKo: "키보드 `Tab` 포커스가 특정 요소에 갇히거나 컨트롤에 도달할 수 없습니다",
+    titleEn: "Keyboard Tab navigation is trapped or cannot reach interactive controls",
+    meaningKo: "실제 `Tab` 키를 반복 입력했을 때 포커스가 다음 요소로 이동하지 않거나(`focus-stuck`), 보이는 버튼·링크에 전혀 도달하지 못했습니다.",
+    meaningEn: "Pressing `Tab` repeatedly gets stuck on one element (`focus-stuck`) or fails to reach any visible interactive control.",
+    impactKo: "키보드 및 스크린 리더 사용자가 페이지 탐색이나 모달 탈출을 할 수 없어 치명적인 WCAG 2.1.2 위반에 해당합니다.",
+    impactEn: "Keyboard and assistive-technology users are trapped and cannot navigate the page, violating WCAG 2.1.2.",
+    actionKo: "`keydown` 핸들러에서 `Tab`의 `preventDefault()`를 제거하고, 모달 닫기/포커스 복귀 경로를 보장하세요.",
+    actionEn: "Remove `Tab` `preventDefault()` traps and ensure focus moves cleanly across interactive controls and can exit modals."
+  },
+  {
     id: "git-stale",
     severity: "medium",
     match: /STALE_REVERIFY_REQUIRED|code changed|검증 이후 코드가 변경/i,
@@ -586,6 +599,13 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `focus-outline: ${first.selector} (${first.reason})`
         : `focus-outline: ${step.domAudit.missingFocusOutlineCount} control(s) missing focus outline on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.keyboardTrapCount > 0) {
+      const first = step.domAudit.keyboardTraps?.[0];
+      const detail = first
+        ? `keyboard-trap: ${first.selector} (${first.reason})`
+        : `keyboard-trap: ${step.domAudit.keyboardTrapCount} keyboard focus trap(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.domAudit?.heavyAssetCount > 0) {

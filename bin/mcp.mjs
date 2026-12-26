@@ -157,6 +157,7 @@ export const MCP_TOOLS = Object.freeze([
         cookies: { type: "array", description: "Optional session cookies as 'name=value' strings or cookie objects (values redacted from output artifacts)" },
         storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
+        checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -507,6 +508,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
       viewports: args.viewports ?? config.viewports ?? null,
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
@@ -542,6 +544,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       viewports: args.viewports ?? config.viewports ?? null,
       maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : (config.maxDiffRatio ?? null),
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
@@ -604,6 +607,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
       viewports: args.viewports ?? config.viewports ?? null,
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),

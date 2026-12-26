@@ -193,6 +193,7 @@
         "launchMetaIssueCount": { "type": "integer", "minimum": 0 },
         "missingAltCount": { "type": "integer", "minimum": 0 },
         "missingFocusOutlineCount": { "type": "integer", "minimum": 0 },
+        "keyboardTrapCount": { "type": "integer", "minimum": 0 },
         "heavyAssetCount": { "type": "integer", "minimum": 0 },
         "mixedContentCount": { "type": "integer", "minimum": 0 },
         "clippedElements": {
@@ -352,6 +353,21 @@
             }
           }
         },
+        "keyboardTraps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tag", "selector", "reason"],
+            "properties": {
+              "tag": { "type": "string" },
+              "selector": { "type": "string" },
+              "text": { "type": "string" },
+              "reason": { "type": "string", "enum": ["focus-stuck", "no-reachable-controls"] },
+              "tabCount": { "type": "integer", "minimum": 0 },
+              "bbox": { "type": ["object", "null"] }
+            }
+          }
+        },
         "heavyAssets": {
           "type": "array",
           "items": {
@@ -399,6 +415,7 @@
             "launch-meta",
             "missing-alt",
             "focus-outline",
+            "keyboard-trap",
             "heavy-asset",
             "mixed-content",
             "csp-violation",

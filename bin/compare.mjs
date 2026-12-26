@@ -670,6 +670,114 @@ export function isBoilerplateTitle(title) {
   return BOILERPLATE_TITLES.has(normalized);
 }
 
+export async function runKeyboardFocusAudit(page, { maxTabs = 25 } = {}) {
+  if (!page || typeof page.evaluate !== "function" || typeof page.keyboard?.press !== "function") {
+    return { keyboardTraps: [], visitedCount: 0 };
+  }
+  const setup = await page.evaluate(() => {
+    try {
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
+    } catch {}
+    const focusableSelector = [
+      "a[href]",
+      "button:not([disabled])",
+      "input:not([disabled]):not([type='hidden'])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      "[tabindex]:not([tabindex='-1'])",
+      "[role='button']",
+      "[role='link']",
+      "[role='menuitem']",
+      "[role='tab']"
+    ].join(", ");
+    let visibleFocusableCount = 0;
+    for (const el of document.querySelectorAll(focusableSelector)) {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) visibleFocusableCount += 1;
+    }
+    return { visibleFocusableCount };
+  });
+  const visibleFocusableCount = setup?.visibleFocusableCount ?? 0;
+  if (visibleFocusableCount === 0) {
+    return { keyboardTraps: [], visitedCount: 0 };
+  }
+
+  const keyboardTraps = [];
+  const visitedSelectors = new Set();
+  const limit = Math.min(maxTabs, Math.max(visibleFocusableCount + 4, 8));
+  let prevSelector = null;
+  let consecutiveSame = 0;
+  let stepsRun = 0;
+
+  for (let i = 0; i < limit; i += 1) {
+    stepsRun = i + 1;
+    await page.keyboard.press("Tab");
+    const info = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) {
+        return { isBody: true, selector: "body", tag: "body", text: "", bbox: null };
+      }
+      const tag = el.tagName.toLowerCase();
+      const idPart = el.id ? `#${el.id}` : "";
+      const classPart = !idPart && typeof el.className === "string" && el.className.trim()
+        ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}`
+        : "";
+      const selector = `${tag}${idPart}${classPart}`;
+      const text = String(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 60);
+      const r = el.getBoundingClientRect();
+      const bbox = r && r.width > 0 && r.height > 0
+        ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
+        : null;
+      return { isBody: false, selector, tag, text, bbox };
+    });
+
+    if (!info || info.isBody) {
+      prevSelector = null;
+      consecutiveSame = 0;
+      continue;
+    }
+
+    visitedSelectors.add(info.selector);
+    if (info.selector === prevSelector) {
+      consecutiveSame += 1;
+      if (consecutiveSame >= 2 && visibleFocusableCount > 1) {
+        keyboardTraps.push({
+          selector: info.selector,
+          tag: info.tag,
+          text: info.text,
+          reason: "focus-stuck",
+          tabCount: stepsRun,
+          bbox: info.bbox
+        });
+        break;
+      }
+    } else {
+      prevSelector = info.selector;
+      consecutiveSame = 0;
+    }
+  }
+
+  if (keyboardTraps.length === 0 && visitedSelectors.size === 0 && visibleFocusableCount > 0) {
+    keyboardTraps.push({
+      selector: "body",
+      tag: "body",
+      text: "",
+      reason: "no-reachable-controls",
+      tabCount: stepsRun,
+      bbox: null
+    });
+  }
+
+  return { keyboardTraps, visitedCount: visitedSelectors.size };
+}
+
 export async function capturePageSurface(browser, {
   id,
   labelKo,
@@ -688,7 +796,8 @@ export async function capturePageSurface(browser, {
   extraHeaders = {},
   cookies = [],
   storageState = null,
-  strictLaunchMeta = false
+  strictLaunchMeta = false,
+  checkKeyboard = false
 }) {
   const started = Date.now();
   const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
@@ -754,6 +863,7 @@ export async function capturePageSurface(browser, {
     launchMetaIssueCount: 0,
     missingAltCount: 0,
     missingFocusOutlineCount: 0,
+    keyboardTrapCount: 0,
     heavyAssetCount: 0,
     mixedContentCount: 0,
     clippedElements: [],
@@ -766,6 +876,7 @@ export async function capturePageSurface(browser, {
     launchMetaIssues: [],
     missingAltImages: [],
     missingFocusOutlines: [],
+    keyboardTraps: [],
     heavyAssets: [],
     mixedContentItems: []
   };
@@ -1536,6 +1647,7 @@ export async function capturePageSurface(browser, {
           launchMetaIssueCount: launchMetaIssues.length,
           missingAltCount: missingAltImages.length,
           missingFocusOutlineCount: missingFocusOutlines.length,
+          keyboardTrapCount: 0,
           heavyAssetCount: heavyAssets.length,
           mixedContentCount: mixedContentItems.length,
           clippedElements,
@@ -1548,9 +1660,16 @@ export async function capturePageSurface(browser, {
           launchMetaIssues,
           missingAltImages,
           missingFocusOutlines,
+          keyboardTraps: [],
           heavyAssets,
           mixedContentItems
         };
+      }
+
+      if (checkKeyboard) {
+        const kbAudit = await runKeyboardFocusAudit(page);
+        domAudit.keyboardTraps = kbAudit.keyboardTraps;
+        domAudit.keyboardTrapCount = kbAudit.keyboardTraps.length;
       }
 
       if (freezeAnimations || maskSelectors.length > 0) {
@@ -1667,7 +1786,8 @@ export async function captureVisualBaseline(rawUrl, {
   storageState = null,
   viewports = null,
   launcher = null,
-  browserPath = null
+  browserPath = null,
+  checkKeyboard = false
 } = {}) {
   const url = validateCheckUrl(rawUrl);
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
@@ -1712,7 +1832,8 @@ export async function captureVisualBaseline(rawUrl, {
         colorScheme: resolvedColorScheme,
         extraHeaders: resolvedExtraHeaders,
         cookies: resolvedCookies,
-        storageState: loadedStorageState
+        storageState: loadedStorageState,
+        checkKeyboard: Boolean(checkKeyboard)
       });
       surfaces.push({
         id: captured.id,
@@ -1888,6 +2009,16 @@ export function collectSurfaceIssues(after) {
       titleKo: `키보드 포커스 테두리 제거됨 ${missingFocusOutlines.length}개`,
       titleEn: `${missingFocusOutlines.length} control${missingFocusOutlines.length === 1 ? "" : "s"} with removed focus outline`,
       raw: `focus-outline: ${first.selector}${first.text ? ` ("${first.text}")` : ""} (${first.reason})`
+    });
+  }
+  const keyboardTraps = after.domAudit?.keyboardTraps ?? [];
+  if (keyboardTraps.length > 0) {
+    const first = keyboardTraps[0];
+    issues.push({
+      kind: "keyboard-trap",
+      titleKo: `키보드 포커스 트랩/도달 불가 ${keyboardTraps.length}건`,
+      titleEn: `${keyboardTraps.length} keyboard focus ${first.reason === "no-reachable-controls" ? "unreachability" : "trap"} issue${keyboardTraps.length === 1 ? "" : "s"}`,
+      raw: `keyboard-trap: ${first.selector}${first.text ? ` ("${first.text}")` : ""} (${first.reason})`
     });
   }
   const heavyAssets = after.domAudit?.heavyAssets ?? [];
@@ -2123,7 +2254,8 @@ export async function runVisualCompare({
   viewports = null,
   launcher = null,
   browserPath = null,
-  writeRepoEvidence = true
+  writeRepoEvidence = true,
+  checkKeyboard = false
 } = {}) {
   const validAfterUrl = validateCheckUrl(afterUrl);
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
@@ -2185,7 +2317,8 @@ export async function runVisualCompare({
           colorScheme: resolvedColorScheme,
           extraHeaders: resolvedExtraHeaders,
           cookies: resolvedCookies,
-          storageState: loadedStorageState
+          storageState: loadedStorageState,
+          checkKeyboard: Boolean(checkKeyboard)
         });
         beforeBytes = capB.pngBytes;
         beforeMeta = {
@@ -2222,7 +2355,8 @@ export async function runVisualCompare({
         colorScheme: resolvedColorScheme,
         extraHeaders: resolvedExtraHeaders,
         cookies: resolvedCookies,
-        storageState: loadedStorageState
+        storageState: loadedStorageState,
+        checkKeyboard: Boolean(checkKeyboard)
       });
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {

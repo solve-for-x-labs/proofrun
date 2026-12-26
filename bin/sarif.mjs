@@ -151,6 +151,13 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     shortDescription: "Focusable control suppresses outline without a replacement focus indicator.",
     help: "Restore focus-visible outline or ring styling for keyboard users."
   },
+  "keyboard-trap": {
+    id: "proofrun/keyboard-trap",
+    name: "KeyboardFocusTrap",
+    level: "error",
+    shortDescription: "Keyboard Tab navigation is trapped on a control or cannot reach interactive controls.",
+    help: "Remove keydown Tab prevention or negative tabindex blocking so keyboard users can Tab through controls."
+  },
   "heavy-asset": {
     id: "proofrun/heavy-asset",
     name: "HeavyAssetBloat",
