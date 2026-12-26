@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.5.1
+
+- **AI Fix Prompt Support for `proofrun-url-check` Manifests (`bin/fix-prompt.mjs`, `PR #186`)**: Compiles actionable bilingual AI fix prompts directly from single-URL `evidence.json` check runs.
+- **Automated Tokenless npm OIDC Trusted Publishing with Provenance (`.github/workflows/publish-npm.yml`, `PR #187`)**: Publishes new releases straight from GitHub Releases via OpenID Connect provenance attestation with zero long-lived secrets.
+
 ## 3.5.0
 
 - **Local Studio 6th Launch Tab (`Broken Links`) & Zero-Install Web Studio `proofrun-link-audit` Viewer (`bin/ui.mjs`, `docs/index.html`, `PR #184`)**:
