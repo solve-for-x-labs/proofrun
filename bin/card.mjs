@@ -33,6 +33,10 @@ const ISSUE_PENALTY = {
   "keyboard-trap": 10,
   "heavy-asset": 6,
   "launch-meta": 5,
+  "noindex-block": 10,
+  "missing-canonical": 5,
+  "heading-hierarchy": 5,
+  "missing-html-lang": 6,
   "template-title": 5
 };
 

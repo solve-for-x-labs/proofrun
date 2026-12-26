@@ -383,6 +383,58 @@ const RULES = [
     actionEn: "Set an absolute HTTPS `og:image` URL, a custom favicon, and a concise `<meta name=\"description\">`."
   },
   {
+    id: "noindex-block",
+    severity: "high",
+    match: /noindex-block/i,
+    titleKo: "검색 색인 차단(`noindex`) 메타 태그가 남아 있습니다",
+    titleEn: "Search engine indexing is blocked by `noindex`",
+    meaningKo: "`<meta name=\"robots\" content=\"...noindex...\">`가 설정되어 Google/Naver 검색 결과에서 페이지가 제외됩니다.",
+    meaningEn: "A `robots` or `googlebot` meta tag contains `noindex`, blocking search crawlers.",
+    impactKo: "배포 후에도 검색 유입이 전혀 발생하지 않습니다.",
+    impactEn: "The deployed site will be excluded from search engine results.",
+    actionKo: "프로덕션 배포 시 `noindex`를 제거하거나 `index, follow`로 변경하세요.",
+    actionEn: "Remove `noindex` from `<meta name=\"robots\">` for production releases."
+  },
+  {
+    id: "missing-canonical",
+    severity: "medium",
+    match: /missing-canonical/i,
+    titleKo: "표준 URL(`<link rel=\"canonical\">`) 태그가 누락되었습니다",
+    titleEn: "Missing `<link rel=\"canonical\">` tag",
+    meaningKo: "공개 페이지 `<head>`에 정규 URL을 지정하는 `canonical` 링크가 없습니다.",
+    meaningEn: "The public page `<head>` omits `<link rel=\"canonical\">`.",
+    impactKo: "UTM 파라미터나 도메인 변형에 의해 검색 엔진이 중복 페이지로 오인할 수 있습니다.",
+    impactEn: "Search engines may split ranking signals across duplicate URL variants.",
+    actionKo: "`<head>`에 `<link rel=\"canonical\" href=\"https://...\">`를 추가하세요.",
+    actionEn: "Add `<link rel=\"canonical\" href=\"https://...\">` inside `<head>`."
+  },
+  {
+    id: "heading-hierarchy",
+    severity: "medium",
+    match: /heading-hierarchy|skipped-heading-level|multiple-h1/i,
+    titleKo: "제목 태그(`<h1>`~`<h6>`) 계층 구조가 깨졌습니다",
+    titleEn: "Broken heading hierarchy (`<h1>`-`<h6>`)",
+    meaningKo: "화면에 표시되는 제목이 단계(`h1` → `h3`)를 건너뛰거나 `<h1>`이 2개 이상 존재합니다.",
+    meaningEn: "Visible headings skip hierarchy levels (e.g. `h1` to `h3`) or multiple visible `<h1>` tags exist.",
+    impactKo: "스크린 리더 목차 탐색과 검색 엔진의 문서 구조 파악을 방해합니다.",
+    impactEn: "Screen reader outline navigation and search engine document structure parsing degrade.",
+    actionKo: "페이지당 하나의 `<h1>`만 두고 `h1` → `h2` → `h3` 순서로 단계를 지키세요.",
+    actionEn: "Keep one visible `<h1>` and increment heading levels sequentially without skipping."
+  },
+  {
+    id: "missing-html-lang",
+    severity: "medium",
+    match: /missing-html-lang/i,
+    titleKo: "`<html lang>` 언어 속성이 누락되었습니다",
+    titleEn: "Missing `<html lang>` attribute",
+    meaningKo: "루트 `<html>` 요소에 `lang=\"ko\"` 또는 `lang=\"en\"` 속성이 비어 있거나 선언되지 않았습니다.",
+    meaningEn: "The root `<html>` element has no non-empty `lang` attribute.",
+    impactKo: "스크린 리더 음성 엔진이 잘못된 언어로 읽고 브라우저 자동 번역이 오작동합니다.",
+    impactEn: "Screen readers cannot pick the right pronunciation profile and WCAG 3.1.1 fails.",
+    actionKo: "`<html lang=\"ko\">` 또는 `<html lang=\"en\">`처럼 기본 언어 코드를 지정하세요.",
+    actionEn: "Set `<html lang=\"en\">` (or your page's primary ISO language code) on the root element."
+  },
+  {
     id: "missing-alt",
     severity: "medium",
     match: /missing-alt|missing alt attribute/i,
@@ -585,6 +637,13 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
       const detail = first
         ? `launch-meta: ${first.selector} (${first.reason})${first.value ? ` value="${first.value}"` : ""}`
         : `launch-meta: ${step.domAudit.launchMetaIssueCount} launch metadata issue(s) on ${step.label}`;
+      pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    if (step.domAudit?.seoStructureCount > 0) {
+      const first = step.domAudit.seoStructureIssues?.[0];
+      const detail = first
+        ? `${first.kind}: ${first.selector} (${first.reason})${first.value ? ` value="${first.value}"` : ""}`
+        : `noindex-block: ${step.domAudit.seoStructureCount} SEO/structure issue(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
     }
     if (step.domAudit?.missingAltCount > 0) {

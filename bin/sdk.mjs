@@ -144,6 +144,13 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.launchMetaIssueCount: must match launchMetaIssues.length`);
         }
       }
+      if (d.seoStructureIssues !== undefined) {
+        if (!Array.isArray(d.seoStructureIssues)) {
+          errors.push(`${prefix}.domAudit.seoStructureIssues: expected array`);
+        } else if (d.seoStructureCount !== undefined && d.seoStructureCount !== d.seoStructureIssues.length) {
+          errors.push(`${prefix}.domAudit.seoStructureCount: must match seoStructureIssues.length`);
+        }
+      }
       if (d.missingAltImages !== undefined) {
         if (!Array.isArray(d.missingAltImages)) {
           errors.push(`${prefix}.domAudit.missingAltImages: expected array`);

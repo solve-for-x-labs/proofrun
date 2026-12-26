@@ -279,6 +279,67 @@ export function classifyLaunchMeta({
   return issues;
 }
 
+export function classifySeoStructure({
+  pageUrl = "",
+  robotsContent = null,
+  hasCanonicalLink = false,
+  canonicalHref = null,
+  htmlLang = null,
+  visibleH1Count = null,
+  headingJump = null,
+  strict = false
+} = {}) {
+  const issues = [];
+  const checkMissing = Boolean(strict) || (Boolean(pageUrl) && !isLocalhostUrl(pageUrl));
+
+  const trimmedRobots = String(robotsContent ?? "").trim();
+  if (trimmedRobots && /\bnoindex\b/i.test(trimmedRobots)) {
+    issues.push({
+      kind: "noindex-block",
+      selector: 'meta[name="robots"]',
+      value: trimmedRobots.slice(0, 200),
+      reason: "noindex-block"
+    });
+  }
+
+  const trimmedCanonical = String(canonicalHref ?? "").trim();
+  if (checkMissing && (!hasCanonicalLink || !trimmedCanonical)) {
+    issues.push({
+      kind: "missing-canonical",
+      selector: 'link[rel="canonical"]',
+      value: trimmedCanonical,
+      reason: "missing-canonical"
+    });
+  }
+
+  if (checkMissing && htmlLang !== null && !String(htmlLang).trim()) {
+    issues.push({
+      kind: "missing-html-lang",
+      selector: "html",
+      value: "",
+      reason: "missing-html-lang"
+    });
+  }
+
+  if (headingJump && headingJump.from && headingJump.to) {
+    issues.push({
+      kind: "heading-hierarchy",
+      selector: headingJump.to,
+      value: `${headingJump.from} -> ${headingJump.to}`,
+      reason: "skipped-heading-level"
+    });
+  } else if (typeof visibleH1Count === "number" && visibleH1Count > 1) {
+    issues.push({
+      kind: "heading-hierarchy",
+      selector: "h1",
+      value: `${visibleH1Count} h1 elements`,
+      reason: "multiple-h1"
+    });
+  }
+
+  return issues;
+}
+
 export function computeClsFromEntries(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   let maxSession = 0;
@@ -861,6 +922,7 @@ export async function capturePageSurface(browser, {
     unlabeledControlCount: 0,
     deadLinkCount: 0,
     launchMetaIssueCount: 0,
+    seoStructureCount: 0,
     missingAltCount: 0,
     missingFocusOutlineCount: 0,
     keyboardTrapCount: 0,
@@ -874,6 +936,7 @@ export async function capturePageSurface(browser, {
     unlabeledControls: [],
     deadLinks: [],
     launchMetaIssues: [],
+    seoStructureIssues: [],
     missingAltImages: [],
     missingFocusOutlines: [],
     keyboardTraps: [],
@@ -1487,13 +1550,37 @@ export async function capturePageSurface(browser, {
         const ogMetaEl = document.querySelector('meta[property="og:image"]');
         const descMetaEl = document.querySelector('meta[name="description"]');
         const favLinkEl = document.querySelector('link[rel~="icon"], link[rel="shortcut icon"], link[rel*="icon"]');
+        const robotsMetaEl = document.querySelector('meta[name="robots"], meta[name="googlebot"]');
+        const canonicalEl = document.querySelector('link[rel="canonical"]');
+        let visibleH1Count = 0;
+        let prevHeadingLevel = 0;
+        let headingJump = null;
+        for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+          if (h.getAttribute("aria-hidden") === "true") continue;
+          const style = window.getComputedStyle(h);
+          if (style.display === "none" || style.visibility === "hidden") continue;
+          const r = h.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          const lvl = Number(h.tagName.slice(1));
+          if (lvl === 1) visibleH1Count += 1;
+          if (prevHeadingLevel > 0 && lvl - prevHeadingLevel > 1 && !headingJump) {
+            headingJump = { from: `h${prevHeadingLevel}`, to: `h${lvl}` };
+          }
+          prevHeadingLevel = lvl;
+        }
         const pageMeta = {
           hasOgImageMeta: Boolean(ogMetaEl),
           ogImage: ogMetaEl ? ogMetaEl.getAttribute("content") : null,
           hasDescriptionMeta: Boolean(descMetaEl),
           description: descMetaEl ? descMetaEl.getAttribute("content") : null,
           hasFaviconLink: Boolean(favLinkEl),
-          faviconHref: favLinkEl ? favLinkEl.getAttribute("href") : null
+          faviconHref: favLinkEl ? favLinkEl.getAttribute("href") : null,
+          robotsContent: robotsMetaEl ? robotsMetaEl.getAttribute("content") : null,
+          hasCanonicalLink: Boolean(canonicalEl),
+          canonicalHref: canonicalEl ? canonicalEl.getAttribute("href") : null,
+          htmlLang: document.documentElement ? (document.documentElement.getAttribute("lang") ?? "") : "",
+          visibleH1Count,
+          headingJump
         };
 
         let resourceEntries = [];
@@ -1629,6 +1716,9 @@ export async function capturePageSurface(browser, {
         const launchMetaIssues = domStats.pageMeta
           ? classifyLaunchMeta({ ...domStats.pageMeta, pageUrl: finalUrl, strict: Boolean(strictLaunchMeta) })
           : [];
+        const seoStructureIssues = domStats.pageMeta
+          ? classifySeoStructure({ ...domStats.pageMeta, pageUrl: finalUrl, strict: Boolean(strictLaunchMeta) })
+          : [];
         const resourceEntries = Array.isArray(domStats.resourceEntries) ? domStats.resourceEntries : [];
         const heavyAssets = classifyHeavyAssets(resourceEntries);
         const mixedContentItems = classifyMixedContent({
@@ -1645,6 +1735,7 @@ export async function capturePageSurface(browser, {
           unlabeledControlCount: unlabeledControls.length,
           deadLinkCount: deadLinks.length,
           launchMetaIssueCount: launchMetaIssues.length,
+          seoStructureCount: seoStructureIssues.length,
           missingAltCount: missingAltImages.length,
           missingFocusOutlineCount: missingFocusOutlines.length,
           keyboardTrapCount: 0,
@@ -1658,6 +1749,7 @@ export async function capturePageSurface(browser, {
           unlabeledControls,
           deadLinks,
           launchMetaIssues,
+          seoStructureIssues,
           missingAltImages,
           missingFocusOutlines,
           keyboardTraps: [],
@@ -1989,6 +2081,25 @@ export function collectSurfaceIssues(after) {
       titleKo: `배포 메타/공유 카드 설정 누락 ${launchMetaIssues.length}개`,
       titleEn: `${launchMetaIssues.length} launch metadata / social preview issue${launchMetaIssues.length === 1 ? "" : "s"}`,
       raw: `launch-meta: ${first.selector} (${first.reason})${first.value ? ` value="${first.value}"` : ""}`
+    });
+  }
+  const seoStructureIssues = after.domAudit?.seoStructureIssues ?? [];
+  const seenSeoKinds = new Set();
+  for (const item of seoStructureIssues) {
+    if (!item?.kind || seenSeoKinds.has(item.kind)) continue;
+    seenSeoKinds.add(item.kind);
+    const titles = {
+      "noindex-block": ["검색 색인 차단(noindex) 감지", "Search indexing blocked by robots noindex"],
+      "missing-canonical": ["Canonical URL 태그 누락", "Missing rel=\"canonical\" link tag"],
+      "heading-hierarchy": ["제목(H1~H6) 계층 구조 깨짐", "Broken heading hierarchy (H1-H6)"],
+      "missing-html-lang": ["<html lang> 속성 누락", "Missing <html lang> attribute"]
+    };
+    const [titleKo, titleEn] = titles[item.kind] ?? ["SEO/문서 구조 문제", "SEO / document structure issue"];
+    issues.push({
+      kind: item.kind,
+      titleKo,
+      titleEn,
+      raw: `${item.kind}: ${item.selector} (${item.reason})${item.value ? ` value="${item.value}"` : ""}`
     });
   }
   const missingAltImages = after.domAudit?.missingAltImages ?? [];

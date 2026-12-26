@@ -357,6 +357,15 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const seoStructureIssues = surface.domAudit?.seoStructureIssues ?? [];
+    for (const item of seoStructureIssues) {
+      lines.push(
+        isKo
+          ? `  - SEO/문서 구조 수정 (${item.kind}): \`${item.selector}\` (${item.reason}${item.value ? `, 현재값: "${item.value}"` : ""}). \`noindex\` 제거, \`<link rel="canonical">\`, \`<html lang>\`, 순차적 H1~H6 계층을 확인하세요.`
+          : `  - Fix SEO / document structure (${item.kind}): \`${item.selector}\` (${item.reason}${item.value ? `, value="${item.value}"` : ""}). Remove \`noindex\`, ensure \`<link rel="canonical">\`, set \`<html lang>\`, and keep sequential H1-H6 headings.`
+      );
+    }
+
     const missingAltImages = surface.domAudit?.missingAltImages ?? [];
     for (const item of missingAltImages) {
       lines.push(

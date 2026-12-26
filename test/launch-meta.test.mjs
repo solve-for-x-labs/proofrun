@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findSystemBrowser } from "../bin/cdp.mjs";
-import { classifyLaunchMeta, isLocalhostUrl, runVisualCompare } from "../bin/compare.mjs";
+import { classifyLaunchMeta, classifySeoStructure, isLocalhostUrl, runVisualCompare } from "../bin/compare.mjs";
 import { translateDiagnostic } from "../bin/explain.mjs";
 import { buildFixPrompt } from "../bin/fix-prompt.mjs";
 import { validateProofBundle } from "../bin/sdk.mjs";
@@ -222,6 +222,79 @@ test("live Chrome CDP detects launch-meta, missing-alt, and focus-outline while 
     assert.ok(surf.issues.some((i) => i.kind === "missing-alt"));
     assert.ok(surf.issues.some((i) => i.kind === "focus-outline"));
     assert.equal(validateProofBundle(broken.manifest).valid, true);
+  } finally {
+    server.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("classifySeoStructure and live Chrome CDP detect noindex-block, missing-canonical, heading-hierarchy, and missing-html-lang", async (t) => {
+  const pubIssues = classifySeoStructure({
+    pageUrl: "https://example.com/",
+    robotsContent: "noindex, nofollow",
+    hasCanonicalLink: false,
+    canonicalHref: null,
+    htmlLang: "",
+    visibleH1Count: 2,
+    headingJump: { from: "h1", to: "h3" }
+  });
+  assert.deepEqual(
+    pubIssues.map((i) => i.kind),
+    ["noindex-block", "missing-canonical", "missing-html-lang", "heading-hierarchy"]
+  );
+  assert.deepEqual(
+    classifySeoStructure({
+      pageUrl: "https://example.com/",
+      robotsContent: "index, follow",
+      hasCanonicalLink: true,
+      canonicalHref: "https://example.com/",
+      htmlLang: "en",
+      visibleH1Count: 1,
+      headingJump: null
+    }),
+    []
+  );
+
+  assert.equal(translateDiagnostic("noindex-block: meta[name=\"robots\"] (noindex, nofollow)").id, "noindex-block");
+  assert.equal(translateDiagnostic("missing-canonical: link[rel=\"canonical\"] (missing-canonical)").id, "missing-canonical");
+  assert.equal(translateDiagnostic("heading-hierarchy: h3 (h1 -> h3 skipped heading level)").id, "heading-hierarchy");
+  assert.equal(translateDiagnostic("missing-html-lang: html (missing-html-lang)").id, "missing-html-lang");
+
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    if (req.url === "/clean") {
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean SEO</title><link rel="canonical" href="https://example.com/"></head><body><h1>Main Title</h1><h2>Section</h2><p>Healthy structure.</p></body></html>`);
+      return;
+    }
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Broken SEO</title><meta name="robots" content="noindex, nofollow"></head><body><h1>Title 1</h1><h3>Skipped H2</h3><p>Blocked by noindex.</p></body></html>`);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-seo-audit-"));
+  try {
+    const cmp = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/clean`,
+      afterUrl: `http://127.0.0.1:${port}/broken`,
+      repo: repoDir,
+      outDir: join(repoDir, "out"),
+      mobile: false,
+      waitMs: 50,
+      lang: "en"
+    });
+    assert.equal(cmp.verdict, "FAIL");
+    const surf = cmp.manifest.surfaces[0];
+    assert.ok((surf.domAudit.seoStructureCount ?? 0) >= 2, JSON.stringify(surf.domAudit.seoStructureIssues));
+    assert.ok(surf.issues.some((i) => i.kind === "noindex-block"));
+    assert.ok(surf.issues.some((i) => i.kind === "heading-hierarchy"));
+    assert.equal(validateProofBundle(cmp.manifest).valid, true);
+    const fp = buildFixPrompt(cmp.manifest, { lang: "en", targetTool: "cursor" });
+    assert.match(fp.prompt, /noindex|heading/i);
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });
