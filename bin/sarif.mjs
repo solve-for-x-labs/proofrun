@@ -397,8 +397,41 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
     for (const surface of manifest.surfaces) {
       recordSurfaceIssues(surface, null, manifest.afterUrl ?? surface.after?.url);
     }
+  } else if (Array.isArray(manifest.steps)) {
+    for (const step of manifest.steps) {
+      const stepIssues = [];
+      if (step?.pixelCheck?.isBlank) {
+        stepIssues.push({ kind: "blank", titleEn: "Blank or single-color screen", raw: step.error || "blank" });
+      }
+      if (Number(step?.overflowPx ?? 0) > 0) {
+        stepIssues.push({ kind: "overflow", titleEn: `Horizontal overflow +${step.overflowPx}px`, raw: `overflowPx=${step.overflowPx}` });
+      }
+      if (Number(step?.brokenImages ?? 0) > 0) {
+        stepIssues.push({ kind: "broken-image", titleEn: `${step.brokenImages} broken image(s)`, raw: `brokenImages=${step.brokenImages}` });
+      }
+      if (Number(step?.keyboardTrapCount ?? 0) > 0) {
+        const firstTrap = step.keyboardTraps?.[0];
+        stepIssues.push({
+          kind: "keyboard-trap",
+          titleEn: `${step.keyboardTrapCount} keyboard focus trap(s)`,
+          raw: firstTrap ? `${firstTrap.selector} (${firstTrap.reason})` : `keyboardTrapCount=${step.keyboardTrapCount}`
+        });
+      }
+      if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) {
+        stepIssues.push({ kind: "network", titleEn: "Network / HTTP failure", raw: step.error || `httpStatus=${step.httpStatus ?? 0}` });
+      }
+      if (Number(step?.consoleCount ?? 0) > 0) {
+        stepIssues.push({ kind: "console", titleEn: `${step.consoleCount} console event(s)`, raw: `consoleCount=${step.consoleCount}` });
+      }
+      if (stepIssues.length === 0 && step?.status && step.status !== "PASSED") {
+        stepIssues.push({ kind: "step-error", titleEn: step.error || `Step ${step.id || ""} failed`, raw: step.error || step.status });
+      }
+      if (stepIssues.length > 0) {
+        recordSurfaceIssues({ id: step.id || "step", issues: stepIssues }, null, step.url ?? manifest.url);
+      }
+    }
   } else {
-    throw new Error("Manifest must contain `routes` (audit.json) or `surfaces` (compare.json).");
+    throw new Error("Manifest must contain `routes` (audit.json), `surfaces` (compare.json), or `steps` (evidence.json).");
   }
 
   return {
