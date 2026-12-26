@@ -10,6 +10,7 @@ const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR
   proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
   proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
   proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang ko|en] [--repo <dir>] [--dry-run] [--json]
+  proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]
   proofrun auth <url> [--out <file>] [--headless] [--wait-ms <n>] [--repo <dir>] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
@@ -81,6 +82,69 @@ async function resolveDefaultManifestPath(repo, candidates) {
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "flow") {
+    const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--brand", "--client", "--lang", "--color-scheme"]);
+    let flowFile = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        flowFile = argv[i];
+        break;
+      }
+    }
+    if (!flowFile) {
+      process.stderr.write("Usage: proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n");
+      process.exit(1);
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    const exportOnly = argv.includes("--export-only");
+    const exportPlaywrightPath = argv.includes("--export-playwright") ? option("--export-playwright", null) : null;
+    if (exportOnly) {
+      const flowRaw = JSON.parse(await readFile(resolve(flowFile), "utf8"));
+      const code = exportFlowToPlaywright(flowRaw);
+      if (exportPlaywrightPath) {
+        await writeFile(resolve(exportPlaywrightPath), code, "utf8");
+        process.stdout.write(`Playwright test written: ${resolve(exportPlaywrightPath)}\n`);
+      } else {
+        process.stdout.write(code);
+      }
+      return;
+    }
+    const res = await runFlowReplay(resolve(flowFile), {
+      baseUrl: argv.includes("--url") ? option("--url", null) : null,
+      repo,
+      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "flow"),
+      mobile: argv.includes("--no-mobile") ? false : (cfg.mobile ?? true),
+      viewports: argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null),
+      colorScheme: argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null),
+      storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
+      checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
+      probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
+      receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
+      brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
+      client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
+      lang: argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko"),
+      exportPlaywrightPath
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res.manifest, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `ProofRun flow ${res.verdict} (${res.healthScore}/100 ${res.grade}) — ${res.manifest.flowName}\n` +
+        `Report: ${res.reportPath}\nResult: ${res.resultPath}\nPlaywright: ${res.playwrightPath}\n` +
+        `${res.receiptPath ? `Receipt: ${res.receiptPath}\nSign-Off Cert: ${res.signoffHtmlPath}\n` : ""}`
+      );
+    }
+    if (res.verdict !== "PASS") process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "init") {
     const { initProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };

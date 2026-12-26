@@ -34,6 +34,7 @@ import { computeSlaSummary, renderMonitorHtml, renderMonitorMarkdown, runMonitor
 import { buildIssuePayload, createIssueFromManifest } from "./issue.mjs";
 import { captureStorageState } from "./auth.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
+import { exportFlowToPlaywright, isSensitiveFieldHints, renderFlowReportHtml, runFlowReplay, validateProofRunFlow } from "./flow.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -355,5 +356,10 @@ export {
   createIssueFromManifest,
   captureStorageState,
   detectSupabaseClientConfig,
-  runActiveSecurityProbes
+  runActiveSecurityProbes,
+  validateProofRunFlow,
+  exportFlowToPlaywright,
+  runFlowReplay,
+  renderFlowReportHtml,
+  isSensitiveFieldHints
 };

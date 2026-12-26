@@ -44,6 +44,7 @@
     "./mcp": "./bin/mcp.mjs",
     "./pixel": "./bin/png-pixel.mjs",
     "./security-probes": "./bin/security-probes.mjs",
+    "./flow": "./bin/flow.mjs",
     "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },
   "files": [
