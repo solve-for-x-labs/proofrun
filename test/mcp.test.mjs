@@ -258,6 +258,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       keyboardTrapCount: 0,
       heavyAssetCount: 0,
       mixedContentCount: 0,
+      leakedSecretCount: 0,
+      insecureFormCount: 0,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
@@ -271,7 +273,9 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       missingFocusOutlines: [],
       keyboardTraps: [],
       heavyAssets: [],
-      mixedContentItems: []
+      mixedContentItems: [],
+      leakedSecrets: [],
+      insecureForms: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {
