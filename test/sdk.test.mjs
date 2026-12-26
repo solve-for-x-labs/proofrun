@@ -252,3 +252,36 @@ test("SDK exports checkUrl, validateCheckUrl, runDoctor, and formatDoctorReport"
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("buildSignOffReceipt fails closed on proofrun-url-check FAILED status and resolves target/score for url-check and link-audit", async () => {
+  const { verifySignOffReceipt } = await import("../bin/sdk.mjs");
+
+  const failingCheckReceipt = buildSignOffReceipt({
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/checkout",
+    status: "FAILED",
+    steps: [
+      { id: "01-desktop", status: "FAILED", leakedSecretCount: 1 }
+    ]
+  });
+  assert.equal(failingCheckReceipt.verdict, "FAIL", "FAILED url-check must never sign as PASS");
+  assert.equal(failingCheckReceipt.status, "FAILED");
+  assert.equal(failingCheckReceipt.target, "https://vibe.example.com/checkout");
+  assert.equal(typeof failingCheckReceipt.healthScore, "number");
+  assert.ok(failingCheckReceipt.healthScore < 100);
+  assert.equal(verifySignOffReceipt(failingCheckReceipt).ok, true);
+
+  const linkReceipt = buildSignOffReceipt({
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    verdict: "FAIL",
+    healthScore: 70,
+    grade: "C",
+    branding: { brand: "Soluni", client: "Acme" }
+  });
+  assert.equal(linkReceipt.verdict, "FAIL");
+  assert.equal(linkReceipt.target, "https://agency.example.com/");
+  assert.equal(linkReceipt.healthScore, 70);
+  assert.equal(linkReceipt.grade, "C");
+  assert.equal(verifySignOffReceipt(linkReceipt).ok, true);
+});

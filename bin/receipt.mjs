@@ -1,16 +1,20 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { extractCardMetrics } from "./card.mjs";
 
 /**
  * Build a tamper-evident SHA-256 PBP v1 Sign-Off Receipt from an audit or compare payload.
  */
 export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
-  const verdict = payload?.verdict || "PASS";
+  const isUrlCheck = payload?.kind === "proofrun-url-check" || (Array.isArray(payload?.steps) && !Array.isArray(payload?.routes) && !Array.isArray(payload?.surfaces));
+  const cardMetrics = isUrlCheck ? extractCardMetrics(payload) : null;
+  const rawStatus = payload?.status ? String(payload.status).toUpperCase() : null;
+  const verdict = payload?.verdict || cardMetrics?.verdict || (rawStatus ? (rawStatus === "PASSED" ? "PASS" : "FAIL") : "PASS");
   const resolvedScore = typeof payload?.healthScore === "number"
     ? payload.healthScore
-    : (typeof payload?.averageScore === "number" ? payload.averageScore : null);
+    : (typeof payload?.averageScore === "number" ? payload.averageScore : (cardMetrics ? cardMetrics.healthScore : null));
   const resolvedGrade = typeof payload?.grade === "string"
     ? payload.grade
-    : (typeof payload?.overallGrade === "string" ? payload.overallGrade : null);
+    : (typeof payload?.overallGrade === "string" ? payload.overallGrade : (cardMetrics ? cardMetrics.grade : null));
   const resolvedBranding = payload?.branding || (payload?.brand ? { brand: payload.brand } : null);
   const core = {
     schemaVersion: "1.0",
@@ -19,7 +23,7 @@ export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
     verdict,
     status: verdict === "PASS" ? "PASSED" : "FAILED",
     runId: payload?.runId || null,
-    target: payload?.afterUrl || payload?.afterOrigin || payload?.title || null,
+    target: payload?.afterUrl || payload?.afterOrigin || payload?.entryUrl || payload?.entryOrigin || payload?.url || payload?.title || null,
     ...(resolvedScore !== null ? { healthScore: resolvedScore } : {}),
     ...(resolvedGrade !== null ? { grade: resolvedGrade } : {}),
     ...(resolvedBranding ? { branding: resolvedBranding } : {}),
