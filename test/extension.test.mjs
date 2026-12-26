@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBrowserLauncher } from "../bin/cdp.mjs";
 import { decodePng } from "../bin/png-pixel.mjs";
 import { verifySignOffReceipt } from "../bin/receipt.mjs";
+import { buildExtensionZip } from "../scripts/build-extension.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const EXT_DIR = join(ROOT, "extension");
@@ -288,5 +290,40 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
   } finally {
     await browser.close();
     await new Promise((r) => server.close(r));
+  }
+});
+
+test("buildExtensionZip creates a valid CWS PKZIP archive and CHROMEWEBSTORE.md + docs/privacy.html stay synced", async () => {
+  const outDir = await mkdtemp(join(tmpdir(), "proofrun-cws-zip-"));
+  try {
+    const built = await buildExtensionZip({ extensionDir: EXT_DIR, outDir });
+    assert.equal(built.filename, "proofrun-extension-v3.0.0.zip");
+    assert.ok(built.fileCount >= 10);
+    assert.ok(built.files.includes("manifest.json"));
+    assert.ok(built.files.includes("background/service-worker.js"));
+    assert.ok(built.files.includes("content/audit-overlay.js"));
+    assert.ok(built.files.includes("sidepanel/sidepanel.html"));
+    assert.ok(built.files.includes("icons/icon-128.png"));
+    assert.equal(built.files.some((f) => f.includes("CHROMEWEBSTORE.md") || f.includes(".git") || f.endsWith(".map")), false);
+
+    // Verify valid PKZIP local file header (PK\x03\x04) and EOCD signature (PK\x05\x06)
+    const zipBytes = await readFile(built.zipPath);
+    assert.equal(zipBytes.readUInt32LE(0), 0x04034b50);
+    assert.equal(zipBytes.readUInt32LE(zipBytes.length - 22), 0x06054b50);
+
+    // Verify CHROMEWEBSTORE.md matches manifest name/version and live privacy policy URL
+    const manifest = JSON.parse(await readFile(join(EXT_DIR, "manifest.json"), "utf8"));
+    const cwsMd = await readFile(join(ROOT, "CHROMEWEBSTORE.md"), "utf8");
+    assert.ok(cwsMd.includes(manifest.name));
+    assert.ok(cwsMd.includes(manifest.version));
+    assert.ok(cwsMd.includes("https://solve-for-x-labs.github.io/proofrun/privacy.html"));
+
+    // Verify docs/privacy.html exists with canonical & zero-telemetry disclosure
+    const privacyHtml = await readFile(join(ROOT, "docs", "privacy.html"), "utf8");
+    assert.ok(privacyHtml.includes('<html lang="en">'));
+    assert.ok(privacyHtml.includes('rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/privacy.html"'));
+    assert.ok(privacyHtml.includes("Zero Data Collection"));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
   }
 });

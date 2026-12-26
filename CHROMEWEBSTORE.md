@@ -1,0 +1,134 @@
+# Chrome Web Store Listing — ProofRun — 1-Click QA & Vibe Security
+
+> Last Updated: 2026-12-26
+
+## Store Listing
+
+**Extension Name** [REQUIRED]
+ProofRun — 1-Click QA & Vibe Security
+
+**Short Description** [REQUIRED]
+1-click visual, WCAG, SEO & Supabase security QA for any live page with numbered defect pins and copy-paste AI fix prompts.
+
+**Detailed Description** [REQUIRED]
+Catch broken layouts, unreadable text, missing accessibility labels, leaked keys, and open database tables on any live webpage in one click — then copy a ready-to-paste fix prompt for Lovable, v0, Cursor, or Claude Code.
+
+Key Features
+1-Click Live Page Audit: Click the toolbar icon on any webpage — including Lovable previews, v0 deployments, Bolt apps, localhost builds, or logged-in dashboards — to score page health from 0 to 100.
+Numbered On-Page Defect Pins: Pinpoints every visual, accessibility, and broken-link defect directly on the live page without disturbing your site design. Click any finding in the side panel to scroll directly to that element and highlight it.
+Copy-Paste AI Fix Prompts: Generates clear, specific fix instructions tailored to Lovable, v0, Cursor, or Claude Code so you can paste the exact fix instead of guessing how to describe UI bugs.
+Opt-In Read-Only Security Checks: Automatically detects accidentally exposed live API keys or insecure login forms, and offers an explicit one-click, read-only security probe for unprotected Supabase tables (including the exact SQL fix), exposed .env files, exposed .git metadata, and public production source maps.
+Shareable QA Cards & Client Sign-Off Receipts: Export a 1200x630 QA summary card image, a tamper-evident SHA-256 verification receipt, or a print-ready PDF QA certificate with optional custom agency and client branding.
+Bilingual & Theme-Ready: Switch instantly between English and Korean and between System, Light, and Dark themes.
+
+How to Use
+1. Open any webpage you want to check before publishing or handing off to a client.
+2. Click the ProofRun icon in your browser toolbar to open the side panel and highlight numbered defects on the page.
+3. Filter by Security, Visual, WCAG, or SEO, click any finding to jump right to it, or run the optional read-only Security Probe when Supabase is detected.
+4. Choose your AI builder and click Copy AI Fix Prompt, or download a QA Card image and Sign-Off Certificate for your team.
+
+Privacy & Minimal Permissions
+ProofRun runs completely on your device with zero tracking, zero analytics, and zero external servers. It only inspects a page when you click the toolbar icon, and only asks for single-site access if you explicitly choose to re-audit or run a read-only security probe on that site.
+
+Support & Feedback
+Report issues or request features at https://github.com/solve-for-x-labs/proofrun/issues
+
+**Category** [REQUIRED]
+Developer Tools
+
+**Single Purpose** [REQUIRED]
+Audits the active webpage for layout, accessibility, SEO, and security misconfigurations and compiles a copy-paste fix prompt with numbered defect pins.
+
+**Primary Language** [REQUIRED]
+English
+
+## Graphics & Assets
+
+| Asset | Dimensions | Status | Filename |
+|-------|-----------|--------|----------|
+| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `extension/icons/icon-128.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | `docs/assets/audit-scorecard.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/annotated-defects.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/studio-slider.png` |
+| Screenshot 4 | 1280×800 | ✅ Ready | `docs/assets/diff-regions.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | |
+| Marquee Promo Tile | 1400×560 | ⬜ Not created | |
+
+### Screenshot Notes
+- Screenshot 1: Side panel open next to a live app showing the 0–100 Health Ring, numbered `#1–#N` defect pins on the page, and categorized findings.
+- Screenshot 2: Annotated defect pins highlighting occluded CTA, low contrast text, and broken `$NaN` copy with the 1-click AI Fix Prompt ready to copy.
+- Screenshot 3: Supabase RLS warning banner and read-only security probe result with copy-paste SQL fix.
+- Screenshot 4: Exported 1200×630 Shareable QA Card and printable SHA-256 Sign-Off Certificate.
+
+## Permissions Justification
+
+| Permission | Type | Justification |
+|------------|------|---------------|
+| `activeTab` | permissions | Grants temporary, one-time access strictly to the current active tab when the user clicks the ProofRun toolbar icon so the extension can audit layout, accessibility, SEO, and visible defects on that page without requesting broad access to all websites. |
+| `scripting` | permissions | Injects the on-demand page audit and numbered defect pin overlay into the active tab only after the user clicks the toolbar icon or triggers a re-audit. |
+| `sidePanel` | permissions | Displays the persistent ProofRun QA workspace alongside the audited webpage so users can filter findings, highlight numbered pins, and copy AI fix prompts without losing context. |
+| `storage` | permissions | Saves the current tab's latest audit summary in ephemeral session memory and stores user preferences (language, color theme, preferred AI tool, and optional white-label brand/client text) strictly on-device. |
+| `http://*/*`, `https://*/*` | optional_host_permissions | Not requested at install time. Requested dynamically for a single specific origin only when the user explicitly clicks "Re-Audit" or "Run Read-Only Security Probe" inside the side panel so ProofRun can re-inspect that origin or perform opt-in read-only checks for exposed `.env`, `.git/HEAD`, source maps, or unprotected Supabase tables. |
+
+## Privacy & Data Use
+
+### Data Collection
+
+**Does the extension collect user data?** No
+
+| Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
+|-----------|-----------|------------------------|---------|---------------------------|
+| Personally identifiable info | No | No | N/A | No |
+| Health info | No | No | N/A | No |
+| Financial info | No | No | N/A | No |
+| Authentication info | No | No | N/A | No |
+| Personal communications | No | No | N/A | No |
+| Location | No | No | N/A | No |
+| Web history | No | No | N/A | No |
+| User activity | No | No | N/A | No |
+| Website content | No | No | Audited locally in-memory on-device only when user clicks the icon; never transmitted to ProofRun or third parties. | No |
+
+### Data Use Certification
+- [x] Data is NOT sold to third parties
+- [x] Data is NOT used for purposes unrelated to the extension's core functionality
+- [x] Data is NOT used for creditworthiness or lending purposes
+
+## Privacy Policy
+
+**Privacy Policy URL** [REQUIRED]
+https://solve-for-x-labs.github.io/proofrun/privacy.html
+
+## Distribution
+
+**Visibility**: Public
+**Regions**: All regions
+
+## Developer Info
+
+**Publisher Name** [REQUIRED]
+Solve for X Labs
+
+**Contact Email** [REQUIRED]
+dlwlgnsrhy@gmail.com
+
+**Support URL / Email** [RECOMMENDED]
+https://github.com/solve-for-x-labs/proofrun/issues
+
+**Homepage URL** [RECOMMENDED]
+https://solve-for-x-labs.github.io/proofrun/
+
+## Version History
+
+| Version | Date | Changes | Status |
+|---------|------|---------|--------|
+| 3.0.0 | 2026-12-26 | Initial Manifest V3 release: 1-click Side Panel QA, numbered on-page defect pins, Lovable/v0/Cursor/Claude AI fix prompts, opt-in read-only Supabase RLS & security probes, 1200×630 QA Card PNG export, SHA-256 Sign-Off Receipt & printable PDF certificate, optional white-label settings. | Draft |
+
+## Review Notes
+
+### Known Issues / Limitations
+- Chrome internal pages (`chrome://`, `chrome-extension://`, Chrome Web Store pages) cannot be inspected per Chrome security policy; the side panel displays a clear explanation rather than failing silently.
+- Active security probes are strictly opt-in, issue read-only `GET` requests only, check at most 3 Supabase tables with `limit=1`, and never store table row values, `.env` file contents, or raw API keys.
+- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.0.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
+
+### Rejection History
+None.

@@ -108,3 +108,6 @@ Every run produces self-contained evidence you can drop into Slack, Notion, emai
 | **Keyboard Tab Audit (`--check-keyboard`)** | Live Chrome CDP `Tab` traversal catches WCAG 2.1.2 keyboard focus traps & unreachable buttons (also available as a 1-click toggle in Local Studio) |
 | **Pre-Launch SEO & Structure** | Zero-overhead detection of `noindex` blocks, missing `canonical`, missing `<html lang>`, and broken H1-H6 heading hierarchies |
 | **Zero-SaaS CI Auto-Baseline** | Automatically compares PRs against the latest `main` baseline via GitHub Releases (`--baseline-tag`, `auto-baseline: "true"`) |
+| **Client Secret & Insecure Form Guards** | Always-on fail-closed detector flags leaked Stripe/AWS/GitHub/OpenAI/Anthropic/Slack/Supabase `service_role` keys (masked) and plaintext `http://` forms on HTTPS pages |
+| **Opt-In Vibe-Coding Security Probes (`--probe-security`)** | Strictly read-only `GET` probes check open Supabase tables without RLS (emitting copy-paste `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` SQL), exposed `/.env`, `/.git/HEAD`, and production `*.js.map` source maps with 0 PII persisted |
+| **Chrome Extension (MV3) Side Panel & `#1–#N` Pins** | 1-click live tab QA on Lovable, v0, Bolt, `localhost`, or authenticated apps with numbered on-page pins, 1200×630 QA Card PNGs, and SHA-256 Sign-Off Certificates — 100% local, zero telemetry |

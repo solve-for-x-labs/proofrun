@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Privacy Policy — ProofRun Chrome Extension &amp; Studio</title>
+  <meta name="description" content="ProofRun Chrome Extension and Web Studio privacy policy: 100% local on-device QA auditing with zero telemetry, zero tracking, and zero external data collection.">
+  <link rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/privacy.html">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23047857'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f8fafc, #0b1120);
+      --surface: light-dark(#ffffff, #111827);
+      --line: light-dark(#e2e8f0, #283548);
+      --ink: light-dark(#0f172a, #f8fafc);
+      --muted: light-dark(#475569, #94a3b8);
+      --accent: light-dark(#047857, #34d399);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 32px;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+    h2 { margin: 24px 0 8px; font-size: 18px; }
+    p, li { color: var(--ink); }
+    .meta { color: var(--muted); font-size: 13.5px; margin: 0; }
+    a { color: var(--accent); font-weight: 600; }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Privacy Policy for ProofRun</h1>
+      <p class="meta">Last updated: December 26, 2026 · Applies to the ProofRun Chrome Extension and ProofRun Web Studio</p>
+    </header>
+
+    <h2>1. Zero Data Collection</h2>
+    <p>ProofRun does <strong>not</strong> collect, store, sell, or transmit any personal data, browsing history, website content, credentials, or analytics to ProofRun servers or any third party. ProofRun has no backend server and no third-party tracking SDKs.</p>
+
+    <h2>2. Local On-Device Processing</h2>
+    <ul>
+      <li><strong>Page Audits:</strong> Layout, accessibility, SEO, and exposed-secret checks execute entirely inside your browser on the active tab only when you explicitly click the ProofRun toolbar icon.</li>
+      <li><strong>Fail-Closed Masking:</strong> Any detected secret key is masked immediately in memory (showing only short prefix/suffix hints) and raw secrets are never written to exported reports, receipts, or prompts.</li>
+      <li><strong>Local Preferences:</strong> Your chosen language, color theme, preferred AI tool, and optional white-label brand/client text are saved strictly on your local device. Nothing is synced to external servers.</li>
+    </ul>
+
+    <h2>3. Opt-In Read-Only Security Probes</h2>
+    <p>Active security checks (checking whether a site exposes <code>/.env</code>, <code>/.git/HEAD</code>, production <code>*.js.map</code> source maps, or unprotected Supabase tables) are <strong>off by default</strong>. They run only when you explicitly click the Security Probe button and approve single-origin browser permission for that site. Probes issue strictly read-only <code>GET</code> requests, inspect at most 3 tables with <code>limit=1</code>, never modify remote state, and never store or export table row values or environment file contents.</p>
+
+    <h2>4. Third-Party Services &amp; Data Sharing</h2>
+    <p>ProofRun does not use any third-party analytics, advertising, or telemetry services and does not share data with any third party.</p>
+
+    <h2>5. Data Retention &amp; Deletion</h2>
+    <p>Current-tab audit summaries are kept only in temporary browser session memory and clear automatically when your browser closes. You can reset local preferences at any time inside the extension's Settings dialog or by uninstalling the extension.</p>
+
+    <h2>6. Contact</h2>
+    <p>Questions about this privacy policy can be submitted at <a href="https://github.com/solve-for-x-labs/proofrun/issues">github.com/solve-for-x-labs/proofrun/issues</a> or via email at <a href="mailto:dlwlgnsrhy@gmail.com">dlwlgnsrhy@gmail.com</a>.</p>
+
+    <footer>
+      <a href="https://solve-for-x-labs.github.io/proofrun/">← Back to ProofRun Studio</a>
+      <a href="https://github.com/solve-for-x-labs/proofrun">MIT Open Source Repository</a>
+    </footer>
+  </main>
+</body>
+</html>
