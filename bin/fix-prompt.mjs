@@ -199,6 +199,70 @@ function buildMonitorFixPrompt(manifest, { isKo, toolId, toolMeta }) {
   };
 }
 
+function normalizeUrlCheckManifest(manifest) {
+  const steps = Array.isArray(manifest?.steps) ? manifest.steps : [];
+  const targetUrl = manifest?.url ?? steps[0]?.url ?? null;
+  const surfaces = steps.map((step, idx) => {
+    const issues = [];
+    if (step?.pixelCheck?.isBlank) {
+      issues.push({ kind: "blank", titleKo: "빈 화면(흰 화면/단색) 감지", titleEn: "Blank or single-color screen detected", raw: step.error || "blank" });
+    }
+    const leakedSecretCount = Number(step?.domAudit?.leakedSecretCount ?? step?.leakedSecretCount ?? 0);
+    const leakedSecrets = step?.domAudit?.leakedSecrets ?? step?.leakedSecrets ?? [];
+    if (leakedSecretCount > 0) {
+      issues.push({ kind: "leaked-secret", titleKo: `클라이언트 노출 시크릿 ${leakedSecretCount}건`, titleEn: `${leakedSecretCount} leaked client secret(s)` });
+    }
+    const insecureFormCount = Number(step?.domAudit?.insecureFormCount ?? step?.insecureFormCount ?? 0);
+    const insecureForms = step?.domAudit?.insecureForms ?? step?.insecureForms ?? [];
+    if (insecureFormCount > 0) {
+      issues.push({ kind: "insecure-form", titleKo: `비보안 HTTP 폼 ${insecureFormCount}건`, titleEn: `${insecureFormCount} insecure HTTP form action(s)` });
+    }
+    if (Number(step?.overflowPx ?? 0) > 0) {
+      issues.push({ kind: "overflow", titleKo: `가로 스크롤 오버플로 (+${step.overflowPx}px)`, titleEn: `Horizontal overflow (+${step.overflowPx}px)` });
+    }
+    if (Number(step?.brokenImages ?? 0) > 0) {
+      issues.push({ kind: "broken-image", titleKo: `깨진 이미지 ${step.brokenImages}건`, titleEn: `${step.brokenImages} broken image(s)` });
+    }
+    const keyboardTrapCount = Number(step?.domAudit?.keyboardTrapCount ?? step?.keyboardTrapCount ?? 0);
+    const keyboardTraps = step?.domAudit?.keyboardTraps ?? step?.keyboardTraps ?? [];
+    if (keyboardTrapCount > 0) {
+      issues.push({ kind: "keyboard-trap", titleKo: `키보드 Tab 포커스 트랩 ${keyboardTrapCount}건`, titleEn: `${keyboardTrapCount} keyboard focus trap(s)` });
+    }
+    if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) {
+      issues.push({ kind: "network", titleKo: "네트워크/HTTP 오류", titleEn: "Network / HTTP failure", raw: step.error || `httpStatus=${step.httpStatus ?? 0}` });
+    }
+    if (Number(step?.consoleCount ?? 0) > 0) {
+      issues.push({ kind: "console", titleKo: `브라우저 콘솔 오류 ${step.consoleCount}건`, titleEn: `${step.consoleCount} browser console event(s)` });
+    }
+    if (issues.length === 0 && step?.status && step.status !== "PASSED") {
+      issues.push({ kind: "step-error", titleKo: step.error || `단계 ${step.id || idx + 1} 실패`, titleEn: step.error || `Step ${step.id || idx + 1} failed` });
+    }
+    return {
+      id: step?.id || `step-${idx + 1}`,
+      labelKo: step?.label || step?.id || `단계 ${idx + 1}`,
+      labelEn: step?.label || step?.id || `Step ${idx + 1}`,
+      ok: step?.status === "PASSED" && issues.length === 0,
+      viewport: step?.viewport ?? null,
+      domAudit: {
+        leakedSecretCount,
+        leakedSecrets,
+        insecureFormCount,
+        insecureForms,
+        keyboardTrapCount,
+        keyboardTraps
+      },
+      issues
+    };
+  });
+  return {
+    ...manifest,
+    afterUrl: targetUrl,
+    afterLabel: targetUrl,
+    verdict: manifest?.verdict ?? (manifest?.status === "PASSED" ? "PASS" : (manifest?.status ? "FAIL" : undefined)),
+    surfaces
+  };
+}
+
 export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
@@ -209,20 +273,23 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   if (manifest?.kind === "proofrun-monitor-ledger") {
     return buildMonitorFixPrompt(manifest, { isKo, toolId, toolMeta });
   }
-  const normalizedManifest = !Array.isArray(manifest?.surfaces) && Array.isArray(manifest?.routes)
-    ? {
-        ...manifest,
-        afterUrl: manifest.afterUrl ?? manifest.afterOrigin,
-        afterLabel: manifest.afterLabel ?? manifest.afterOrigin,
-        surfaces: manifest.routes.flatMap((r) =>
-          (r.surfaces ?? []).map((s) => ({
-            ...s,
-            labelKo: `${r.route} · ${s.labelKo || s.id}`,
-            labelEn: `${r.route} · ${s.labelEn || s.id}`
-          }))
-        )
-      }
-    : manifest;
+  const isUrlCheck = manifest?.kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.surfaces) && !Array.isArray(manifest?.routes));
+  const normalizedManifest = isUrlCheck
+    ? normalizeUrlCheckManifest(manifest)
+    : (!Array.isArray(manifest?.surfaces) && Array.isArray(manifest?.routes)
+        ? {
+            ...manifest,
+            afterUrl: manifest.afterUrl ?? manifest.afterOrigin,
+            afterLabel: manifest.afterLabel ?? manifest.afterOrigin,
+            surfaces: manifest.routes.flatMap((r) =>
+              (r.surfaces ?? []).map((s) => ({
+                ...s,
+                labelKo: `${r.route} · ${s.labelKo || s.id}`,
+                labelEn: `${r.route} · ${s.labelEn || s.id}`
+              }))
+            )
+          }
+        : manifest);
   const surfaces = Array.isArray(normalizedManifest?.surfaces) ? normalizedManifest.surfaces : [];
 
   const failingSurfaces = surfaces.filter((s) => !s.ok || (Array.isArray(s.issues) && s.issues.length > 0));
@@ -247,7 +314,7 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   const lines = [
     toolGuidanceLine(toolId, isKo),
     "",
-    `${isKo ? "대상 화면" : "Target"}: ${manifest?.afterLabel || manifest?.afterUrl || manifest?.flowName || manifest?.startUrl || "-"}`
+    `${isKo ? "대상 화면" : "Target"}: ${normalizedManifest?.afterLabel || normalizedManifest?.afterUrl || manifest?.afterLabel || manifest?.afterUrl || manifest?.flowName || manifest?.startUrl || "-"}`
   ];
   if (manifest?.beforeLabel) {
     lines.push(`${isKo ? "비교 기준" : "Baseline"}: ${manifest.beforeLabel}`);

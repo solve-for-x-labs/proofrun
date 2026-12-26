@@ -246,3 +246,60 @@ test("buildFixPrompt compiles targeted fix prompt for proofrun-monitor-ledger ma
   assert.equal(passCompiled.hasIssues, false);
   assert.equal(passCompiled.issueCount, 0);
 });
+
+test("buildFixPrompt compiles targeted AI Fix Prompt for failing proofrun-url-check (evidence.json) manifests", () => {
+  const failingCheck = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/checkout",
+    status: "FAILED",
+    steps: [
+      {
+        id: "01-desktop",
+        label: "Desktop",
+        status: "FAILED",
+        url: "https://vibe.example.com/checkout",
+        viewport: { width: 1440, height: 900 },
+        overflowPx: 0,
+        brokenImages: 0,
+        leakedSecretCount: 1,
+        leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]", masked: "sk_live_...5678" }],
+        insecureFormCount: 1,
+        insecureForms: [{ selector: "form#pay", action: "http://pay.example.com/submit", hasSensitiveField: true }]
+      },
+      {
+        id: "02-mobile",
+        label: "Mobile",
+        status: "FAILED",
+        url: "https://vibe.example.com/checkout",
+        viewport: { width: 390, height: 844 },
+        overflowPx: 28,
+        brokenImages: 1,
+        keyboardTrapCount: 1,
+        keyboardTraps: [{ selector: "button#trap", reason: "focus-stuck" }]
+      }
+    ]
+  };
+  const compiled = buildFixPrompt(failingCheck, { lang: "en", targetTool: "lovable" });
+  assert.equal(compiled.verdict, "FAIL");
+  assert.equal(compiled.hasIssues, true);
+  assert.ok(compiled.issueCount >= 4, `expected issueCount >= 4, got ${compiled.issueCount}`);
+  assert.match(compiled.prompt, /Lovable/);
+  assert.match(compiled.prompt, /Stripe Live Secret Key/);
+  assert.match(compiled.prompt, /form#pay/);
+  assert.match(compiled.prompt, /button#trap/);
+  assert.match(compiled.prompt, /28px/);
+
+  const passingCheck = {
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/",
+    status: "PASSED",
+    steps: [
+      { id: "01-desktop", label: "Desktop", status: "PASSED", url: "https://vibe.example.com/", overflowPx: 0, brokenImages: 0 }
+    ]
+  };
+  const passCompiled = buildFixPrompt(passingCheck, { lang: "ko", targetTool: "cursor" });
+  assert.equal(passCompiled.verdict, "PASS");
+  assert.equal(passCompiled.hasIssues, false);
+  assert.equal(passCompiled.issueCount, 0);
+  assert.match(passCompiled.prompt, /vibe\.example\.com/);
+});
