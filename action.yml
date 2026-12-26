@@ -125,6 +125,10 @@ inputs:
     description: "Ignore 1px anti-aliasing font/border subpixel fringes using YIQ perceptual filtering."
     required: false
     default: "false"
+  check-keyboard:
+    description: "Run live Chrome CDP Tab keyboard focus-order and focus-trap audit (WCAG 2.1.2)."
+    required: false
+    default: "false"
   mask:
     description: "Optional newline-separated CSS selectors to mask with solid boxes before capture."
     required: false
@@ -279,6 +283,7 @@ runs:
         INPUT_MAX_DIFF: ${{ inputs.max-diff }}
         INPUT_FREEZE_ANIMATIONS: ${{ inputs.freeze-animations }}
         INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
+        INPUT_CHECK_KEYBOARD: ${{ inputs.check-keyboard }}
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
         INPUT_STEPS: ${{ inputs.steps }}
@@ -403,6 +408,9 @@ runs:
         fi
         if [[ "${INPUT_IGNORE_AA:-false}" == "true" ]]; then
           cmd_args+=(--ignore-aa)
+        fi
+        if [[ "${INPUT_CHECK_KEYBOARD:-false}" == "true" ]]; then
+          cmd_args+=(--check-keyboard)
         fi
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
           cmd_args+=(--color-scheme "$INPUT_COLOR_SCHEME")

@@ -79,4 +79,4 @@ npx --yes @solve-for-x-labs/proofrun audit https://staging.your-client-app.com -
    ```bash
    npx --yes @solve-for-x-labs/proofrun monitor https://your-client-app.com --retries 2 --notify-on change --webhook https://hooks.slack.com/services/...
    ```
-4. For GitHub-hosted client repos, drop [examples/ci/site-audit-pr.yml](../examples/ci/site-audit-pr.yml) into `.github/workflows/` so every pull request automatically posts annotated defect PNGs and enforces `min-score: 85`+.
+4. For GitHub-hosted client repos, drop [examples/ci/site-audit-pr.yml](../examples/ci/site-audit-pr.yml) into `.github/workflows/` so every pull request automatically posts annotated defect PNGs, enforces `min-score: 85`+ and `max-score-drop: 5` via zero-SaaS `auto-baseline: "true"` (`proofrun-baseline` release tag), and runs `--check-keyboard` + pre-launch SEO/structure checks (`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`).
