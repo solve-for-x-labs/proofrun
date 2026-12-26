@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { collectDefectAnnotations, renderAnnotatedDefectPng } from "./annotate.mjs";
-import { resolveBrowserLauncher } from "./cdp.mjs";
+import { normalizeThrottlePreset, resolveBrowserLauncher } from "./cdp.mjs";
 import { validateCheckUrl } from "./check.mjs";
 import { renderCompareHtml } from "./compare-html.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
@@ -1041,9 +1041,11 @@ export async function capturePageSurface(browser, {
   probeSecurity = false,
   strictSecurityProbes = false,
   securityProbeCache = null,
+  throttle = null,
   fetchImpl = globalThis.fetch
 }) {
   const started = Date.now();
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
   const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
   const contextOptions = {
     viewport,
@@ -1064,6 +1066,9 @@ export async function capturePageSurface(browser, {
 
   if (colorScheme && typeof page.emulateMedia === "function") {
     await page.emulateMedia({ colorScheme });
+  }
+  if (resolvedThrottle !== "none" && typeof page.setNetworkThrottle === "function") {
+    await page.setNetworkThrottle(resolvedThrottle);
   }
 
   const consoleErrors = [];
@@ -2900,11 +2905,13 @@ export async function runVisualCompare({
   checkKeyboard = false,
   probeSecurity = false,
   strictSecurityProbes = false,
+  throttle = null,
   fetchImpl = globalThis.fetch
 } = {}) {
   const validAfterUrl = validateCheckUrl(afterUrl);
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
   const resolvedMaskSelectors = normalizeMaskSelectors(maskSelectors);
   const resolvedClickSelectors = normalizeClickSelectors(clickSelectors);
   const resolvedFlowSteps = normalizeFlowSteps(flowSteps);
@@ -2964,7 +2971,8 @@ export async function runVisualCompare({
           extraHeaders: resolvedExtraHeaders,
           cookies: resolvedCookies,
           storageState: loadedStorageState,
-          checkKeyboard: Boolean(checkKeyboard)
+          checkKeyboard: Boolean(checkKeyboard),
+          throttle: resolvedThrottle
         });
         beforeBytes = capB.pngBytes;
         beforeMeta = {
@@ -3006,6 +3014,7 @@ export async function runVisualCompare({
         probeSecurity: Boolean(probeSecurity),
         strictSecurityProbes: Boolean(strictSecurityProbes),
         securityProbeCache,
+        throttle: resolvedThrottle,
         fetchImpl
       });
 

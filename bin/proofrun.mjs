@@ -86,7 +86,7 @@ async function main(argv) {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--brand", "--client", "--lang", "--color-scheme"]);
+    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--throttle", "--brand", "--client", "--lang", "--color-scheme"]);
     let flowFile = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -130,6 +130,7 @@ async function main(argv) {
       baselineFlow: argv.includes("--baseline-flow") ? option("--baseline-flow", null) : null,
       maxDiffRatio: argv.includes("--max-diff-ratio") ? Number(option("--max-diff-ratio", "0.01")) : (cfg.maxDiffRatio ?? 0.01),
       ignoreAntialiasing: argv.includes("--ignore-antialiasing") ? true : Boolean(cfg.ignoreAntialiasing),
+      throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
@@ -171,10 +172,16 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard");
     const probeSecurity = argv.includes("--probe-security");
     const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
+    const throttle = argv.includes("--throttle") ? option("--throttle", null) : null;
+    const ci = argv.includes("--ci");
+    const ciPath = argv.includes("--ci-path") ? option("--ci-path", null) : null;
+    const ciMode = argv.includes("--ci-mode") ? option("--ci-mode", "audit") : "audit";
+    const flowFile = argv.includes("--flow-file") ? option("--flow-file", null) : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, throttle, ci, ciPath, ciMode, flowFile, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
+      (created.workflowPath ? `GitHub Actions workflow written: ${created.workflowPath}\n` : "") +
       `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
     );
     return;
@@ -486,6 +493,7 @@ async function main(argv) {
     const cookies = collectAll("--cookie");
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
+    const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
     const compareOptions = {
       beforeUrl,
       afterUrl,
@@ -507,7 +515,8 @@ async function main(argv) {
       extraHeaders,
       cookies,
       storageState,
-      colorScheme
+      colorScheme,
+      throttle
     };
     if (argv.includes("--watch")) {
       const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");
@@ -629,6 +638,7 @@ async function main(argv) {
     const cookies = collectAll("--cookie");
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null);
+    const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
     const themes = argv.includes("--themes") ? option("--themes", null) : (cfg.themes ?? null);
     const explore = argv.includes("--explore") ? true : (cfg.explore ?? false);
     const maxExploreStates = argv.includes("--max-explore") ? Number(option("--max-explore", 4)) : (cfg.maxExploreStates ?? 4);
@@ -671,7 +681,8 @@ async function main(argv) {
       extraHeaders,
       cookies,
       storageState,
-      colorScheme
+      colorScheme,
+      throttle
     };
     if (argv.includes("--watch")) {
       const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");

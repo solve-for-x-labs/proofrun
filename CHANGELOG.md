@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.0
+
+- **Zero-Dependency Native Chrome CDP Network Throttling Presets (`--throttle 4g|fast-3g|slow-3g|offline`, `bin/cdp.mjs`)**:
+  - Emulates real cellular latency and bandwidth directly via Chrome DevTools Protocol `Network.emulateNetworkConditions` across `proofrun compare`, `proofrun audit`, `proofrun flow`, `proofrun.config.json`, Local Studio (`#throttleSelect`), MCP tools (`proofrun_compare`, `proofrun_audit`, `proofrun_flow`), and GitHub Action (`throttle` input) — catching mobile Core Web Vitals (`LCP`/`TTFB`) bottlenecks before launch.
+- **1-Click GitHub Actions CI Workflow Generator (`proofrun init --ci`, `generateCiWorkflowYaml`)**:
+  - `npx @solve-for-x-labs/proofrun init --ci` auto-detects project frameworks (Next.js, Vite, Astro, Nuxt, SvelteKit, CRA), scaffolds `proofrun.config.json`, and writes a ready-to-commit `.github/workflows/proofrun.yml` pinned to `solve-for-x-labs/proofrun@v3` with PR comments, SARIF Code Scanning, keyboard/security probes, and optional network throttling.
+
 ## 3.2.0
 
 - **Core Web Vitals (`LCP`, `TTFB`, `lcp-lazy-loaded`) & WCAG 1.3.1 / 1.3.5 Auditing (`bin/compare.mjs`, `extension/`, `PR #176`, `#177`)**:

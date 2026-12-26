@@ -236,6 +236,47 @@ function launchChromeProcess(executablePath, userDataDir, opts = 20_000) {
   });
 }
 
+export const NETWORK_THROTTLE_PRESETS = Object.freeze({
+  none: null,
+  "4g": Object.freeze({
+    offline: false,
+    latency: 40,
+    downloadThroughput: 1_125_000,
+    uploadThroughput: 375_000,
+    connectionType: "cellular4g"
+  }),
+  "fast-3g": Object.freeze({
+    offline: false,
+    latency: 150,
+    downloadThroughput: 204_800,
+    uploadThroughput: 96_000,
+    connectionType: "cellular3g"
+  }),
+  "slow-3g": Object.freeze({
+    offline: false,
+    latency: 400,
+    downloadThroughput: 51_200,
+    uploadThroughput: 25_600,
+    connectionType: "cellular3g"
+  }),
+  offline: Object.freeze({
+    offline: true,
+    latency: 0,
+    downloadThroughput: 0,
+    uploadThroughput: 0,
+    connectionType: "none"
+  })
+});
+
+export function normalizeThrottlePreset(input) {
+  if (input === null || input === undefined || input === "" || input === false) return "none";
+  const key = String(input).trim().toLowerCase().replace(/\s+/g, "-");
+  if (!Object.prototype.hasOwnProperty.call(NETWORK_THROTTLE_PRESETS, key)) {
+    throw new Error(`Invalid network throttle preset "${input}". Expected one of: none, 4g, fast-3g, slow-3g, offline.`);
+  }
+  return key;
+}
+
 function createCdpPage(client, sessionId, viewport) {
   const listeners = { console: [], pageerror: [], requestfailed: [], response: [] };
   const inFlight = new Set();
@@ -457,6 +498,21 @@ function createCdpPage(client, sessionId, viewport) {
         }, sessionId);
       }
     },
+    async setNetworkThrottle(preset) {
+      const normalized = normalizeThrottlePreset(preset);
+      const spec = NETWORK_THROTTLE_PRESETS[normalized];
+      if (!spec) {
+        await client.send("Network.emulateNetworkConditions", {
+          offline: false,
+          latency: 0,
+          downloadThroughput: -1,
+          uploadThroughput: -1
+        }, sessionId);
+        return "none";
+      }
+      await client.send("Network.emulateNetworkConditions", { ...spec }, sessionId);
+      return normalized;
+    },
     video() {
       return null;
     },
@@ -485,7 +541,7 @@ export function createCdpLauncher({ executablePath }) {
       }
 
       return {
-        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null, extraHTTPHeaders = null } = {}) {
+        async newContext({ viewport = { width: 1280, height: 800 }, colorScheme = null, extraHTTPHeaders = null, networkThrottle = null } = {}) {
           const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
           const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
           const setupCalls = [
@@ -512,6 +568,12 @@ export function createCdpLauncher({ executablePath }) {
             await client.send("Network.setExtraHTTPHeaders", { headers: extraHTTPHeaders }, sessionId);
           }
           const page = createCdpPage(client, sessionId, viewport);
+          if (networkThrottle) {
+            const preset = normalizeThrottlePreset(networkThrottle);
+            if (preset !== "none") {
+              await page.setNetworkThrottle(preset);
+            }
+          }
           return {
             async setExtraHTTPHeaders(headers) {
               if (headers && typeof headers === "object" && Object.keys(headers).length > 0) {

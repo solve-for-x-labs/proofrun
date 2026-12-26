@@ -19,7 +19,8 @@ import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } f
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "./card.mjs";
 import { buildPrCommentMarkdown, captureVisualBaseline, normalizeViewportSurfaces, runVisualCompare } from "./compare.mjs";
-import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
+import { NETWORK_THROTTLE_PRESETS, normalizeThrottlePreset } from "./cdp.mjs";
+import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, generateCiWorkflowYaml, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
 import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFixPrompt } from "./watch.mjs";
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
@@ -285,6 +286,9 @@ export function validateProofBundle(bundle) {
 export {
   DEFAULT_CONFIG_FILENAME,
   detectProjectDefaults,
+  generateCiWorkflowYaml,
+  NETWORK_THROTTLE_PRESETS,
+  normalizeThrottlePreset,
   initProofRunConfig,
   loadProofRunConfig,
   validateProofRunConfig,

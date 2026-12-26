@@ -160,6 +160,7 @@ export const MCP_TOOLS = Object.freeze([
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
         probeSecurity: { type: "boolean", description: "Run opt-in read-only Vibe-Coding security probes: Supabase RLS open tables, /.env, /.git/HEAD, and production *.js.map (default false)" },
+        throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
       }
     }
@@ -205,6 +206,7 @@ export const MCP_TOOLS = Object.freeze([
         ignoreAntialiasing: { type: "boolean", description: "Ignore 1px subpixel anti-aliased edge smoothing (default false)" },
         checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
         probeSecurity: { type: "boolean", description: "Run opt-in read-only Vibe-Coding security probes: Supabase RLS open tables, /.env, /.git/HEAD, and production *.js.map (default false)" },
+        throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
         baselineTag: { type: "string", description: "Optional GitHub Release tag (e.g. 'proofrun-baseline') for zero-SaaS baseline audit lookup" },
         colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
       }
@@ -376,6 +378,7 @@ export const MCP_TOOLS = Object.freeze([
         baselineFlow: { type: "string", description: "Baseline flow output directory for pixel visual regression diff on checkpoints" },
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Max allowed visual diff ratio per checkpoint (default 0.01)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore sub-pixel anti-aliasing differences when diffing against baselineFlow" },
+        throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP" },
         receipt: { type: "boolean" },
         brand: { type: "string" },
         client: { type: "string" },
@@ -581,6 +584,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(config.probeSecurity),
+      throttle: args.throttle ?? config.throttle ?? null,
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
@@ -646,6 +650,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(config.probeSecurity),
+      throttle: args.throttle ?? config.throttle ?? null,
       maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
@@ -916,6 +921,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       baselineFlow: args.baselineFlow ?? null,
       maxDiffRatio: args.maxDiffRatio !== undefined ? Number(args.maxDiffRatio) : 0.01,
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
+      throttle: args.throttle ?? null,
       receipt: Boolean(args.receipt),
       brand: args.brand ?? null,
       client: args.client ?? null,
