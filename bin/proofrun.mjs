@@ -478,7 +478,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--max-score-drop", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     let cliSitemap = null;
     for (let i = 1; i < argv.length; i += 1) {
@@ -520,6 +520,10 @@ async function main(argv) {
     const baselineAudit = argv.includes("--baseline-audit")
       ? resolve(option("--baseline-audit", ""))
       : (cfg.baselineAudit ? resolve(repo, cfg.baselineAudit) : null);
+    const baselineTag = argv.includes("--baseline-tag")
+      ? option("--baseline-tag", "proofrun-baseline")
+      : (cfg.baselineTag ?? null);
+    const publishBaseline = argv.includes("--publish-baseline") ? true : Boolean(cfg.publishBaseline);
     const maxScoreDrop = argv.includes("--max-score-drop")
       ? Number(option("--max-score-drop", 0))
       : (cfg.maxScoreDrop ?? null);
@@ -560,6 +564,8 @@ async function main(argv) {
       maxRoutes,
       minScore,
       baselineAudit,
+      baselineTag,
+      publishBaseline,
       maxScoreDrop,
       retries,
       sarif,
@@ -619,7 +625,7 @@ async function main(argv) {
       ? ` (${result.manifest.scoreComparison.overallDelta >= 0 ? "+" : ""}${result.manifest.scoreComparison.overallDelta} vs ${result.manifest.scoreComparison.baselineScore})`
       : "";
     const recoveryNote = result.flakyRecovered ? ` [recovered on attempt ${result.attempts}]` : "";
-    process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}${deltaNote}): ${result.manifest.routes.length} routes${recoveryNote}\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n${result.sarifPath ? `SARIF: ${result.sarifPath}\n` : ""}${result.receiptPath ? `Receipt: ${result.receiptPath}\n` : ""}${result.signoffHtmlPath ? `Sign-Off Cert: ${result.signoffHtmlPath}\n` : ""}`);
+    process.stdout.write(`ProofRun audit ${result.verdict} (${result.healthScore}/100 ${result.grade}${deltaNote}): ${result.manifest.routes.length} routes${recoveryNote}\nScorecard: ${result.scorecardPath}\nBundle: ${result.auditPath}\n${result.sarifPath ? `SARIF: ${result.sarifPath}\n` : ""}${result.receiptPath ? `Receipt: ${result.receiptPath}\n` : ""}${result.signoffHtmlPath ? `Sign-Off Cert: ${result.signoffHtmlPath}\n` : ""}${result.baselinePublished ? `Baseline Published: ${result.baselinePublished.tag}\n` : ""}`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;
   }

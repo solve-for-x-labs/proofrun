@@ -65,6 +65,14 @@ inputs:
     description: "Optional baseline audit.json path to enforce regression delta gate in audit mode."
     required: false
     default: ""
+  auto-baseline:
+    description: "Automatically download main-branch baseline audit from GitHub Release tag and publish passing baseline on push to main."
+    required: false
+    default: "false"
+  baseline-tag:
+    description: "GitHub Release tag used by auto-baseline to store/fetch audit-baseline.json."
+    required: false
+    default: "proofrun-baseline"
   max-score-drop:
     description: "Optional max allowed Health Score drop vs baseline-audit (0-100)."
     required: false
@@ -257,6 +265,8 @@ runs:
         INPUT_BRAND: ${{ inputs.brand }}
         INPUT_CLIENT: ${{ inputs.client }}
         INPUT_BASELINE_AUDIT: ${{ inputs.baseline-audit }}
+        INPUT_AUTO_BASELINE: ${{ inputs.auto-baseline }}
+        INPUT_BASELINE_TAG: ${{ inputs.baseline-tag }}
         INPUT_MAX_SCORE_DROP: ${{ inputs.max-score-drop }}
         INPUT_EXPLORE: ${{ inputs.explore }}
         INPUT_MAX_EXPLORE: ${{ inputs.max-explore }}
@@ -353,6 +363,11 @@ runs:
           fi
           if [[ -n "${INPUT_BASELINE_AUDIT:-}" ]]; then
             cmd_args+=(--baseline-audit "$INPUT_BASELINE_AUDIT")
+          elif [[ "${INPUT_AUTO_BASELINE:-false}" == "true" ]]; then
+            cmd_args+=(--baseline-tag "${INPUT_BASELINE_TAG:-proofrun-baseline}")
+          fi
+          if [[ "$mode" == "audit" && "${INPUT_AUTO_BASELINE:-false}" == "true" && "${GITHUB_EVENT_NAME:-}" == "push" && ( "${GITHUB_REF_NAME:-}" == "main" || "${GITHUB_REF:-}" == "refs/heads/main" ) ]]; then
+            cmd_args+=(--publish-baseline)
           fi
           if [[ -n "${INPUT_MAX_SCORE_DROP:-}" ]]; then
             cmd_args+=(--max-score-drop "$INPUT_MAX_SCORE_DROP")

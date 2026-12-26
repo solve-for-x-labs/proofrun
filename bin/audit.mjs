@@ -507,6 +507,95 @@ export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null }
   return lines.join("\n");
 }
 
+const RELEASE_TAG_RE = /^[a-zA-Z0-9._-]+$/;
+
+function validateReleaseTag(tag, label = "baseline tag") {
+  const cleanTag = String(tag ?? "").trim();
+  if (!cleanTag || !RELEASE_TAG_RE.test(cleanTag)) {
+    throw new Error(`Invalid ${label}: ${String(tag)}`);
+  }
+  return cleanTag;
+}
+
+export async function downloadBaselineAuditFromRelease({
+  repo = process.cwd(),
+  tag = "proofrun-baseline",
+  assetName = "audit-baseline.json",
+  outPath = null,
+  runGh = null
+} = {}) {
+  const cleanTag = validateReleaseTag(tag, "baseline tag");
+  const absRepo = resolve(repo);
+  const ghExec = runGh ?? ((args) => exec("gh", args, { cwd: absRepo, timeout: 30_000 }));
+  const stageDir = await mkdtemp(join(tmpdir(), "proofrun-baseline-dl-"));
+  try {
+    try {
+      await ghExec(["release", "download", cleanTag, "--pattern", assetName, "--dir", stageDir, "--clobber"]);
+    } catch {
+      return { found: false, tag: cleanTag, manifest: null, baselinePath: null };
+    }
+    const downloadedPath = join(stageDir, assetName);
+    const raw = await readFile(downloadedPath, "utf8");
+    const manifest = JSON.parse(raw);
+    if (!manifest || manifest.kind !== "proofrun-site-audit") {
+      return { found: false, tag: cleanTag, manifest: null, baselinePath: null };
+    }
+    let savedPath = null;
+    if (outPath) {
+      await mkdir(dirname(outPath), { recursive: true });
+      await writeFile(outPath, raw, "utf8");
+      savedPath = outPath;
+    }
+    return { found: true, tag: cleanTag, manifest, baselinePath: savedPath };
+  } catch {
+    return { found: false, tag: cleanTag, manifest: null, baselinePath: null };
+  } finally {
+    await rm(stageDir, { recursive: true, force: true });
+  }
+}
+
+export async function publishBaselineAuditToRelease({
+  manifest,
+  auditPath = null,
+  repo = process.cwd(),
+  tag = "proofrun-baseline",
+  assetName = "audit-baseline.json",
+  runGh = null
+} = {}) {
+  if (!manifest || manifest.kind !== "proofrun-site-audit") {
+    throw new Error("Invalid site audit manifest for baseline publish.");
+  }
+  const cleanTag = validateReleaseTag(tag, "baseline tag");
+  const absRepo = resolve(repo);
+  const ghExec = runGh ?? ((args) => exec("gh", args, { cwd: absRepo, timeout: 30_000 }));
+  const stageDir = await mkdtemp(join(tmpdir(), "proofrun-baseline-up-"));
+  try {
+    const stagedPath = join(stageDir, assetName);
+    if (auditPath) {
+      await copyFile(resolve(auditPath), stagedPath);
+    } else {
+      await writeFile(stagedPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    }
+    try {
+      await ghExec(["release", "view", cleanTag]);
+    } catch {
+      await ghExec([
+        "release",
+        "create",
+        cleanTag,
+        "--title",
+        "ProofRun Baseline",
+        "--notes",
+        "Main-branch site audit baseline bundle published by ProofRun for zero-SaaS PR regression checks."
+      ]);
+    }
+    await ghExec(["release", "upload", cleanTag, stagedPath, "--clobber"]);
+    return { tag: cleanTag, assetName, uploaded: true, healthScore: manifest.healthScore };
+  } finally {
+    await rm(stageDir, { recursive: true, force: true });
+  }
+}
+
 export async function uploadAuditPrVisualAssets({
   manifest,
   auditPath = null,
@@ -1514,6 +1603,22 @@ export async function runSiteAudit(options = {}) {
   const notifyOn = options.notifyOn ?? "fail";
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const lang = options.lang ?? "ko";
+  const repo = options.repo ?? process.cwd();
+  const baselineTag = options.baselineTag ?? null;
+  const publishBaseline = Boolean(options.publishBaseline);
+  const runGh = options.runGh ?? null;
+
+  let resolvedBaselineAudit = options.baselineAudit ?? null;
+  if (!resolvedBaselineAudit && baselineTag) {
+    const dl = await downloadBaselineAuditFromRelease({
+      repo,
+      tag: baselineTag,
+      runGh
+    });
+    if (dl.found) {
+      resolvedBaselineAudit = dl.manifest;
+    }
+  }
 
   let result = null;
   let lastError = null;
@@ -1523,6 +1628,7 @@ export async function runSiteAudit(options = {}) {
     try {
       result = await runSiteAuditAttempt({
         ...options,
+        baselineAudit: resolvedBaselineAudit,
         webhookUrl: null,
         notifyOn: "never"
       });
@@ -1547,6 +1653,17 @@ export async function runSiteAudit(options = {}) {
     await writeFile(result.auditPath, json(result.manifest), "utf8");
   }
 
+  let baselinePublished = null;
+  if (publishBaseline && result.verdict === "PASS") {
+    baselinePublished = await publishBaselineAuditToRelease({
+      manifest: result.manifest,
+      auditPath: result.auditPath,
+      repo,
+      tag: baselineTag || "proofrun-baseline",
+      runGh
+    });
+  }
+
   let notification = null;
   if (webhookUrl) {
     try {
@@ -1565,6 +1682,7 @@ export async function runSiteAudit(options = {}) {
     ...result,
     attempts,
     flakyRecovered,
+    ...(baselinePublished ? { baselinePublished } : {}),
     ...(notification ? { notification } : {})
   };
 }
