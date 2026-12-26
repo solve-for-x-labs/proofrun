@@ -1754,14 +1754,43 @@ export async function capturePageSurface(browser, {
         const clientSecretInputs = [];
         try {
           let scIdx = 0;
+          const sameOriginScripts = [];
+          const seenScriptUrls = new Set();
           for (const scriptEl of document.querySelectorAll("script")) {
-            if (scriptEl.src) continue;
+            if (scriptEl.src) {
+              try {
+                const parsed = new URL(scriptEl.src, window.location.href);
+                if (parsed.origin === window.location.origin && !seenScriptUrls.has(parsed.href)) {
+                  seenScriptUrls.add(parsed.href);
+                  sameOriginScripts.push({ href: parsed.href, path: parsed.pathname || "/script.js" });
+                }
+              } catch {}
+              continue;
+            }
             const txt = String(scriptEl.textContent || "");
             if (!txt.trim()) continue;
             const label = scriptEl.id ? `script#${scriptEl.id}` : `inline-script[${scIdx}]`;
             scIdx += 1;
             clientSecretInputs.push({ source: label, text: txt.slice(0, 65536) });
             if (clientSecretInputs.length >= 24) break;
+          }
+          for (const ext of sameOriginScripts.slice(0, 8)) {
+            try {
+              const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+              const timer = ctrl ? setTimeout(() => ctrl.abort(), 400) : null;
+              const res = await fetch(ext.href, {
+                credentials: "same-origin",
+                cache: "force-cache",
+                ...(ctrl ? { signal: ctrl.signal } : {})
+              });
+              if (timer) clearTimeout(timer);
+              if (res && res.ok) {
+                const bundleText = await res.text();
+                if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(bundleText)) {
+                  clientSecretInputs.push({ source: `script:${ext.path}`, text: bundleText.slice(0, 524288) });
+                }
+              }
+            } catch {}
           }
           for (const metaEl of document.querySelectorAll("meta[content]")) {
             const c = String(metaEl.getAttribute("content") || "");

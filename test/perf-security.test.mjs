@@ -260,22 +260,32 @@ test("live Chrome CDP runSiteAudit flags client leaked secrets with fail-closed 
   }
 
   const synthStripeLive = ["sk", "live", "8mN3qW9rY2vX7kL4pJ6hT5cV9zB"].join("_");
+  const synthStripePub = ["pk", "live", "8mN3qW9rY2vX7kL4pJ6hT5cV9zB"].join("_");
   const synthServiceRoleJwt = makeSyntheticJwt({ iss: "supabase", role: "service_role", iat: 1700000100 });
+  const synthAnonJwt = makeSyntheticJwt({ iss: "supabase", role: "anon", iat: 1700000100 });
   const leakyHtml = `<!doctype html>
   <html lang="en">
   <head><meta charset="utf-8"><title>Checkout Preview</title><meta name="description" content="Demo checkout"><link rel="canonical" href="https://shop.example.com/"></head>
   <body>
     <main><h1>Checkout</h1><p>Pay safely.</p></main>
-    <script>
-      window.__APP_CONFIG__ = {
-        stripeKey: "${synthStripeLive}",
-        supabaseKey: "${synthServiceRoleJwt}"
-      };
-    </script>
+    <script src="/assets/public-config.js"></script>
+    <script src="/assets/app-bundle.js"></script>
   </body>
   </html>`;
+  const publicBundleJs = `window.__PUBLIC__ = { pk: "${synthStripePub}", anon: "${synthAnonJwt}" };`;
+  const leakyBundleJs = `window.__APP_CONFIG__ = { stripeKey: "${synthStripeLive}", supabaseKey: "${synthServiceRoleJwt}" };`;
 
   const server = createServer((req, res) => {
+    if (req.url === "/assets/public-config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(publicBundleJs);
+      return;
+    }
+    if (req.url === "/assets/app-bundle.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(leakyBundleJs);
+      return;
+    }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(leakyHtml);
   });
@@ -296,6 +306,8 @@ test("live Chrome CDP runSiteAudit flags client leaked secrets with fail-closed 
     assert.equal(audit.verdict, "FAIL");
     const surf = audit.manifest.routes[0].surfaces[0];
     assert.equal(surf.domAudit.leakedSecretCount, 2);
+    assert.equal(surf.domAudit.leakedSecrets[0].source, "script:/assets/app-bundle.js");
+    assert.ok(surf.domAudit.leakedSecrets.every((s) => s.source === "script:/assets/app-bundle.js"), "safe public-config.js must have zero findings");
     assert.ok(surf.issues.some((i) => i.kind === "leaked-secret"));
     assert.equal(validateProofBundle(audit.manifest).valid, true);
 
