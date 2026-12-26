@@ -162,10 +162,57 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
       capturedDate
     };
   }
-  const isAudit = m.kind === "proofrun-site-audit" || Array.isArray(m.routes);
+  const isUrlCheck = m.kind === "proofrun-url-check" || (Array.isArray(m.steps) && !Array.isArray(m.routes) && !Array.isArray(m.surfaces));
+  const isAudit = !isUrlCheck && (m.kind === "proofrun-site-audit" || Array.isArray(m.routes));
+  const urlCheckSurfaces = isUrlCheck
+    ? (Array.isArray(m.steps) ? m.steps : []).map((step, idx) => {
+        const issues = [];
+        if (step?.pixelCheck?.isBlank) {
+          issues.push({ kind: "blank", titleKo: "빈 화면(흰 화면/단색)", titleEn: "Blank or single-color screen" });
+        }
+        const leakedSecretCount = Number(step?.domAudit?.leakedSecretCount ?? step?.leakedSecretCount ?? 0);
+        if (leakedSecretCount > 0) {
+          const first = (step?.domAudit?.leakedSecrets ?? step?.leakedSecrets)?.[0];
+          issues.push({
+            kind: "leaked-secret",
+            titleKo: first ? `클라이언트 노출 시크릿 (${first.provider})` : `클라이언트 노출 시크릿 ${leakedSecretCount}건`,
+            titleEn: first ? `Exposed client secret (${first.provider})` : `${leakedSecretCount} exposed client secret(s)`
+          });
+        }
+        const insecureFormCount = Number(step?.domAudit?.insecureFormCount ?? step?.insecureFormCount ?? 0);
+        if (insecureFormCount > 0) {
+          const first = (step?.domAudit?.insecureForms ?? step?.insecureForms)?.[0];
+          issues.push({
+            kind: "insecure-form",
+            titleKo: first ? `비보안 HTTP 폼 (${first.selector})` : `비보안 HTTP 폼 ${insecureFormCount}건`,
+            titleEn: first ? `Insecure HTTP form (${first.selector})` : `${insecureFormCount} insecure HTTP form(s)`
+          });
+        }
+        if (Number(step?.overflowPx ?? 0) > 0) {
+          issues.push({ kind: "overflow", titleKo: `가로 넘침 +${step.overflowPx}px`, titleEn: `Horizontal overflow +${step.overflowPx}px` });
+        }
+        if (Number(step?.brokenImages ?? 0) > 0) {
+          issues.push({ kind: "broken-image", titleKo: `깨진 이미지 ${step.brokenImages}건`, titleEn: `${step.brokenImages} broken image(s)` });
+        }
+        const kbTrapCount = Number(step?.domAudit?.keyboardTrapCount ?? step?.keyboardTrapCount ?? 0);
+        if (kbTrapCount > 0) {
+          issues.push({ kind: "keyboard-trap", titleKo: `키보드 포커스 트랩 ${kbTrapCount}건`, titleEn: `${kbTrapCount} keyboard focus trap(s)` });
+        }
+        if (Number(step?.httpStatus ?? 0) >= 400 || Number(step?.networkFailureCount ?? 0) > 0) {
+          issues.push({ kind: "network", titleKo: "네트워크/HTTP 오류", titleEn: "Network / HTTP failure" });
+        }
+        if (Number(step?.consoleCount ?? 0) > 0) {
+          issues.push({ kind: "console", titleKo: `콘솔 오류 ${step.consoleCount}건`, titleEn: `${step.consoleCount} console event(s)` });
+        }
+        if (issues.length === 0 && step?.status && step.status !== "PASSED") {
+          issues.push({ kind: "step-error", titleKo: step.error || `${step.id || `단계 ${idx + 1}`} 실패`, titleEn: step.error || `Step ${step.id || idx + 1} failed` });
+        }
+        return { id: step?.id || `step-${idx + 1}`, issues };
+      })
+    : null;
   const routes = isAudit && Array.isArray(m.routes)
     ? m.routes
-    : [{ route: "/", surfaces: Array.isArray(m.surfaces) ? m.surfaces : [] }];
+    : [{ route: "/", surfaces: urlCheckSurfaces ?? (Array.isArray(m.surfaces) ? m.surfaces : []) }];
 
   const counts = { blocker: 0, major: 0, minor: 0 };
   const topIssues = [];
@@ -201,13 +248,16 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
   const grade = typeof m.grade === "string" && m.grade
     ? m.grade
     : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
-  const verdict = String(m.verdict ?? (healthScore === 100 && counts.blocker + counts.major + counts.minor === 0 ? "PASS" : "FAIL")).toUpperCase();
-  const target = String(m.afterOrigin || m.afterUrl || m.afterLabel || m.flowName || m.startUrl || "Local UI Verification");
+  const fallbackVerdict = m.status
+    ? (String(m.status).toUpperCase() === "PASSED" && counts.blocker + counts.major + counts.minor === 0 ? "PASS" : "FAIL")
+    : (healthScore === 100 && counts.blocker + counts.major + counts.minor === 0 ? "PASS" : "FAIL");
+  const verdict = String(m.verdict ?? fallbackVerdict).toUpperCase();
+  const target = String(m.afterOrigin || m.afterUrl || m.afterLabel || m.url || m.steps?.[0]?.url || m.flowName || m.startUrl || "Local UI Verification");
   const gitSha = m.fingerprint?.gitHead ? String(m.fingerprint.gitHead).slice(0, 8) : null;
   const capturedDate = m.capturedAt ? String(m.capturedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
 
   return {
-    kind: m.kind === "proofrun-flow-result" ? "proofrun-flow-result" : (isAudit ? "proofrun-site-audit" : "proofrun-visual-compare"),
+    kind: isUrlCheck ? "proofrun-url-check" : (m.kind === "proofrun-flow-result" ? "proofrun-flow-result" : (isAudit ? "proofrun-site-audit" : "proofrun-visual-compare")),
     target: truncate(target, 56),
     verdict,
     healthScore,
