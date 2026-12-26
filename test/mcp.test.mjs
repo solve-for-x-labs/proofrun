@@ -263,6 +263,15 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       supabaseDetected: false,
       supabaseProjectUrl: null,
       securityProbeCount: 0,
+      missingAutocompleteCount: 0,
+      webVitals: {
+        lcpMs: null,
+        lcpElement: null,
+        lcpTag: null,
+        lcpLazyLoaded: false,
+        lcpFetchPriority: null,
+        ttfbMs: null
+      },
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
@@ -279,7 +288,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       mixedContentItems: [],
       leakedSecrets: [],
       insecureForms: [],
-      securityProbes: []
+      securityProbes: [],
+      missingAutocompleteInputs: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {

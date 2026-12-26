@@ -453,6 +453,34 @@
               "reason": { "type": "string" }
             }
           }
+        },
+        "missingAutocompleteCount": { "type": "integer", "minimum": 0 },
+        "missingAutocompleteInputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["selector", "suggestedAutocomplete", "reason"],
+            "properties": {
+              "selector": { "type": "string" },
+              "inputType": { "type": "string" },
+              "currentAutocomplete": { "type": ["string", "null"] },
+              "suggestedAutocomplete": { "type": "string" },
+              "reason": { "type": "string", "enum": ["missing-autocomplete", "autocomplete-disabled-on-auth"] },
+              "rect": { "$ref": "#/$defs/rect" }
+            }
+          }
+        },
+        "webVitals": {
+          "type": "object",
+          "properties": {
+            "lcpMs": { "type": ["integer", "null"], "minimum": 0 },
+            "lcpElement": { "type": ["string", "null"] },
+            "lcpTag": { "type": ["string", "null"] },
+            "lcpLazyLoaded": { "type": "boolean" },
+            "lcpFetchPriority": { "type": ["string", "null"] },
+            "lcpRect": { "$ref": "#/$defs/rect" },
+            "ttfbMs": { "type": ["integer", "null"], "minimum": 0 }
+          }
         }
       }
     },
@@ -478,6 +506,8 @@
             "missing-canonical",
             "heading-hierarchy",
             "missing-html-lang",
+            "missing-main-landmark",
+            "form-missing-autocomplete",
             "missing-alt",
             "focus-outline",
             "keyboard-trap",
@@ -492,6 +522,9 @@
             "csp-violation",
             "template-title",
             "cls-shift",
+            "lcp-slow",
+            "lcp-lazy-loaded",
+            "ttfb-slow",
             "hydration-mismatch",
             "step-error",
             "network",

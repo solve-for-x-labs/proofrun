@@ -423,7 +423,14 @@ async function executeSemanticLocatorStep(page, { action, locator, value = "", t
 
 async function runCheckpointDomAudit(page, { pageUrl, checkKeyboard = false, probeSecurity = false, strictSecurityProbes = false, fetchImpl = globalThis.fetch } = {}) {
   const stats = await page.evaluate(async () => {
-    const brokenImages = [...document.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth === 0).length;
+    const brokenImages = [...document.querySelectorAll("img")].filter((i) => {
+      const src = String(i.getAttribute("src") || "").trim();
+      if (!src) return false;
+      if (i.closest("dialog:not([open]), [hidden]")) return false;
+      const st = window.getComputedStyle(i);
+      if (st.display === "none" || st.visibility === "hidden") return false;
+      return i.complete && i.naturalWidth === 0;
+    }).length;
     const overflowPx = Math.max(0, Math.round(document.documentElement.scrollWidth - window.innerWidth));
     const bodyText = String(document.body?.innerText || "");
     const sameOriginScriptUrls = [];

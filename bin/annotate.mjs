@@ -238,6 +238,24 @@ export function collectDefectAnnotations(domAudit, { maxAnnotations = 10 } = {})
     (i) => `키보드 포커스 트랩 (${i.selector})`,
     (i) => `Keyboard focus trap (${i.selector})`
   );
+  pushGroup(
+    domAudit.missingAutocompleteInputs,
+    "form-missing-autocomplete",
+    "minor",
+    (i) => `autocomplete="${i.suggestedAutocomplete}" 누락 (${i.selector})`,
+    (i) => `Missing autocomplete="${i.suggestedAutocomplete}" (${i.selector})`
+  );
+  if (domAudit.webVitals?.lcpRect && (domAudit.webVitals.lcpLazyLoaded || (typeof domAudit.webVitals.lcpMs === "number" && domAudit.webVitals.lcpMs > 2500))) {
+    const wv = domAudit.webVitals;
+    const isLazy = Boolean(wv.lcpLazyLoaded);
+    pushGroup(
+      [{ selector: wv.lcpElement || "img", rect: wv.lcpRect, lcpMs: wv.lcpMs }],
+      isLazy ? "lcp-lazy-loaded" : "lcp-slow",
+      isLazy ? "minor" : "major",
+      (i) => isLazy ? `LCP 이미지 loading="lazy" 오적용 (${i.selector})` : `LCP 지연 ${i.lcpMs}ms (${i.selector})`,
+      (i) => isLazy ? `LCP image uses loading="lazy" (${i.selector})` : `Slow LCP ${i.lcpMs}ms (${i.selector})`
+    );
+  }
 
   const deduped = [];
   const seen = new Set();

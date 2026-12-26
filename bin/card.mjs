@@ -7,7 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const BLOCKER_KINDS = new Set(["blank", "step-error", "leaked-secret", "supabase-rls-open", "exposed-env", "exposed-git", "insecure-form", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
-const MAJOR_KINDS = new Set(["cls-shift", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block", "exposed-sourcemap"]);
+const MAJOR_KINDS = new Set(["cls-shift", "lcp-slow", "ttfb-slow", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block", "exposed-sourcemap"]);
 
 const ISSUE_PENALTY = {
   blank: 25,
@@ -23,6 +23,9 @@ const ISSUE_PENALTY = {
   network: 12,
   overflow: 12,
   "cls-shift": 10,
+  "lcp-slow": 10,
+  "ttfb-slow": 8,
+  "lcp-lazy-loaded": 6,
   "mixed-content": 10,
   "csp-violation": 10,
   console: 10,
@@ -43,6 +46,8 @@ const ISSUE_PENALTY = {
   "missing-canonical": 5,
   "heading-hierarchy": 5,
   "missing-html-lang": 6,
+  "missing-main-landmark": 5,
+  "form-missing-autocomplete": 5,
   "template-title": 5
 };
 
