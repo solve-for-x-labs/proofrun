@@ -43,6 +43,9 @@ const ISSUE_PENALTY = {
   blank: 25,
   "step-error": 25,
   "leaked-secret": 25,
+  "supabase-rls-open": 25,
+  "exposed-env": 25,
+  "exposed-git": 22,
   "cta-occluded": 18,
   "insecure-form": 18,
   "broken-copy": 14,
@@ -59,6 +62,7 @@ const ISSUE_PENALTY = {
   "dead-link": 8,
   "text-clipped": 8,
   "broken-image": 8,
+  "exposed-sourcemap": 8,
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,
@@ -1098,6 +1102,8 @@ async function runSiteAuditAttempt({
   waitMs = 250,
   freezeAnimations = false,
   checkKeyboard = false,
+  probeSecurity = false,
+  strictSecurityProbes = false,
   maskSelectors = [],
   clickSelectors = [],
   flowSteps = [],
@@ -1134,6 +1140,9 @@ async function runSiteAuditAttempt({
   const resolvedCookies = normalizeCookies(cookies);
   const resolvedFreeze = Boolean(freezeAnimations);
   const resolvedCheckKeyboard = Boolean(checkKeyboard);
+  const resolvedProbeSecurity = Boolean(probeSecurity);
+  const resolvedStrictSecurityProbes = Boolean(strictSecurityProbes);
+  const securityProbeCache = new Map();
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const absRepo = resolve(repo);
@@ -1286,6 +1295,10 @@ async function runSiteAuditAttempt({
           waitMs,
           freezeAnimations: resolvedFreeze,
           checkKeyboard: resolvedCheckKeyboard,
+          probeSecurity: resolvedProbeSecurity,
+          strictSecurityProbes: resolvedStrictSecurityProbes,
+          securityProbeCache,
+          fetchImpl,
           maskSelectors: resolvedMaskSelectors,
           clickSelectors: surfaceClickSelectors,
           flowSteps: resolvedFlowSteps,

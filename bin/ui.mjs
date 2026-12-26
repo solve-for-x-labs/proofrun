@@ -53,6 +53,11 @@ function defaultDomAudit(raw) {
     keyboardTrapCount: d.keyboardTrapCount ?? 0,
     heavyAssetCount: d.heavyAssetCount ?? 0,
     mixedContentCount: d.mixedContentCount ?? 0,
+    leakedSecretCount: d.leakedSecretCount ?? 0,
+    insecureFormCount: d.insecureFormCount ?? 0,
+    supabaseDetected: Boolean(d.supabaseDetected),
+    supabaseProjectUrl: d.supabaseProjectUrl ?? null,
+    securityProbeCount: d.securityProbeCount ?? 0,
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
@@ -66,7 +71,10 @@ function defaultDomAudit(raw) {
     missingFocusOutlines: Array.isArray(d.missingFocusOutlines) ? d.missingFocusOutlines : [],
     keyboardTraps: Array.isArray(d.keyboardTraps) ? d.keyboardTraps : [],
     heavyAssets: Array.isArray(d.heavyAssets) ? d.heavyAssets : [],
-    mixedContentItems: Array.isArray(d.mixedContentItems) ? d.mixedContentItems : []
+    mixedContentItems: Array.isArray(d.mixedContentItems) ? d.mixedContentItems : [],
+    leakedSecrets: Array.isArray(d.leakedSecrets) ? d.leakedSecrets : [],
+    insecureForms: Array.isArray(d.insecureForms) ? d.insecureForms : [],
+    securityProbes: Array.isArray(d.securityProbes) ? d.securityProbes : []
   };
 }
 
@@ -1277,6 +1285,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="mobileOpt" class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
         <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
         <label for="keyboardOpt" id="keyboardWrap" class="chk"><input type="checkbox" id="keyboardOpt"> <span data-i18n="keyboardOpt">키보드 탭 감사</span></label>
+        <label for="probeSecurityOpt" id="probeSecurityWrap" class="chk"><input type="checkbox" id="probeSecurityOpt"> <span data-i18n="probeSecurityOpt">보안 프로브 (읽기 전용)</span></label>
         <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
         <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
         <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
@@ -1338,6 +1347,7 @@ const COPY = {
     ignoreAa: "안티앨리어싱 제외",
     exploreOpt: "안전 자동 탐색",
     keyboardOpt: "키보드 탭 감사",
+    probeSecurityOpt: "보안 프로브 (읽기 전용)",
     bothThemesOpt: "라이트+다크",
     sitemapOpt: "Sitemap 자동 탐색",
     minScoreLabel: "합격 기준",
@@ -1415,6 +1425,7 @@ const COPY = {
     ignoreAa: "Ignore anti-aliasing",
     exploreOpt: "Safe Auto-Explore",
     keyboardOpt: "Keyboard Tab Audit",
+    probeSecurityOpt: "Security Probes (Read-Only)",
     bothThemesOpt: "Light + Dark",
     sitemapOpt: "Sitemap auto-discover",
     minScoreLabel: "Min score",
@@ -2672,6 +2683,7 @@ async function runCompareAction(beforeUrl, afterUrl) {
         mobile: document.getElementById("mobileOpt").checked,
         ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
         checkKeyboard: document.getElementById("keyboardOpt").checked,
+        probeSecurity: document.getElementById("probeSecurityOpt").checked,
         explore: document.getElementById("exploreOpt").checked,
         themes: document.getElementById("bothThemesOpt").checked ? ["light", "dark"] : null,
         lang
@@ -2717,6 +2729,7 @@ async function runAuditAction(siteUrl, routesRaw) {
         mobile: document.getElementById("mobileOpt").checked,
         ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
         checkKeyboard: document.getElementById("keyboardOpt").checked,
+        probeSecurity: document.getElementById("probeSecurityOpt").checked,
         explore: document.getElementById("exploreOpt").checked,
         themes: document.getElementById("bothThemesOpt").checked ? ["light", "dark"] : null,
         lang
@@ -2893,6 +2906,7 @@ document.getElementById("saveConfigBtn").addEventListener("click", async () => {
     mobile: document.getElementById("mobileOpt").checked,
     ignoreAntialiasing: document.getElementById("ignoreAaOpt").checked,
     checkKeyboard: document.getElementById("keyboardOpt").checked,
+    probeSecurity: document.getElementById("probeSecurityOpt").checked,
     lang,
     targetTool: activeTool
   };
@@ -3058,6 +3072,9 @@ async function loadProjectConfig() {
     }
     if (typeof cfg.checkKeyboard === "boolean") {
       document.getElementById("keyboardOpt").checked = cfg.checkKeyboard;
+    }
+    if (typeof cfg.probeSecurity === "boolean") {
+      document.getElementById("probeSecurityOpt").checked = cfg.probeSecurity;
     }
     if (cfg.sitemap) {
       document.getElementById("sitemapOpt").checked = true;
@@ -3251,6 +3268,7 @@ export async function createUiServer({
             maxDiffRatio: typeof body.maxDiffRatio === "number" ? body.maxDiffRatio : (projectCfg.maxDiffRatio ?? null),
             freezeAnimations: body.freezeAnimations !== undefined ? Boolean(body.freezeAnimations) : Boolean(projectCfg.freezeAnimations),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             ignoreAntialiasing: body.ignoreAntialiasing !== undefined ? Boolean(body.ignoreAntialiasing) : Boolean(projectCfg.ignoreAntialiasing),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
@@ -3259,9 +3277,9 @@ export async function createUiServer({
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             storageState: body.storageState ?? projectCfg.storageState ?? null,
-            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             lang: runLang,
             launcher,
+            fetchImpl,
             writeRepoEvidence: false
           });
           const fixPrompts = buildToolPrompts(result.manifest);
@@ -3335,6 +3353,7 @@ export async function createUiServer({
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
             colorScheme: body.colorScheme ?? null,
@@ -3777,6 +3796,7 @@ export async function createUiServer({
             client: body.client,
             mobile: body.mobile,
             checkKeyboard: body.checkKeyboard,
+            probeSecurity: body.probeSecurity,
             viewports: body.viewports,
             storageState: body.storageState,
             receipt: body.receipt,

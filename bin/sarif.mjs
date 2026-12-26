@@ -245,6 +245,42 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     cwe: "external/cwe/cwe-319",
     shortDescription: "HTTPS page submits a form over plaintext HTTP.",
     help: "Update the form action URL to use HTTPS so submitted credentials and user inputs are encrypted in transit."
+  },
+  "supabase-rls-open": {
+    id: "proofrun/supabase-rls-open",
+    name: "SupabaseRlsDisabled",
+    level: "error",
+    securitySeverity: "9.8",
+    cwe: "external/cwe/cwe-284",
+    shortDescription: "Supabase PostgREST table returns rows to unauthenticated anon key requests without Row-Level Security.",
+    help: "Enable Row-Level Security with `ALTER TABLE public.\"<table>\" ENABLE ROW LEVEL SECURITY;` and add strict authenticated/owner policies."
+  },
+  "exposed-env": {
+    id: "proofrun/exposed-env",
+    name: "PubliclyExposedEnvFile",
+    level: "error",
+    securitySeverity: "9.8",
+    cwe: "external/cwe/cwe-538",
+    shortDescription: "Server returned an environment variable file at /.env over HTTP.",
+    help: "Block access to dotfiles (/.env*) at your web server or CDN, remove .env from the public build directory, and rotate all exposed secrets."
+  },
+  "exposed-git": {
+    id: "proofrun/exposed-git",
+    name: "PubliclyExposedGitMetadata",
+    level: "error",
+    securitySeverity: "9.1",
+    cwe: "external/cwe/cwe-538",
+    shortDescription: "Server exposed Git repository metadata at /.git/HEAD over HTTP.",
+    help: "Deny HTTP access to /.git/* at your reverse proxy/web server and never deploy the .git folder to static hosting."
+  },
+  "exposed-sourcemap": {
+    id: "proofrun/exposed-sourcemap",
+    name: "PublicProductionSourceMap",
+    level: "warning",
+    securitySeverity: "5.3",
+    cwe: "external/cwe/cwe-540",
+    shortDescription: "Publicly accessible production JavaScript source map (*.js.map) exposes original source files.",
+    help: "Disable public source map generation or upload source maps privately to your error tracker instead of serving *.js.map publicly."
   }
 });
 

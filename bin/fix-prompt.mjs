@@ -430,6 +430,37 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const securityProbes = surface.domAudit?.securityProbes ?? [];
+    for (const item of securityProbes) {
+      if (item.kind === "supabase-rls-open") {
+        const safeTable = String(item.target || "").replace(/"/g, "\"\"");
+        const sqlFix = `ALTER TABLE public."${safeTable}" ENABLE ROW LEVEL SECURITY;`;
+        lines.push(
+          isKo
+            ? `  - [치명적 보안 · Supabase RLS] \`${item.target}\` 테이블이 익명(\`anon\`) 키로 조회됩니다. Supabase SQL 마이그레이션에 \`${sqlFix}\` 를 추가하고 인증된 소유자(\`auth.uid()\`)만 접근할 수 있는 최소 권한 RLS 정책을 설정하세요.`
+            : `  - [CRITICAL SECURITY · Supabase RLS] Table \`${item.target}\` is readable via the public \`anon\` key. Run \`${sqlFix}\` in a Supabase SQL migration and add least-privilege RLS policies scoped to \`auth.uid()\`.`
+        );
+      } else if (item.kind === "exposed-env") {
+        lines.push(
+          isKo
+            ? `  - [치명적 보안 · /.env 노출] \`${item.endpoint}\` 에서 환경 변수 파일이 다운로드됩니다. 공개 배포 폴더에서 \`.env\`를 삭제하고 웹 서버/CDN에서 dotfile 접근을 차단한 뒤 노출된 시크릿을 모두 재발급(rotate)하세요.`
+            : `  - [CRITICAL SECURITY · Exposed /.env] \`${item.endpoint}\` serves an environment file publicly. Remove \`.env\` from public assets, block dotfiles at the web server/CDN, and rotate every secret inside it.`
+        );
+      } else if (item.kind === "exposed-git") {
+        lines.push(
+          isKo
+            ? `  - [치명적 보안 · /.git 노출] \`${item.endpoint}\` 에서 Git 저장소 메타데이터가 노출됩니다. 배포 산출물에서 \`.git\`을 제외하고 웹 서버에서 \`/.git/*\` 접근을 403/404로 차단하세요.`
+            : `  - [CRITICAL SECURITY · Exposed /.git] \`${item.endpoint}\` exposes Git metadata. Exclude \`.git\` from builds/deployments and deny HTTP access to \`/.git/*\`.`
+        );
+      } else if (item.kind === "exposed-sourcemap") {
+        lines.push(
+          isKo
+            ? `  - [보안 · 소스맵 노출] 프로덕션 소스맵 \`${item.target}\` 이 공개되어 있습니다. 프로덕션 빌드 설정에서 공개 소스맵(\`sourcemap: false\` 또는 \`hidden\`)을 비활성화하세요.`
+            : `  - [SECURITY · Exposed Source Map] Production source map \`${item.target}\` is publicly accessible. Disable public source maps (\`sourcemap: false\` or \`hidden\`) in production builds.`
+        );
+      }
+    }
+
     const cspIssues = (surface.issues ?? []).filter((i) => i.kind === "csp-violation");
     if (cspIssues.length > 0) {
       lines.push(

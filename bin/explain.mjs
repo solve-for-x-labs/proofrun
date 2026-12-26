@@ -409,6 +409,58 @@ const RULES = [
     actionEn: "Update the form `action` URL to `https://` or a same-origin relative path."
   },
   {
+    id: "supabase-rls-open",
+    severity: "high",
+    match: /supabase-rls-open/i,
+    titleKo: "Supabase 테이블이 RLS 없이 외부에 공개되어 있습니다",
+    titleEn: "Supabase database table is publicly readable without RLS",
+    meaningKo: "프런트엔드 공개 `anon` 키만으로 로그인 없이 데이터베이스 테이블 행을 직접 조회할 수 있습니다.",
+    meaningEn: "The public frontend `anon` key can query rows directly from a Supabase table without Row-Level Security enforcement.",
+    impactKo: "누구나 브라우저 콘솔에서 사용자·주문·개인정보 데이터를 통째로 열람할 수 있는 치명적 데이터 유출 위험이 있습니다.",
+    impactEn: "Any anonymous visitor can read user records or sensitive rows directly through PostgREST.",
+    actionKo: "Supabase SQL Editor에서 `ALTER TABLE public.\"<table>\" ENABLE ROW LEVEL SECURITY;`를 실행하고 소유자/인증 정책을 추가하세요.",
+    actionEn: "Run `ALTER TABLE public.\"<table>\" ENABLE ROW LEVEL SECURITY;` in Supabase SQL Editor and add least-privilege RLS policies."
+  },
+  {
+    id: "exposed-env",
+    severity: "high",
+    match: /exposed-env/i,
+    titleKo: "`/.env` 환경 변수 파일이 웹에 그대로 노출되어 있습니다",
+    titleEn: "Environment file `/.env` is publicly downloadable",
+    meaningKo: "배포된 웹 서버가 `/.env` 요청에 환경 변수 설정 텍스트를 그대로 응답하고 있습니다.",
+    meaningEn: "The web server returned environment variable assignments directly at `/.env`.",
+    impactKo: "DB 비밀번호, 결제 키, API 시크릿이 즉시 탈취될 수 있습니다.",
+    impactEn: "Database credentials, API secrets, and signing keys can be downloaded by anyone.",
+    actionKo: "웹 서버/CDN에서 dotfile(`/.env*`) 접근을 즉시 차단하고 공개 폴더에서 제거한 뒤 모든 시크릿을 재발급(rotate)하세요.",
+    actionEn: "Block `/.env*` at the web server/CDN immediately, remove `.env` from public assets, and rotate every secret inside it."
+  },
+  {
+    id: "exposed-git",
+    severity: "high",
+    match: /exposed-git/i,
+    titleKo: "`.git` 저장소 메타데이터가 웹에 노출되어 있습니다",
+    titleEn: "`.git` repository metadata is publicly exposed",
+    meaningKo: "`/.git/HEAD` 요청이 200 OK로 Git 브랜치 참조를 반환하고 있습니다.",
+    meaningEn: "The server exposed `/.git/HEAD` publicly over HTTP.",
+    impactKo: "공격자가 전체 소스코드와 과거 커밋 히스토리를 복원할 수 있습니다.",
+    impactEn: "Attackers can reconstruct your entire source repository and commit history.",
+    actionKo: "정적 배포 산출물에서 `.git` 디렉터리를 제외하고 서버 설정에서 `/.git/*` 접근을 403/404로 차단하세요.",
+    actionEn: "Exclude `.git` from deployments and deny HTTP access to `/.git/*`."
+  },
+  {
+    id: "exposed-sourcemap",
+    severity: "medium",
+    match: /exposed-sourcemap/i,
+    titleKo: "프로덕션 JavaScript 소스맵(`*.js.map`)이 공개되어 있습니다",
+    titleEn: "Production JavaScript source map (`*.js.map`) is publicly accessible",
+    meaningKo: "프로덕션 번들 옆에 `.js.map` 파일이 공개되어 원본 TypeScript/React 코드 구조가 그대로 복원됩니다.",
+    meaningEn: "A production `*.js.map` file is served publicly, exposing original client source files.",
+    impactKo: "비즈니스 로직, 내부 API 경로, 숨겨진 관리자 라우트 구조가 외부에 노출됩니다.",
+    impactEn: "Internal API paths, business logic, and unobfuscated frontend code are exposed to anyone.",
+    actionKo: "프로덕션 빌드에서 공개 소스맵 생성을 끄거나(`sourcemap: false` / `hidden`) 에러 트래커에만 비공개 업로드하세요.",
+    actionEn: "Disable public source maps in production builds (`sourcemap: false` or `hidden`) and upload them privately to your error tracker."
+  },
+  {
     id: "noindex-block",
     severity: "high",
     match: /noindex-block/i,
@@ -726,6 +778,11 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
         ? `insecure-form: ${first.selector} posts over plaintext ${first.action}`
         : `insecure-form: ${insecureFormCount} insecure HTTP form action(s) on ${step.label}`;
       pushUnique(translateDiagnostic(detail, { source: "dom", url: step.url }));
+    }
+    const securityProbes = Array.isArray(step.domAudit?.securityProbes) ? step.domAudit.securityProbes : [];
+    for (const probe of securityProbes) {
+      const detail = `${probe.kind}: ${probe.target} (${probe.endpoint || probe.reason || ""})`;
+      pushUnique(translateDiagnostic(detail, { source: "security", url: step.url }));
     }
     if (step.error && !step.media?.pixelCheck?.isBlank) {
       pushUnique(translateDiagnostic(step.error, { source: "step", url: step.url }));

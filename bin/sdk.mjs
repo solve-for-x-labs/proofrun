@@ -33,6 +33,7 @@ import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { computeSlaSummary, renderMonitorHtml, renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
 import { buildIssuePayload, createIssueFromManifest } from "./issue.mjs";
 import { captureStorageState } from "./auth.mjs";
+import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -184,6 +185,13 @@ function validateSurface(surface, prefix, errors) {
           errors.push(`${prefix}.domAudit.mixedContentItems: expected array`);
         } else if (d.mixedContentCount !== undefined && d.mixedContentCount !== d.mixedContentItems.length) {
           errors.push(`${prefix}.domAudit.mixedContentCount: must match mixedContentItems.length`);
+        }
+      }
+      if (d.securityProbes !== undefined) {
+        if (!Array.isArray(d.securityProbes)) {
+          errors.push(`${prefix}.domAudit.securityProbes: expected array`);
+        } else if (d.securityProbeCount !== undefined && d.securityProbeCount !== d.securityProbes.length) {
+          errors.push(`${prefix}.domAudit.securityProbeCount: must match securityProbes.length`);
         }
       }
     }
@@ -345,5 +353,7 @@ export {
   renderMonitorMarkdown,
   buildIssuePayload,
   createIssueFromManifest,
-  captureStorageState
+  captureStorageState,
+  detectSupabaseClientConfig,
+  runActiveSecurityProbes
 };

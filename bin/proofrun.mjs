@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--retries <0-5>] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--baseline-tag <tag>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--check-keyboard] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--check-keyboard] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--baseline-tag <tag>] [--publish-baseline] [--max-score-drop <n>] [--retries <0-5>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--check-keyboard] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
+const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--retries <0-5>] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--baseline-tag <tag>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--baseline-tag <tag>] [--publish-baseline] [--max-score-drop <n>] [--retries <0-5>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--check-keyboard] [--probe-security] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
   proofrun verify-receipt <signoff.json> [--json]
   proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
   proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
@@ -102,9 +102,10 @@ async function main(argv) {
     const retries = argv.includes("--retries") ? Number(option("--retries", null)) : null;
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : null;
     const checkKeyboard = argv.includes("--check-keyboard");
+    const probeSecurity = argv.includes("--probe-security");
     const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, baselineTag, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
@@ -208,6 +209,7 @@ async function main(argv) {
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : undefined;
     const mobile = argv.includes("--no-mobile") ? false : undefined;
     const checkKeyboard = argv.includes("--check-keyboard") ? true : undefined;
+    const probeSecurity = argv.includes("--probe-security") ? true : undefined;
     const receipt = argv.includes("--receipt") ? true : undefined;
     const sarif = argv.includes("--sarif") ? true : undefined;
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : undefined;
@@ -229,6 +231,7 @@ async function main(argv) {
       storageState,
       mobile,
       checkKeyboard,
+      probeSecurity,
       receipt,
       sarif,
       webhookUrl,
@@ -404,6 +407,7 @@ async function main(argv) {
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
+    const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = collectAll("--mask");
     const cliClicks = collectAll("--click");
@@ -429,6 +433,7 @@ async function main(argv) {
       lang,
       freezeAnimations,
       checkKeyboard,
+      probeSecurity,
       maskSelectors,
       clickSelectors,
       flowSteps,
@@ -545,6 +550,7 @@ async function main(argv) {
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
+    const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = collectAll("--mask");
     const cliClicks = collectAll("--click");
@@ -591,6 +597,7 @@ async function main(argv) {
       lang,
       freezeAnimations,
       checkKeyboard,
+      probeSecurity,
       maskSelectors,
       clickSelectors,
       flowSteps,

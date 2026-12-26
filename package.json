@@ -43,6 +43,7 @@
     "./playwright": "./bin/playwright-reporter.mjs",
     "./mcp": "./bin/mcp.mjs",
     "./pixel": "./bin/png-pixel.mjs",
+    "./security-probes": "./bin/security-probes.mjs",
     "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },
   "files": [

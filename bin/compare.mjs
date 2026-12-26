@@ -11,6 +11,7 @@ import { renderCompareHtml } from "./compare-html.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { analyzePngPixels, renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
+import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
 
 const exec = promisify(execFile);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -1007,7 +1008,11 @@ export async function capturePageSurface(browser, {
   cookies = [],
   storageState = null,
   strictLaunchMeta = false,
-  checkKeyboard = false
+  checkKeyboard = false,
+  probeSecurity = false,
+  strictSecurityProbes = false,
+  securityProbeCache = null,
+  fetchImpl = globalThis.fetch
 }) {
   const started = Date.now();
   const hasHeaders = extraHeaders && Object.keys(extraHeaders).length > 0;
@@ -1079,6 +1084,9 @@ export async function capturePageSurface(browser, {
     mixedContentCount: 0,
     leakedSecretCount: 0,
     insecureFormCount: 0,
+    supabaseDetected: false,
+    supabaseProjectUrl: null,
+    securityProbeCount: 0,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -1094,7 +1102,8 @@ export async function capturePageSurface(browser, {
     heavyAssets: [],
     mixedContentItems: [],
     leakedSecrets: [],
-    insecureForms: []
+    insecureForms: [],
+    securityProbes: []
   };
 
   try {
@@ -1762,6 +1771,7 @@ export async function capturePageSurface(browser, {
         } catch {}
 
         const clientSecretInputs = [];
+        const sameOriginScriptUrls = [];
         try {
           let scIdx = 0;
           const sameOriginScripts = [];
@@ -1773,6 +1783,7 @@ export async function capturePageSurface(browser, {
                 if (parsed.origin === window.location.origin && !seenScriptUrls.has(parsed.href)) {
                   seenScriptUrls.add(parsed.href);
                   sameOriginScripts.push({ href: parsed.href, path: parsed.pathname || "/script.js" });
+                  sameOriginScriptUrls.push(parsed.href);
                 }
               } catch {}
               continue;
@@ -1796,7 +1807,7 @@ export async function capturePageSurface(browser, {
               if (timer) clearTimeout(timer);
               if (res && res.ok) {
                 const bundleText = await res.text();
-                if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(bundleText)) {
+                if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
                   clientSecretInputs.push({ source: `script:${ext.path}`, text: bundleText.slice(0, 524288) });
                 }
               }
@@ -1905,7 +1916,7 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, insecureFormCandidates };
+        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, sameOriginScriptUrls, insecureFormCandidates };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -1924,6 +1935,7 @@ export async function capturePageSurface(browser, {
         resourceEntries: [],
         domSubresourceUrls: [],
         clientSecretInputs: [],
+        sameOriginScriptUrls: [],
         insecureFormCandidates: []
       }));
       if (typeof domStats === "number") {
@@ -1955,11 +1967,36 @@ export async function capturePageSurface(browser, {
           resourceUrls: resourceEntries.map((e) => e?.name),
           domSubresourceUrls: Array.isArray(domStats.domSubresourceUrls) ? domStats.domSubresourceUrls : []
         });
-        const leakedSecrets = classifyClientSecrets(Array.isArray(domStats.clientSecretInputs) ? domStats.clientSecretInputs : []);
+        const secretInputs = Array.isArray(domStats.clientSecretInputs) ? domStats.clientSecretInputs : [];
+        const leakedSecrets = classifyClientSecrets(secretInputs);
         const insecureForms = classifyInsecureForms({
           pageUrl: finalUrl,
           forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : []
         });
+        const supabaseConfig = detectSupabaseClientConfig(secretInputs);
+        let securityProbes = [];
+        if (probeSecurity) {
+          const scriptUrls = Array.isArray(domStats.sameOriginScriptUrls) ? domStats.sameOriginScriptUrls : [];
+          let cacheKey = null;
+          try {
+            cacheKey = `${new URL(finalUrl).origin}|${supabaseConfig.projectUrl || ""}|${scriptUrls.slice(0, 3).join(",")}`;
+          } catch {
+            cacheKey = `${finalUrl}|${supabaseConfig.projectUrl || ""}`;
+          }
+          if (securityProbeCache && securityProbeCache.has(cacheKey)) {
+            securityProbes = securityProbeCache.get(cacheKey);
+          } else {
+            const probed = await runActiveSecurityProbes({
+              pageUrl: finalUrl,
+              supabaseConfig,
+              sameOriginScriptUrls: scriptUrls,
+              strict: Boolean(strictSecurityProbes),
+              fetchImpl
+            });
+            securityProbes = Array.isArray(probed?.findings) ? probed.findings : [];
+            if (securityProbeCache) securityProbeCache.set(cacheKey, securityProbes);
+          }
+        }
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -1977,6 +2014,9 @@ export async function capturePageSurface(browser, {
           mixedContentCount: mixedContentItems.length,
           leakedSecretCount: leakedSecrets.length,
           insecureFormCount: insecureForms.length,
+          supabaseDetected: Boolean(supabaseConfig.detected),
+          supabaseProjectUrl: supabaseConfig.projectUrl || null,
+          securityProbeCount: securityProbes.length,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -1992,7 +2032,8 @@ export async function capturePageSurface(browser, {
           heavyAssets,
           mixedContentItems,
           leakedSecrets,
-          insecureForms
+          insecureForms,
+          securityProbes
         };
       }
 
@@ -2411,6 +2452,38 @@ export function collectSurfaceIssues(after) {
       raw: `insecure-form: ${first.selector} posts over plaintext ${first.action}`
     });
   }
+  const securityProbes = after.domAudit?.securityProbes ?? [];
+  for (const probe of securityProbes) {
+    if (probe.kind === "supabase-rls-open") {
+      issues.push({
+        kind: "supabase-rls-open",
+        titleKo: `Supabase RLS 미설정 테이블 노출 (\`${probe.target}\`)`,
+        titleEn: `Supabase table \`${probe.target}\` readable without RLS`,
+        raw: `supabase-rls-open: table "${probe.target}" readable via anon key (${probe.columnsCount ?? 0} cols${probe.approxCount ? `, ~${probe.approxCount} rows` : ""})`
+      });
+    } else if (probe.kind === "exposed-env") {
+      issues.push({
+        kind: "exposed-env",
+        titleKo: `환경 변수 파일(\`/.env\`) 외부 공개 노출`,
+        titleEn: `Publicly accessible \`/.env\` file exposed`,
+        raw: `exposed-env: ${probe.endpoint} returned ${probe.varCount ?? 1}+ env assignments`
+      });
+    } else if (probe.kind === "exposed-git") {
+      issues.push({
+        kind: "exposed-git",
+        titleKo: `Git 메타데이터(\`/.git/HEAD\`) 외부 공개 노출`,
+        titleEn: `Publicly accessible \`/.git/HEAD\` repository metadata`,
+        raw: `exposed-git: ${probe.endpoint} exposed repository HEAD`
+      });
+    } else if (probe.kind === "exposed-sourcemap") {
+      issues.push({
+        kind: "exposed-sourcemap",
+        titleKo: `프로덕션 소스맵(\`${probe.target}\`) 공개 노출`,
+        titleEn: `Production source map \`${probe.target}\` publicly accessible`,
+        raw: `exposed-sourcemap: ${probe.endpoint} exposes original source tree`
+      });
+    }
+  }
   if (isBoilerplateTitle(after.title)) {
     issues.push({
       kind: "template-title",
@@ -2624,7 +2697,10 @@ export async function runVisualCompare({
   launcher = null,
   browserPath = null,
   writeRepoEvidence = true,
-  checkKeyboard = false
+  checkKeyboard = false,
+  probeSecurity = false,
+  strictSecurityProbes = false,
+  fetchImpl = globalThis.fetch
 } = {}) {
   const validAfterUrl = validateCheckUrl(afterUrl);
   const validBeforeUrl = beforeUrl ? validateCheckUrl(beforeUrl) : null;
@@ -2665,6 +2741,7 @@ export async function runVisualCompare({
 
   const targets = normalizeViewportSurfaces(viewports, { mobile });
   const surfaceResults = [];
+  const securityProbeCache = new Map();
 
   try {
     for (const s of targets) {
@@ -2725,7 +2802,11 @@ export async function runVisualCompare({
         extraHeaders: resolvedExtraHeaders,
         cookies: resolvedCookies,
         storageState: loadedStorageState,
-        checkKeyboard: Boolean(checkKeyboard)
+        checkKeyboard: Boolean(checkKeyboard),
+        probeSecurity: Boolean(probeSecurity),
+        strictSecurityProbes: Boolean(strictSecurityProbes),
+        securityProbeCache,
+        fetchImpl
       });
 
       const heatmap = renderDiffHeatmapPng(beforeBytes, capA.pngBytes, {

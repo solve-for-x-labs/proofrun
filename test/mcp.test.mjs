@@ -260,6 +260,9 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       mixedContentCount: 0,
       leakedSecretCount: 0,
       insecureFormCount: 0,
+      supabaseDetected: false,
+      supabaseProjectUrl: null,
+      securityProbeCount: 0,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],
@@ -275,7 +278,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       heavyAssets: [],
       mixedContentItems: [],
       leakedSecrets: [],
-      insecureForms: []
+      insecureForms: [],
+      securityProbes: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {

@@ -179,6 +179,11 @@ export interface DomAudit {
   keyboardTrapCount?: number;
   heavyAssetCount?: number;
   mixedContentCount?: number;
+  leakedSecretCount?: number;
+  insecureFormCount?: number;
+  supabaseDetected?: boolean;
+  supabaseProjectUrl?: string | null;
+  securityProbeCount?: number;
   clippedElements: ClippedElement[];
   occludedCtas: OccludedCta[];
   lowContrastElements?: LowContrastElement[];
@@ -193,6 +198,27 @@ export interface DomAudit {
   keyboardTraps?: KeyboardTrapElement[];
   heavyAssets?: HeavyAssetElement[];
   mixedContentItems?: MixedContentItem[];
+  leakedSecrets?: Array<{ provider: string; source: string; masked: string; reason: string }>;
+  insecureForms?: Array<{ selector: string; action: string; hasSensitiveField?: boolean; reason: string }>;
+  securityProbes?: SecurityProbeFinding[];
+}
+
+export interface SecurityProbeFinding {
+  kind: "supabase-rls-open" | "exposed-env" | "exposed-git" | "exposed-sourcemap";
+  target: string;
+  endpoint: string;
+  columnsCount?: number;
+  approxCount?: number;
+  varCount?: number;
+  reason: string;
+}
+
+export interface SupabaseClientConfig {
+  detected: boolean;
+  projectUrl: string | null;
+  anonKey: string | null;
+  maskedKey: string | null;
+  source: string | null;
 }
 
 export type SurfaceIssueKind =
@@ -216,6 +242,12 @@ export type SurfaceIssueKind =
   | "keyboard-trap"
   | "heavy-asset"
   | "mixed-content"
+  | "leaked-secret"
+  | "insecure-form"
+  | "supabase-rls-open"
+  | "exposed-env"
+  | "exposed-git"
+  | "exposed-sourcemap"
   | "csp-violation"
   | "template-title"
   | "cls-shift"
@@ -389,6 +421,9 @@ export interface CompareOptions {
   timeoutMs?: number;
   waitMs?: number;
   freezeAnimations?: boolean;
+  checkKeyboard?: boolean;
+  probeSecurity?: boolean;
+  strictSecurityProbes?: boolean;
   maskSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
@@ -442,6 +477,9 @@ export interface SiteAuditOptions {
   timeoutMs?: number;
   waitMs?: number;
   freezeAnimations?: boolean;
+  checkKeyboard?: boolean;
+  probeSecurity?: boolean;
+  strictSecurityProbes?: boolean;
   maskSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
@@ -520,6 +558,8 @@ export interface ProofRunConfig {
   viewports?: string | string[] | null;
   fullPage?: boolean;
   freezeAnimations?: boolean;
+  checkKeyboard?: boolean;
+  probeSecurity?: boolean;
   ignoreAntialiasing?: boolean;
   maxDiffRatio?: number;
   colorScheme?: ColorScheme;
@@ -546,6 +586,8 @@ export function initProofRunConfig(options?: {
   client?: string | null;
   minScore?: number | null;
   storageState?: string | null;
+  checkKeyboard?: boolean;
+  probeSecurity?: boolean;
   force?: boolean;
 }): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
 
@@ -768,6 +810,18 @@ export function buildSignOffReceipt(
 export function renderSignOffCertificateHtml(receipt: SignOffReceipt, options?: { lang?: Lang }): string;
 
 export function verifySignOffReceipt(receipt: unknown): SignOffReceiptVerification;
+
+export function detectSupabaseClientConfig(
+  sources?: Array<{ source?: string; text?: string }>
+): SupabaseClientConfig;
+export function runActiveSecurityProbes(options?: {
+  pageUrl?: string;
+  supabaseConfig?: SupabaseClientConfig | null;
+  sameOriginScriptUrls?: string[];
+  strict?: boolean;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<{ findings: SecurityProbeFinding[]; probedTargets: string[] }>;
 
 export function buildAuditScoreTrend(
   runs: Array<Record<string, unknown>>,

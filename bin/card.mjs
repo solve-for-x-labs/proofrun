@@ -6,13 +6,16 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const BLOCKER_KINDS = new Set(["blank", "step-error", "leaked-secret", "insecure-form", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
-const MAJOR_KINDS = new Set(["cls-shift", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block"]);
+const BLOCKER_KINDS = new Set(["blank", "step-error", "leaked-secret", "supabase-rls-open", "exposed-env", "exposed-git", "insecure-form", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
+const MAJOR_KINDS = new Set(["cls-shift", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block", "exposed-sourcemap"]);
 
 const ISSUE_PENALTY = {
   blank: 25,
   "step-error": 25,
   "leaked-secret": 25,
+  "supabase-rls-open": 25,
+  "exposed-env": 25,
+  "exposed-git": 22,
   "cta-occluded": 18,
   "insecure-form": 18,
   "broken-copy": 14,
@@ -29,6 +32,7 @@ const ISSUE_PENALTY = {
   "dead-link": 8,
   "text-clipped": 8,
   "broken-image": 8,
+  "exposed-sourcemap": 8,
   "small-target": 6,
   "missing-alt": 6,
   "focus-outline": 6,
