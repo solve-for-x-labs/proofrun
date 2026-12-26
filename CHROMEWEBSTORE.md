@@ -19,6 +19,7 @@ Numbered On-Page Defect Pins: Pinpoints every visual, accessibility, and broken-
 Copy-Paste AI Fix Prompts: Generates clear, specific fix instructions tailored to Lovable, v0, Cursor, or Claude Code so you can paste the exact fix instead of guessing how to describe UI bugs.
 Opt-In Read-Only Security Checks: Automatically detects accidentally exposed live API keys or insecure login forms, and offers an explicit one-click, read-only security probe for unprotected Supabase tables (including the exact SQL fix), exposed .env files, exposed .git metadata, and public production source maps.
 Shareable QA Cards & Client Sign-Off Receipts: Export a 1200x630 QA summary card image, a tamper-evident SHA-256 verification receipt, or a print-ready PDF QA certificate with optional custom agency and client branding.
+No-Code Vibe Flow Recorder & Playwright Export: Record any login, pricing, or checkout journey by clicking through the page — ProofRun remembers buttons and inputs by their visible roles and labels (never fragile CSS classes), automatically masks passwords, replays journeys live, and lets you export a portable flow file or copy a clean Playwright test in one click.
 Bilingual & Theme-Ready: Switch instantly between English and Korean and between System, Light, and Dark themes.
 
 How to Use
@@ -51,8 +52,8 @@ English
 | Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/annotated-defects.png` |
 | Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/studio-slider.png` |
 | Screenshot 4 | 1280×800 | ✅ Ready | `docs/assets/diff-regions.png` |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | |
-| Marquee Promo Tile | 1400×560 | ⬜ Not created | |
+| Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | `docs/assets/cws-promo-440x280.png` |
+| Marquee Promo Tile | 1400×560 | ✅ Ready | `docs/assets/cws-marquee-1400x560.png` |
 
 ### Screenshot Notes
 - Screenshot 1: Side panel open next to a live app showing the 0–100 Health Ring, numbered `#1–#N` defect pins on the page, and categorized findings.
@@ -121,6 +122,7 @@ https://solve-for-x-labs.github.io/proofrun/
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.1.0 | 2026-12-26 | Added Point-and-Click No-Code Vibe Flow Recorder with auto-masked passwords, live resilient replay, 1-click Flow JSON export, 1-click Playwright test copy, and Chrome Web Store 440×280 & 1400×560 promo tiles. | Draft |
 | 3.0.1 | 2026-12-26 | Accessibility & OG metadata polish on live privacy policy page; restore page scroll position after keyboard focus-trap audits. | Draft |
 | 3.0.0 | 2026-12-26 | Initial Manifest V3 release: 1-click Side Panel QA, numbered on-page defect pins, Lovable/v0/Cursor/Claude AI fix prompts, opt-in read-only Supabase RLS & security probes, 1200×630 QA Card PNG export, SHA-256 Sign-Off Receipt & printable PDF certificate, optional white-label settings. | Draft |
 
@@ -129,7 +131,7 @@ https://solve-for-x-labs.github.io/proofrun/
 ### Known Issues / Limitations
 - Chrome internal pages (`chrome://`, `chrome-extension://`, Chrome Web Store pages) cannot be inspected per Chrome security policy; the side panel displays a clear explanation rather than failing silently.
 - Active security probes are strictly opt-in, issue read-only `GET` requests only, check at most 3 Supabase tables with `limit=1`, and never store table row values, `.env` file contents, or raw API keys.
-- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.0.1.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
+- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.1.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
 
 ### Rejection History
 None.

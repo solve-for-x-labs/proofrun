@@ -1364,6 +1364,14 @@ test("Local Studio and proofrun.config.json wire checkKeyboard toggle and baseli
     const html = await htmlRes.text();
     assert.match(html, /id="keyboardOpt"/);
     assert.match(html, /checkKeyboard:/);
+
+    // Verify POST /api/flow validates input and rejects empty body cleanly
+    const badFlowRes = await fetch(`http://127.0.0.1:${studio.port}/api/flow`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    });
+    assert.equal(badFlowRes.status, 400);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });

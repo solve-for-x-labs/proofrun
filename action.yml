@@ -7,16 +7,21 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), or 'monitor' (continuous SLA ledger + transition alerts)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), or 'flow' (replay a recorded PBP v1 Vibe Flow JSON)."
     required: false
     default: "compare"
+  flow-file:
+    description: "Path to a recorded proofrun-flow JSON file when mode is 'flow'."
+    required: false
+    default: ""
   before-url:
     description: "Optional Before URL to compare against. Omit to compare against a saved baseline (in compare mode) or audit a single live site (in audit mode)."
     required: false
     default: ""
   after-url:
-    description: "Target After URL (or site URL in audit mode) to capture and verify."
-    required: true
+    description: "Target After URL (or optional base URL override in flow mode) to capture and verify."
+    required: false
+    default: ""
   routes:
     description: "Optional comma-separated same-origin routes for audit mode (e.g. '/,/pricing,/docs')."
     required: false
@@ -259,6 +264,7 @@ runs:
       shell: bash
       env:
         INPUT_MODE: ${{ inputs.mode }}
+        INPUT_FLOW_FILE: ${{ inputs.flow-file }}
         INPUT_BEFORE_URL: ${{ inputs.before-url }}
         INPUT_AFTER_URL: ${{ inputs.after-url }}
         INPUT_ROUTES: ${{ inputs.routes }}
@@ -311,8 +317,8 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', or 'monitor'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', or 'flow'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
@@ -321,13 +327,24 @@ runs:
           const repo = path.resolve(process.env.INPUT_REPO || ".");
           const fallbackSub = process.env.INPUT_MODE === "audit"
             ? "audit"
-            : (process.env.INPUT_MODE === "monitor" ? "monitor" : "compare");
+            : (process.env.INPUT_MODE === "monitor"
+              ? "monitor"
+              : (process.env.INPUT_MODE === "flow" ? "flow" : "compare"));
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
 
         cmd_args=("$mode")
-        if [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
+        if [[ "$mode" == "flow" ]]; then
+          if [[ -z "${INPUT_FLOW_FILE:-}" ]]; then
+            echo "ProofRun mode=flow requires 'flow-file' input." >&2
+            exit 1
+          fi
+          cmd_args+=("$INPUT_FLOW_FILE")
+          if [[ -n "${INPUT_AFTER_URL:-}" ]]; then
+            cmd_args+=(--url "$INPUT_AFTER_URL")
+          fi
+        elif [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
           cmd_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
         else
           cmd_args+=("$INPUT_AFTER_URL")
@@ -483,6 +500,9 @@ runs:
         elif [[ "$mode" == "monitor" ]]; then
           manifest_json="${out_dir}/monitor.json"
           report_html="${out_dir}/monitor.html"
+        elif [[ "$mode" == "flow" ]]; then
+          manifest_json="${out_dir}/flow-result.json"
+          report_html="${out_dir}/flow-report.html"
         else
           manifest_json="${out_dir}/compare.json"
           report_html="${out_dir}/report.html"

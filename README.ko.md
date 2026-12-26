@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.0.1 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.0.1) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.1.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.1.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -28,7 +28,7 @@
 
 1. **Chrome 확장 프로그램 (MV3) — 원클릭 실시간 탭 QA** (`extension/`):
    - `chrome://extensions`에서 `extension/` 폴더를 바로 로드하거나 `npm run build:extension`으로 Chrome Web Store `.zip` 패키지를 생성합니다.
-   - **Lovable · v0 · Bolt · localhost · 로그인된 운영 대시보드** 어느 탭에서든 ProofRun 아이콘을 한 번 클릭하면 Side Panel이 열리고 페이지 위에 `#1–#N` 결함 핀이 즉시 표시됩니다. Supabase가 감지되면 원클릭 읽기 전용 **RLS 보안 프로브**(`/.env`·`/.git`·소스맵 포함)와 정확한 SQL 수정문(`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`)이 포함된 AI 수정 프롬프트 복사, **1200×630 QA 카드 PNG**, **SHA-256 검수 인증서** 내보내기까지 100% 기기 내에서 완료됩니다([개인정보 처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
+   - **Lovable · v0 · Bolt · localhost · 로그인된 운영 대시보드** 어느 탭에서든 ProofRun 아이콘을 한 번 클릭하면 Side Panel이 열리고 페이지 위에 `#1–#N` 결함 핀이 즉시 표시됩니다. **플로우 녹화** 탭에서 클릭만으로 노코드 사용자 여정(로그인·요금제·결제)을 녹화(비밀번호 자동 마스킹, Tailwind 개편 내성 리플레이, **Playwright `.spec.ts` 원클릭 복사**)하고, Supabase 감지 시 원클릭 읽기 전용 **RLS 보안 프로브**(`/.env`·`/.git`·소스맵 포함)와 정확한 SQL 수정문(`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`)이 포함된 AI 수정 프롬프트 복사, **1200×630 QA 카드 PNG**, **SHA-256 검수 인증서** 내보내기까지 100% 기기 내에서 완료됩니다([개인정보 처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
 2. **브라우저 웹 스튜디오 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
    - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
    - **깨진 UI 진단 체험**(`62/100 C`), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.

@@ -346,13 +346,21 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
       document.getElementById("restoreAuthenticBtn").click();
       await new Promise((r) => setTimeout(r, 150));
       const restoredBadge = document.getElementById("receiptVerifyBadge")?.className || "";
-      return { portfolioText, beforeBadge, tamperedBadge, restoredBadge };
+
+      document.getElementById("tryFlowDemoBtn").click();
+      await new Promise((r) => setTimeout(r, 120));
+      const flowText = document.getElementById("bundlePanel").innerText;
+      const hasCopyPlaywrightBtn = Boolean(document.getElementById("bundleCopyPlaywrightBtn"));
+      return { portfolioText, beforeBadge, tamperedBadge, restoredBadge, flowText, hasCopyPlaywrightBtn };
     });
     assert.match(interactiveDemos.portfolioText, /Acme Checkout/);
     assert.match(interactiveDemos.portfolioText, /96\/100/);
     assert.match(interactiveDemos.beforeBadge, /\bpass\b/, "live Web Crypto demo receipt must start verified");
     assert.match(interactiveDemos.tamperedBadge, /\bblocker\b/, "1-click tamper simulation must immediately fail SHA-256 verification");
     assert.match(interactiveDemos.restoredBadge, /\bpass\b/, "restore button must recover authentic verified receipt");
+    assert.match(interactiveDemos.flowText, /Order Confirmed/, "1-click Vibe Flow demo must render step timeline");
+    assert.match(interactiveDemos.flowText, /role-name/, "1-click Vibe Flow demo must surface resilient semantic locator matches");
+    assert.equal(interactiveDemos.hasCopyPlaywrightBtn, true, "1-click Vibe Flow demo must expose Copy Playwright .spec.ts button");
 
     assert.deepEqual(errs2, [], `docs/index.html must have 0 console/page errors: ${errs2.join("; ")}`);
     await ctx2.close();
