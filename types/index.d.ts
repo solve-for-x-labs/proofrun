@@ -924,6 +924,9 @@ export function runFlowReplay(
     checkKeyboard?: boolean;
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
+    baselineFlow?: string | null;
+    maxDiffRatio?: number;
+    ignoreAntialiasing?: boolean;
     receipt?: boolean;
     brand?: string | null;
     client?: string | null;

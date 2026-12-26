@@ -344,6 +344,15 @@ runs:
           if [[ -n "${INPUT_AFTER_URL:-}" ]]; then
             cmd_args+=(--url "$INPUT_AFTER_URL")
           fi
+          if [[ -n "${INPUT_BASELINE:-}" ]]; then
+            cmd_args+=(--baseline-flow "$INPUT_BASELINE")
+          fi
+          if [[ -n "${INPUT_MAX_DIFF_RATIO:-}" ]]; then
+            cmd_args+=(--max-diff-ratio "$INPUT_MAX_DIFF_RATIO")
+          fi
+          if [[ "${INPUT_IGNORE_ANTIALIASING:-false}" == "true" ]]; then
+            cmd_args+=(--ignore-antialiasing)
+          fi
         elif [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
           cmd_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
         else

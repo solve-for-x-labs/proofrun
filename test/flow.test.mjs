@@ -70,9 +70,10 @@ test("live Chrome CDP replays resilient semantic flow even after full Tailwind/D
       res.end(`<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Vibe Checkout Demo</title></head>
-<body style="margin:0;padding:32px;background:#ffffff;color:#0f172a;font-family:sans-serif">
+<body style="margin:0;padding:32px;background:${mode === "visual-drift" ? "#fee2e2" : "#ffffff"};color:#0f172a;font-family:sans-serif">
   <main>
     <h1>Acme Vibe SaaS</h1>
+    ${mode === "visual-drift" ? '<div style="height:180px;background:#dc2626;color:#fff;padding:16px;font-weight:800">UNEXPECTED VISUAL REGRESSION BANNER</div>' : ""}
     <div class="new-wrapper-v2">
       <button type="button" class="completely-new-tailwind-btn" onclick="document.getElementById('formWrap').hidden = false">Start Free Trial</button>
     </div>
@@ -168,7 +169,44 @@ test("live Chrome CDP replays resilient semantic flow even after full Tailwind/D
     const cardSvg = renderShareableQaCardSvg(failRes.manifest, { lang: "en" });
     assert.ok(cardSvg.startsWith("<svg"));
 
-    // 3. MCP proofrun_flow works cleanly with inline flow
+    // 3. Visual regression diff inside multi-step Vibe Flow (--baseline-flow)
+    mode = "rewritten-healthy";
+    const baseDir = join(repo, ".proofrun", "flow-pass");
+    const sameDiffRes = await runFlowReplay(flow, {
+      repo,
+      outDir: join(repo, ".proofrun", "flow-same"),
+      mobile: false,
+      baselineFlow: baseDir,
+      maxDiffRatio: 0.01,
+      ignoreAntialiasing: true,
+      lang: "en",
+      env: { FLOW_TEST_PW: secretPass }
+    });
+    assert.equal(sameDiffRes.verdict, "PASS", JSON.stringify(sameDiffRes.manifest.surfaces[0].issues));
+    const sameCheckpoint = sameDiffRes.manifest.surfaces[0].steps.find((st) => st.visualDiff);
+    assert.ok(sameCheckpoint, "Checkpoint must attach visualDiff when baselineFlow matches");
+    assert.equal(sameCheckpoint.visualDiff.exceededThreshold, false);
+
+    mode = "visual-drift";
+    const driftRes = await runFlowReplay(flow, {
+      repo,
+      outDir: join(repo, ".proofrun", "flow-drift"),
+      mobile: false,
+      baselineFlow: baseDir,
+      maxDiffRatio: 0.01,
+      lang: "en",
+      env: { FLOW_TEST_PW: secretPass }
+    });
+    assert.equal(driftRes.verdict, "FAIL", "Visual drift on inner flow step must fail diff-threshold");
+    const driftStep = driftRes.manifest.surfaces[0].steps.find((st) => st.visualDiff?.exceededThreshold);
+    assert.ok(driftStep, "Expected exceeded visualDiff on inner flow step");
+    assert.ok(driftStep.visualDiff.diffHeatmap, "Expected diff heatmap PNG path");
+    assert.ok(driftRes.manifest.surfaces[0].issues.some((iss) => iss.kind === "diff-threshold"));
+    const driftHtml = await readFile(driftRes.reportPath, "utf8");
+    assert.match(driftHtml, /Diff \d+(\.\d+)?%/, "flow-report.html must display Diff badge");
+    assert.match(driftHtml, /visual diff heatmap/, "flow-report.html must embed visual diff heatmap");
+
+    // 4. MCP proofrun_flow works cleanly with inline flow
     mode = "rewritten-healthy";
     const mcpRes = await callMcpTool("proofrun_flow", {
       flow: {

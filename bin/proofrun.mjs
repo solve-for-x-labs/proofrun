@@ -86,7 +86,7 @@ async function main(argv) {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--brand", "--client", "--lang", "--color-scheme"]);
+    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--brand", "--client", "--lang", "--color-scheme"]);
     let flowFile = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -99,7 +99,7 @@ async function main(argv) {
       }
     }
     if (!flowFile) {
-      process.stderr.write("Usage: proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n");
+      process.stderr.write("Usage: proofrun flow <flow.json> [--url <base-url>] [--baseline-flow <dir>] [--max-diff-ratio <0..1>] [--ignore-antialiasing] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n");
       process.exit(1);
     }
     const repo = resolve(option("--repo", process.cwd()));
@@ -127,6 +127,9 @@ async function main(argv) {
       storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
+      baselineFlow: argv.includes("--baseline-flow") ? option("--baseline-flow", null) : null,
+      maxDiffRatio: argv.includes("--max-diff-ratio") ? Number(option("--max-diff-ratio", "0.01")) : (cfg.maxDiffRatio ?? 0.01),
+      ignoreAntialiasing: argv.includes("--ignore-antialiasing") ? true : Boolean(cfg.ignoreAntialiasing),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),

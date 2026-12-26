@@ -247,6 +247,28 @@ body {
 .sev-chip.major { background: var(--major-bg); color: var(--major); }
 .sev-chip.minor { background: var(--minor-bg); color: var(--minor); }
 
+.vitals-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.vital-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.vital-chip.good { background: var(--pass-bg); color: var(--pass); border-color: transparent; }
+.vital-chip.warn { background: var(--major-bg); color: var(--major); border-color: transparent; }
+.vital-chip.poor { background: var(--blocker-bg); color: var(--blocker); border-color: transparent; }
+
 .hero-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

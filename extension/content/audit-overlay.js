@@ -841,6 +841,190 @@
       });
     }
 
+    // 9. WCAG 1.3.1 <main> landmark & WCAG 1.3.5 Form autocomplete
+    const mainLandmarks = [...document.querySelectorAll('main, [role="main"]')].filter((el) => {
+      if (el.getAttribute("aria-hidden") === "true" || el.hidden) return false;
+      const st = getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden";
+    });
+    const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/i.test(window.location.hostname || "");
+    if (mainLandmarks.length > 1) {
+      addIssue({
+        kind: "missing-main-landmark",
+        category: "wcag",
+        severity: "minor",
+        penalty: 5,
+        selector: "main",
+        titleKo: `중복 <main> 랜드마크 ${mainLandmarks.length}개 감지`,
+        titleEn: `Duplicate <main> landmarks detected (${mainLandmarks.length})`,
+        fixKo: "페이지당 하나의 보이는 <main> 랜드마크만 유지하세요 (WCAG 1.3.1).",
+        fixEn: "Keep exactly one visible <main> landmark per page (WCAG 1.3.1)."
+      });
+    } else if (!isLocalHost && mainLandmarks.length === 0) {
+      addIssue({
+        kind: "missing-main-landmark",
+        category: "wcag",
+        severity: "minor",
+        penalty: 5,
+        selector: "body",
+        titleKo: "핵심 본문 <main> 랜드마크 누락",
+        titleEn: "Missing <main> landmark region",
+        fixKo: "페이지 핵심 본문 전체를 단 하나의 <main> 태그로 감싸세요 (WCAG 1.3.1).",
+        fixEn: "Wrap primary page content inside a single <main> element (WCAG 1.3.1)."
+      });
+    }
+
+    let missingAcCount = 0;
+    for (const inputEl of document.querySelectorAll("form input")) {
+      if (missingAcCount >= 4) break;
+      if (inputEl.disabled || inputEl.readOnly || !isVisibleElement(inputEl)) continue;
+      const rawType = String(inputEl.getAttribute("type") || "text").trim().toLowerCase();
+      if (["hidden", "submit", "button", "reset", "checkbox", "radio", "file", "image", "range", "color", "date"].includes(rawType)) continue;
+      const hint = `${inputEl.name || ""} ${inputEl.id || ""} ${inputEl.getAttribute("placeholder") || ""}`.toLowerCase();
+      let suggested = null;
+      if (rawType === "email" || /(?:^|[\s_-])e?mail(?:$|[\s_-])/.test(hint)) suggested = "email";
+      else if (rawType === "password") suggested = /(new|confirm|signup|register|create)/.test(hint) ? "new-password" : "current-password";
+      else if (rawType === "tel" || /(?:^|[\s_-])(phone|tel|mobile)(?:$|[\s_-])/.test(hint)) suggested = "tel";
+      else if (/(?:^|[\s_-])(full[_-]?name|your[_-]?name|customer[_-]?name)(?:$|[\s_-])/.test(hint)) suggested = "name";
+      else if (/(?:^|[\s_-])(postal|zip)(?:$|[\s_-])/.test(hint)) suggested = "postal-code";
+      else if (/(?:^|[\s_-])(street|address[_-]?line1)(?:$|[\s_-])/.test(hint)) suggested = "street-address";
+      else if (/(?:^|[\s_-])(cc[_-]?number|card[_-]?number)(?:$|[\s_-])/.test(hint)) suggested = "cc-number";
+      if (!suggested) continue;
+      const curAc = String(inputEl.getAttribute("autocomplete") || "").trim().toLowerCase();
+      const isAuth = rawType === "email" || rawType === "password";
+      if (!curAc || (isAuth && curAc === "off")) {
+        missingAcCount += 1;
+        const sel = describeEl(inputEl);
+        addIssue({
+          kind: "form-missing-autocomplete",
+          category: "wcag",
+          severity: "minor",
+          penalty: 5,
+          selector: sel,
+          titleKo: `폼 autocomplete 속성 누락 (${sel})`,
+          titleEn: `Form input missing autocomplete="${suggested}" (${sel})`,
+          fixKo: `${sel} 입력창에 autocomplete="${suggested}" 속성을 추가하세요 (WCAG 1.3.5).`,
+          fixEn: `Add autocomplete="${suggested}" to ${sel} so password managers and autofill work reliably (WCAG 1.3.5).`
+        }, inputEl);
+      }
+    }
+
+    // 10. Core Web Vitals (TTFB, LCP, lcp-lazy-loaded, CLS)
+    const webVitals = { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, ttfbMs: null, cls: 0 };
+    try {
+      if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+        const nav = performance.getEntriesByType("navigation")[0];
+        if (nav && Number.isFinite(Number(nav.responseStart))) {
+          const start = Number(nav.requestStart || 0);
+          webVitals.ttfbMs = Math.max(0, Math.round(Number(nav.responseStart) - (start > 0 && start <= Number(nav.responseStart) ? start : 0)));
+        }
+      }
+    } catch {}
+    let lcpNode = null;
+    try {
+      if (typeof PerformanceObserver === "function" && Array.isArray(PerformanceObserver.supportedEntryTypes)) {
+        if (PerformanceObserver.supportedEntryTypes.includes("largest-contentful-paint")) {
+          const lcpList = await new Promise((resolveLcp) => {
+            const collected = [];
+            let done = false;
+            let obs = null;
+            const finish = () => { if (done) return; done = true; try { obs?.disconnect(); } catch {} resolveLcp(collected); };
+            try {
+              obs = new PerformanceObserver((list) => { for (const e of list.getEntries()) collected.push(e); });
+              obs.observe({ type: "largest-contentful-paint", buffered: true });
+              setTimeout(() => { try { for (const e of obs?.takeRecords?.() || []) collected.push(e); } catch {} finish(); }, 35);
+            } catch { finish(); }
+          });
+          const lastLcp = lcpList.length > 0 ? lcpList[lcpList.length - 1] : null;
+          if (lastLcp) {
+            const rawMs = Number(lastLcp.renderTime || lastLcp.loadTime || lastLcp.startTime || 0);
+            if (Number.isFinite(rawMs) && rawMs > 0) webVitals.lcpMs = Math.round(rawMs);
+            if (lastLcp.element && lastLcp.element.nodeType === 1) {
+              lcpNode = lastLcp.element;
+              webVitals.lcpElement = describeEl(lcpNode);
+              webVitals.lcpTag = lcpNode.tagName ? lcpNode.tagName.toLowerCase() : null;
+              if (webVitals.lcpTag === "img") {
+                webVitals.lcpLazyLoaded = String(lcpNode.getAttribute("loading") || "").trim().toLowerCase() === "lazy";
+              }
+            }
+          }
+        }
+        if (PerformanceObserver.supportedEntryTypes.includes("layout-shift")) {
+          const shifts = await new Promise((resolveCls) => {
+            const collected = [];
+            let done = false;
+            let obs = null;
+            const finish = () => { if (done) return; done = true; try { obs?.disconnect(); } catch {} resolveCls(collected); };
+            try {
+              obs = new PerformanceObserver((list) => { for (const e of list.getEntries()) collected.push(e); });
+              obs.observe({ type: "layout-shift", buffered: true });
+              setTimeout(() => { try { for (const e of obs?.takeRecords?.() || []) collected.push(e); } catch {} finish(); }, 35);
+            } catch { finish(); }
+          });
+          let clsSum = 0;
+          for (const e of shifts) {
+            if (!e || e.hadRecentInput) continue;
+            const v = Number(e.value || 0);
+            if (Number.isFinite(v) && v > 0) clsSum += v;
+          }
+          webVitals.cls = Number(clsSum.toFixed(3));
+        }
+      }
+    } catch {}
+
+    if (typeof webVitals.lcpMs === "number" && webVitals.lcpMs > 2500) {
+      addIssue({
+        kind: "lcp-slow",
+        category: "visual",
+        severity: "major",
+        penalty: 10,
+        selector: webVitals.lcpElement || "main",
+        titleKo: `초기 핵심 콘텐츠(LCP) 지연 ${webVitals.lcpMs}ms`,
+        titleEn: `Slow Largest Contentful Paint (LCP) ${webVitals.lcpMs}ms > 2500ms`,
+        fixKo: `히어로 리소스(${webVitals.lcpElement || "LCP"})에 fetchpriority="high"와 preload를 적용하고 렌더링 차단 스크립트를 defer 하세요.`,
+        fixEn: `Prioritize ${webVitals.lcpElement || "the LCP element"} with fetchpriority="high", preload critical assets, and defer non-critical scripts.`
+      }, lcpNode && isVisibleElement(lcpNode) ? lcpNode : null);
+    }
+    if (webVitals.lcpLazyLoaded) {
+      addIssue({
+        kind: "lcp-lazy-loaded",
+        category: "visual",
+        severity: "minor",
+        penalty: 6,
+        selector: webVitals.lcpElement || "img",
+        titleKo: `LCP 히어로 이미지 loading="lazy" 오적용 (${webVitals.lcpElement || "img"})`,
+        titleEn: `Above-the-fold LCP image uses loading="lazy" (${webVitals.lcpElement || "img"})`,
+        fixKo: `${webVitals.lcpElement || "img"}에서 loading="lazy"를 제거하고 fetchpriority="high"를 추가하세요.`,
+        fixEn: `Remove loading="lazy" from ${webVitals.lcpElement || "the LCP image"} and add fetchpriority="high".`
+      }, lcpNode && isVisibleElement(lcpNode) ? lcpNode : null);
+    }
+    if (typeof webVitals.ttfbMs === "number" && webVitals.ttfbMs > 800) {
+      addIssue({
+        kind: "ttfb-slow",
+        category: "visual",
+        severity: "major",
+        penalty: 8,
+        selector: "document",
+        titleKo: `서버 첫 응답(TTFB) 지연 ${webVitals.ttfbMs}ms`,
+        titleEn: `Slow Time to First Byte (TTFB) ${webVitals.ttfbMs}ms > 800ms`,
+        fixKo: "CDN/엣지 캐싱 또는 ISR을 활성화하고 느린 SSR DB/API 쿼리를 최적화해 TTFB를 800ms 이하로 낮추세요.",
+        fixEn: "Enable CDN/edge caching or static generation and optimize slow blocking SSR database/API calls so TTFB <= 800ms."
+      });
+    }
+    if (webVitals.cls > 0.1) {
+      addIssue({
+        kind: "cls-shift",
+        category: "visual",
+        severity: "major",
+        penalty: 10,
+        selector: "body",
+        titleKo: `누적 레이아웃 시프트(CLS) 초과 ${webVitals.cls}`,
+        titleEn: `Cumulative Layout Shift (CLS) ${webVitals.cls} > 0.1`,
+        fixKo: "이미지·배너·비동기 영역에 명시적 width/height 또는 aspect-ratio를 예약해 CLS를 0.1 이하로 낮추세요.",
+        fixEn: "Reserve explicit width/height or aspect-ratio on images and async banners so CLS stays <= 0.1."
+      });
+    }
+
     // Compute 0-100 Health Score
     let score = 100;
     for (const iss of issues) score -= Number(iss.penalty || 6);
@@ -865,6 +1049,7 @@
       grade,
       verdict,
       overflowPx,
+      webVitals,
       supabaseDetected: Boolean(supabaseProjectUrl),
       supabaseProjectUrl: supabaseProjectUrl || null,
       hasSupabaseAnonKey: Boolean(detectedAnonKey),
