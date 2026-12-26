@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- **Fail-Closed Client Secret & Same-Origin JS Bundle Leak Guard (`leaked-secret`, `PR #157`, `#161`)**: Scans rendered HTML, inline scripts, meta tags, and cached same-origin external JS bundles (`/assets/*.js`, `/_next/static/chunks/*.js`) for live secrets (Stripe `sk_live_`/`rk_live_`, AWS `AKIA`, GitHub PATs, LLM API keys, Slack tokens, PEM private keys, and decoded Supabase `service_role` JWTs) while ignoring publishable keys (`pk_live_`), Supabase `anon` JWTs, and doc placeholders. Strictly masks every match (`prefix****last4`) so raw secrets never enter `audit.json`, `scorecard.html`, `results.sarif`, `pr-comment.md`, or AI fix prompts, and emits GitHub Code Scanning **SARIF 2.1.0 security alerts (`security-severity: 9.8`, `cwe-798`)**.
+- **Insecure HTTP Form Detector (`insecure-form`, `PR #157`)**: Flags `<form action="http://...">` on HTTPS pages (excluding localhost) with SARIF `security-severity: 7.5` (`cwe-319`) and bilingual `explain` / `fix-prompt` guidance.
+- **Full Monitor, Check, Report, Badge & AI IDE Parity (`PR #154`–`#156`, `#158`–`#161`)**: Forwards `--check-keyboard` across `monitor`, `check`, and `report` with bilingual verdict reasons, updates `badge.svg` to surface score delta and prevent green badges when audit gates fail, aligns QA card severities, and documents security + keyboard + SEO + baseline-tag checks in `proofrun setup-ai` IDE rules.
+
 ## 2.3.1
 
 - **Fix Keyboard Focus-Trap False Positive (`bin/compare.mjs`)**: Tracks exact DOM element identity via an ephemeral page `WeakMap` (`nodeId`, cleaned up in `finally`) instead of comparing non-unique CSS selector strings, eliminating false-positive `focus-stuck` blockers when Tabbing across 3+ sibling buttons or links sharing identical class names without `id` attributes.
