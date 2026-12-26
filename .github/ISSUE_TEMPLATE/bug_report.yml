@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug, false positive, or broken UI/CLI/Extension behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please use [Private Vulnerability Reporting](https://github.com/solve-for-x-labs/proofrun/security/advisories/new) instead of a public issue.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      description: Where did this issue happen?
+      options:
+        - Chrome Extension (MV3 Side Panel / Pins / Flow Recorder)
+        - CLI (proofrun audit / compare / flow / links / monitor)
+        - Local Studio (proofrun ui)
+        - Serverless Web Studio (solve-for-x-labs.github.io/proofrun)
+        - GitHub Action (solve-for-x-labs/proofrun@v3)
+        - MCP Server (proofrun mcp)
+        - Programmatic SDK
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug or false positive.
+      placeholder: Expected PASS / expected defect pin, but got...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact command, URL (public or minimal HTML snippet), or browser steps.
+      placeholder: |
+        1. Run `npx @solve-for-x-labs/proofrun audit https://example.com`
+        2. Observe...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node version, OS, browser, and ProofRun version.
+      placeholder: "Node 22.14, macOS 15, Chrome 135, @solve-for-x-labs/proofrun@3.5.1"
+    validations:
+      required: false
