@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ProofRun — 1-Click QA &amp; Vibe Security</title>
+  <script src="theme-init.js"></script>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <img src="../icons/icon-48.png" width="24" height="24" alt="" class="brand-icon">
+      <div class="brand-text">
+        <h1 id="brandHeading">ProofRun</h1>
+        <span id="brandSub" class="brand-sub" hidden></span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="langBtn" class="icon-btn" aria-label="Switch language">KO</button>
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="Toggle color theme">Theme</button>
+      <button type="button" id="settingsBtn" class="icon-btn" aria-label="White-label settings">Settings</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section id="emptyState" class="card empty-card">
+      <h2 data-i18n="emptyTitle">1-Click Live Page QA</h2>
+      <p data-i18n="emptyDesc">Click the ProofRun icon on any webpage (Lovable, v0, Bolt, localhost, or production) to inspect visual layout, WCAG accessibility, SEO, and exposed secrets with numbered pins.</p>
+      <button type="button" id="emptyAuditBtn" class="btn-primary" data-i18n="auditCurrentBtn">Audit Current Page</button>
+    </section>
+
+    <section id="restrictedState" class="card alert-card" hidden>
+      <h2 data-i18n="restrictedTitle">Cannot Audit This Page</h2>
+      <p id="restrictedMsg"></p>
+    </section>
+
+    <div id="auditShell" hidden>
+      <section class="card hero-card" aria-label="Audit score summary">
+        <div class="hero-top">
+          <div class="ring-wrap" id="scoreRingMount"></div>
+          <div class="hero-meta">
+            <div class="verdict-row">
+              <span id="verdictBadge" class="verdict-pill">PASS</span>
+              <span id="gradeBadge" class="grade-pill">Grade A</span>
+            </div>
+            <div id="pageHost" class="page-host">-</div>
+            <div id="pagePath" class="page-path">/</div>
+            <div class="sev-row" aria-label="Issue severity counts">
+              <span class="sev-chip blocker"><strong id="blockerCount">0</strong> <span data-i18n="sevBlocker">Blockers</span></span>
+              <span class="sev-chip major"><strong id="majorCount">0</strong> <span data-i18n="sevMajor">Major</span></span>
+              <span class="sev-chip minor"><strong id="minorCount">0</strong> <span data-i18n="sevMinor">Minor</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button type="button" id="reAuditBtn" class="btn-secondary" data-i18n="reAuditBtn">Re-Audit</button>
+          <button type="button" id="togglePinsBtn" class="btn-secondary" aria-pressed="true" data-i18n="hidePinsBtn">Hide Pins</button>
+          <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security Probe</button>
+        </div>
+        <div id="probeEthicsNote" class="ethics-note" data-i18n="probeEthicsNote">
+          Read-only GET probe (Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map) · 0 data stored
+        </div>
+      </section>
+
+      <section id="supabaseBanner" class="card supabase-banner" hidden>
+        <div class="sb-copy">
+          <strong data-i18n="sbBannerTitle">Supabase detected on this page</strong>
+          <span id="sbBannerUrl" class="sb-url"></span>
+          <span data-i18n="sbBannerSub">Run a 1-click read-only check for tables exposed without Row-Level Security (RLS).</span>
+        </div>
+        <button type="button" id="sbProbeBtn" class="btn-danger" data-i18n="sbProbeCta">Check RLS (Read-Only)</button>
+      </section>
+
+      <section class="tabs-wrap">
+        <div role="tablist" id="categoryTabs" class="tablist" aria-label="Issue categories">
+          <button type="button" role="tab" id="tab-all" data-cat="all" aria-selected="true" tabindex="0">All <span class="tab-cnt" id="cnt-all">0</span></button>
+          <button type="button" role="tab" id="tab-security" data-cat="security" aria-selected="false" tabindex="-1">Security <span class="tab-cnt" id="cnt-security">0</span></button>
+          <button type="button" role="tab" id="tab-visual" data-cat="visual" aria-selected="false" tabindex="-1">Visual <span class="tab-cnt" id="cnt-visual">0</span></button>
+          <button type="button" role="tab" id="tab-wcag" data-cat="wcag" aria-selected="false" tabindex="-1">WCAG <span class="tab-cnt" id="cnt-wcag">0</span></button>
+          <button type="button" role="tab" id="tab-seo" data-cat="seo" aria-selected="false" tabindex="-1">SEO <span class="tab-cnt" id="cnt-seo">0</span></button>
+        </div>
+        <div id="findingsPanel" role="tabpanel" aria-labelledby="tab-all" class="findings-list"></div>
+      </section>
+
+      <section class="card prompt-card">
+        <div class="card-head">
+          <h2 data-i18n="aiFixTitle">1-Click AI Fix Prompt</h2>
+          <label for="aiToolSelect" class="sr-only">Target AI builder</label>
+          <select id="aiToolSelect" class="tool-select">
+            <option value="lovable">Lovable</option>
+            <option value="v0">v0</option>
+            <option value="cursor">Cursor</option>
+            <option value="claude-code">Claude Code</option>
+            <option value="universal">Universal</option>
+          </select>
+        </div>
+        <pre id="promptPreview" class="prompt-preview"></pre>
+        <button type="button" id="copyPromptBtn" class="btn-primary full-width" data-i18n="copyPromptBtn">Copy AI Fix Prompt</button>
+      </section>
+
+      <section class="card export-card">
+        <h2 data-i18n="shareTitle">Share &amp; Client Sign-Off</h2>
+        <div class="export-grid">
+          <button type="button" id="downloadCardBtn" class="btn-secondary" data-i18n="downloadCardBtn">QA Card PNG (1200×630)</button>
+          <button type="button" id="downloadReceiptBtn" class="btn-secondary" data-i18n="downloadReceiptBtn">SHA-256 Receipt JSON</button>
+          <button type="button" id="downloadCertBtn" class="btn-secondary full-span" data-i18n="downloadCertBtn">Print / PDF Sign-Off Certificate</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>ProofRun v3.0 · 100% Local · Zero Telemetry</span>
+  </footer>
+
+  <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsHeading">
+    <form method="dialog" id="settingsForm" class="settings-form">
+      <div class="dialog-head">
+        <h2 id="settingsHeading" data-i18n="settingsTitle">White-Label &amp; Preferences</h2>
+        <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="Close settings">✕</button>
+      </div>
+      <div class="field">
+        <label for="brandInput" data-i18n="brandLabel">Agency / Brand Name</label>
+        <input id="brandInput" type="text" maxlength="40" placeholder="ProofRun (default)" autocomplete="organization">
+      </div>
+      <div class="field">
+        <label for="clientInput" data-i18n="clientLabel">Client / Project Name</label>
+        <input id="clientInput" type="text" maxlength="40" placeholder="Optional client label">
+      </div>
+      <div class="field">
+        <label for="themeSelect" data-i18n="themeLabel">Color Theme</label>
+        <select id="themeSelect">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      <p class="dialog-note" data-i18n="settingsPrivacyNote">Stored strictly on your device. Never synced or sent externally.</p>
+      <div class="dialog-actions">
+        <button type="button" id="resetSettingsBtn" class="btn-secondary" data-i18n="resetBtn">Reset</button>
+        <button type="submit" id="saveSettingsBtn" class="btn-primary" data-i18n="saveBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

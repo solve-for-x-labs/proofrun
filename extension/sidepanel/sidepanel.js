@@ -1,0 +1,981 @@
+/**
+ * ProofRun Chrome Extension (MV3) Side Panel Controller.
+ *
+ * Guarantees:
+ * - Zero inline scripts/handlers (strict MV3 CSP).
+ * - Single-origin optional_host_permissions requested synchronously as the first call in user click handlers.
+ * - Canonical SHA-256 PBP v1 Sign-Off Receipt computed locally via Web Crypto API.
+ * - 1200x630 Shareable QA Card PNG rendered locally via Canvas 2D with zero network calls.
+ */
+
+const SETTINGS_KEY = "proofrun_ext_settings";
+
+const COPY = {
+  en: {
+    emptyTitle: "1-Click Live Page QA",
+    emptyDesc: "Click the ProofRun toolbar icon on any webpage (Lovable, v0, Bolt, localhost, or production) to inspect visual layout, WCAG accessibility, SEO, and exposed secrets with numbered pins.",
+    auditCurrentBtn: "Audit Current Page",
+    restrictedTitle: "Cannot Audit This Page",
+    sevBlocker: "Blockers",
+    sevMajor: "Major",
+    sevMinor: "Minor",
+    reAuditBtn: "Re-Audit",
+    hidePinsBtn: "Hide Pins",
+    showPinsBtn: "Show Pins",
+    probeSecurityBtn: "Security Probe",
+    probingBtn: "Probing...",
+    probeEthicsNote: "Read-only GET probe (Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map) · 0 data stored",
+    sbBannerTitle: "Supabase detected on this page",
+    sbBannerSub: "Run a 1-click read-only check for tables exposed without Row-Level Security (RLS).",
+    sbProbeCta: "Check RLS (Read-Only)",
+    aiFixTitle: "1-Click AI Fix Prompt",
+    copyPromptBtn: "Copy AI Fix Prompt",
+    shareTitle: "Share & Client Sign-Off",
+    downloadCardBtn: "QA Card PNG (1200×630)",
+    downloadReceiptBtn: "SHA-256 Receipt JSON",
+    downloadCertBtn: "Print / PDF Sign-Off Certificate",
+    settingsTitle: "White-Label & Preferences",
+    brandLabel: "Agency / Brand Name",
+    clientLabel: "Client / Project Name",
+    themeLabel: "Color Theme",
+    settingsPrivacyNote: "Stored strictly on your device. Never synced or sent externally.",
+    resetBtn: "Reset",
+    saveBtn: "Save",
+    locatePin: "Locate Pin",
+    copySingleFix: "Copy Fix",
+    allPass: "All checks passed — 0 blocking defects found!",
+    emptyCategory: "No issues in this category.",
+    copiedToast: "Copied to clipboard",
+    cardDownloaded: "Downloaded 1200×630 QA Card PNG",
+    receiptDownloaded: "Downloaded SHA-256 Sign-Off Receipt",
+    certDownloaded: "Downloaded Print/PDF Sign-Off Certificate",
+    settingsSaved: "Preferences saved locally",
+    permissionDenied: "Origin access was declined — security probe skipped.",
+    probeClean: "Security probe passed — 0 exposed RLS/env/git/sourcemap issues",
+    probeFound: (n) => `Security probe found ${n} issue(s)`,
+    clickIconHint: "Click the ProofRun toolbar icon once on the target tab to audit it.",
+    tabLabels: { all: "All", security: "Security", visual: "Visual", wcag: "WCAG", seo: "SEO" }
+  },
+  ko: {
+    emptyTitle: "원클릭 실시간 페이지 QA",
+    emptyDesc: "Lovable, v0, Bolt, localhost 또는 운영 사이트에서 툴바의 ProofRun 아이콘을 클릭하면 시각·WCAG·SEO·보안 결함을 번호 핀과 AI 수정 프롬프트로 즉시 진단합니다.",
+    auditCurrentBtn: "현재 페이지 진단",
+    restrictedTitle: "진단할 수 없는 페이지",
+    sevBlocker: "차단",
+    sevMajor: "주요",
+    sevMinor: "경미",
+    reAuditBtn: "다시 진단",
+    hidePinsBtn: "핀 숨기기",
+    showPinsBtn: "핀 보기",
+    probeSecurityBtn: "보안 프로브",
+    probingBtn: "진단 중...",
+    probeEthicsNote: "읽기 전용 GET 프로브 (Supabase RLS 최대 3개 테이블, /.env, /.git/HEAD, *.js.map) · 데이터 미저장",
+    sbBannerTitle: "이 페이지에서 Supabase가 감지되었습니다",
+    sbBannerSub: "Row-Level Security(RLS)가 비어 있는 테이블이 있는지 원클릭 읽기 전용 점검을 실행하세요.",
+    sbProbeCta: "RLS 읽기 전용 점검",
+    aiFixTitle: "원클릭 AI 수정 프롬프트",
+    copyPromptBtn: "AI 수정 프롬프트 복사",
+    shareTitle: "공유 카드 & 클라이언트 승인",
+    downloadCardBtn: "QA 카드 PNG (1200×630)",
+    downloadReceiptBtn: "SHA-256 영수증 JSON",
+    downloadCertBtn: "인쇄 / PDF 승인 인증서",
+    settingsTitle: "화이트라벨 & 환경 설정",
+    brandLabel: "에이전시 / 브랜드명",
+    clientLabel: "클라이언트 / 프로젝트명",
+    themeLabel: "컬러 테마",
+    settingsPrivacyNote: "모든 설정은 이 기기에만 저장되며 외부로 전송되지 않습니다.",
+    resetBtn: "초기화",
+    saveBtn: "저장",
+    locatePin: "핀 위치로 이동",
+    copySingleFix: "이 결함 복사",
+    allPass: "모든 검사 통과 — 차단할 결함이 없습니다!",
+    emptyCategory: "이 카테고리에 감지된 이슈가 없습니다.",
+    copiedToast: "클립보드에 복사됨",
+    cardDownloaded: "1200×630 QA 카드 PNG 저장됨",
+    receiptDownloaded: "SHA-256 승인 영수증 JSON 저장됨",
+    certDownloaded: "인쇄/PDF 승인 인증서 저장됨",
+    settingsSaved: "설정이 로컬에 저장됨",
+    permissionDenied: "해당 도메인 권한이 거절되어 보안 프로브를 건너뛰었습니다.",
+    probeClean: "보안 프로브 통과 — RLS/env/git/소스맵 노출 없음",
+    probeFound: (n) => `보안 프로브에서 ${n}건의 노출 위험을 감지했습니다`,
+    clickIconHint: "진단할 탭에서 브라우저 상단 ProofRun 아이콘을 한 번 클릭하세요.",
+    tabLabels: { all: "전체", security: "보안", visual: "시각", wcag: "WCAG", seo: "SEO" }
+  }
+};
+
+const state = {
+  report: null,
+  activeCategory: "all",
+  pinsVisible: true,
+  selectedPinIndex: null,
+  settings: {
+    lang: "en",
+    theme: "system",
+    aiTool: "lovable",
+    brand: "",
+    client: ""
+  }
+};
+
+let toastTimer = null;
+
+function t(key) {
+  const dict = COPY[state.settings.lang] || COPY.en;
+  return dict[key] ?? COPY.en[key] ?? key;
+}
+
+function showToast(message) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 2600);
+}
+
+function escapeHtml(val) {
+  return String(val ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[ch]);
+}
+
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  const hashBuf = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(hashBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function applyTheme(theme) {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.content = theme === "light" || theme === "dark" ? theme : "light dark";
+  }
+  try {
+    if (theme === "light" || theme === "dark") {
+      localStorage.setItem("proofrun-ext-theme", theme);
+    } else {
+      localStorage.removeItem("proofrun-ext-theme");
+    }
+  } catch {}
+  const btn = document.getElementById("themeBtn");
+  if (btn) {
+    btn.textContent = theme === "dark" ? "Dark" : (theme === "light" ? "Light" : "Auto");
+  }
+}
+
+function applyI18n() {
+  document.documentElement.lang = state.settings.lang === "ko" ? "ko" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    const val = t(key);
+    if (typeof val === "string") el.textContent = val;
+  });
+  const langBtn = document.getElementById("langBtn");
+  if (langBtn) langBtn.textContent = state.settings.lang === "ko" ? "EN" : "KO";
+  const togglePinsBtn = document.getElementById("togglePinsBtn");
+  if (togglePinsBtn) {
+    togglePinsBtn.textContent = state.pinsVisible ? t("hidePinsBtn") : t("showPinsBtn");
+    togglePinsBtn.setAttribute("aria-pressed", String(state.pinsVisible));
+  }
+  const labels = t("tabLabels");
+  for (const cat of ["all", "security", "visual", "wcag", "seo"]) {
+    const tab = document.getElementById(`tab-${cat}`);
+    if (!tab) continue;
+    const cntEl = document.getElementById(`cnt-${cat}`);
+    const countText = cntEl ? cntEl.textContent : "0";
+    tab.textContent = "";
+    tab.append(document.createTextNode(`${labels[cat]} `));
+    const badge = document.createElement("span");
+    badge.className = "tab-cnt";
+    badge.id = `cnt-${cat}`;
+    badge.textContent = countText;
+    tab.append(badge);
+  }
+  const brandHeading = document.getElementById("brandHeading");
+  const brandSub = document.getElementById("brandSub");
+  const customBrand = (state.settings.brand || "").trim();
+  const customClient = (state.settings.client || "").trim();
+  if (brandHeading) brandHeading.textContent = customBrand || "ProofRun";
+  if (brandSub) {
+    if (customClient) {
+      brandSub.textContent = customClient;
+      brandSub.hidden = false;
+    } else {
+      brandSub.hidden = true;
+    }
+  }
+}
+
+async function loadSettings() {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const stored = await chrome.storage.local.get(SETTINGS_KEY);
+      if (stored?.[SETTINGS_KEY] && typeof stored[SETTINGS_KEY] === "object") {
+        Object.assign(state.settings, stored[SETTINGS_KEY]);
+      }
+    }
+  } catch {}
+  const toolSel = document.getElementById("aiToolSelect");
+  if (toolSel && state.settings.aiTool) toolSel.value = state.settings.aiTool;
+  applyTheme(state.settings.theme);
+  applyI18n();
+}
+
+async function saveSettings() {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      await chrome.storage.local.set({ [SETTINGS_KEY]: state.settings });
+    }
+  } catch {}
+}
+
+function renderScoreRing(score, verdict) {
+  const num = Math.max(0, Math.min(100, Math.round(Number(score ?? 0))));
+  const r = 32;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - num / 100);
+  const stroke = verdict === "PASS" ? "#10b981" : (num >= 70 ? "#f59e0b" : "#ef4444");
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 78 78");
+  svg.setAttribute("width", "78");
+  svg.setAttribute("height", "78");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Health score ${num} out of 100`);
+
+  const track = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  track.setAttribute("cx", "39");
+  track.setAttribute("cy", "39");
+  track.setAttribute("r", String(r));
+  track.setAttribute("fill", "none");
+  track.setAttribute("stroke", "currentColor");
+  track.setAttribute("stroke-opacity", "0.14");
+  track.setAttribute("stroke-width", "7");
+
+  const prog = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  prog.setAttribute("cx", "39");
+  prog.setAttribute("cy", "39");
+  prog.setAttribute("r", String(r));
+  prog.setAttribute("fill", "none");
+  prog.setAttribute("stroke", stroke);
+  prog.setAttribute("stroke-width", "7");
+  prog.setAttribute("stroke-linecap", "round");
+  prog.setAttribute("stroke-dasharray", circ.toFixed(2));
+  prog.setAttribute("stroke-dashoffset", offset.toFixed(2));
+  prog.setAttribute("transform", "rotate(-90 39 39)");
+
+  const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  label.setAttribute("x", "39");
+  label.setAttribute("y", "44");
+  label.setAttribute("text-anchor", "middle");
+  label.setAttribute("fill", "currentColor");
+  label.setAttribute("font-size", "20");
+  label.setAttribute("font-weight", "800");
+  label.textContent = String(num);
+
+  svg.append(track, prog, label);
+  return svg;
+}
+
+function buildFixPromptText(report, { tool = state.settings.aiTool, lang = state.settings.lang, singleIssue = null } = {}) {
+  const isKo = lang === "ko";
+  const issues = singleIssue ? [singleIssue] : (Array.isArray(report?.issues) ? report.issues : []);
+  if (issues.length === 0) {
+    return isKo
+      ? `ProofRun 검사 통과 (${report?.healthScore ?? 100}/100) — ${report?.url || ""} 에서 수정할 결함이 없습니다.`
+      : `ProofRun PASSED (${report?.healthScore ?? 100}/100) — no defects to fix on ${report?.url || ""}.`;
+  }
+  const toolIntro = {
+    lovable: isKo
+      ? "Lovable 프로젝트의 다음 QA/보안 결함을 수정해 주세요. 기존 레이아웃과 스타일은 유지하고 각 결함의 근본 원인만 정확히 해결해 주세요:"
+      : "Fix the following ProofRun QA & security findings in this Lovable app while preserving existing design:",
+    v0: isKo
+      ? "이 v0 컴포넌트/페이지에서 감지된 다음 UI·접근성·보안 결함을 수정해 주세요:"
+      : "Fix the following ProofRun UI, accessibility, and security findings in this v0 page:",
+    cursor: isKo
+      ? "ProofRun이 라이브 페이지에서 감지한 다음 결함을 수정하고 재검증해 주세요:"
+      : "Fix the following live-page ProofRun findings in this codebase and verify each fix:",
+    "claude-code": isKo
+      ? "ProofRun 라이브 감사 결과입니다. 아래 차단/주요 결함을 순서대로 수정하고 테스트로 확인해 주세요:"
+      : "ProofRun live audit findings below. Fix each blocking/major defect cleanly and verify:",
+    universal: isKo
+      ? "ProofRun 라이브 페이지 QA 감사에서 다음 결함이 감지되었습니다. 아래 항목을 순서대로 수정해 주세요:"
+      : "ProofRun live page QA audit detected the following issues. Please fix each item below:"
+  }[tool] || "";
+
+  const lines = [
+    toolIntro,
+    "",
+    `${isKo ? "대상 URL" : "Target URL"}: ${report?.url || "-"}`,
+    `${isKo ? "건강 점수" : "Health Score"}: ${report?.healthScore ?? 0}/100 (${report?.grade || "F"})`,
+    ""
+  ];
+  issues.forEach((iss, idx) => {
+    const pinPrefix = iss.pinIndex ? `[#${iss.pinIndex}] ` : "";
+    const title = isKo ? (iss.titleKo || iss.titleEn) : (iss.titleEn || iss.titleKo);
+    const fix = isKo ? (iss.fixKo || iss.fixEn) : (iss.fixEn || iss.fixKo);
+    const target = iss.selector || iss.target || "";
+    lines.push(`${idx + 1}. ${pinPrefix}[${String(iss.severity || "major").toUpperCase()}] ${title}${target ? ` (${target})` : ""}`);
+    if (iss.kind === "supabase-rls-open" && iss.target) {
+      const safeTable = String(iss.target).replace(/"/g, "\"\"");
+      lines.push(`   SQL: ALTER TABLE public."${safeTable}" ENABLE ROW LEVEL SECURITY;`);
+    }
+    if (fix) lines.push(`   -> ${fix}`);
+  });
+  return lines.join("\n");
+}
+
+function renderFindingsList() {
+  const panel = document.getElementById("findingsPanel");
+  if (!panel || !state.report) return;
+  const issues = Array.isArray(state.report.issues) ? state.report.issues : [];
+  const filtered = state.activeCategory === "all"
+    ? issues
+    : issues.filter((i) => i.category === state.activeCategory);
+
+  panel.innerHTML = "";
+  panel.setAttribute("aria-labelledby", `tab-${state.activeCategory}`);
+
+  if (issues.length === 0) {
+    const ok = document.createElement("div");
+    ok.className = "all-pass-box";
+    ok.textContent = t("allPass");
+    panel.appendChild(ok);
+    return;
+  }
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "finding-card";
+    empty.textContent = t("emptyCategory");
+    panel.appendChild(empty);
+    return;
+  }
+
+  const isKo = state.settings.lang === "ko";
+  for (const iss of filtered) {
+    const card = document.createElement("article");
+    card.className = "finding-card";
+    if (iss.pinIndex && iss.pinIndex === state.selectedPinIndex) {
+      card.classList.add("active");
+    }
+    if (iss.pinIndex) card.dataset.pinIndex = String(iss.pinIndex);
+
+    const head = document.createElement("div");
+    head.className = "finding-head";
+    if (iss.pinIndex) {
+      const pinBadge = document.createElement("span");
+      pinBadge.className = `pin-badge ${iss.severity || "major"}`;
+      pinBadge.textContent = `#${iss.pinIndex}`;
+      head.appendChild(pinBadge);
+    }
+    const sevTag = document.createElement("span");
+    sevTag.className = `sev-tag ${iss.severity || "major"}`;
+    sevTag.textContent = iss.severity || "major";
+    head.appendChild(sevTag);
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "finding-title";
+    titleEl.textContent = isKo ? (iss.titleKo || iss.titleEn) : (iss.titleEn || iss.titleKo);
+
+    const targetText = iss.selector || iss.endpoint || iss.target || "";
+    const targetEl = targetText ? document.createElement("div") : null;
+    if (targetEl) {
+      targetEl.className = "finding-target";
+      targetEl.textContent = targetText;
+    }
+
+    const fixEl = document.createElement("p");
+    fixEl.className = "finding-fix";
+    fixEl.textContent = isKo ? (iss.fixKo || iss.fixEn || "") : (iss.fixEn || iss.fixKo || "");
+
+    const actions = document.createElement("div");
+    actions.className = "finding-actions";
+
+    if (iss.pinIndex) {
+      const locateBtn = document.createElement("button");
+      locateBtn.type = "button";
+      locateBtn.className = "mini-btn";
+      locateBtn.textContent = `${t("locatePin")} #${iss.pinIndex}`;
+      locateBtn.addEventListener("click", () => {
+        state.selectedPinIndex = iss.pinIndex;
+        renderFindingsList();
+        sendRuntimeMessage({ type: "HIGHLIGHT_PIN", pinIndex: iss.pinIndex, tabId: state.report?.tabId });
+      });
+      actions.appendChild(locateBtn);
+    }
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "mini-btn";
+    copyBtn.textContent = t("copySingleFix");
+    copyBtn.addEventListener("click", async () => {
+      const txt = buildFixPromptText(state.report, { singleIssue: iss });
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast(t("copiedToast"));
+      } catch {}
+    });
+    actions.appendChild(copyBtn);
+
+    card.append(head, titleEl);
+    if (targetEl) card.appendChild(targetEl);
+    card.append(fixEl, actions);
+    panel.appendChild(card);
+  }
+}
+
+function renderReport(report) {
+  state.report = report;
+  const emptyState = document.getElementById("emptyState");
+  const restrictedState = document.getElementById("restrictedState");
+  const auditShell = document.getElementById("auditShell");
+
+  if (!report) {
+    emptyState.hidden = false;
+    restrictedState.hidden = true;
+    auditShell.hidden = true;
+    return;
+  }
+
+  if (report.restricted) {
+    emptyState.hidden = true;
+    restrictedState.hidden = false;
+    auditShell.hidden = true;
+    document.getElementById("restrictedMsg").textContent = report.error || t("clickIconHint");
+    return;
+  }
+
+  emptyState.hidden = true;
+  restrictedState.hidden = true;
+  auditShell.hidden = false;
+
+  const ringMount = document.getElementById("scoreRingMount");
+  ringMount.innerHTML = "";
+  ringMount.appendChild(renderScoreRing(report.healthScore, report.verdict));
+
+  const verdictBadge = document.getElementById("verdictBadge");
+  verdictBadge.textContent = report.verdict || "PASS";
+  verdictBadge.className = `verdict-pill ${report.verdict === "PASS" ? "pass" : "fail"}`;
+  document.getElementById("gradeBadge").textContent = `Grade ${report.grade || "A"}`;
+
+  try {
+    const parsed = new URL(report.url);
+    document.getElementById("pageHost").textContent = parsed.host;
+    document.getElementById("pagePath").textContent = parsed.pathname + parsed.search;
+  } catch {
+    document.getElementById("pageHost").textContent = report.url || "-";
+    document.getElementById("pagePath").textContent = "";
+  }
+
+  const issues = Array.isArray(report.issues) ? report.issues : [];
+  const counts = { blocker: 0, major: 0, minor: 0, all: issues.length, security: 0, visual: 0, wcag: 0, seo: 0 };
+  for (const iss of issues) {
+    if (counts[iss.severity] !== undefined) counts[iss.severity] += 1;
+    if (counts[iss.category] !== undefined) counts[iss.category] += 1;
+  }
+  document.getElementById("blockerCount").textContent = String(counts.blocker);
+  document.getElementById("majorCount").textContent = String(counts.major);
+  document.getElementById("minorCount").textContent = String(counts.minor);
+  for (const cat of ["all", "security", "visual", "wcag", "seo"]) {
+    const el = document.getElementById(`cnt-${cat}`);
+    if (el) el.textContent = String(counts[cat]);
+  }
+
+  const sbBanner = document.getElementById("supabaseBanner");
+  if (report.supabaseDetected && !report.securityProbeRan) {
+    sbBanner.hidden = false;
+    document.getElementById("sbBannerUrl").textContent = report.supabaseProjectUrl || "";
+  } else {
+    sbBanner.hidden = true;
+  }
+
+  const togglePinsBtn = document.getElementById("togglePinsBtn");
+  togglePinsBtn.hidden = !(Number(report.pinCount || 0) > 0);
+
+  renderFindingsList();
+  document.getElementById("promptPreview").textContent = buildFixPromptText(report);
+}
+
+function sendRuntimeMessage(payload) {
+  return new Promise((resolve) => {
+    try {
+      if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
+        resolve({ ok: false, error: "Chrome runtime unavailable" });
+        return;
+      }
+      chrome.runtime.sendMessage(payload, (resp) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+        } else {
+          resolve(resp || { ok: false });
+        }
+      });
+    } catch (err) {
+      resolve({ ok: false, error: err?.message || String(err) });
+    }
+  });
+}
+
+function triggerDownload(filename, blobOrText, mimeType) {
+  const blob = blobOrText instanceof Blob ? blobOrText : new Blob([blobOrText], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderQaCardDataUrl(report) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext("2d");
+
+  const brand = (state.settings.brand || "").trim() || "ProofRun";
+  const client = (state.settings.client || "").trim();
+  const isKo = state.settings.lang === "ko";
+  const score = Math.max(0, Math.min(100, Math.round(Number(report?.healthScore ?? 100))));
+  const verdict = report?.verdict === "PASS" ? "PASS" : "FAIL";
+  const issues = Array.isArray(report?.issues) ? report.issues : [];
+
+  // Editorial deep slate card background
+  const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+  grad.addColorStop(0, "#0f172a");
+  grad.addColorStop(1, "#1e293b");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1200, 630);
+
+  // Subtle top accent bar
+  ctx.fillStyle = verdict === "PASS" ? "#10b981" : "#ef4444";
+  ctx.fillRect(0, 0, 1200, 8);
+
+  // Header
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "800 34px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(client ? `${brand} · ${client}` : brand, 56, 78);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 22px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const displayUrl = String(report?.url || "-").slice(0, 56);
+  ctx.fillText(displayUrl, 56, 118);
+
+  // Verdict badge
+  ctx.fillStyle = verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)";
+  ctx.beginPath();
+  ctx.roundRect(980, 44, 164, 52, 26);
+  ctx.fill();
+  ctx.fillStyle = verdict === "PASS" ? "#34d399" : "#f87171";
+  ctx.font = "800 26px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`${verdict} · ${report?.grade || "A"}`, 1062, 79);
+  ctx.textAlign = "left";
+
+  // Score ring
+  const cx = 190;
+  const cy = 335;
+  const radius = 112;
+  ctx.lineWidth = 20;
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = verdict === "PASS" ? "#10b981" : (score >= 70 ? "#f59e0b" : "#ef4444");
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score) / 100);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 68px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(String(score), cx, cy + 16);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 20px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("/ 100", cx, cy + 52);
+  ctx.textAlign = "left";
+
+  // Findings summary box
+  const blockers = issues.filter((i) => i.severity === "blocker").length;
+  const majors = issues.filter((i) => i.severity === "major").length;
+  const minors = issues.filter((i) => i.severity === "minor").length;
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+  ctx.beginPath();
+  ctx.roundRect(370, 178, 774, 345, 20);
+  ctx.fill();
+
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+  const summaryLine = isKo
+    ? `차단 ${blockers}건  ·  주요 ${majors}건  ·  경미 ${minors}건`
+    : `${blockers} Blockers  ·  ${majors} Major  ·  ${minors} Minor`;
+  ctx.fillText(summaryLine, 404, 232);
+
+  const top = issues.slice(0, 4);
+  if (top.length === 0) {
+    ctx.fillStyle = "#34d399";
+    ctx.font = "700 26px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(isKo ? "모든 시각·WCAG·SEO·보안 검사 통과" : "All visual, WCAG, SEO & security checks passed", 404, 320);
+  } else {
+    top.forEach((iss, i) => {
+      const y = 290 + i * 56;
+      ctx.fillStyle = iss.severity === "blocker" ? "#f87171" : (iss.severity === "major" ? "#fbbf24" : "#60a5fa");
+      ctx.font = "800 18px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(String(iss.severity || "MAJOR").toUpperCase(), 404, y);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "600 21px -apple-system, BlinkMacSystemFont, sans-serif";
+      const txt = (isKo ? (iss.titleKo || iss.titleEn) : (iss.titleEn || iss.titleKo)).slice(0, 48);
+      ctx.fillText(txt, 512, y);
+    });
+  }
+
+  // Subtle ProofRun attribution footer
+  ctx.fillStyle = "#64748b";
+  ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+  const dateStr = String(report?.auditedAt || new Date().toISOString()).slice(0, 10);
+  ctx.fillText(`Verified with ProofRun · ${dateStr}`, 56, 588);
+  ctx.textAlign = "right";
+  ctx.fillText("solve-for-x-labs.github.io/proofrun", 1144, 588);
+
+  return canvas.toDataURL("image/png");
+}
+
+async function buildCanonicalReceipt(report) {
+  const brand = (state.settings.brand || "").trim();
+  const client = (state.settings.client || "").trim();
+  const core = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-signoff-receipt",
+    verdict: report?.verdict === "PASS" ? "PASS" : "FAIL",
+    status: report?.verdict === "PASS" ? "PASSED" : "FAILED",
+    runId: `ext-${Date.now()}`,
+    target: report?.url || null,
+    healthScore: Number(report?.healthScore ?? 0),
+    grade: report?.grade || "F",
+    ...(brand || client ? { branding: { ...(brand ? { brand } : {}), ...(client ? { client } : {}) } } : {}),
+    signedAt: new Date().toISOString()
+  };
+  const hex = await sha256Hex(JSON.stringify(core));
+  return {
+    ...core,
+    integrity: {
+      algorithm: "sha256",
+      digest: `sha256-${hex}`
+    }
+  };
+}
+
+function buildSignOffCertificateHtml(receipt, report) {
+  const isKo = state.settings.lang === "ko";
+  const brand = receipt.branding?.brand || "ProofRun";
+  const client = receipt.branding?.client || "";
+  const heading = client ? `${brand} · ${client}` : brand;
+  const issues = Array.isArray(report?.issues) ? report.issues : [];
+  const rows = issues.length === 0
+    ? `<tr><td colspan="3">${isKo ? "감지된 결함 없음 (PASS)" : "No defects detected (PASS)"}</td></tr>`
+    : issues.slice(0, 20).map((iss) => `<tr>
+        <td><strong>${escapeHtml(String(iss.severity || "").toUpperCase())}</strong></td>
+        <td>${escapeHtml(isKo ? (iss.titleKo || iss.titleEn) : (iss.titleEn || iss.titleKo))}</td>
+        <td><code>${escapeHtml(iss.selector || iss.target || "-")}</code></td>
+      </tr>`).join("");
+
+  return `<!doctype html>
+<html lang="${isKo ? "ko" : "en"}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(heading)} — QA Sign-Off Certificate</title>
+  <style>
+    body { margin: 0; padding: 32px 20px; background: #f8fafc; color: #0f172a; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    main { max-width: 820px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 22px; }
+    .meta { color: #475569; font-size: 13px; margin-top: 4px; }
+    .pill { padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 12px; }
+    .pass { background: #ecfdf5; color: #047857; }
+    .fail { background: #fef2f2; color: #b91c1c; }
+    .digest { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; margin: 16px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    th { font-size: 11.5px; text-transform: uppercase; color: #475569; }
+    footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; display: flex; justify-content: space-between; }
+    @media print { @page { size: A4; margin: 14mm; } body { background: #fff; padding: 0; } main { border: none; padding: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>${escapeHtml(heading)} · ${isKo ? "QA 승인 인증서" : "QA Sign-Off Certificate"}</h1>
+      <div class="meta">${escapeHtml(receipt.target || "-")} · ${escapeHtml(receipt.signedAt)}</div>
+    </div>
+    <span class="pill ${receipt.verdict === "PASS" ? "pass" : "fail"}">${escapeHtml(receipt.verdict)} · ${receipt.healthScore}/100 (${escapeHtml(receipt.grade)})</span>
+  </header>
+  <div class="digest"><strong>PBP v1 SHA-256 Digest:</strong><br>${escapeHtml(receipt.integrity.digest)}</div>
+  <table>
+    <thead><tr><th>Severity</th><th>Finding</th><th>Target</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <footer>
+    <span>Verified with ProofRun · Open Proof Bundle Protocol (PBP v1)</span>
+    <span>https://solve-for-x-labs.github.io/proofrun/</span>
+  </footer>
+</main>
+</body>
+</html>
+`;
+}
+
+function requestOriginsAndRunProbe() {
+  if (!state.report?.origin) {
+    showToast(t("clickIconHint"));
+    return;
+  }
+  const origins = [`${state.report.origin}/*`];
+  if (state.report.supabaseProjectUrl) {
+    try {
+      const sbOrigin = new URL(state.report.supabaseProjectUrl).origin;
+      if (!origins.includes(`${sbOrigin}/*`)) origins.push(`${sbOrigin}/*`);
+    } catch {}
+  }
+
+  // IMPORTANT (MV3 Rule #20): Call chrome.permissions.request() synchronously before any await!
+  const permPromise = (typeof chrome !== "undefined" && chrome.permissions?.request)
+    ? chrome.permissions.request({ origins })
+    : Promise.resolve(true);
+
+  const probeBtn = document.getElementById("probeBtn");
+  const sbBtn = document.getElementById("sbProbeBtn");
+  if (probeBtn) probeBtn.disabled = true;
+  if (sbBtn) sbBtn.disabled = true;
+
+  (async () => {
+    try {
+      const granted = await permPromise;
+      if (!granted) {
+        showToast(t("permissionDenied"));
+        return;
+      }
+      if (probeBtn) probeBtn.textContent = t("probingBtn");
+      const resp = await sendRuntimeMessage({ type: "RUN_SECURITY_PROBE" });
+      if (!resp?.ok || !resp.report) {
+        showToast(resp?.error || "Security probe failed");
+        return;
+      }
+      renderReport(resp.report);
+      const count = Array.isArray(resp.probeFindings) ? resp.probeFindings.length : 0;
+      showToast(count === 0 ? t("probeClean") : t("probeFound")(count));
+    } finally {
+      if (probeBtn) {
+        probeBtn.disabled = false;
+        probeBtn.textContent = t("probeSecurityBtn");
+      }
+      if (sbBtn) sbBtn.disabled = false;
+    }
+  })();
+}
+
+function requestOriginAndReAudit() {
+  if (!state.report?.origin) {
+    showToast(t("clickIconHint"));
+    return;
+  }
+  // IMPORTANT (MV3 Rule #20): Call chrome.permissions.request() synchronously before any await!
+  const permPromise = (typeof chrome !== "undefined" && chrome.permissions?.request)
+    ? chrome.permissions.request({ origins: [`${state.report.origin}/*`] })
+    : Promise.resolve(true);
+
+  (async () => {
+    const granted = await permPromise;
+    if (!granted) {
+      showToast(t("clickIconHint"));
+      return;
+    }
+    const resp = await sendRuntimeMessage({ type: "RE_AUDIT_TAB", tabId: state.report.tabId, showPins: state.pinsVisible });
+    if (resp?.ok && resp.report) {
+      renderReport(resp.report);
+    } else {
+      showToast(resp?.error || t("clickIconHint"));
+    }
+  })();
+}
+
+function selectCategoryTab(cat, { focusTab = false } = {}) {
+  state.activeCategory = cat;
+  const tabs = [...document.querySelectorAll('#categoryTabs [role="tab"]')];
+  for (const tab of tabs) {
+    const selected = tab.dataset.cat === cat;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    if (selected && focusTab) tab.focus();
+  }
+  renderFindingsList();
+}
+
+function bindEvents() {
+  document.getElementById("langBtn").addEventListener("click", async () => {
+    state.settings.lang = state.settings.lang === "ko" ? "en" : "ko";
+    applyI18n();
+    if (state.report) renderReport(state.report);
+    await saveSettings();
+  });
+
+  document.getElementById("themeBtn").addEventListener("click", async () => {
+    const order = ["system", "dark", "light"];
+    const next = order[(order.indexOf(state.settings.theme) + 1) % order.length];
+    state.settings.theme = next;
+    applyTheme(next);
+    await saveSettings();
+  });
+
+  const dialog = document.getElementById("settingsDialog");
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    document.getElementById("brandInput").value = state.settings.brand || "";
+    document.getElementById("clientInput").value = state.settings.client || "";
+    document.getElementById("themeSelect").value = state.settings.theme || "system";
+    dialog.showModal();
+  });
+  document.getElementById("closeSettingsBtn").addEventListener("click", () => dialog.close());
+  document.getElementById("resetSettingsBtn").addEventListener("click", async () => {
+    state.settings.brand = "";
+    state.settings.client = "";
+    state.settings.theme = "system";
+    document.getElementById("brandInput").value = "";
+    document.getElementById("clientInput").value = "";
+    document.getElementById("themeSelect").value = "system";
+    applyTheme("system");
+    applyI18n();
+    await saveSettings();
+    showToast(t("settingsSaved"));
+  });
+  document.getElementById("settingsForm").addEventListener("submit", async () => {
+    state.settings.brand = document.getElementById("brandInput").value.trim().slice(0, 40);
+    state.settings.client = document.getElementById("clientInput").value.trim().slice(0, 40);
+    state.settings.theme = document.getElementById("themeSelect").value || "system";
+    applyTheme(state.settings.theme);
+    applyI18n();
+    await saveSettings();
+    showToast(t("settingsSaved"));
+  });
+
+  document.getElementById("emptyAuditBtn").addEventListener("click", async () => {
+    const resp = await sendRuntimeMessage({ type: "RE_AUDIT_TAB", showPins: true });
+    if (resp?.ok && resp.report) renderReport(resp.report);
+    else showToast(t("clickIconHint"));
+  });
+
+  document.getElementById("reAuditBtn").addEventListener("click", requestOriginAndReAudit);
+  document.getElementById("probeBtn").addEventListener("click", requestOriginsAndRunProbe);
+  document.getElementById("sbProbeBtn").addEventListener("click", requestOriginsAndRunProbe);
+
+  document.getElementById("togglePinsBtn").addEventListener("click", async () => {
+    state.pinsVisible = !state.pinsVisible;
+    applyI18n();
+    await sendRuntimeMessage({ type: "TOGGLE_PINS", visible: state.pinsVisible, tabId: state.report?.tabId });
+  });
+
+  const tabs = [...document.querySelectorAll('#categoryTabs [role="tab"]')];
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => selectCategoryTab(tab.dataset.cat));
+    tab.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        selectCategoryTab(tabs[(idx + 1) % tabs.length].dataset.cat, { focusTab: true });
+      } else if (ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        selectCategoryTab(tabs[(idx - 1 + tabs.length) % tabs.length].dataset.cat, { focusTab: true });
+      } else if (ev.key === "Home") {
+        ev.preventDefault();
+        selectCategoryTab(tabs[0].dataset.cat, { focusTab: true });
+      } else if (ev.key === "End") {
+        ev.preventDefault();
+        selectCategoryTab(tabs[tabs.length - 1].dataset.cat, { focusTab: true });
+      }
+    });
+  });
+
+  document.getElementById("aiToolSelect").addEventListener("change", async (ev) => {
+    state.settings.aiTool = ev.target.value;
+    if (state.report) {
+      document.getElementById("promptPreview").textContent = buildFixPromptText(state.report);
+    }
+    await saveSettings();
+  });
+
+  document.getElementById("copyPromptBtn").addEventListener("click", async () => {
+    if (!state.report) return;
+    try {
+      await navigator.clipboard.writeText(buildFixPromptText(state.report));
+      showToast(t("copiedToast"));
+    } catch {}
+  });
+
+  document.getElementById("downloadCardBtn").addEventListener("click", async () => {
+    if (!state.report) return;
+    const dataUrl = renderQaCardDataUrl(state.report);
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    triggerDownload("proofrun-qa-card.png", blob, "image/png");
+    showToast(t("cardDownloaded"));
+  });
+
+  document.getElementById("downloadReceiptBtn").addEventListener("click", async () => {
+    if (!state.report) return;
+    const receipt = await buildCanonicalReceipt(state.report);
+    triggerDownload("proofrun-signoff.json", JSON.stringify(receipt, null, 2) + "\n", "application/json");
+    showToast(t("receiptDownloaded"));
+  });
+
+  document.getElementById("downloadCertBtn").addEventListener("click", async () => {
+    if (!state.report) return;
+    const receipt = await buildCanonicalReceipt(state.report);
+    const html = buildSignOffCertificateHtml(receipt, state.report);
+    triggerDownload("proofrun-signoff-certificate.html", html, "text/html");
+    showToast(t("certDownloaded"));
+  });
+
+  if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === "AUDIT_UPDATED" && message.report) {
+        state.selectedPinIndex = null;
+        renderReport(message.report);
+      } else if (message?.type === "PIN_SELECTED" && message.pinIndex) {
+        state.selectedPinIndex = Number(message.pinIndex);
+        selectCategoryTab("all");
+        const activeCard = document.querySelector(`.finding-card[data-pin-index="${state.selectedPinIndex}"]`);
+        activeCard?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  }
+}
+
+async function init() {
+  bindEvents();
+  await loadSettings();
+  const resp = await sendRuntimeMessage({ type: "GET_LATEST_AUDIT" });
+  if (resp?.ok && resp.report) {
+    renderReport(resp.report);
+  }
+}
+
+globalThis.__PROOFRUN_SIDEPANEL__ = {
+  setReport: renderReport,
+  buildFixPromptText,
+  buildCanonicalReceipt,
+  renderQaCardDataUrl
+};
+
+init();

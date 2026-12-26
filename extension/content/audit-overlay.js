@@ -1,0 +1,848 @@
+/**
+ * ProofRun Chrome Extension (MV3) In-Page Passive Audit Engine & Shadow-DOM #1-#N Pin Overlay.
+ *
+ * Guarantees:
+ * - Zero external dependencies; completely idempotent when re-injected.
+ * - Passive audit makes ZERO cross-origin or mutating requests (only same-origin force-cache bundle reads).
+ * - Fail-closed secret masking: raw secrets and Supabase anon keys are NEVER returned in the audit report.
+ * - Shadow DOM isolation: page styles never leak into pins and ProofRun styles never affect the host page.
+ * - requestAnimationFrame batched DOM updates (never blocks the page main thread).
+ */
+(() => {
+  if (globalThis.__PROOFRUN_AUDIT__) return;
+
+  const HOST_ID = "proofrun-ext-overlay-host";
+  const SECRET_RULES = [
+    { provider: "stripe-secret-key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g },
+    { provider: "aws-access-key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+    { provider: "github-token", re: /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})\b/g },
+    { provider: "anthropic-api-key", re: /\bsk-ant-api03-[A-Za-z0-9_-]{20,}\b/g },
+    { provider: "openai-api-key", re: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g },
+    { provider: "slack-token", re: /\bxox[baprs]-[0-9]{8,}-[0-9A-Za-z-]{10,}\b/g },
+    { provider: "private-key-pem", re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g }
+  ];
+  const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+  const SUPABASE_URL_RE = /https?:\/\/[a-z0-9-]{4,63}\.supabase\.co\b/gi;
+  const SUPABASE_PUBLISHABLE_RE = /\bsb_publishable_[A-Za-z0-9_-]{16,}\b/g;
+  const BOILERPLATE_TITLE_RE = /^(?:vite\s*\+\s*react(?:\s*\+\s*ts)?|react app|create next app|vite app|nuxt|sveltekit app|untitled|document|lovable app|v0 app)$/i;
+  const BROKEN_COPY_RE = /(?:\$NaN\b|\bNaN%|\bundefined\b|\[object Object\]|\bLorem ipsum\b)/;
+
+  let pinnedEntries = [];
+  let overlayHost = null;
+  let overlayRoot = null;
+  let pinsVisible = true;
+  let rafScrollPending = false;
+  let scrollListenerBound = false;
+  let ephemeralSupabaseKey = null;
+
+  function maskSecret(val) {
+    const s = String(val || "").trim();
+    if (s.length <= 10) return "****";
+    return `${s.slice(0, 6)}****${s.slice(-4)}`;
+  }
+
+  function decodeJwtPayload(jwt) {
+    try {
+      const parts = String(jwt || "").split(".");
+      if (parts.length !== 3) return null;
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+      return JSON.parse(atob(b64 + pad));
+    } catch {
+      return null;
+    }
+  }
+
+  function describeEl(el) {
+    if (!el || el.nodeType !== 1) return "element";
+    const tag = el.tagName.toLowerCase();
+    if (el.id) return `${tag}#${el.id}`;
+    const cls = typeof el.className === "string"
+      ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".")
+      : "";
+    return cls ? `${tag}.${cls}` : tag;
+  }
+
+  function parseRgba(str) {
+    const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i.exec(String(str || ""));
+    if (!m) return null;
+    return {
+      r: Number(m[1]),
+      g: Number(m[2]),
+      b: Number(m[3]),
+      a: m[4] === undefined ? 1 : Number(m[4])
+    };
+  }
+
+  function compositeOver(fg, bg) {
+    const a = fg.a;
+    return {
+      r: fg.r * a + bg.r * (1 - a),
+      g: fg.g * a + bg.g * (1 - a),
+      b: fg.b * a + bg.b * (1 - a),
+      a: 1
+    };
+  }
+
+  function resolveEffectiveBg(el) {
+    const layers = [];
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+      if (bg && bg.a > 0) {
+        layers.push(bg);
+        if (bg.a >= 0.99) break;
+      }
+      cur = cur.parentElement;
+    }
+    let acc = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      acc = compositeOver(layers[i], acc);
+    }
+    return acc;
+  }
+
+  function relativeLuminance(rgb) {
+    const ch = [rgb.r, rgb.g, rgb.b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+
+  function contrastRatio(fg, bg) {
+    const l1 = relativeLuminance(fg);
+    const l2 = relativeLuminance(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function isVisibleElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.closest(`#${HOST_ID}`)) return false;
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function makePinEntry(el, issue) {
+    const rect = el ? el.getBoundingClientRect() : null;
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      el,
+      issue,
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      }
+    };
+  }
+
+  function ensureOverlayHost() {
+    if (overlayHost && overlayHost.isConnected && overlayRoot) return overlayRoot;
+    const existing = document.getElementById(HOST_ID);
+    if (existing) existing.remove();
+
+    overlayHost = document.createElement("div");
+    overlayHost.id = HOST_ID;
+    overlayHost.setAttribute("data-proofrun-overlay", "true");
+    overlayHost.style.cssText = "position:fixed;inset:0;z-index:2147483646;pointer-events:none;contain:layout style;";
+    overlayRoot = overlayHost.attachShadow({ mode: "open" });
+
+    const style = document.createElement("style");
+    style.textContent = `
+      :host { all: initial; }
+      .layer { position: fixed; inset: 0; pointer-events: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .layer.hidden { display: none; }
+      .pin {
+        position: fixed;
+        transform: translate(-50%, -50%);
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        border: 2px solid #ffffff;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 20px;
+        text-align: center;
+        padding: 0;
+        cursor: pointer;
+        pointer-events: auto;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+        transition: transform 0.14s ease, box-shadow 0.14s ease;
+      }
+      .pin.blocker { background: #dc2626; }
+      .pin.major { background: #d97706; }
+      .pin.minor { background: #2563eb; }
+      .pin:hover, .pin:focus-visible {
+        transform: translate(-50%, -50%) scale(1.18);
+        outline: 2px solid #0f172a;
+        outline-offset: 2px;
+      }
+      .pin.active {
+        transform: translate(-50%, -50%) scale(1.28);
+        box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.28), 0 4px 12px rgba(15, 23, 42, 0.45);
+      }
+      .ring {
+        position: fixed;
+        border: 2.5px solid #dc2626;
+        border-radius: 6px;
+        background: rgba(220, 38, 38, 0.09);
+        pointer-events: none;
+        box-sizing: border-box;
+        transition: opacity 0.2s ease;
+      }
+      .ring.major { border-color: #d97706; background: rgba(217, 119, 6, 0.09); }
+      .ring.minor { border-color: #2563eb; background: rgba(37, 99, 235, 0.08); }
+      .ring.pulse { animation: pr-pulse 1.1s ease-out 2; }
+      @keyframes pr-pulse {
+        0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+        100% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+      }
+    `;
+    const layer = document.createElement("div");
+    layer.className = "layer";
+    layer.id = "pr-layer";
+    overlayRoot.append(style, layer);
+    (document.documentElement || document.body).appendChild(overlayHost);
+    return overlayRoot;
+  }
+
+  function updatePinPositions() {
+    if (!overlayRoot) return;
+    const layer = overlayRoot.getElementById("pr-layer");
+    if (!layer) return;
+    const buttons = layer.querySelectorAll("button.pin");
+    buttons.forEach((btn) => {
+      const idx = Number(btn.dataset.pinIndex);
+      const entry = pinnedEntries.find((p) => p.pinIndex === idx);
+      if (!entry || !entry.el || !entry.el.isConnected) {
+        btn.style.display = "none";
+        return;
+      }
+      const r = entry.el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.bottom < -20 || r.top > window.innerHeight + 20) {
+        btn.style.display = "none";
+        return;
+      }
+      btn.style.display = "block";
+      const cx = Math.max(14, Math.min(window.innerWidth - 14, r.right - 4));
+      const cy = Math.max(14, Math.min(window.innerHeight - 14, r.top + 4));
+      btn.style.left = `${Math.round(cx)}px`;
+      btn.style.top = `${Math.round(cy)}px`;
+    });
+  }
+
+  function scheduleReposition() {
+    if (rafScrollPending) return;
+    rafScrollPending = true;
+    requestAnimationFrame(() => {
+      rafScrollPending = false;
+      updatePinPositions();
+    });
+  }
+
+  function bindScrollListeners() {
+    if (scrollListenerBound) return;
+    scrollListenerBound = true;
+    window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
+    window.addEventListener("resize", scheduleReposition, { passive: true });
+  }
+
+  async function renderPinsBatched(entries) {
+    const root = ensureOverlayHost();
+    const layer = root.getElementById("pr-layer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    layer.classList.toggle("hidden", !pinsVisible);
+    bindScrollListeners();
+
+    const BATCH = 12;
+    for (let i = 0; i < entries.length; i += BATCH) {
+      const slice = entries.slice(i, i + BATCH);
+      await new Promise((resolveFrame) => {
+        requestAnimationFrame(() => {
+          const frag = document.createDocumentFragment();
+          for (const entry of slice) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `pin ${entry.issue.severity || "major"}`;
+            btn.dataset.pinIndex = String(entry.pinIndex);
+            btn.textContent = String(entry.pinIndex);
+            btn.title = `#${entry.pinIndex} ${entry.issue.titleEn}`;
+            btn.setAttribute("aria-label", `Defect #${entry.pinIndex}: ${entry.issue.titleEn}`);
+            btn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              highlightPin(entry.pinIndex);
+              try {
+                chrome.runtime?.sendMessage?.({ type: "PIN_SELECTED", pinIndex: entry.pinIndex });
+              } catch {}
+            });
+            frag.appendChild(btn);
+          }
+          layer.appendChild(frag);
+          resolveFrame();
+        });
+      });
+    }
+    updatePinPositions();
+  }
+
+  function highlightPin(pinIndex) {
+    const entry = pinnedEntries.find((p) => p.pinIndex === Number(pinIndex));
+    if (!entry || !entry.el || !entry.el.isConnected) return false;
+    pinsVisible = true;
+    const root = ensureOverlayHost();
+    const layer = root.getElementById("pr-layer");
+    if (layer) layer.classList.remove("hidden");
+
+    try {
+      entry.el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    } catch {}
+
+    const showRing = () => {
+      updatePinPositions();
+      if (!layer) return;
+      layer.querySelectorAll(".ring").forEach((n) => n.remove());
+      layer.querySelectorAll("button.pin").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.pinIndex) === Number(pinIndex));
+      });
+      const r = entry.el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        const ring = document.createElement("div");
+        ring.className = `ring ${entry.issue.severity || "blocker"} pulse`;
+        ring.style.left = `${Math.max(0, Math.round(r.left) - 3)}px`;
+        ring.style.top = `${Math.max(0, Math.round(r.top) - 3)}px`;
+        ring.style.width = `${Math.round(r.width) + 6}px`;
+        ring.style.height = `${Math.round(r.height) + 6}px`;
+        layer.appendChild(ring);
+        setTimeout(() => {
+          ring.style.opacity = "0";
+          setTimeout(() => ring.remove(), 250);
+        }, 2600);
+      }
+    };
+    setTimeout(showRing, 180);
+    return true;
+  }
+
+  function setPinsVisible(visible) {
+    pinsVisible = Boolean(visible);
+    if (overlayRoot) {
+      const layer = overlayRoot.getElementById("pr-layer");
+      if (layer) layer.classList.toggle("hidden", !pinsVisible);
+      if (pinsVisible) updatePinPositions();
+    }
+    return pinsVisible;
+  }
+
+  function clearPins() {
+    pinnedEntries = [];
+    if (overlayHost) {
+      overlayHost.remove();
+      overlayHost = null;
+      overlayRoot = null;
+    }
+    return true;
+  }
+
+  async function runPassiveAudit({ showPins = true } = {}) {
+    const issues = [];
+    const pinCandidates = [];
+    const sameOriginScriptUrls = [];
+    const secretInputs = [];
+    let pinSeq = 1;
+
+    const addIssue = (issue, el = null) => {
+      let pinIndex = null;
+      let rect = null;
+      if (el && pinCandidates.length < 30) {
+        const p = makePinEntry(el, issue);
+        if (p) {
+          pinIndex = pinSeq;
+          pinSeq += 1;
+          rect = p.rect;
+          pinCandidates.push({ ...p, pinIndex });
+        }
+      }
+      issues.push({
+        ...issue,
+        ...(pinIndex !== null ? { pinIndex } : {}),
+        ...(rect ? { rect } : {})
+      });
+    };
+
+    // 1. Collect inline + cached same-origin JS bundles for secret & passive Supabase detection
+    let scIdx = 0;
+    const seenScripts = new Set();
+    for (const scriptEl of document.querySelectorAll("script")) {
+      if (scriptEl.src) {
+        try {
+          const parsed = new URL(scriptEl.src, window.location.href);
+          if (parsed.origin === window.location.origin && !seenScripts.has(parsed.href)) {
+            seenScripts.add(parsed.href);
+            sameOriginScriptUrls.push(parsed.href);
+          }
+        } catch {}
+        continue;
+      }
+      const txt = String(scriptEl.textContent || "");
+      if (!txt.trim()) continue;
+      secretInputs.push({ source: scriptEl.id ? `script#${scriptEl.id}` : `inline-script[${scIdx}]`, text: txt.slice(0, 65536) });
+      scIdx += 1;
+      if (secretInputs.length >= 24) break;
+    }
+
+    for (const href of sameOriginScriptUrls.slice(0, 6)) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 350);
+        const res = await fetch(href, { credentials: "same-origin", cache: "force-cache", signal: ctrl.signal });
+        clearTimeout(timer);
+        if (res && res.ok) {
+          const bundleText = await res.text();
+          if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
+            const pathName = new URL(href).pathname || "/script.js";
+            secretInputs.push({ source: `script:${pathName}`, text: bundleText.slice(0, 524288) });
+          }
+        }
+      } catch {}
+    }
+
+    const bodyText = String(document.body?.innerText || "");
+    if (bodyText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/i.test(bodyText)) {
+      secretInputs.push({ source: "dom-text", text: bodyText.slice(0, 65536) });
+    }
+
+    // 2. Fail-closed client secret scan + passive Supabase detection
+    const seenSecrets = new Set();
+    let supabaseProjectUrl = null;
+    let detectedAnonKey = null;
+    for (const entry of secretInputs) {
+      const text = entry.text;
+      if (!supabaseProjectUrl) {
+        SUPABASE_URL_RE.lastIndex = 0;
+        const sm = SUPABASE_URL_RE.exec(text);
+        if (sm) supabaseProjectUrl = sm[0].replace(/\/+$/, "");
+      }
+      for (const rule of SECRET_RULES) {
+        rule.re.lastIndex = 0;
+        let m;
+        while ((m = rule.re.exec(text)) !== null) {
+          const masked = maskSecret(m[0]);
+          const key = `${rule.provider}:${entry.source}:${masked}`;
+          if (seenSecrets.has(key)) continue;
+          seenSecrets.add(key);
+          addIssue({
+            kind: "leaked-secret",
+            category: "security",
+            severity: "blocker",
+            penalty: 25,
+            selector: entry.source,
+            provider: rule.provider,
+            masked,
+            titleKo: `클라이언트 노출 시크릿 (${rule.provider})`,
+            titleEn: `Exposed client secret (${rule.provider})`,
+            fixKo: `${entry.source}의 ${rule.provider} (${masked})를 즉시 폐기하고 서버 환경 변수/백엔드 API 라우트로 옮기세요.`,
+            fixEn: `Rotate ${rule.provider} (${masked}) found in ${entry.source} and move calls to a server route with server-only env vars.`
+          });
+        }
+      }
+      JWT_RE.lastIndex = 0;
+      let jm;
+      while ((jm = JWT_RE.exec(text)) !== null) {
+        const payload = decodeJwtPayload(jm[0]);
+        const role = String(payload?.role || "").toLowerCase();
+        if (role === "service_role") {
+          const masked = maskSecret(jm[0]);
+          const key = `supabase-service-role-jwt:${entry.source}:${masked}`;
+          if (!seenSecrets.has(key)) {
+            seenSecrets.add(key);
+            addIssue({
+              kind: "leaked-secret",
+              category: "security",
+              severity: "blocker",
+              penalty: 25,
+              selector: entry.source,
+              provider: "supabase-service-role-jwt",
+              masked,
+              titleKo: "Supabase service_role 비밀 JWT 브라우저 노출",
+              titleEn: "Supabase service_role JWT exposed in client code",
+              fixKo: "브라우저 코드에서 service_role 키를 즉시 삭제하고 키를 재발급한 뒤 서버 전용 API에서만 사용하세요.",
+              fixEn: "Remove the Supabase service_role JWT from browser code immediately, rotate it, and keep it server-side only."
+            });
+          }
+        } else if (role === "anon" && !detectedAnonKey && (String(payload?.iss || "").toLowerCase().includes("supabase") || supabaseProjectUrl)) {
+          detectedAnonKey = jm[0];
+        }
+      }
+      if (!detectedAnonKey) {
+        SUPABASE_PUBLISHABLE_RE.lastIndex = 0;
+        const pm = SUPABASE_PUBLISHABLE_RE.exec(text);
+        if (pm) detectedAnonKey = pm[0];
+      }
+    }
+    ephemeralSupabaseKey = detectedAnonKey;
+
+    // 3. Insecure HTTP form actions on HTTPS pages
+    if (window.location.protocol === "https:") {
+      for (const formEl of document.querySelectorAll("form[action]")) {
+        const rawAction = String(formEl.getAttribute("action") || "").trim();
+        if (!/^http:\/\//i.test(rawAction)) continue;
+        const sel = describeEl(formEl);
+        addIssue({
+          kind: "insecure-form",
+          category: "security",
+          severity: "blocker",
+          penalty: 18,
+          selector: sel,
+          titleKo: `비보안 HTTP 폼 전송 (${sel})`,
+          titleEn: `Insecure HTTP form action (${sel})`,
+          fixKo: `${sel}의 form action("${rawAction}")을 https:// 또는 동일 출처 상대 경로로 변경하세요.`,
+          fixEn: `Change form action on ${sel} from plaintext "${rawAction}" to an https:// URL or relative path.`
+        }, isVisibleElement(formEl) ? formEl : null);
+      }
+    }
+
+    // 4. Horizontal overflow
+    const overflowPx = Math.max(0, Math.round(document.documentElement.scrollWidth - window.innerWidth));
+    if (overflowPx > 2) {
+      addIssue({
+        kind: "overflow",
+        category: "visual",
+        severity: "blocker",
+        penalty: 12,
+        selector: "html",
+        titleKo: `가로 스크롤 넘침 (+${overflowPx}px)`,
+        titleEn: `Horizontal overflow (+${overflowPx}px)`,
+        fixKo: `뷰포트 너비(${window.innerWidth}px)를 초과하는 요소에 max-width: 100% 또는 overflow-x: clip을 적용하세요.`,
+        fixEn: `Constrain elements exceeding ${window.innerWidth}px width with max-width: 100% or responsive flex/grid wrapping.`
+      });
+    }
+
+    // 5. Broken images & missing alt
+    let brokenImgCount = 0;
+    let missingAltCount = 0;
+    for (const img of document.querySelectorAll("img")) {
+      if (!isVisibleElement(img)) continue;
+      if (img.complete && img.naturalWidth === 0 && brokenImgCount < 5) {
+        brokenImgCount += 1;
+        const sel = describeEl(img);
+        addIssue({
+          kind: "broken-image",
+          category: "visual",
+          severity: "major",
+          penalty: 8,
+          selector: sel,
+          titleKo: `깨진 이미지 (${sel})`,
+          titleEn: `Broken image (${sel})`,
+          fixKo: `${sel} 이미지 경로("${img.getAttribute("src") || ""}")를 확인하고 유효한 에셋으로 교체하세요.`,
+          fixEn: `Fix broken image source ("${img.getAttribute("src") || ""}") on ${sel}.`
+        }, img);
+      } else if (!img.hasAttribute("alt") && img.getAttribute("aria-hidden") !== "true" && missingAltCount < 5) {
+        missingAltCount += 1;
+        const sel = describeEl(img);
+        addIssue({
+          kind: "missing-alt",
+          category: "wcag",
+          severity: "minor",
+          penalty: 6,
+          selector: sel,
+          titleKo: `이미지 alt 속성 누락 (${sel})`,
+          titleEn: `Image missing alt attribute (${sel})`,
+          fixKo: `${sel}에 의미 있는 alt 설명을 추가하거나 장식용이면 alt=""를 지정하세요.`,
+          fixEn: `Add descriptive alt text to ${sel} (or alt="" if purely decorative).`
+        }, img);
+      }
+    }
+
+    // 6. Interactive controls: occluded CTAs, undersized touch targets, unlabeled controls, dead links
+    let smallCount = 0;
+    let unlabeledCount = 0;
+    let deadLinkCount = 0;
+    let occludedCount = 0;
+    for (const el of document.querySelectorAll("a, button, input:not([type='hidden']), select, textarea, [role='button']")) {
+      if (!isVisibleElement(el)) continue;
+      const r = el.getBoundingClientRect();
+      const sel = describeEl(el);
+      const tag = el.tagName.toLowerCase();
+
+      // Occluded CTA check for visible primary viewport buttons/links
+      if (occludedCount < 4 && (tag === "button" || tag === "a") && r.top >= 0 && r.bottom <= window.innerHeight && r.width >= 36 && r.height >= 24) {
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        if (hit && hit !== el && !el.contains(hit) && !hit.contains(el) && !hit.closest(`#${HOST_ID}`)) {
+          occludedCount += 1;
+          addIssue({
+            kind: "cta-occluded",
+            category: "visual",
+            severity: "blocker",
+            penalty: 18,
+            selector: sel,
+            titleKo: `버튼/CTA 가림 (${sel})`,
+            titleEn: `CTA occluded by ${describeEl(hit)} (${sel})`,
+            fixKo: `${sel}이(가) ${describeEl(hit)} 아래에 가려져 클릭되지 않습니다. z-index 또는 sticky 여백을 조정하세요.`,
+            fixEn: `${sel} is overlapped by ${describeEl(hit)}. Adjust z-index, stacking context, or sticky offset.`
+          }, el);
+        }
+      }
+
+      // Undersized touch target (< 24x24 WCAG 2.5.8)
+      if (smallCount < 5 && (r.width < 24 || r.height < 24) && tag !== "input") {
+        smallCount += 1;
+        addIssue({
+          kind: "small-target",
+          category: "wcag",
+          severity: "minor",
+          penalty: 6,
+          selector: sel,
+          titleKo: `작은 터치 영역 ${Math.round(r.width)}×${Math.round(r.height)}px (${sel})`,
+          titleEn: `Small tap target ${Math.round(r.width)}×${Math.round(r.height)}px (${sel})`,
+          fixKo: `${sel}에 min-width: 24px; min-height: 24px (권장 44×44px) 패딩을 확보하세요.`,
+          fixEn: `Increase clickable target size of ${sel} to at least 24×24px (WCAG 2.5.8).`
+        }, el);
+      }
+
+      // Unlabeled control
+      const accessibleName = (
+        el.getAttribute("aria-label") ||
+        el.getAttribute("aria-labelledby") ||
+        el.getAttribute("title") ||
+        el.getAttribute("placeholder") ||
+        (el.labels && el.labels.length > 0 ? el.labels[0].innerText : "") ||
+        el.innerText ||
+        el.querySelector?.("img[alt]")?.getAttribute("alt") ||
+        ""
+      ).trim();
+      if (!accessibleName && unlabeledCount < 5) {
+        unlabeledCount += 1;
+        addIssue({
+          kind: "unlabeled-control",
+          category: "wcag",
+          severity: "major",
+          penalty: 8,
+          selector: sel,
+          titleKo: `접근성 라벨 누락 컨트롤 (${sel})`,
+          titleEn: `Unlabeled interactive control (${sel})`,
+          fixKo: `${sel}에 visible text, aria-label, 또는 연결된 <label for>을 추가하세요.`,
+          fixEn: `Add visible text, aria-label, or an associated <label> to ${sel}.`
+        }, el);
+      }
+
+      // Dead placeholder links
+      if (tag === "a" && deadLinkCount < 5) {
+        const href = String(el.getAttribute("href") ?? "").trim();
+        if (href === "" || href === "#" || /^javascript:\s*void\(0\)/i.test(href)) {
+          deadLinkCount += 1;
+          addIssue({
+            kind: "dead-link",
+            category: "visual",
+            severity: "major",
+            penalty: 8,
+            selector: sel,
+            titleKo: `미연결 플레이스홀더 링크 (${sel})`,
+            titleEn: `Dead placeholder link "${href || "(empty)"}" (${sel})`,
+            fixKo: `${sel}의 href를 실제 경로로 연결하거나 JS 액션이라면 <button type="button">으로 변경하세요.`,
+            fixEn: `Wire ${sel} to a real URL or replace it with a semantic <button type="button">.`
+          }, el);
+        }
+      }
+    }
+
+    // 7. WCAG 2.1 AA low contrast & broken placeholder copy
+    let contrastCount = 0;
+    let brokenCopyCount = 0;
+    let clippedCount = 0;
+    const textEls = document.querySelectorAll("h1, h2, h3, h4, p, span, a, button, li, label");
+    for (const el of textEls) {
+      if (contrastCount >= 5 && brokenCopyCount >= 4 && clippedCount >= 4) break;
+      if (!isVisibleElement(el)) continue;
+      const directText = [...el.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.nodeValue || "")
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!directText || directText.length < 2) continue;
+
+      const sel = describeEl(el);
+      if (brokenCopyCount < 4 && BROKEN_COPY_RE.test(directText)) {
+        brokenCopyCount += 1;
+        const tok = directText.match(BROKEN_COPY_RE)?.[0] || "placeholder";
+        addIssue({
+          kind: "broken-copy",
+          category: "visual",
+          severity: "blocker",
+          penalty: 14,
+          selector: sel,
+          titleKo: `미렌더링 플레이스홀더 문구 "${tok}" (${sel})`,
+          titleEn: `Unrendered placeholder text "${tok}" (${sel})`,
+          fixKo: `${sel}에 렌더링된 "${tok}" 값을 안전한 기본값/포맷터로 방어하세요.`,
+          fixEn: `Guard template data rendering "${tok}" inside ${sel} with safe fallback formatting.`
+        }, el);
+      }
+
+      const style = getComputedStyle(el);
+      if (contrastCount < 5) {
+        const fg = parseRgba(style.color);
+        if (fg && fg.a > 0) {
+          const bg = resolveEffectiveBg(el);
+          const effFg = fg.a < 1 ? compositeOver(fg, bg) : fg;
+          const ratio = contrastRatio(effFg, bg);
+          const fontSize = parseFloat(style.fontSize) || 16;
+          const weight = parseInt(style.fontWeight, 10) || 400;
+          const isLarge = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
+          const req = isLarge ? 3.0 : 4.5;
+          if (ratio < req) {
+            contrastCount += 1;
+            addIssue({
+              kind: "low-contrast",
+              category: "wcag",
+              severity: "major",
+              penalty: 8,
+              selector: sel,
+              titleKo: `명암비 부족 ${ratio.toFixed(2)}:1 < ${req}:1 (${sel})`,
+              titleEn: `Low contrast ${ratio.toFixed(2)}:1 < ${req}:1 (${sel})`,
+              fixKo: `${sel}의 글자색/배경색 명암비를 최소 ${req}:1 (WCAG 2.1 AA) 이상으로 높이세요.`,
+              fixEn: `Increase text/background contrast on ${sel} from ${ratio.toFixed(2)}:1 to at least ${req}:1 (WCAG 2.1 AA).`
+            }, el);
+          }
+        }
+      }
+
+      if (clippedCount < 4 && (style.overflowX === "hidden" || style.overflowX === "clip") && style.textOverflow !== "ellipsis") {
+        if (el.scrollWidth - el.clientWidth > 6 && el.clientWidth > 20) {
+          clippedCount += 1;
+          addIssue({
+            kind: "text-clipped",
+            category: "visual",
+            severity: "major",
+            penalty: 8,
+            selector: sel,
+            titleKo: `텍스트 잘림 (${sel}, +${Math.round(el.scrollWidth - el.clientWidth)}px)`,
+            titleEn: `Clipped text overflow (${sel}, +${Math.round(el.scrollWidth - el.clientWidth)}px)`,
+            fixKo: `${sel}의 고정 너비를 풀거나 줄바꿈(overflow-wrap: anywhere) / 의도적 ellipsis를 적용하세요.`,
+            fixEn: `Allow wrapping or widen container on ${sel} so text is not silently clipped.`
+          }, el);
+        }
+      }
+    }
+
+    // 8. SEO & Launch readiness checks
+    const htmlLang = (document.documentElement.getAttribute("lang") || "").trim();
+    if (!htmlLang) {
+      addIssue({
+        kind: "missing-html-lang",
+        category: "seo",
+        severity: "minor",
+        penalty: 6,
+        selector: "html",
+        titleKo: "<html lang> 언어 속성 누락",
+        titleEn: "Missing <html lang> attribute",
+        fixKo: `<html lang="ko"> 또는 페이지 기본 언어 코드를 루트 태그에 추가하세요.`,
+        fixEn: `Add a primary language attribute such as <html lang="en"> to the root element.`
+      });
+    }
+    const robotsMeta = document.querySelector('meta[name="robots" i], meta[name="googlebot" i]');
+    if (robotsMeta && /\bnoindex\b/i.test(robotsMeta.getAttribute("content") || "")) {
+      addIssue({
+        kind: "noindex-block",
+        category: "seo",
+        severity: "blocker",
+        penalty: 10,
+        selector: 'meta[name="robots"]',
+        titleKo: "검색 색인 차단(noindex) 메타 태그 감지",
+        titleEn: "Search engine indexing blocked by noindex",
+        fixKo: `<meta name="robots">에서 noindex를 제거해 프로덕션 검색 노출을 허용하세요.`,
+        fixEn: `Remove noindex from <meta name="robots"> before launching to production.`
+      });
+    }
+    const docTitle = (document.title || "").trim();
+    if (!docTitle || BOILERPLATE_TITLE_RE.test(docTitle)) {
+      addIssue({
+        kind: "template-title",
+        category: "seo",
+        severity: "minor",
+        penalty: 5,
+        selector: "head > title",
+        titleKo: `기본 템플릿 <title> 그대로 노출 ("${docTitle || "(비어 있음)"}")`,
+        titleEn: `Default boilerplate <title> ("${docTitle || "(empty)"}")`,
+        fixKo: "<title> 태그를 실제 서비스명과 페이지 주제로 교체하세요.",
+        fixEn: "Replace the scaffold <title> with your product and page title."
+      });
+    }
+    const metaDesc = (document.querySelector('meta[name="description" i]')?.getAttribute("content") || "").trim();
+    if (!metaDesc) {
+      addIssue({
+        kind: "launch-meta",
+        category: "seo",
+        severity: "minor",
+        penalty: 5,
+        selector: 'meta[name="description"]',
+        titleKo: "SEO 메타 설명(<meta name=\"description\">) 누락",
+        titleEn: "Missing <meta name=\"description\"> tag",
+        fixKo: `<meta name="description" content="..."> 태그를 <head>에 추가하세요.`,
+        fixEn: `Add a concise <meta name="description"> tag in <head>.`
+      });
+    }
+    const h1Count = document.querySelectorAll("h1").length;
+    if (h1Count > 1) {
+      addIssue({
+        kind: "heading-hierarchy",
+        category: "seo",
+        severity: "minor",
+        penalty: 5,
+        selector: "h1",
+        titleKo: `중복 <h1> 헤딩 ${h1Count}개 감지`,
+        titleEn: `Multiple <h1> headings detected (${h1Count})`,
+        fixKo: "페이지당 하나의 메인 <h1>만 남기고 하위 섹션은 <h2>/<h3> 계층으로 정리하세요.",
+        fixEn: "Keep a single main <h1> per page and use <h2>/<h3> for subsections."
+      });
+    }
+
+    // Compute 0-100 Health Score
+    let score = 100;
+    for (const iss of issues) score -= Number(iss.penalty || 6);
+    const healthScore = Math.max(0, Math.min(100, Math.round(score)));
+    const grade = healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : (healthScore >= 40 ? "D" : "F")));
+    const verdict = issues.length === 0 ? "PASS" : "FAIL";
+
+    pinnedEntries = pinCandidates;
+    pinsVisible = Boolean(showPins);
+    if (pinCandidates.length > 0) {
+      await renderPinsBatched(pinCandidates);
+    } else {
+      clearPins();
+    }
+
+    return {
+      url: window.location.href,
+      origin: window.location.origin,
+      title: docTitle || window.location.hostname,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      healthScore,
+      grade,
+      verdict,
+      overflowPx,
+      supabaseDetected: Boolean(supabaseProjectUrl),
+      supabaseProjectUrl: supabaseProjectUrl || null,
+      hasSupabaseAnonKey: Boolean(detectedAnonKey),
+      sameOriginScriptUrls: sameOriginScriptUrls.slice(0, 6),
+      pinCount: pinCandidates.length,
+      issues
+    };
+  }
+
+  globalThis.__PROOFRUN_AUDIT__ = {
+    runPassiveAudit,
+    highlightPin,
+    setPinsVisible,
+    clearPins,
+    getEphemeralSupabaseKey: () => ephemeralSupabaseKey,
+    getPinCount: () => pinnedEntries.length
+  };
+})();
