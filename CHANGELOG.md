@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.4.0
+
+- **Zero-Dependency Multi-Page Broken Link & Asset Crawler (`bin/links.mjs`, `proofrun links`, `proofrun_links` MCP, `action.yml` `mode: links`)**:
+  - Crawls same-origin HTML pages via breadth-first search (`--max-pages`, `--max-links`, optional `--external`), verifying every `<a href>`, `<img src>`, `<script src>`, and `<link rel="stylesheet" href>` with SSRF private/metadata IP protection (`isSafeCrawlTarget`), automatic `405`/`501` `HEAD`→`GET` fallback, external `403`/`429` rate-limit warning classification, self-contained `links.html`, PBP v1 `links.json`, optional OASIS SARIF 2.1.0 (`--sarif`), tamper-evident SHA-256 Sign-Off Certificate (`--receipt`), and copy-paste bilingual AI Fix Prompt.
+- **Zero-Extra-Request HTTP Security Headers & Fail-Closed Session Cookie Hygiene (`bin/security-headers.mjs`, `PR #179`)**:
+  - Inspects main-document response headers and `Set-Cookie` attributes straight from the existing Chrome CDP navigation (`resp.headers()`) with zero extra requests, scoring `A`/`B`/`C`/`F` (`Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) and flagging `missing-security-headers` (public HTTPS missing HSTS, or clickjacking/`nosniff` missing on auth/checkout pages — zero false positives on localhost & static pages) and `insecure-cookie` (auth/session cookies missing `HttpOnly`, `Secure`, or `SameSite` — 0 cookie values ever persisted), complete with SARIF (`CWE-693` / `CWE-614`) and exact `vercel.json`/`next.config.mjs` AI fix prompts.
+- **Web Studio CWV & Security Header Inspector + Executive PDF Certificate Coverage Matrix (`docs/index.html`, `bin/receipt.mjs`, `PR #180`)**:
+  - Displays live `LCP`, `TTFB`, and `Headers A/B/C/F` pills inside the zero-install Web Studio bundle inspector, upgrades the 1-click Bug Audit Demo with live CWV + Security Headers + Supabase RLS SQL findings, and adds a 5-domain bilingual Verification Coverage Matrix (Visual & Responsive, WCAG 2.1 & Keyboard, Core Web Vitals, Security & Privacy, SEO & Launch Metadata) to printable A4 PDF Sign-Off Certificates.
+- **SVG Health Badges for `proofrun-url-check` Manifests (`bin/badge.mjs`, `PR #181`)**: Extends `proofrun badge` to render SVG status badges directly from single-URL `evidence.json` check runs.
+
 ## 3.3.0
 
 - **Zero-Dependency Native Chrome CDP Network Throttling Presets (`--throttle 4g|fast-3g|slow-3g|offline`, `bin/cdp.mjs`)**:

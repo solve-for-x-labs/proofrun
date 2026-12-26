@@ -37,6 +37,7 @@ import { captureStorageState } from "./auth.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
 import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName, normalizeHeadersMap } from "./security-headers.mjs";
 import { exportFlowToPlaywright, isSensitiveFieldHints, renderFlowReportHtml, runFlowReplay, validateProofRunFlow } from "./flow.mjs";
+import { extractHtmlReferences, isPrivateHostname, isSafeCrawlTarget, renderLinkAuditHtml, runLinkAudit } from "./links.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -370,5 +371,10 @@ export {
   exportFlowToPlaywright,
   runFlowReplay,
   renderFlowReportHtml,
-  isSensitiveFieldHints
+  isSensitiveFieldHints,
+  extractHtmlReferences,
+  isPrivateHostname,
+  isSafeCrawlTarget,
+  renderLinkAuditHtml,
+  runLinkAudit
 };
