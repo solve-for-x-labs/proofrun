@@ -1377,3 +1377,58 @@ test("Local Studio and proofrun.config.json wire checkKeyboard toggle and baseli
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("buildRunExportCsv and buildRunExportMarkdown support proofrun-link-audit and proofrun-url-check manifests", () => {
+  const linkAudit = {
+    kind: "proofrun-link-audit",
+    entryUrl: "https://soluni.example.com/",
+    branding: { brand: "Soluni", client: "Acme Corp" },
+    verdict: "FAIL",
+    healthScore: 70,
+    grade: "C",
+    pagesCrawled: 3,
+    linksChecked: 12,
+    brokenLinks: [
+      { url: "https://soluni.example.com/missing", kind: "link", status: 404, isExternal: false, foundOn: ["=HYPERLINK(\"http://evil.local\")"] }
+    ],
+    fixPrompt: { en: "Fix /missing route" }
+  };
+  const linkCsv = buildRunExportCsv(linkAudit);
+  assert.match(linkCsv, /proofrun-link-audit/);
+  assert.match(linkCsv, /404/);
+  assert.match(linkCsv, /'=HYPERLINK/, "formula injection in link URL must be neutralized");
+  const linkMd = buildRunExportMarkdown(linkAudit);
+  assert.match(linkMd, /Soluni Link Audit — https:\/\/soluni\.example\.com\//);
+  assert.match(linkMd, /Acme Corp/);
+  assert.match(linkMd, /70\/100 \(Grade C\)/);
+  assert.match(linkMd, /Fix \/missing route/);
+
+  const urlCheck = {
+    kind: "proofrun-url-check",
+    url: "https://app.example.com/checkout",
+    status: "FAILED",
+    steps: [
+      {
+        id: "01-desktop",
+        status: "FAILED",
+        overflowPx: 0,
+        leakedSecretCount: 1,
+        leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]" }]
+      },
+      {
+        id: "02-mobile",
+        status: "PASSED",
+        overflowPx: 0
+      }
+    ]
+  };
+  const checkCsv = buildRunExportCsv(urlCheck);
+  assert.match(checkCsv, /proofrun-url-check/);
+  assert.match(checkCsv, /01-desktop/);
+  assert.match(checkCsv, /leaked-secret/);
+  assert.match(checkCsv, /02-mobile/);
+  const checkMd = buildRunExportMarkdown(urlCheck);
+  assert.match(checkMd, /ProofRun URL Check — https:\/\/app\.example\.com\/checkout/);
+  assert.match(checkMd, /leaked-secret/);
+  assert.match(checkMd, /\| 01-desktop \| FAIL \|/);
+});
