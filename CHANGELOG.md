@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1
+
+- **Fix Keyboard Focus-Trap False Positive (`bin/compare.mjs`)**: Tracks exact DOM element identity via an ephemeral page `WeakMap` (`nodeId`, cleaned up in `finally`) instead of comparing non-unique CSS selector strings, eliminating false-positive `focus-stuck` blockers when Tabbing across 3+ sibling buttons or links sharing identical class names without `id` attributes.
+- **Canonical URL on Web Studio (`docs/index.html`)**: Adds `<link rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/">` so live GitHub Pages self-audits pass `v2.3` SEO + `--check-keyboard` checks at `100/100 Grade A`.
+
 ## 2.3.0
 
 - **Live CDP Keyboard Tab Focus-Order & Focus-Trap Audit (`--check-keyboard`, `PR #145`, `#148`–`#151`)**: Dispatches real CDP `Input.dispatchKeyEvent` Tab traversal to detect WCAG 2.1.1/2.1.2 keyboard focus traps and unreachable interactive controls across CLI, `init`, `doctor`, `config`, Local Studio, MCP, SARIF 2.1.0, Web Studio severity map, and GitHub Composite Action (`check-keyboard`).
