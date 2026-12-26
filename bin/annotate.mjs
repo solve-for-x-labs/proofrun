@@ -171,6 +171,13 @@ export function collectDefectAnnotations(domAudit, { maxAnnotations = 10 } = {})
     (i) => `깨진 문구 "${i.token}" 노출 (${i.selector})`,
     (i) => `Leaked "${i.token}" copy rendered (${i.selector})`
   );
+  pushGroup(
+    domAudit.insecureForms,
+    "insecure-form",
+    "blocker",
+    (i) => `비보안 HTTP 폼 전송 (${i.selector} -> ${i.action})`,
+    (i) => `Insecure HTTP form action (${i.selector} -> ${i.action})`
+  );
 
   // Priority 2: Major usability / readability defects
   pushGroup(

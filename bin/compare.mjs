@@ -452,7 +452,17 @@ export function classifyInsecureForms({ pageUrl = "", forms = [], strict = false
       selector,
       action: action.slice(0, 200),
       hasSensitiveField: Boolean(form?.hasSensitiveField),
-      reason: "insecure-http-form-action"
+      reason: "insecure-http-form-action",
+      ...(form?.rect && Number(form.rect.width) > 0 && Number(form.rect.height) > 0
+        ? {
+            rect: {
+              x: Math.round(Number(form.rect.x ?? 0)),
+              y: Math.round(Number(form.rect.y ?? 0)),
+              width: Math.round(Number(form.rect.width)),
+              height: Math.round(Number(form.rect.height))
+            }
+          }
+        : {})
     });
     if (findings.length >= 8) break;
   }
@@ -1811,10 +1821,15 @@ export async function capturePageSurface(browser, {
             const rawAction = String(formEl.getAttribute("action") || "").trim();
             if (!/^http:\/\//i.test(rawAction)) continue;
             const hasSensitiveField = Boolean(formEl.querySelector('input[type="password"], input[type="email"], input[name*="pass" i], input[name*="card" i], input[name*="token" i]'));
+            const r = formEl.getBoundingClientRect();
+            const rect = r && r.width > 0 && r.height > 0
+              ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
+              : null;
             insecureFormCandidates.push({
               selector: describeEl(formEl),
               action: rawAction,
-              hasSensitiveField
+              hasSensitiveField,
+              ...(rect ? { rect } : {})
             });
             if (insecureFormCandidates.length >= 10) break;
           }
