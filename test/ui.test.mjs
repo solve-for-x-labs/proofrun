@@ -1203,17 +1203,32 @@ test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF
       document.querySelector('[data-launch="audit"]').click();
       document.getElementById("auditDemoBtn").click();
     });
-    await page.waitForTimeout(300);
 
     const actionsCheck = await page.evaluate(async () => {
+      async function waitForEl(id, timeoutMs = 5000) {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+          const el = document.getElementById(id);
+          if (el) return el;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        return null;
+      }
+      const verifyBtn = await waitForEl("verifyReceiptBtn");
+      if (!verifyBtn) throw new Error("Timed out waiting for #verifyReceiptBtn after audit demo");
       const certHref = document.getElementById("signoffCertLink")?.getAttribute("href") || "";
       const sarifHref = document.getElementById("sarifExportLink")?.getAttribute("href") || "";
       const badgeHref = document.getElementById("badgeSvgLink")?.getAttribute("href") || "";
-      document.getElementById("verifyReceiptBtn").click();
-      await new Promise((r) => setTimeout(r, 200));
-      const toastAfterVerify = document.getElementById("toast")?.textContent || "";
+      verifyBtn.click();
+      let toastAfterVerify = "";
+      const verifyStart = Date.now();
+      while (Date.now() - verifyStart < 3000) {
+        toastAfterVerify = document.getElementById("toast")?.textContent || "";
+        if (/SHA-256/i.test(toastAfterVerify)) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       document.getElementById("copyIssueBtn").click();
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 250));
       const errorHidden = document.getElementById("errorBox").hidden;
       const errorText = document.getElementById("errorBox").textContent || "";
       return { certHref, sarifHref, badgeHref, toastAfterVerify, errorHidden, errorText };
@@ -1233,8 +1248,13 @@ test("live Chrome CDP verifies Local Studio SLA Monitor tab, Verify Receipt, PDF
       document.getElementById("portfolioBrandInput").value = "Soluni";
       document.getElementById("portfolioTitleInput").value = "Soluni Client QA";
       document.getElementById("portfolioForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await new Promise((r) => setTimeout(r, 400));
-      const card = document.getElementById("portfolioResultCard");
+      let card = null;
+      const start = Date.now();
+      while (Date.now() - start < 5000) {
+        card = document.getElementById("portfolioResultCard");
+        if (card) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       const htmlRes = await fetch("/api/portfolio/latest/html");
       const svgRes = await fetch("/api/portfolio/latest/card.svg");
       const certRes = await fetch("/api/portfolio/latest/signoff.html");

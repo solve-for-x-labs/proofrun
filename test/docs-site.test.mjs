@@ -40,6 +40,11 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
   assert.match(docsHtml, /id="bundlePrintCertBtn"/, "docs/index.html must expose printable PDF certificate download");
   assert.match(docsHtml, /id="tryPortfolioDemoBtn"/, "docs/index.html must expose 1-click Agency Portfolio Demo");
   assert.match(docsHtml, /id="tryReceiptDemoBtn"/, "docs/index.html must expose 1-click SHA-256 Receipt Verifier Demo");
+  assert.match(docsHtml, /"keyboard-trap":\s*"blocker"/, "docs/index.html must classify keyboard-trap as blocker");
+  assert.match(docsHtml, /"noindex-block":\s*"blocker"/, "docs/index.html must classify noindex-block as blocker");
+  assert.match(docsHtml, /"missing-canonical":\s*"minor"/, "docs/index.html must classify missing-canonical as minor");
+  assert.match(docsHtml, /"heading-hierarchy":\s*"minor"/, "docs/index.html must classify heading-hierarchy as minor");
+  assert.match(docsHtml, /"missing-html-lang":\s*"minor"/, "docs/index.html must classify missing-html-lang as minor");
 });
 
 test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA diff, diffRegions, and PBP v1 bundle inspection with zero errors", async (t) => {
