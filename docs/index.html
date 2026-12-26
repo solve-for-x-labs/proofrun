@@ -353,6 +353,7 @@
           <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo">에이전시 포트폴리오 체험</button>
           <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo">SHA-256 검증 체험</button>
           <button type="button" id="tryFlowDemoBtn" class="btn-outline" data-i18n="tryFlowDemo">Vibe 플로우 체험</button>
+          <button type="button" id="tryLinksDemoBtn" class="btn-outline" data-i18n="tryLinksDemo">깨진 링크 체험</button>
           <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
         </div>
         <div class="studio-group">
@@ -443,6 +444,7 @@ const COPY = {
     tryPortfolioDemo: "에이전시 포트폴리오 체험",
     tryReceiptDemo: "SHA-256 검증 체험",
     tryFlowDemo: "Vibe 플로우 체험",
+    tryLinksDemo: "깨진 링크 체험",
     copyPlaywright: "Playwright .spec.ts 복사",
     simulateTamper: "점수 +1 위변조 테스트",
     restoreAuthentic: "원본 영수증 복원",
@@ -486,6 +488,7 @@ const COPY = {
     tryPortfolioDemo: "Try Agency Portfolio",
     tryReceiptDemo: "Try SHA-256 Verify",
     tryFlowDemo: "Try Vibe Flow",
+    tryLinksDemo: "Try Broken Links",
     copyPlaywright: "Copy Playwright .spec.ts",
     simulateTamper: "Simulate +1 Score Tamper",
     restoreAuthentic: "Restore Authentic Receipt",
@@ -1245,6 +1248,7 @@ async function renderBundlePanel(bundle) {
   const isPortfolio = bundle.kind === "proofrun-portfolio-rollup";
   const isMonitor = bundle.kind === "proofrun-monitor-ledger";
   const isFlow = bundle.kind === "proofrun-flow" || bundle.kind === "proofrun-flow-result";
+  const isLinks = bundle.kind === "proofrun-link-audit";
   const isCompare = bundle.kind === "proofrun-visual-compare";
 
   const displayScore = typeof bundle.healthScore === "number"
@@ -1257,7 +1261,7 @@ async function renderBundlePanel(bundle) {
   const scorePart = typeof displayScore === "number" ? ` · ${displayScore}/100${displayGrade ? ` (${displayGrade})` : ""}` : "";
   const gaugeEl = document.getElementById("bundleGauge");
   if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(displayScore, displayVerdict);
-  const labelTarget = bundle.flowName || bundle.name || bundle.title || bundle.target || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
+  const labelTarget = bundle.flowName || bundle.name || bundle.title || bundle.target || bundle.entryUrl || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
   document.getElementById("bundleTitle").textContent = `${displayVerdict}${scorePart} — ${labelTarget}`;
   const brandMeta = bundle.branding?.brand ? [bundle.branding.brand, bundle.branding.client].filter(Boolean).join(" · ") : (bundle.brand || "");
   document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", brandMeta, (bundle.signedAt || bundle.capturedAt || bundle.generatedAt) ? String(bundle.signedAt || bundle.capturedAt || bundle.generatedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
@@ -1318,6 +1322,72 @@ async function renderBundlePanel(bundle) {
     }
     if (tamperRow.childNodes.length > 0) row.appendChild(tamperRow);
     box.appendChild(row);
+    return;
+  }
+
+  if (isLinks) {
+    const broken = Array.isArray(bundle.brokenLinks) ? bundle.brokenLinks : [];
+    const warnings = Array.isArray(bundle.warnings) ? bundle.warnings : [];
+    if (pillsEl) {
+      const p1 = document.createElement("span");
+      p1.className = "sev-badge minor";
+      p1.textContent = isKo ? `${bundle.pagesCrawled ?? 0}페이지 · ${bundle.linksChecked ?? 0}건 검사` : `${bundle.pagesCrawled ?? 0} pages · ${bundle.linksChecked ?? 0} refs`;
+      pillsEl.appendChild(p1);
+      const p2 = document.createElement("span");
+      p2.className = `sev-badge ${broken.length === 0 ? "pass" : "blocker"}`;
+      p2.textContent = isKo ? `깨진 링크 ${broken.length}건` : `${broken.length} broken`;
+      pillsEl.appendChild(p2);
+      if (warnings.length > 0) {
+        const p3 = document.createElement("span");
+        p3.className = "sev-badge major";
+        p3.textContent = isKo ? `경고 ${warnings.length}건` : `${warnings.length} warnings`;
+        pillsEl.appendChild(p3);
+      }
+    }
+    if (broken.length === 0) {
+      const row = document.createElement("div");
+      row.className = "issue-row";
+      row.style.borderLeftColor = "var(--pass)";
+      const strong = document.createElement("strong");
+      strong.textContent = isKo ? "모든 내부 페이지와 에셋 링크가 정상입니다." : "All crawled links and assets returned healthy HTTP responses.";
+      row.appendChild(strong);
+      box.appendChild(row);
+    }
+    for (const item of broken) {
+      const row = document.createElement("div");
+      row.className = "issue-row blocker";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const b1 = document.createElement("span");
+      b1.className = "sev-badge blocker";
+      b1.textContent = item.status ? `HTTP ${item.status}` : (item.error || "ERR");
+      const b2 = document.createElement("span");
+      b2.className = "sev-badge minor";
+      b2.textContent = item.kind || "link";
+      const strong = document.createElement("strong");
+      strong.textContent = item.url || "";
+      top.append(b1, b2, strong);
+      const code = document.createElement("code");
+      code.textContent = (isKo ? "발견 페이지: " : "Found on: ") + (item.foundOn || bundle.entryUrl || "/");
+      row.append(top, code);
+      box.appendChild(row);
+    }
+    for (const warn of warnings) {
+      const row = document.createElement("div");
+      row.className = "issue-row major";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const b1 = document.createElement("span");
+      b1.className = "sev-badge major";
+      b1.textContent = warn.status ? `HTTP ${warn.status}` : "WARN";
+      const strong = document.createElement("strong");
+      strong.textContent = warn.url || "";
+      top.append(b1, strong);
+      const code = document.createElement("code");
+      code.textContent = warn.reason || warn.foundOn || "rate-limited external link";
+      row.append(top, code);
+      box.appendChild(row);
+    }
     return;
   }
 
@@ -1742,9 +1812,42 @@ document.getElementById("tryReceiptDemoBtn").addEventListener("click", async () 
   await renderBundlePanel(signed);
   document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
+const DEMO_BROKEN_LINKS = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-link-audit",
+  entryUrl: "https://app.acme.example/",
+  verdict: "FAIL",
+  healthScore: 64,
+  grade: "C",
+  pagesCrawled: 12,
+  linksChecked: 48,
+  brokenCount: 3,
+  warningCount: 1,
+  branding: { brand: "ProofRun", client: "Acme Vibe SaaS" },
+  capturedAt: "2026-12-27T02:00:00.000Z",
+  brokenLinks: [
+    { url: "https://app.acme.example/pricing-old", kind: "link", status: 404, foundOn: "https://app.acme.example/" },
+    { url: "https://app.acme.example/assets/hero-v2.png", kind: "image", status: 404, foundOn: "https://app.acme.example/features" },
+    { url: "https://app.acme.example/api/checkout-widget.js", kind: "script", status: 500, foundOn: "https://app.acme.example/checkout" }
+  ],
+  warnings: [
+    { url: "https://partner-docs.example.org/guide", kind: "link", status: 429, foundOn: "https://app.acme.example/docs", reason: "External host returned HTTP 429 (bot/rate-limit)" }
+  ],
+  fixPrompt: {
+    ko: "ProofRun 깨진 링크 검사 결과 3건의 깨진 링크/에셋을 수정하세요:\n1. /pricing-old (404 link, 발견: /)\n2. /assets/hero-v2.png (404 image, 발견: /features)\n3. /api/checkout-widget.js (500 script, 발견: /checkout)",
+    en: "Fix the 3 broken links/assets reported by ProofRun:\n1. /pricing-old (404 link on /)\n2. /assets/hero-v2.png (404 image on /features)\n3. /api/checkout-widget.js (500 script on /checkout)"
+  }
+};
+
 document.getElementById("tryFlowDemoBtn").addEventListener("click", async () => {
   authenticReceiptBackup = null;
   await renderBundlePanel(DEMO_VIBE_FLOW);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+document.getElementById("tryLinksDemoBtn").addEventListener("click", async () => {
+  authenticReceiptBackup = null;
+  await renderBundlePanel(DEMO_BROKEN_LINKS);
   document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 

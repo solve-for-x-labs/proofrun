@@ -361,7 +361,11 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
       await new Promise((r) => setTimeout(r, 120));
       const flowText = document.getElementById("bundlePanel").innerText;
       const hasCopyPlaywrightBtn = Boolean(document.getElementById("bundleCopyPlaywrightBtn"));
-      return { portfolioText, beforeBadge, tamperedBadge, restoredBadge, flowText, hasCopyPlaywrightBtn };
+
+      document.getElementById("tryLinksDemoBtn").click();
+      await new Promise((r) => setTimeout(r, 120));
+      const linksText = document.getElementById("bundlePanel").innerText;
+      return { portfolioText, beforeBadge, tamperedBadge, restoredBadge, flowText, hasCopyPlaywrightBtn, linksText };
     });
     assert.match(interactiveDemos.portfolioText, /Acme Checkout/);
     assert.match(interactiveDemos.portfolioText, /96\/100/);
@@ -371,6 +375,9 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.match(interactiveDemos.flowText, /Order Confirmed/, "1-click Vibe Flow demo must render step timeline");
     assert.match(interactiveDemos.flowText, /role-name/, "1-click Vibe Flow demo must surface resilient semantic locator matches");
     assert.equal(interactiveDemos.hasCopyPlaywrightBtn, true, "1-click Vibe Flow demo must expose Copy Playwright .spec.ts button");
+    assert.match(interactiveDemos.linksText, /pricing-old/, "1-click Broken Links demo must list broken URL");
+    assert.match(interactiveDemos.linksText, /hero-v2\.png/, "1-click Broken Links demo must list broken image asset");
+    assert.match(interactiveDemos.linksText, /HTTP 404/, "1-click Broken Links demo must display HTTP status badge");
 
     assert.deepEqual(errs2, [], `docs/index.html must have 0 console/page errors: ${errs2.join("; ")}`);
     await ctx2.close();

@@ -15,6 +15,7 @@ import {
 } from "../bin/links.mjs";
 import { callMcpTool } from "../bin/mcp.mjs";
 import { verifySignOffReceipt } from "../bin/receipt.mjs";
+import { createUiServer } from "../bin/ui.mjs";
 
 const exec = promisify(execFile);
 
@@ -152,6 +153,41 @@ test("runLinkAudit crawls multi-page site, handles 405 HEAD->GET fallback, flags
     const cli = resolve("bin/proofrun.mjs");
     const { stdout } = await exec(process.execPath, [cli, "links", baseUrl, "--repo", repoDir, "--out", join(repoDir, "cli-links")]);
     assert.match(stdout, /ProofRun links PASS \(100\/100 A\)/);
+
+    // 5) Local Studio POST /api/links + /runs/:id/links.html|links.json|links.sarif|signoff.html
+    const studio = await createUiServer({ repo: repoDir, port: 0 });
+    try {
+      brokenMode = true;
+      const apiRes = await fetch(new URL("/api/links", studio.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+        body: JSON.stringify({ url: baseUrl, maxPages: 5, lang: "en" })
+      });
+      assert.equal(apiRes.status, 200);
+      const data = await apiRes.json();
+      assert.equal(data.verdict, "FAIL");
+      assert.equal(data.brokenCount, 2);
+      assert.ok(data.runId);
+
+      const htmlRes = await fetch(new URL(`/runs/${data.runId}/links.html`, studio.url));
+      assert.equal(htmlRes.status, 200);
+      assert.match(await htmlRes.text(), /missing-checkout/);
+
+      const sarifRes = await fetch(new URL(`/runs/${data.runId}/links.sarif`, studio.url));
+      assert.equal(sarifRes.status, 200);
+      const sarifJson = await sarifRes.json();
+      assert.equal(sarifJson.runs[0].results.length, 2);
+
+      const certRes = await fetch(new URL(`/runs/${data.runId}/signoff.html?lang=en`, studio.url));
+      assert.equal(certRes.status, 200);
+      assert.match(await certRes.text(), /Verification Coverage Matrix/);
+
+      const receiptRes = await fetch(new URL(`/runs/${data.runId}/receipt.json`, studio.url));
+      assert.equal(receiptRes.status, 200);
+      assert.equal(verifySignOffReceipt(await receiptRes.json()).ok, true);
+    } finally {
+      await studio.close();
+    }
   } finally {
     server.close();
     await rm(repoDir, { recursive: true, force: true });
