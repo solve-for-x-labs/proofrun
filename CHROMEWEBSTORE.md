@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — ProofRun — 1-Click QA & Vibe Security
 
-> Last Updated: 2026-12-26
+> Last Updated: 2026-12-27
 
 ## Store Listing
 
@@ -17,7 +17,7 @@ Key Features
 1-Click Live Page Audit: Click the toolbar icon on any webpage — including Lovable previews, v0 deployments, Bolt apps, localhost builds, or logged-in dashboards — to score page health from 0 to 100.
 Numbered On-Page Defect Pins: Pinpoints every visual, accessibility, and broken-link defect directly on the live page without disturbing your site design. Click any finding in the side panel to scroll directly to that element and highlight it.
 Copy-Paste AI Fix Prompts: Generates clear, specific fix instructions tailored to Lovable, v0, Cursor, or Claude Code so you can paste the exact fix instead of guessing how to describe UI bugs.
-Opt-In Read-Only Security Checks: Automatically detects accidentally exposed live API keys or insecure login forms, and offers an explicit one-click, read-only security probe for unprotected Supabase tables (including the exact SQL fix), exposed .env files, exposed .git metadata, and public production source maps.
+Opt-In Read-Only Security Checks: Automatically detects accidentally exposed live API keys or insecure login forms, measures Core Web Vitals (LCP, TTFB, CLS) and WCAG form/landmark hygiene, and offers an explicit one-click, read-only security probe for unprotected Supabase tables (including the exact SQL fix), exposed .env files, exposed .git metadata, and public production source maps.
 Shareable QA Cards & Client Sign-Off Receipts: Export a 1200x630 QA summary card image, a tamper-evident SHA-256 verification receipt, or a print-ready PDF QA certificate with optional custom agency and client branding.
 No-Code Vibe Flow Recorder & Playwright Export: Record any login, pricing, or checkout journey by clicking through the page — ProofRun remembers buttons and inputs by their visible roles and labels (never fragile CSS classes), automatically masks passwords, replays journeys live, and lets you export a portable flow file or copy a clean Playwright test in one click.
 Bilingual & Theme-Ready: Switch instantly between English and Korean and between System, Light, and Dark themes.
@@ -122,7 +122,8 @@ https://solve-for-x-labs.github.io/proofrun/
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 3.3.0 | 2026-12-27 | Synced with ProofRun v3.3.0 (native CDP network throttling presets & 1-click `proofrun init --ci` workflow generator). | Draft |
+| 3.4.0 | 2026-12-27 | Synced with ProofRun v3.4.0 (zero-dep multi-page broken link & asset crawler `proofrun links`, zero-extra-request HTTP security headers & fail-closed session cookie hygiene, Web Studio CWV/Header inspector & PDF Certificate 5-domain coverage matrix). | Ready |
+| 3.3.0 | 2026-12-27 | Synced with ProofRun v3.3.0 (native CDP network throttling presets & 1-click `proofrun init --ci` workflow generator). | Ready |
 | 3.2.0 | 2026-12-27 | Added Core Web Vitals (LCP, TTFB, CLS) KPI chips, LCP `loading="lazy"` detection, WCAG `<main>` landmark & form `autocomplete` auditing, and multi-step Vibe Flow visual regression diff parity. | Ready |
 | 3.1.0 | 2026-12-26 | Added Point-and-Click No-Code Vibe Flow Recorder with auto-masked passwords, live resilient replay, 1-click Flow JSON export, 1-click Playwright test copy, and Chrome Web Store 440×280 & 1400×560 promo tiles. | Ready |
 | 3.0.1 | 2026-12-26 | Accessibility & OG metadata polish on live privacy policy page; restore page scroll position after keyboard focus-trap audits. | Draft |
@@ -133,7 +134,7 @@ https://solve-for-x-labs.github.io/proofrun/
 ### Known Issues / Limitations
 - Chrome internal pages (`chrome://`, `chrome-extension://`, Chrome Web Store pages) cannot be inspected per Chrome security policy; the side panel displays a clear explanation rather than failing silently.
 - Active security probes are strictly opt-in, issue read-only `GET` requests only, check at most 3 Supabase tables with `limit=1`, and never store table row values, `.env` file contents, or raw API keys.
-- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.3.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
+- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.4.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
 
 ### Rejection History
 None.

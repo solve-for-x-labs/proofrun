@@ -17,6 +17,7 @@ import { createIssueFromManifest } from "./issue.mjs";
 import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
+import { runLinkAudit } from "./links.mjs";
 
 const VERSION = (() => {
   try {
@@ -379,6 +380,28 @@ export const MCP_TOOLS = Object.freeze([
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Max allowed visual diff ratio per checkpoint (default 0.01)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore sub-pixel anti-aliasing differences when diffing against baselineFlow" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP" },
+        receipt: { type: "boolean" },
+        brand: { type: "string" },
+        client: { type: "string" },
+        lang: { type: "string", enum: ["ko", "en"] },
+        outDir: { type: "string" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_links",
+    description:
+      "Crawl same-origin pages and verify every internal link, image, stylesheet, script (and optional external link) for HTTP 4xx/5xx or broken assets with SSRF protection, HTML report, SARIF, and AI fix prompt.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "Entry http(s) URL to crawl (defaults to proofrun.config.json url)" },
+        maxPages: { type: "integer", minimum: 1, maximum: 50, description: "Max same-origin HTML pages to crawl (default 15)" },
+        maxLinks: { type: "integer", minimum: 1, maximum: 200, description: "Max total links/assets to check (default 120)" },
+        checkExternal: { type: "boolean", description: "Also check external links (default false)" },
+        sarif: { type: "boolean" },
         receipt: { type: "boolean" },
         brand: { type: "string" },
         client: { type: "string" },
@@ -938,6 +961,41 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       playwrightCode: res.playwrightCode,
       ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
       surfaces: res.manifest.surfaces
+    };
+  }
+
+  if (name === "proofrun_links") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
+    const targetUrl = args.url ?? cfg.url ?? null;
+    if (!targetUrl) {
+      throw new Error("proofrun_links requires `url` or `url` in proofrun.config.json");
+    }
+    const res = await runLinkAudit(targetUrl, {
+      maxPages: args.maxPages ?? 15,
+      maxLinks: args.maxLinks ?? 120,
+      checkExternal: Boolean(args.checkExternal),
+      sarif: Boolean(args.sarif),
+      receipt: Boolean(args.receipt),
+      brand: args.brand ?? cfg.brand ?? null,
+      client: args.client ?? cfg.client ?? null,
+      lang: args.lang ?? cfg.lang ?? "en",
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
+      repo
+    });
+    return {
+      verdict: res.verdict,
+      healthScore: res.healthScore,
+      grade: res.grade,
+      pagesCrawled: res.pagesCrawled,
+      linksChecked: res.linksChecked,
+      brokenCount: res.brokenCount,
+      resultPath: res.resultPath,
+      reportPath: res.reportPath,
+      ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
+      brokenLinks: res.manifest.brokenLinks,
+      fixPrompt: res.manifest.fixPrompt
     };
   }
 

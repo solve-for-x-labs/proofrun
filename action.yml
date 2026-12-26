@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), or 'flow' (replay a recorded PBP v1 Vibe Flow JSON)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), or 'links' (zero-dep multi-page broken link & asset crawler)."
     required: false
     default: "compare"
   flow-file:
@@ -35,9 +35,13 @@ inputs:
     required: false
     default: "false"
   max-routes:
-    description: "Maximum routes to audit when discover or sitemap is enabled (1-20)."
+    description: "Maximum routes to audit when discover or sitemap is enabled (1-20), or max pages to crawl in mode='links' (1-50)."
     required: false
     default: "5"
+  external:
+    description: "Also verify external http(s) links when mode='links' (default same-origin only)."
+    required: false
+    default: "false"
   min-score:
     description: "Optional Health Score CI gate threshold (0-100) in audit mode. Passes if healthScore >= min-score."
     required: false
@@ -251,6 +255,9 @@ outputs:
   sla-percent:
     description: "Rolling SLA pass-rate percentage (0-100) in monitor mode."
     value: ${{ steps.compare.outputs.sla-percent }}
+  links-path:
+    description: "Absolute path to links.json in links mode."
+    value: ${{ steps.compare.outputs.links-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -275,6 +282,7 @@ runs:
         INPUT_DISCOVER: ${{ inputs.discover }}
         INPUT_SITEMAP: ${{ inputs.sitemap }}
         INPUT_MAX_ROUTES: ${{ inputs.max-routes }}
+        INPUT_EXTERNAL: ${{ inputs.external }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_RECEIPT: ${{ inputs.receipt }}
@@ -322,8 +330,8 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', or 'flow'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', 'flow', or 'links'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
@@ -334,7 +342,9 @@ runs:
             ? "audit"
             : (process.env.INPUT_MODE === "monitor"
               ? "monitor"
-              : (process.env.INPUT_MODE === "flow" ? "flow" : "compare"));
+              : (process.env.INPUT_MODE === "flow"
+                ? "flow"
+                : (process.env.INPUT_MODE === "links" ? "links" : "compare")));
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
@@ -357,6 +367,30 @@ runs:
           fi
           if [[ "${INPUT_IGNORE_ANTIALIASING:-false}" == "true" ]]; then
             cmd_args+=(--ignore-antialiasing)
+          fi
+        elif [[ "$mode" == "links" ]]; then
+          if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
+            echo "ProofRun mode=links requires 'after-url' input." >&2
+            exit 1
+          fi
+          cmd_args+=("$INPUT_AFTER_URL")
+          if [[ -n "${INPUT_MAX_ROUTES:-}" ]]; then
+            cmd_args+=(--max-pages "$INPUT_MAX_ROUTES")
+          fi
+          if [[ "${INPUT_EXTERNAL:-false}" == "true" ]]; then
+            cmd_args+=(--external)
+          fi
+          if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
+            cmd_args+=(--sarif)
+          fi
+          if [[ "${INPUT_RECEIPT:-false}" == "true" ]]; then
+            cmd_args+=(--receipt)
+          fi
+          if [[ -n "${INPUT_BRAND:-}" ]]; then
+            cmd_args+=(--brand "$INPUT_BRAND")
+          fi
+          if [[ -n "${INPUT_CLIENT:-}" ]]; then
+            cmd_args+=(--client "$INPUT_CLIENT")
           fi
         elif [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
           cmd_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
@@ -427,6 +461,7 @@ runs:
           fi
         fi
 
+        if [[ "$mode" != "links" ]]; then
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
           cmd_args+=(--no-mobile)
         fi
@@ -505,6 +540,7 @@ runs:
         if [[ -n "${INPUT_STORAGE_STATE:-}" ]]; then
           cmd_args+=(--storage-state "$INPUT_STORAGE_STATE")
         fi
+        fi
 
         set +e
         node "$cli" "${cmd_args[@]}"
@@ -520,6 +556,9 @@ runs:
         elif [[ "$mode" == "flow" ]]; then
           manifest_json="${out_dir}/flow-result.json"
           report_html="${out_dir}/flow-report.html"
+        elif [[ "$mode" == "links" ]]; then
+          manifest_json="${out_dir}/links.json"
+          report_html="${out_dir}/links.html"
         else
           manifest_json="${out_dir}/compare.json"
           report_html="${out_dir}/report.html"
@@ -554,6 +593,14 @@ runs:
               const rc = clean(data.latest?.receiptPath || "");
               const sc = clean(data.latest?.signoffHtmlPath || "");
               process.stdout.write([v, s, g, sla, `ProofRun Monitor ${v} (${s}/100 ${g}) — SLA ${sla}% (${runs}, ${tr})`, ap, sp, sr, rc, sc].join("|") + "\n");
+            } else if (data.kind === "proofrun-link-audit") {
+              const v = clean(data.verdict || "FAIL");
+              const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
+              const g = clean(data.grade || "");
+              const broken = data.summary?.brokenCount ?? 0;
+              const checked = data.summary?.linksChecked ?? 0;
+              const pages = data.summary?.pagesCrawled ?? 0;
+              process.stdout.write([v, s, g, "", `ProofRun Links ${v} (${s}/100 ${g}) — ${broken} broken / ${checked} checked across ${pages} pages`, "", "", "", "", ""].join("|") + "\n");
             } else {
               const v = clean(data.verdict || "FAIL");
               const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
@@ -574,12 +621,13 @@ runs:
             echo "audit-path=${audit_path:-${out_dir}/audit.json}"
             echo "report-path=${report_html}"
             echo "scorecard-path=${scorecard_path:-${out_dir}/scorecard.html}"
-            echo "sarif-path=${sarif_path:-${out_dir}/results.sarif}"
+            echo "sarif-path=${sarif_path:-$([[ "$mode" == "links" ]] && echo "${out_dir}/links.sarif" || echo "${out_dir}/results.sarif")}"
             echo "qa-card-path=${out_dir}/qa-card.svg"
             echo "receipt-path=${receipt_path:-${out_dir}/signoff.json}"
             echo "signoff-cert-path=${signoff_cert_path:-${out_dir}/signoff.html}"
             echo "monitor-path=${out_dir}/monitor.json"
             echo "sla-percent=${sla_percent}"
+            echo "links-path=${out_dir}/links.json"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi

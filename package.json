@@ -1,6 +1,6 @@
 {
   "name": "@solve-for-x-labs/proofrun",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "publishConfig": {
     "access": "public"
   },
@@ -45,6 +45,7 @@
     "./pixel": "./bin/png-pixel.mjs",
     "./security-probes": "./bin/security-probes.mjs",
     "./security-headers": "./bin/security-headers.mjs",
+    "./links": "./bin/links.mjs",
     "./flow": "./bin/flow.mjs",
     "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },

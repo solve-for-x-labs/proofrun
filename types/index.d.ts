@@ -612,6 +612,53 @@ export function classifyInsecureCookies(options?: {
   strict?: boolean;
 }): InsecureCookieFinding[];
 export function isAuthCookieName(name: string): boolean;
+
+export interface BrokenLinkEntry {
+  url: string;
+  kind: "page" | "link" | "image" | "asset" | "script";
+  isExternal: boolean;
+  status: number;
+  error?: string;
+  foundOn: string[];
+}
+
+export interface LinkAuditResult {
+  verdict: Verdict;
+  healthScore: number;
+  grade: HealthGrade;
+  pagesCrawled: number;
+  linksChecked: number;
+  brokenCount: number;
+  resultPath: string;
+  reportPath: string;
+  sarifPath?: string;
+  receiptPath?: string;
+  signoffHtmlPath?: string;
+  manifest: Record<string, unknown> & { brokenLinks: BrokenLinkEntry[] };
+}
+
+export function extractHtmlReferences(html: string, baseUrl: string): Array<{ url: string; kind: string }>;
+export function isPrivateHostname(hostname: string): boolean;
+export function isSafeCrawlTarget(rawUrl: string, entryOrigin: string): boolean;
+export function renderLinkAuditHtml(manifest: Record<string, unknown>, options?: { lang?: Lang }): string;
+export function runLinkAudit(
+  entryUrl: string,
+  options?: {
+    maxPages?: number;
+    maxLinks?: number;
+    checkExternal?: boolean;
+    concurrency?: number;
+    timeoutMs?: number;
+    outDir?: string | null;
+    repo?: string;
+    sarif?: boolean;
+    receipt?: boolean;
+    brand?: string | null;
+    client?: string | null;
+    lang?: Lang;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<LinkAuditResult>;
 export const DEFAULT_CONFIG_FILENAME: "proofrun.config.json";
 
 export interface ProofRunConfig {

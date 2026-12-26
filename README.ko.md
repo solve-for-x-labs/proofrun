@@ -8,7 +8,7 @@
 [![Protocol PBP v1](https://img.shields.io/badge/protocol-PBP%20v1-191f28?style=flat-square)](schemas/pbp-v1.schema.json)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.3.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.3.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
+[English](README.md) · [브라우저에서 바로 체험하기 (설치 0)](https://solve-for-x-labs.github.io/proofrun/) · [v3.4.0 릴리스](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.4.0) · [Chrome 확장 프로그램 (MV3)](extension/) · [비개발자 · 바이브 코더 가이드](docs/NON-DEV-GUIDE.md)
 
 ---
 
@@ -31,14 +31,14 @@
    - **Lovable · v0 · Bolt · localhost · 로그인된 운영 대시보드** 어느 탭에서든 ProofRun 아이콘을 한 번 클릭하면 Side Panel이 열리고 페이지 위에 `#1–#N` 결함 핀이 즉시 표시됩니다. **플로우 녹화** 탭에서 클릭만으로 노코드 사용자 여정(로그인·요금제·결제)을 녹화(비밀번호 자동 마스킹, Tailwind 개편 내성 리플레이, **Playwright `.spec.ts` 원클릭 복사**)하고, Supabase 감지 시 원클릭 읽기 전용 **RLS 보안 프로브**(`/.env`·`/.git`·소스맵 포함)와 정확한 SQL 수정문(`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`)이 포함된 AI 수정 프롬프트 복사, **1200×630 QA 카드 PNG**, **SHA-256 검수 인증서** 내보내기까지 100% 기기 내에서 완료됩니다([개인정보 처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
 2. **브라우저 웹 스튜디오 (설치 0)**: **[solve-for-x-labs.github.io/proofrun](https://solve-for-x-labs.github.io/proofrun/)** 접속
    - 스크린샷 2장(**Before / After**)이나 PBP v1 번들(`compare.json` · `audit.json` · `portfolio.json` · `monitor.json` · `signoff.json`)을 끌어다 놓으면 서버 업로드 없이 브라우저 안에서 즉시 비교·검증합니다.
-   - **깨진 UI 진단 체험**(`62/100 C`), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
+   - **깨진 UI 진단 체험**(`62/100 C`, `LCP`/`TTFB` 웹 바이탈 · `Headers C` · Supabase RLS SQL 포함), **Vibe Flow 체험**(다단계 결제 여정 리플레이 + 원클릭 Playwright `.spec.ts` 복사), **에이전시 포트폴리오 체험**(`96/100 A` 3개 고객사 집계), **SHA-256 검증 체험**(실시간 서명 + 1점 위변조 시뮬레이션)을 원클릭으로 체험하고 5대 영역 커버리지 매트릭스가 포함된 **인쇄/PDF 검수 인증서**를 바로 저장할 수 있습니다.
    - 사용 중인 AI 도구(**Lovable**, **v0**, **Cursor**, **Claude Code**)를 고르고 **AI 수정 프롬프트 복사**를 눌러 바로 붙여넣으면 끝입니다.
    - 검수 완료 시 `proofrun verify-receipt` 및 웹 스튜디오 양쪽에서 검증 가능한 표준 SHA-256 **승인 영수증**(`proofrun-signoff.json`)을 바로 저장할 수 있습니다.
 3. **한 줄 로컬 스튜디오** (실제 URL 비교 + 0~100 사이트 진단 + 연속 SLA 모니터 + 에이전시 포트폴리오):
    ```bash
    npx @solve-for-x-labs/proofrun ui
    ```
-   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오** 4개 탭과 키보드 트랩 점검(`--check-keyboard`), 옵트인 읽기 전용 보안 프로브(`--probe-security`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
+   `http://127.0.0.1:4318`에서 **Before / After 비교**, **사이트 0~100 진단**, **SLA 모니터**, **포트폴리오**, **Vibe Flow** 5개 탭과 모바일 네트워크 속도 제한(`4G`/`Fast 3G`/`Slow 3G`), 키보드 트랩 점검(`--check-keyboard`), 옵트인 읽기 전용 보안 프로브(`--probe-security`), 원클릭 **PDF 인증서**, **영수증 검증**, **이슈 초안 복사**, **SARIF/Badge/CSV/JSON/HTML 내보내기**, **AI 수정 프롬프트 복사**를 클릭만으로 실행합니다.
 
 👉 Lovable · v0 · Bolt · Cursor 실무 워크플로 및 클라이언트 검수 가이드: **[docs/NON-DEV-GUIDE.md](docs/NON-DEV-GUIDE.md)**
 
@@ -48,12 +48,15 @@
 
 #### 1. 1회 초기화 (`proofrun init`) & 다중 경로 사이트 QA 진단
 ```bash
-# 프레임워크 포트(Next.js/Vite/Astro/Nuxt/Remix/SvelteKit) 자동 감지 후 proofrun.config.json 생성
-npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko
+# 프레임워크 포트 자동 감지 + proofrun.config.json 생성 + GitHub Actions CI 자동 생성(--ci)
+npx @solve-for-x-labs/proofrun init --routes /,/pricing,/checkout --tool lovable --lang ko --ci
 
-# 이후 URL/옵션 반복 입력 없이 바로 실행 (옵트인 읽기 전용 보안 프로브 + 라이트/다크 매트릭스 지원)
+# 이후 URL/옵션 반복 입력 없이 바로 실행 (라이트/다크 매트릭스 + 4G 스로틀링 + 읽기 전용 보안 프로브 지원)
 npx @solve-for-x-labs/proofrun audit
-npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark --probe-security
+npx @solve-for-x-labs/proofrun audit http://localhost:3000 --discover --explore --themes light,dark --throttle 4g --probe-security
+
+# 전체 사이트 깨진 링크·이미지(404/500) 크롤러 (외부 의존성 0, SSRF 차단)
+npx @solve-for-x-labs/proofrun links https://your-site.example.com --max-pages 20 --sarif --receipt
 
 # 로그인 필수 대시보드 감사 (헤더·쿠키 값은 결과 파일에 절대 기록되지 않음)
 npx @solve-for-x-labs/proofrun audit http://localhost:3000/dashboard \
@@ -155,7 +158,7 @@ npx @solve-for-x-labs/proofrun setup-ai --tool all
   }
 }
 ```
-15개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+17개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
@@ -182,7 +185,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달·메뉴 등 비파괴 UI 상태를 자동 순회하며 숨겨진 결함까지 포착 (삭제·결제·로그아웃·폼 제출은 **Fail-Closed 차단**) |
 | **접근성 (WCAG 2.1 & 2.5.8)** | **라이브 CDP 키보드 `Tab` 포커스 순서·트랩 감사**(`--check-keyboard`, WCAG 2.1.1/2.1.2), **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
 | **UI 깨짐 · SEO · 레이아웃 기하** | **출시 SEO·문서 구조 점검**(`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
-| **런타임 · 성능 · 보안** | **클라이언트 노출 시크릿·`service_role` JWT 가드**(`leaked-secret`: Stripe `sk_live_`, AWS `AKIA`, GitHub PAT, OpenAI/Anthropic 키, PEM 개인키, Supabase `service_role` JWT — Fail-Closed 마스킹 및 GitHub Code Scanning SARIF `9.8` 보안 경고) · **비보안 HTTP 폼 감지**(`insecure-form`), Lighthouse 없는 **`PerformanceResourceTiming` 대용량 에셋 게이트**(`> 500KB` 이미지/JS 번들), **HTTPS Mixed Content** · **CSP 위반** 자동 분류, 선언형 `--step` 플로우(`fill`, `click`, `wait`, `assert-text`), 시크릿 레닥션이 적용된 `--header` / `--cookie` / `--storage-state` 인증 세션 주입, 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔·페이지 오류 |
+| **런타임 · 성능 · 보안** | **Core Web Vitals(`LCP`, `TTFB`, `lcp-lazy-loaded`) · CDP 네트워크 스로틀링(`--throttle 4g\|fast-3g\|slow-3g`)**, **HTTP 보안 헤더(`HSTS`/`CSP`/`X-Frame-Options`/`nosniff` A~F 등급) · Fail-Closed 세션 쿠키 위생(`HttpOnly`/`Secure`/`SameSite`, 쿠키 값 0 저장)**, **다중 페이지 깨진 링크·에셋 크롤러(`proofrun links`)**, **클라이언트 시크릿·`service_role` JWT 가드**(`leaked-secret`, 마스킹, SARIF `9.8`) · **옵트인 Supabase RLS / `/.env` / `/.git` / `*.js.map` 보안 프로브(`--probe-security`)**, **비보안 HTTP 폼 감지**, 대용량 에셋 게이트(`> 500KB`), HTTPS Mixed Content · CSP 위반, 인증 세션(`--header`/`--cookie`/`--storage-state`), 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔 오류 |
 | **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
 
 ---
@@ -208,10 +211,12 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 
 | 명령 | 역할 |
 | --- | --- |
-| `proofrun init` | 프레임워크 포트 자동 감지 및 `proofrun.config.json` 생성 (CLI·로컬 스튜디오·MCP 무플래그 실행) |
+| `proofrun init [--ci]` | 프레임워크 포트 자동 감지, `proofrun.config.json` 생성 및 `.github/workflows/proofrun.yml` 원클릭 스캐폴딩 |
 | `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
-| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터·포트폴리오 4탭, 키보드 트랩 점검, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
-| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--check-keyboard`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터·포트폴리오·Vibe Flow 5탭, 네트워크 스로틀링, 키보드/보안 토글, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
+| `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--check-keyboard`, `--probe-security`, `--throttle`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
+| `proofrun flow <flow.json>` | 녹화된 PBP v1 Vibe Flow 데스크톱·모바일 리플레이 (`--baseline-flow` 픽셀 회귀 디프, `--throttle`, Playwright `.spec.ts` 내보내기) |
+| `proofrun links <url>` | 외부 의존성 없는 다중 페이지 깨진 링크·에셋 크롤러 (`--max-pages`, `--external`, `--sarif`, `--receipt`, SSRF 차단) |
 | `proofrun monitor [url]` | 연속 프로덕션 SLA 모니터 (`monitor.html`, 누적 가용성 %, `--retries` 오탐 복구, `--notify-on change` 상태 전이 알림) |
 | `proofrun auth <url> --out <file>` | 비개발자용 Chrome 대화형 로그인 캡처 (`cookies` + `localStorage` `0600` Playwright 호환 `storageState` 저장) |
 | `proofrun issue [manifest]` | `audit.json` · `monitor.json` · `portfolio.json` 결함에서 Linear / GitHub Issue 티켓 자동 생성 |

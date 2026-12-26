@@ -82,6 +82,56 @@ async function resolveDefaultManifestPath(repo, candidates) {
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
+  if (argv[0] === "links") {
+    const { runLinkAudit } = await import("./links.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--max-pages", "--max-links", "--concurrency", "--timeout", "--out", "--repo", "--brand", "--client", "--lang"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    const resolvedUrl = targetUrl || cfg.url || null;
+    if (!resolvedUrl) {
+      process.stderr.write("Usage: proofrun links <url> [--max-pages 15] [--max-links 120] [--external] [--out <dir>] [--sarif] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n");
+      process.exit(1);
+    }
+    const res = await runLinkAudit(resolvedUrl, {
+      maxPages: argv.includes("--max-pages") ? Number(option("--max-pages", "15")) : 15,
+      maxLinks: argv.includes("--max-links") ? Number(option("--max-links", "120")) : 120,
+      checkExternal: argv.includes("--external"),
+      concurrency: argv.includes("--concurrency") ? Number(option("--concurrency", "6")) : 6,
+      timeoutMs: argv.includes("--timeout") ? Number(option("--timeout", "8000")) : 8000,
+      repo,
+      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "links"),
+      sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
+      receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
+      brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
+      client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
+      lang: argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko")
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res.manifest, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `ProofRun links ${res.verdict} (${res.healthScore}/100 ${res.grade}): ${res.pagesCrawled} pages, ${res.linksChecked} refs, ${res.brokenCount} broken\n` +
+        `Report: ${res.reportPath}\nResult: ${res.resultPath}\n` +
+        `${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}` +
+        `${res.receiptPath ? `Receipt: ${res.receiptPath}\nSign-Off Cert: ${res.signoffHtmlPath}\n` : ""}`
+      );
+    }
+    if (res.verdict !== "PASS") process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "flow") {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
