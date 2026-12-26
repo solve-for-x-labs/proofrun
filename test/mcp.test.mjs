@@ -458,6 +458,8 @@ test("root server.json satisfies MCP Registry manifest contract and stays synced
 
   assert.match(manifest.$schema, /static\.modelcontextprotocol\.io\/schemas\/.*\/server\.schema\.json/);
   assert.equal(manifest.name, "io.github.solve-for-x-labs/proofrun");
+  assert.equal(pkg.mcpName, manifest.name, "package.json mcpName must match server.json name for Official MCP Registry verification");
+  assert.ok(typeof manifest.description === "string" && manifest.description.length > 0 && manifest.description.length <= 100, "server.json description must be <= 100 chars for Official MCP Registry");
   assert.equal(manifest.version, pkg.version, "server.json version must stay synced with package.json");
   assert.ok(pkg.files.includes("server.json"), "package.json files must include server.json");
   assert.equal(manifest.repository?.source, "github");
