@@ -281,6 +281,41 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     cwe: "external/cwe/cwe-540",
     shortDescription: "Publicly accessible production JavaScript source map (*.js.map) exposes original source files.",
     help: "Disable public source map generation or upload source maps privately to your error tracker instead of serving *.js.map publicly."
+  },
+  "lcp-slow": {
+    id: "proofrun/lcp-slow",
+    name: "SlowLargestContentfulPaint",
+    level: "warning",
+    shortDescription: "Measured Largest Contentful Paint (LCP) exceeded Google Core Web Vitals Good threshold (2500ms).",
+    help: "Prioritize the LCP resource with fetchpriority=\"high\", preload hero assets, serve AVIF/WebP images, and remove render-blocking scripts."
+  },
+  "ttfb-slow": {
+    id: "proofrun/ttfb-slow",
+    name: "SlowTimeToFirstByte",
+    level: "warning",
+    shortDescription: "Server Time to First Byte (TTFB) exceeded Google Core Web Vitals Good threshold (800ms).",
+    help: "Add CDN/edge caching, optimize slow SSR database queries, and enable HTTP compression or streaming responses."
+  },
+  "lcp-lazy-loaded": {
+    id: "proofrun/lcp-lazy-loaded",
+    name: "LazyLoadedLcpImage",
+    level: "warning",
+    shortDescription: "Above-the-fold Largest Contentful Paint (LCP) image erroneously sets loading=\"lazy\".",
+    help: "Remove loading=\"lazy\" from above-the-fold hero images and apply fetchpriority=\"high\" with explicit width and height attributes."
+  },
+  "missing-main-landmark": {
+    id: "proofrun/missing-main-landmark",
+    name: "MissingOrDuplicateMainLandmark",
+    level: "warning",
+    shortDescription: "Page lacks a single <main> landmark region required for WCAG 1.3.1 screen-reader navigation.",
+    help: "Wrap primary page content inside exactly one <main> element (and avoid duplicate visible <main> landmarks)."
+  },
+  "form-missing-autocomplete": {
+    id: "proofrun/form-missing-autocomplete",
+    name: "FormInputMissingAutocomplete",
+    level: "warning",
+    shortDescription: "Personal-data form input omits a valid HTML autocomplete attribute (WCAG 1.3.5).",
+    help: "Add the appropriate autocomplete token (e.g. email, current-password, new-password, tel, name, postal-code) so password managers and autofill work reliably."
   }
 });
 

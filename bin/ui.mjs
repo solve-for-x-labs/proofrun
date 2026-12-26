@@ -59,6 +59,10 @@ function defaultDomAudit(raw) {
     supabaseDetected: Boolean(d.supabaseDetected),
     supabaseProjectUrl: d.supabaseProjectUrl ?? null,
     securityProbeCount: d.securityProbeCount ?? 0,
+    missingAutocompleteCount: d.missingAutocompleteCount ?? 0,
+    webVitals: d.webVitals && typeof d.webVitals === "object"
+      ? d.webVitals
+      : { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
@@ -75,7 +79,8 @@ function defaultDomAudit(raw) {
     mixedContentItems: Array.isArray(d.mixedContentItems) ? d.mixedContentItems : [],
     leakedSecrets: Array.isArray(d.leakedSecrets) ? d.leakedSecrets : [],
     insecureForms: Array.isArray(d.insecureForms) ? d.insecureForms : [],
-    securityProbes: Array.isArray(d.securityProbes) ? d.securityProbes : []
+    securityProbes: Array.isArray(d.securityProbes) ? d.securityProbes : [],
+    missingAutocompleteInputs: Array.isArray(d.missingAutocompleteInputs) ? d.missingAutocompleteInputs : []
   };
 }
 
@@ -976,6 +981,28 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     .launch-switch { display: flex; justify-content: center; margin-bottom: 16px; max-width: 100%; }
     .launch-switch .segmented { max-width: 100%; overflow-x: auto; }
     .launch-switch .seg-btn { flex: 0 0 auto; white-space: nowrap; }
+    .flow-form { flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 8px; }
+    .flow-form-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .flow-json {
+      width: 100%; min-block-size: 92px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--stage); color: var(--ink);
+      font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical;
+    }
+    .flow-json:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+    .sr-only {
+      position: absolute; clip-path: inset(50%); overflow: hidden;
+      width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap;
+    }
+    .flow-step-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+      font-size: 13px;
+    }
+    .flow-chip {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; border: 1px solid var(--line-strong);
+      color: var(--ink-2); background: var(--stage);
+    }
     .form-meta {
       margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
@@ -1249,6 +1276,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       <div class="segmented" role="tablist" id="launchTabs" aria-label="Studio mode">
         <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="flow" data-i18n="tabFlow">Vibe 플로우</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">SLA 모니터</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="portfolio" data-i18n="tabPortfolio">포트폴리오</button>
       </div>
@@ -1264,6 +1292,15 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       <span class="swap-sep" aria-hidden="true">|</span>
       <input id="auditRoutesInput" class="url-field" type="text" placeholder="/, /pricing" aria-label="Routes" style="max-width:210px">
       <button type="submit" id="auditBtn" class="btn-accent" data-i18n="runAuditBtn">진단 실행</button>
+    </form>
+    <form id="flowForm" class="compare-form flow-form" hidden>
+      <div class="flow-form-row">
+        <input id="flowUrlInput" class="url-field" type="url" placeholder="Target URL override (optional)" aria-label="Target URL override">
+        <label class="base-pill" style="cursor:pointer" for="flowFileInput"><span data-i18n="loadFlowFile">JSON 열기</span><input id="flowFileInput" type="file" accept=".json,application/json" class="sr-only"></label>
+        <button type="button" id="flowSampleBtn" class="base-pill" data-i18n="loadSampleFlow">샘플 플로우</button>
+        <button type="submit" id="flowRunBtn" class="btn-accent" data-i18n="runFlowBtn">플로우 재실행</button>
+      </div>
+      <textarea id="flowJsonInput" class="flow-json" rows="4" aria-label="Vibe Flow JSON" placeholder='{"kind":"proofrun-flow","name":"Signup & Checkout","startUrl":"https://your-app.example.com","steps":[{"action":"click","locator":{"role":"button","name":"Start Free Trial"}}]}'></textarea>
     </form>
     <form id="monitorForm" class="compare-form" hidden>
       <input id="monitorUrlInput" class="url-field" type="url" placeholder="https://prod.example.com" aria-label="Monitor URL" required>
@@ -1324,14 +1361,22 @@ const COPY = {
   ko: {
     title: "Before / After 화면 비교",
     auditTitle: "사이트 0~100 자동 QA 진단",
+    flowTitle: "Vibe 플로우 시맨틱 자동 재실행",
     monitorTitle: "프로덕션 연속 SLA 모니터",
     portfolioTitle: "멀티 클라이언트 QA 포트폴리오",
     tabCompare: "Before / After 비교",
     tabAudit: "사이트 0~100 진단",
+    tabFlow: "Vibe 플로우",
     tabMonitor: "SLA 모니터",
     tabPortfolio: "포트폴리오",
     compareBtn: "비교",
     runAuditBtn: "진단 실행",
+    runFlowBtn: "플로우 재실행",
+    loadFlowFile: "JSON 열기",
+    loadSampleFlow: "샘플 플로우",
+    replayingFlow: "Vibe 플로우 재실행 중...",
+    copyPlaywright: "Playwright .spec.ts 복사",
+    playwrightCopied: "Playwright 테스트 코드 복사됨",
     runMonitorBtn: "SLA 점검",
     runPortfolioBtn: "포트폴리오 생성",
     buildingPortfolio: "포트폴리오 집계 중...",
@@ -1402,14 +1447,22 @@ const COPY = {
   en: {
     title: "Before / After Visual Diff",
     auditTitle: "0–100 Automated Site QA Audit",
+    flowTitle: "Resilient Vibe Flow Replay",
     monitorTitle: "Continuous Production SLA Monitor",
     portfolioTitle: "Multi-Client QA Portfolio Rollup",
     tabCompare: "Before / After Diff",
     tabAudit: "Site Audit (0–100)",
+    tabFlow: "Vibe Flow",
     tabMonitor: "SLA Monitor",
     tabPortfolio: "Portfolio",
     compareBtn: "Compare",
     runAuditBtn: "Run Audit",
+    runFlowBtn: "Replay Flow",
+    loadFlowFile: "Open JSON",
+    loadSampleFlow: "Sample Flow",
+    replayingFlow: "Replaying Vibe Flow...",
+    copyPlaywright: "Copy Playwright .spec.ts",
+    playwrightCopied: "Playwright spec copied",
     runMonitorBtn: "Run SLA Check",
     runPortfolioBtn: "Build Portfolio",
     buildingPortfolio: "Rolling up portfolio...",
@@ -1487,6 +1540,7 @@ let splitPct = 50;
 let activeTool = "universal";
 let activeCompare = null;
 let activeAudit = null;
+let activeFlow = null;
 let activeMonitor = null;
 let activePortfolio = null;
 let auditHistory = [];
@@ -2634,6 +2688,209 @@ function renderMonitorView() {
   mount.appendChild(card);
 }
 
+function renderFlowView() {
+  if (!activeFlow) return;
+  const t = COPY[lang];
+  const m = activeFlow.manifest || {};
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("issuesBar").hidden = true;
+
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+
+  const card = document.createElement("div");
+  card.style.cssText = "width:100%;max-width:960px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px";
+
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";
+  const left = document.createElement("div");
+  left.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap";
+  const badge = document.createElement("span");
+  badge.className = "verdict-pill " + (activeFlow.verdict === "PASS" ? "pass" : "fail");
+  badge.textContent = (activeFlow.verdict || "FAIL") + " · " + (activeFlow.healthScore ?? 0) + "/100 (" + (activeFlow.grade || "F") + ")";
+  const titleEl = document.createElement("strong");
+  titleEl.style.fontSize = "16px";
+  titleEl.textContent = m.flowName || m.name || "Vibe Flow";
+  left.append(badge, titleEl);
+
+  const surfaces = Array.isArray(m.surfaces) && m.surfaces.length > 0
+    ? m.surfaces
+    : [{ id: "desktop", labelKo: "데스크톱", labelEn: "Desktop", steps: Array.isArray(m.steps) ? m.steps : [], durationMs: m.durationMs ?? 0 }];
+  const allSteps = surfaces.flatMap((sf) => Array.isArray(sf.steps) ? sf.steps : []);
+  const passedCount = allSteps.filter((s) => s.ok === true || s.status === "PASSED").length;
+  const totalDuration = surfaces.reduce((acc, sf) => acc + Number(sf.durationMs ?? 0), 0);
+
+  const metaEl = document.createElement("span");
+  metaEl.style.cssText = "font-size:12.5px;color:var(--ink-2)";
+  metaEl.textContent = passedCount + "/" + allSteps.length + " steps · " + totalDuration + "ms · " + (m.startUrl || m.targetUrl || "");
+  head.append(left, metaEl);
+  card.appendChild(head);
+
+  const list = document.createElement("div");
+  list.id = "flowStepTimeline";
+  list.style.cssText = "display:flex;flex-direction:column;gap:6px";
+  for (const sf of surfaces) {
+    if (surfaces.length > 1) {
+      const sfHead = document.createElement("div");
+      sfHead.style.cssText = "font-size:12px;font-weight:700;color:var(--ink-2);margin-top:4px";
+      sfHead.textContent = (lang === "ko" ? (sf.labelKo || sf.id) : (sf.labelEn || sf.id)) + " · " + (sf.ok ? "PASS" : "FAIL");
+      list.appendChild(sfHead);
+    }
+    const sfSteps = Array.isArray(sf.steps) ? sf.steps : [];
+    for (let idx = 0; idx < sfSteps.length; idx += 1) {
+      const st = sfSteps[idx];
+      const passed = st.ok === true || st.status === "PASSED";
+      const statusLabel = passed ? "PASSED" : "FAILED";
+      const row = document.createElement("div");
+      row.className = "flow-step-row";
+      const info = document.createElement("div");
+      info.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0";
+      const stPill = document.createElement("span");
+      stPill.className = "flow-chip";
+      stPill.style.color = passed ? "var(--pass)" : "var(--fail)";
+      stPill.textContent = "#" + (typeof st.index === "number" ? st.index : idx + 1) + " " + st.action + " · " + statusLabel;
+      const lbl = document.createElement("span");
+      lbl.style.fontWeight = "600";
+      lbl.textContent = st.label || st.value || st.text || st.urlPattern || "";
+      info.append(stPill, lbl);
+      if (st.matchedBy) {
+        const mChip = document.createElement("span");
+        mChip.className = "flow-chip";
+        mChip.textContent = st.matchedBy;
+        info.appendChild(mChip);
+      }
+      if (st.redacted) {
+        const rChip = document.createElement("span");
+        rChip.className = "flow-chip";
+        rChip.textContent = "REDACTED";
+        info.appendChild(rChip);
+      }
+      if (st.error) {
+        const errSpan = document.createElement("span");
+        errSpan.style.cssText = "color:var(--fail);font-size:12px";
+        errSpan.textContent = st.error;
+        info.appendChild(errSpan);
+      }
+      const dur = document.createElement("span");
+      dur.style.cssText = "font-size:12px;color:var(--ink-3);flex-shrink:0";
+      dur.textContent = (st.durationMs ?? 0) + "ms";
+      row.append(info, dur);
+      list.appendChild(row);
+    }
+  }
+  card.appendChild(list);
+
+  const actions = document.createElement("div");
+  actions.className = "prompt-row";
+  if (activeFlow.runId) {
+    const htmlLink = document.createElement("a");
+    htmlLink.id = "flowHtmlLink";
+    htmlLink.className = "link-btn btn-accent";
+    htmlLink.href = "/runs/" + encodeURIComponent(activeFlow.runId) + "/flow-report.html";
+    htmlLink.target = "_blank";
+    htmlLink.rel = "noreferrer";
+    htmlLink.textContent = t.openPortfolioHtml;
+    actions.appendChild(htmlLink);
+  }
+  if (activeFlow.playwrightCode) {
+    const pwBtn = document.createElement("button");
+    pwBtn.type = "button";
+    pwBtn.id = "flowCopyPlaywrightBtn";
+    pwBtn.className = "btn-outline";
+    pwBtn.textContent = t.copyPlaywright;
+    pwBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(activeFlow.playwrightCode);
+        showToast(t.playwrightCopied);
+      } catch {
+        showToast(t.copyFailed);
+      }
+    });
+    actions.appendChild(pwBtn);
+  }
+  const flowStatus = document.createElement("span");
+  flowStatus.setAttribute("role", "status");
+  flowStatus.style.cssText = "font-size:12px;font-weight:600;color:var(--pass)";
+  const fixBtn = document.createElement("button");
+  fixBtn.type = "button";
+  fixBtn.id = "flowCopyFixBtn";
+  fixBtn.className = "btn-outline";
+  fixBtn.textContent = t.copyFix;
+  fixBtn.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/fix-prompt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+        body: JSON.stringify({ manifest: m, lang, targetTool: activeTool })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Fix prompt failed");
+      await navigator.clipboard.writeText(data.prompt || "");
+      flowStatus.textContent = t.fixCopied;
+      showToast(t.fixCopied);
+    } catch (err) {
+      showError(String(err?.message || err));
+    }
+  });
+  actions.appendChild(fixBtn);
+  if (activeFlow.runId) {
+    const jsonLink = document.createElement("a");
+    jsonLink.id = "flowJsonLink";
+    jsonLink.className = "link-btn btn-outline";
+    jsonLink.href = "/runs/" + encodeURIComponent(activeFlow.runId) + "/flow-result.json";
+    jsonLink.download = "flow-result.json";
+    jsonLink.textContent = "JSON";
+    actions.appendChild(jsonLink);
+  }
+  actions.appendChild(flowStatus);
+  card.appendChild(actions);
+
+  mount.appendChild(card);
+}
+
+async function runFlowAction(flowText, overrideUrl) {
+  let parsedFlow;
+  try {
+    parsedFlow = JSON.parse(String(flowText || "").trim());
+  } catch {
+    showError(lang === "ko" ? "유효한 Vibe Flow JSON을 입력하세요" : "Enter valid Vibe Flow JSON");
+    return;
+  }
+  showError("");
+  setBusy(true, COPY[lang].replayingFlow);
+  try {
+    const res = await fetch("/api/flow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        flow: parsedFlow,
+        ...(overrideUrl ? { baseUrl: overrideUrl } : {}),
+        mobile: document.getElementById("mobileOpt").checked,
+        checkKeyboard: document.getElementById("keyboardOpt").checked,
+        probeSecurity: document.getElementById("probeSecurityOpt").checked,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Flow replay failed");
+      return;
+    }
+    activeFlow = data;
+    activeAudit = null;
+    activeCompare = null;
+    activeMonitor = null;
+    activePortfolio = null;
+    renderFlowView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
+}
+
 async function runMonitorAction(siteUrl, retriesRaw) {
   if (!siteUrl) {
     showError(lang === "ko" ? "URL을 입력하세요" : "Enter a site URL");
@@ -2803,34 +3060,90 @@ if (!("switch" in HTMLInputElement.prototype)) {
   aaOptEl.setAttribute("role", "switch");
   aaOptEl.classList.add("switch-fallback");
 }
-document.querySelectorAll("[data-launch]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    launchTab = btn.dataset.launch;
-    const isCompare = launchTab === "compare";
-    const isAudit = launchTab === "audit";
-    const isMonitor = launchTab === "monitor";
-    const isPortfolio = launchTab === "portfolio";
-    document.querySelectorAll("[data-launch]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.launch === launchTab)));
-    document.getElementById("emptyForm").hidden = !isCompare;
-    document.getElementById("auditForm").hidden = !isAudit;
-    document.getElementById("monitorForm").hidden = !isMonitor;
-    document.getElementById("portfolioForm").hidden = !isPortfolio;
-    document.getElementById("ignoreAaWrap").hidden = !isCompare;
-    document.getElementById("baselineBtn").hidden = !isCompare;
-    document.getElementById("auditDemoBtn").hidden = !isAudit;
-    document.getElementById("exploreWrap").hidden = !isAudit;
-    document.getElementById("bothThemesWrap").hidden = !isAudit;
-    document.getElementById("sitemapWrap").hidden = !isAudit;
-    document.getElementById("minScoreWrap").hidden = isCompare;
-    const h = document.getElementById("heroHeading");
-    if (h) {
-      h.textContent = isPortfolio
-        ? (COPY[lang].portfolioTitle || "Multi-Client QA Portfolio")
-        : (isMonitor
-          ? (COPY[lang].monitorTitle || "Production SLA Monitor")
-          : (isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title));
+const launchButtons = [...document.querySelectorAll("[data-launch]")];
+function selectLaunchTab(nextTab, { focus = false } = {}) {
+  launchTab = nextTab;
+  const isCompare = launchTab === "compare";
+  const isAudit = launchTab === "audit";
+  const isFlow = launchTab === "flow";
+  const isMonitor = launchTab === "monitor";
+  const isPortfolio = launchTab === "portfolio";
+  launchButtons.forEach((b) => {
+    const selected = b.dataset.launch === launchTab;
+    b.setAttribute("aria-selected", String(selected));
+    b.setAttribute("tabindex", selected ? "0" : "-1");
+    if (selected && focus) b.focus();
+  });
+  document.getElementById("emptyForm").hidden = !isCompare;
+  document.getElementById("auditForm").hidden = !isAudit;
+  document.getElementById("flowForm").hidden = !isFlow;
+  document.getElementById("monitorForm").hidden = !isMonitor;
+  document.getElementById("portfolioForm").hidden = !isPortfolio;
+  document.getElementById("ignoreAaWrap").hidden = !isCompare;
+  document.getElementById("baselineBtn").hidden = !isCompare;
+  document.getElementById("auditDemoBtn").hidden = !isAudit;
+  document.getElementById("exploreWrap").hidden = !isAudit;
+  document.getElementById("bothThemesWrap").hidden = !isAudit;
+  document.getElementById("sitemapWrap").hidden = !isAudit;
+  document.getElementById("minScoreWrap").hidden = isCompare || isFlow;
+  const h = document.getElementById("heroHeading");
+  if (h) {
+    h.textContent = isPortfolio
+      ? (COPY[lang].portfolioTitle || "Multi-Client QA Portfolio")
+      : (isMonitor
+        ? (COPY[lang].monitorTitle || "Production SLA Monitor")
+        : (isFlow
+          ? (COPY[lang].flowTitle || "Resilient Vibe Flow Replay")
+          : (isAudit ? (COPY[lang].auditTitle || "Site QA Audit") : COPY[lang].title)));
+  }
+}
+launchButtons.forEach((btn, idx) => {
+  btn.setAttribute("tabindex", btn.getAttribute("aria-selected") === "true" ? "0" : "-1");
+  btn.addEventListener("click", () => selectLaunchTab(btn.dataset.launch));
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      selectLaunchTab(launchButtons[(idx + 1) % launchButtons.length].dataset.launch, { focus: true });
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      selectLaunchTab(launchButtons[(idx - 1 + launchButtons.length) % launchButtons.length].dataset.launch, { focus: true });
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      selectLaunchTab(launchButtons[0].dataset.launch, { focus: true });
+    } else if (e.key === "End") {
+      e.preventDefault();
+      selectLaunchTab(launchButtons[launchButtons.length - 1].dataset.launch, { focus: true });
     }
   });
+});
+document.getElementById("flowForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runFlowAction(document.getElementById("flowJsonInput").value, document.getElementById("flowUrlInput").value.trim());
+});
+document.getElementById("flowFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    document.getElementById("flowJsonInput").value = await file.text();
+  } catch (err) {
+    showError(String(err));
+  }
+});
+document.getElementById("flowSampleBtn").addEventListener("click", () => {
+  const originUrl = window.location.origin + "/";
+  const sample = {
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-flow",
+    name: "Local Studio Smoke Flow",
+    startUrl: originUrl,
+    steps: [
+      { action: "click", label: "Open Site Audit tab", locator: { role: "tab", name: COPY[lang].tabAudit, cssFallback: '[data-launch="audit"]' } },
+      { action: "assert-visible", label: "Verify audit form visible", locator: { cssFallback: "#auditUrlInput" } },
+      { action: "audit-checkpoint", label: "Verify Studio health" }
+    ]
+  };
+  document.getElementById("flowJsonInput").value = JSON.stringify(sample, null, 2);
 });
 document.getElementById("emptyForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -4040,6 +4353,24 @@ export async function createUiServer({
           return;
         } catch {
           return sendJson(res, 404, { error: "Monitor artifact not found" });
+        }
+      }
+
+      const flowArtifactMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/(flow-report\.html|flow-result\.json)$/.exec(pathname);
+      if (req.method === "GET" && flowArtifactMatch) {
+        const [, runId, fileName] = flowArtifactMatch;
+        const targetPath = join(runsDir, runId, fileName);
+        try {
+          const content = await readFile(targetPath, "utf8");
+          res.writeHead(200, {
+            "Content-Type": fileName.endsWith(".html") ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          });
+          res.end(content);
+          return;
+        } catch {
+          return sendJson(res, 404, { error: "Flow artifact not found" });
         }
       }
 

@@ -53,6 +53,9 @@ const ISSUE_PENALTY = {
   network: 12,
   overflow: 12,
   "cls-shift": 10,
+  "lcp-slow": 10,
+  "ttfb-slow": 8,
+  "lcp-lazy-loaded": 6,
   "mixed-content": 10,
   "csp-violation": 10,
   console: 10,
@@ -73,6 +76,8 @@ const ISSUE_PENALTY = {
   "missing-canonical": 5,
   "heading-hierarchy": 5,
   "missing-html-lang": 6,
+  "missing-main-landmark": 5,
+  "form-missing-autocomplete": 5,
   "template-title": 5
 };
 

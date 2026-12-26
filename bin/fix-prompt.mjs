@@ -487,6 +487,60 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
       );
     }
 
+    const wv = surface.domAudit?.webVitals ?? null;
+    const lcpIssues = (surface.issues ?? []).filter((i) => i.kind === "lcp-slow");
+    if (lcpIssues.length > 0) {
+      const targetDesc = wv?.lcpElement ? ` (\`${wv.lcpElement}\`, ${wv.lcpMs}ms)` : "";
+      const imgHintKo = wv?.lcpTag === "img"
+        ? " 해당 히어로 `<img>`에서 `loading=\"lazy\"`를 제거하고 `fetchpriority=\"high\"`, 명시적 `width`/`height`, AVIF/WebP 포맷을 적용하세요."
+        : " 렌더링 차단 CSS/JS를 `defer`하고 핵심 히어로 리소스를 `<link rel=\"preload\">`로 우선 로드하세요.";
+      const imgHintEn = wv?.lcpTag === "img"
+        ? " Remove `loading=\"lazy\"`, add `fetchpriority=\"high\"` + explicit `width`/`height`, and serve AVIF/WebP for the hero `<img>`."
+        : " Defer non-critical scripts/CSS and preload the critical hero resource.";
+      lines.push(
+        isKo
+          ? `  - Core Web Vitals LCP 최적화${targetDesc}: 초기 핵심 콘텐츠 로딩을 2,500ms 이하로 낮추세요.${imgHintKo}`
+          : `  - Optimize Core Web Vitals LCP${targetDesc}: Bring Largest Contentful Paint under 2500ms.${imgHintEn}`
+      );
+    }
+
+    const lcpLazyIssues = (surface.issues ?? []).filter((i) => i.kind === "lcp-lazy-loaded");
+    if (lcpLazyIssues.length > 0) {
+      const el = wv?.lcpElement || "img";
+      lines.push(
+        isKo
+          ? `  - LCP 히어로 이미지 우선순위 수정 (\`${el}\`): 첫 화면 이미지에 적용된 \`loading="lazy"\`를 제거하고 \`fetchpriority="high"\`를 추가하세요.`
+          : `  - Fix LCP hero image priority (\`${el}\`): Remove \`loading="lazy"\` from the above-the-fold LCP image and add \`fetchpriority="high"\`.`
+      );
+    }
+
+    const ttfbIssues = (surface.issues ?? []).filter((i) => i.kind === "ttfb-slow");
+    if (ttfbIssues.length > 0) {
+      lines.push(
+        isKo
+          ? `  - 서버 응답 속도(TTFB ${wv?.ttfbMs ?? ">800"}ms) 개선: CDN/엣지 캐싱(\`Cache-Control\`, ISR/정적 생성)을 활성화하고 SSR 경로의 느린 DB 쿼리나 외부 API 호출을 최적화하세요.`
+          : `  - Improve server TTFB (${wv?.ttfbMs ?? ">800"}ms): Enable CDN/edge caching (\`Cache-Control\`, ISR/SSG) and optimize slow blocking SSR database/API calls to stay <= 800ms.`
+      );
+    }
+
+    const landmarkIssues = (surface.issues ?? []).filter((i) => i.kind === "missing-main-landmark");
+    if (landmarkIssues.length > 0) {
+      lines.push(
+        isKo
+          ? "  - WCAG `<main>` 랜드마크 구조 수정: 페이지 핵심 본문을 단 하나의 `<main>` 요소로 감싸고 중복 `<main>`이 없도록 정리하세요."
+          : "  - Fix WCAG `<main>` landmark structure: Wrap primary page content in exactly one visible `<main>` element (no missing or duplicate `<main>` landmarks)."
+      );
+    }
+
+    const acInputs = surface.domAudit?.missingAutocompleteInputs ?? [];
+    for (const item of acInputs.slice(0, 4)) {
+      lines.push(
+        isKo
+          ? `  - 폼 자동완성(WCAG 1.3.5) 수정: \`${item.selector}\` 입력창에 \`autocomplete="${item.suggestedAutocomplete}"\` 속성을 추가하세요.`
+          : `  - Fix form autofill (WCAG 1.3.5): Add \`autocomplete="${item.suggestedAutocomplete}"\` to \`${item.selector}\`.`
+      );
+    }
+
     const hydrationIssues = (surface.issues ?? []).filter((i) => i.kind === "hydration-mismatch");
     if (hydrationIssues.length > 0) {
       lines.push(

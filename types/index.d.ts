@@ -201,6 +201,28 @@ export interface DomAudit {
   leakedSecrets?: Array<{ provider: string; source: string; masked: string; reason: string }>;
   insecureForms?: Array<{ selector: string; action: string; hasSensitiveField?: boolean; reason: string }>;
   securityProbes?: SecurityProbeFinding[];
+  missingAutocompleteCount?: number;
+  missingAutocompleteInputs?: MissingAutocompleteInput[];
+  webVitals?: WebVitalsMetrics;
+}
+
+export interface WebVitalsMetrics {
+  lcpMs: number | null;
+  lcpElement: string | null;
+  lcpTag: string | null;
+  lcpLazyLoaded: boolean;
+  lcpFetchPriority: string | null;
+  lcpRect?: Rect;
+  ttfbMs: number | null;
+}
+
+export interface MissingAutocompleteInput {
+  selector: string;
+  inputType: string;
+  currentAutocomplete: string | null;
+  suggestedAutocomplete: string;
+  reason: "missing-autocomplete" | "autocomplete-disabled-on-auth";
+  rect?: Rect;
 }
 
 export interface SecurityProbeFinding {
@@ -237,6 +259,8 @@ export type SurfaceIssueKind =
   | "missing-canonical"
   | "heading-hierarchy"
   | "missing-html-lang"
+  | "missing-main-landmark"
+  | "form-missing-autocomplete"
   | "missing-alt"
   | "focus-outline"
   | "keyboard-trap"
@@ -251,6 +275,9 @@ export type SurfaceIssueKind =
   | "csp-violation"
   | "template-title"
   | "cls-shift"
+  | "lcp-slow"
+  | "lcp-lazy-loaded"
+  | "ttfb-slow"
   | "hydration-mismatch"
   | "step-error"
   | "network"

@@ -87,6 +87,8 @@ export function normalizeViewportSurfaces(viewports, { mobile = true } = {}) {
 }
 
 export const CLS_THRESHOLD = 0.1;
+export const LCP_THRESHOLD_MS = 2500;
+export const TTFB_THRESHOLD_MS = 800;
 export const HEAVY_ASSET_BYTES = 500_000;
 
 const HYDRATION_MISMATCH_RE =
@@ -288,6 +290,8 @@ export function classifySeoStructure({
   htmlLang = null,
   visibleH1Count = null,
   headingJump = null,
+  hasMainLandmark = null,
+  mainLandmarkCount = null,
   strict = false
 } = {}) {
   const issues = [];
@@ -319,6 +323,22 @@ export function classifySeoStructure({
       selector: "html",
       value: "",
       reason: "missing-html-lang"
+    });
+  }
+
+  if (typeof mainLandmarkCount === "number" && mainLandmarkCount > 1) {
+    issues.push({
+      kind: "missing-main-landmark",
+      selector: "main",
+      value: `${mainLandmarkCount} main landmarks`,
+      reason: "multiple-main-landmarks"
+    });
+  } else if (checkMissing && hasMainLandmark === false) {
+    issues.push({
+      kind: "missing-main-landmark",
+      selector: "body",
+      value: "",
+      reason: "missing-main-landmark"
     });
   }
 
@@ -1096,6 +1116,8 @@ export async function capturePageSurface(browser, {
     supabaseDetected: false,
     supabaseProjectUrl: null,
     securityProbeCount: 0,
+    missingAutocompleteCount: 0,
+    webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -1112,7 +1134,8 @@ export async function capturePageSurface(browser, {
     mixedContentItems: [],
     leakedSecrets: [],
     insecureForms: [],
-    securityProbes: []
+    securityProbes: [],
+    missingAutocompleteInputs: []
   };
 
   try {
@@ -1739,6 +1762,11 @@ export async function capturePageSurface(browser, {
           }
           prevHeadingLevel = lvl;
         }
+        const mainLandmarks = [...document.querySelectorAll('main, [role="main"]')].filter((el) => {
+          if (el.getAttribute("aria-hidden") === "true" || el.hidden) return false;
+          const st = window.getComputedStyle(el);
+          return st.display !== "none" && st.visibility !== "hidden";
+        });
         const pageMeta = {
           hasOgImageMeta: Boolean(ogMetaEl),
           ogImage: ogMetaEl ? ogMetaEl.getAttribute("content") : null,
@@ -1751,8 +1779,47 @@ export async function capturePageSurface(browser, {
           canonicalHref: canonicalEl ? canonicalEl.getAttribute("href") : null,
           htmlLang: document.documentElement ? (document.documentElement.getAttribute("lang") ?? "") : "",
           visibleH1Count,
-          headingJump
+          headingJump,
+          hasMainLandmark: mainLandmarks.length > 0,
+          mainLandmarkCount: mainLandmarks.length
         };
+
+        const missingAutocompleteInputs = [];
+        try {
+          for (const inputEl of document.querySelectorAll("form input")) {
+            if (inputEl.disabled || inputEl.readOnly || inputEl.hidden) continue;
+            const rawType = String(inputEl.getAttribute("type") || "text").trim().toLowerCase();
+            if (["hidden", "submit", "button", "reset", "checkbox", "radio", "file", "image", "range", "color", "date"].includes(rawType)) continue;
+            const st = window.getComputedStyle(inputEl);
+            if (st.display === "none" || st.visibility === "hidden" || Number.parseFloat(st.opacity || "1") === 0) continue;
+            if (hasHiddenAncestor(inputEl)) continue;
+            const rect = inputEl.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+            const hint = `${inputEl.name || ""} ${inputEl.id || ""} ${inputEl.getAttribute("placeholder") || ""}`.toLowerCase();
+            let suggestedAutocomplete = null;
+            if (rawType === "email" || /(?:^|[\s_-])e?mail(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "email";
+            else if (rawType === "password") suggestedAutocomplete = /(new|confirm|signup|register|create)/.test(hint) ? "new-password" : "current-password";
+            else if (rawType === "tel" || /(?:^|[\s_-])(phone|tel|mobile)(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "tel";
+            else if (/(?:^|[\s_-])(full[_-]?name|your[_-]?name|customer[_-]?name)(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "name";
+            else if (/(?:^|[\s_-])(postal|zip)(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "postal-code";
+            else if (/(?:^|[\s_-])(street|address[_-]?line1)(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "street-address";
+            else if (/(?:^|[\s_-])(cc[_-]?number|card[_-]?number)(?:$|[\s_-])/.test(hint)) suggestedAutocomplete = "cc-number";
+            if (!suggestedAutocomplete) continue;
+            const currentAc = String(inputEl.getAttribute("autocomplete") || "").trim().toLowerCase();
+            const isAuthField = rawType === "email" || rawType === "password";
+            const missingOrBlocked = !currentAc || (isAuthField && currentAc === "off");
+            if (!missingOrBlocked) continue;
+            missingAutocompleteInputs.push({
+              selector: describeEl(inputEl),
+              inputType: rawType,
+              currentAutocomplete: currentAc || null,
+              suggestedAutocomplete,
+              reason: currentAc === "off" ? "autocomplete-disabled-on-auth" : "missing-autocomplete",
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+            if (missingAutocompleteInputs.length >= 10) break;
+          }
+        } catch {}
 
         let resourceEntries = [];
         try {
@@ -1925,12 +1992,84 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, sameOriginScriptUrls, insecureFormCandidates };
+        let webVitals = { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, lcpRect: null, ttfbMs: null };
+        try {
+          if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+            const nav = performance.getEntriesByType("navigation")[0];
+            if (nav && Number.isFinite(Number(nav.responseStart))) {
+              const start = Number(nav.requestStart || 0);
+              const diff = Number(nav.responseStart) - (start > 0 && start <= Number(nav.responseStart) ? start : 0);
+              webVitals.ttfbMs = Math.max(0, Math.round(diff));
+            }
+          }
+        } catch {}
+        try {
+          if (
+            typeof PerformanceObserver === "function" &&
+            Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+            PerformanceObserver.supportedEntryTypes.includes("largest-contentful-paint")
+          ) {
+            const lcpEntries = await new Promise((resolveLcp) => {
+              const collected = [];
+              let settled = false;
+              let obs = null;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                try { obs?.disconnect(); } catch {}
+                resolveLcp(collected);
+              };
+              try {
+                obs = new PerformanceObserver((list) => {
+                  for (const entry of list.getEntries()) collected.push(entry);
+                });
+                obs.observe({ type: "largest-contentful-paint", buffered: true });
+                setTimeout(() => {
+                  try {
+                    const extra = obs?.takeRecords?.() ?? [];
+                    for (const entry of extra) collected.push(entry);
+                  } catch {}
+                  finish();
+                }, 40);
+              } catch {
+                finish();
+              }
+            });
+            const lastLcp = lcpEntries.length > 0 ? lcpEntries[lcpEntries.length - 1] : null;
+            if (lastLcp) {
+              const rawTime = Number(lastLcp.renderTime || lastLcp.loadTime || lastLcp.startTime || 0);
+              if (Number.isFinite(rawTime) && rawTime > 0) {
+                webVitals.lcpMs = Math.round(rawTime);
+              }
+              const el = lastLcp.element;
+              if (el && el.nodeType === 1) {
+                webVitals.lcpElement = describeEl(el);
+                webVitals.lcpTag = el.tagName ? el.tagName.toLowerCase() : null;
+                if (webVitals.lcpTag === "img") {
+                  webVitals.lcpLazyLoaded = String(el.getAttribute("loading") || "").trim().toLowerCase() === "lazy";
+                  webVitals.lcpFetchPriority = el.getAttribute("fetchpriority") || null;
+                }
+                const lr = el.getBoundingClientRect?.();
+                if (lr && lr.width > 0 && lr.height > 0) {
+                  webVitals.lcpRect = {
+                    x: Math.round(lr.left),
+                    y: Math.round(lr.top),
+                    width: Math.round(lr.width),
+                    height: Math.round(lr.height)
+                  };
+                }
+              }
+            }
+          }
+        } catch {}
+
+        return { broken, overflow, cls, clsSources, webVitals, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, missingAutocompleteInputs, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, sameOriginScriptUrls, insecureFormCandidates };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
         cls: 0,
         clsSources: [],
+        webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, lcpRect: null, ttfbMs: null },
         clippedElements: [],
         occludedCtas: [],
         lowContrastElements: [],
@@ -1940,6 +2079,7 @@ export async function capturePageSurface(browser, {
         deadLinks: [],
         missingAltImages: [],
         missingFocusOutlines: [],
+        missingAutocompleteInputs: [],
         pageMeta: null,
         resourceEntries: [],
         domSubresourceUrls: [],
@@ -1963,6 +2103,17 @@ export async function capturePageSurface(browser, {
         const deadLinks = Array.isArray(domStats.deadLinks) ? domStats.deadLinks : [];
         const missingAltImages = Array.isArray(domStats.missingAltImages) ? domStats.missingAltImages : [];
         const missingFocusOutlines = Array.isArray(domStats.missingFocusOutlines) ? domStats.missingFocusOutlines : [];
+        const missingAutocompleteInputs = Array.isArray(domStats.missingAutocompleteInputs) ? domStats.missingAutocompleteInputs : [];
+        const rawVitals = domStats.webVitals && typeof domStats.webVitals === "object" ? domStats.webVitals : {};
+        const webVitals = {
+          lcpMs: Number.isFinite(Number(rawVitals.lcpMs)) && rawVitals.lcpMs !== null ? Math.round(Number(rawVitals.lcpMs)) : null,
+          lcpElement: rawVitals.lcpElement ? String(rawVitals.lcpElement) : null,
+          lcpTag: rawVitals.lcpTag ? String(rawVitals.lcpTag) : null,
+          lcpLazyLoaded: Boolean(rawVitals.lcpLazyLoaded),
+          lcpFetchPriority: rawVitals.lcpFetchPriority ? String(rawVitals.lcpFetchPriority) : null,
+          ...(rawVitals.lcpRect ? { lcpRect: rawVitals.lcpRect } : {}),
+          ttfbMs: Number.isFinite(Number(rawVitals.ttfbMs)) && rawVitals.ttfbMs !== null ? Math.round(Number(rawVitals.ttfbMs)) : null
+        };
         const launchMetaIssues = domStats.pageMeta
           ? classifyLaunchMeta({ ...domStats.pageMeta, pageUrl: finalUrl, strict: Boolean(strictLaunchMeta) })
           : [];
@@ -2026,6 +2177,8 @@ export async function capturePageSurface(browser, {
           supabaseDetected: Boolean(supabaseConfig.detected),
           supabaseProjectUrl: supabaseConfig.projectUrl || null,
           securityProbeCount: securityProbes.length,
+          missingAutocompleteCount: missingAutocompleteInputs.length,
+          webVitals,
           clippedElements,
           occludedCtas,
           lowContrastElements,
@@ -2042,7 +2195,8 @@ export async function capturePageSurface(browser, {
           mixedContentItems,
           leakedSecrets,
           insecureForms,
-          securityProbes
+          securityProbes,
+          missingAutocompleteInputs
         };
       }
 
@@ -2380,7 +2534,8 @@ export function collectSurfaceIssues(after) {
       "noindex-block": ["검색 색인 차단(noindex) 감지", "Search indexing blocked by robots noindex"],
       "missing-canonical": ["Canonical URL 태그 누락", "Missing rel=\"canonical\" link tag"],
       "heading-hierarchy": ["제목(H1~H6) 계층 구조 깨짐", "Broken heading hierarchy (H1-H6)"],
-      "missing-html-lang": ["<html lang> 속성 누락", "Missing <html lang> attribute"]
+      "missing-html-lang": ["<html lang> 속성 누락", "Missing <html lang> attribute"],
+      "missing-main-landmark": ["<main> 랜드마크 구조 누락/중복", "Missing or duplicate <main> landmark"]
     };
     const [titleKo, titleEn] = titles[item.kind] ?? ["SEO/문서 구조 문제", "SEO / document structure issue"];
     issues.push({
@@ -2499,6 +2654,42 @@ export function collectSurfaceIssues(after) {
       titleKo: `기본 템플릿 제목 그대로 노출 ("${after.title}")`,
       titleEn: `Default starter template <title> left unchanged ("${after.title}")`,
       raw: `template-title: <title> is still starter boilerplate "${after.title}"`
+    });
+  }
+  const missingAutocompleteInputs = after.domAudit?.missingAutocompleteInputs ?? [];
+  if (missingAutocompleteInputs.length > 0) {
+    const first = missingAutocompleteInputs[0];
+    issues.push({
+      kind: "form-missing-autocomplete",
+      titleKo: `폼 입력창 autocomplete 속성 누락 ${missingAutocompleteInputs.length}개`,
+      titleEn: `${missingAutocompleteInputs.length} form input${missingAutocompleteInputs.length === 1 ? "" : "s"} missing autocomplete attribute`,
+      raw: `form-missing-autocomplete: ${first.selector} (${first.reason}; suggested autocomplete="${first.suggestedAutocomplete}")`
+    });
+  }
+  const webVitals = after.domAudit?.webVitals ?? null;
+  if (webVitals && typeof webVitals.lcpMs === "number" && webVitals.lcpMs > LCP_THRESHOLD_MS) {
+    const elPart = webVitals.lcpElement ? ` (${webVitals.lcpElement})` : "";
+    issues.push({
+      kind: "lcp-slow",
+      titleKo: `초기 핵심 콘텐츠 로딩(LCP) 지연 ${webVitals.lcpMs}ms`,
+      titleEn: `Slow Largest Contentful Paint (LCP) ${webVitals.lcpMs}ms > ${LCP_THRESHOLD_MS}ms`,
+      raw: `lcp-slow: LCP ${webVitals.lcpMs}ms > ${LCP_THRESHOLD_MS}ms${elPart}`
+    });
+  }
+  if (webVitals && webVitals.lcpLazyLoaded) {
+    issues.push({
+      kind: "lcp-lazy-loaded",
+      titleKo: `핵심(LCP) 히어로 이미지에 loading="lazy" 오적용`,
+      titleEn: `Above-the-fold LCP image uses loading="lazy"`,
+      raw: `lcp-lazy-loaded: ${webVitals.lcpElement || "img"} has loading="lazy" on LCP candidate (use fetchpriority="high" instead)`
+    });
+  }
+  if (webVitals && typeof webVitals.ttfbMs === "number" && webVitals.ttfbMs > TTFB_THRESHOLD_MS) {
+    issues.push({
+      kind: "ttfb-slow",
+      titleKo: `서버 첫 응답(TTFB) 지연 ${webVitals.ttfbMs}ms`,
+      titleEn: `Slow Time to First Byte (TTFB) ${webVitals.ttfbMs}ms > ${TTFB_THRESHOLD_MS}ms`,
+      raw: `ttfb-slow: TTFB ${webVitals.ttfbMs}ms > ${TTFB_THRESHOLD_MS}ms`
     });
   }
   if (Number(after.cls ?? 0) > CLS_THRESHOLD) {
