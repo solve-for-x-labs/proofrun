@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links", "proofrun_launch_readiness", "proofrun_card", "proofrun_sarif", "proofrun_batch"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links", "proofrun_launch_readiness", "proofrun_card", "proofrun_sarif", "proofrun_batch", "proofrun_badge"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -836,6 +836,13 @@ test("callMcpTool proofrun_card and proofrun_sarif generate branded SVG cards an
     const sarif = JSON.parse(await readFile(sarifRes.outPath, "utf8"));
     assert.equal(sarif.version, "2.1.0");
     assert.equal(sarif.runs[0].results[0].ruleId, "proofrun/broken-link");
+
+    const badgeRes = await callMcpTool("proofrun_badge", { style: "flat-square", label: "QA" }, { repo });
+    assert.match(badgeRes.manifestPath, /\.proofrun\/links\/links\.json$/);
+    assert.match(badgeRes.outPath, /badge\.svg$/);
+    const badgeSvg = await readFile(badgeRes.outPath, "utf8");
+    assert.match(badgeSvg, /<svg\b/);
+    assert.match(badgeSvg, /QA/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

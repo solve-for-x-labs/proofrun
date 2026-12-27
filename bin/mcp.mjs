@@ -22,6 +22,7 @@ import { inspectLaunchReadiness } from "./launch-readiness.mjs";
 import { runBatchAudit } from "./batch.mjs";
 import { generateCardFromFile } from "./card.mjs";
 import { generateSarifFromFile } from "./sarif.mjs";
+import { generateBadgeFromFile } from "./badge.mjs";
 
 const VERSION = (() => {
   try {
@@ -491,6 +492,22 @@ export const MCP_TOOLS = Object.freeze([
         targetTool: { type: "string", enum: ["universal", "lovable", "v0", "cursor", "claude-code"] },
         lang: { type: "string", enum: ["ko", "en"] },
         outDir: { type: "string" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_badge",
+    description:
+      "Generate an accessible shields-style ProofRun status SVG badge (badge.svg) from a ProofRun audit.json, compare.json, portfolio.json, monitor.json, links.json, or evidence.json manifest.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        manifestPath: { type: "string", description: "Optional manifest path (falls back to .proofrun/*)" },
+        outPath: { type: "string", description: "Optional output SVG path (defaults to badge.svg next to manifest)" },
+        label: { type: "string", description: "Optional custom badge label (default ProofRun)" },
+        style: { type: "string", enum: ["flat", "flat-square"] },
         repo: { type: "string" }
       }
     }
@@ -1189,6 +1206,30 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       fixPromptPath: res.fixPromptPath,
       fixPrompt: res.fixPrompt,
       sites: res.sites
+    };
+  }
+
+  if (name === "proofrun_badge") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const manifestPath = typeof args.manifestPath === "string" && args.manifestPath.trim()
+      ? resolve(repo, args.manifestPath.trim())
+      : resolveDefaultManifestPath(repo, "audit");
+    if (!manifestPath) {
+      throw new Error("proofrun_badge could not find a manifest; pass `manifestPath`");
+    }
+    const outPath = typeof args.outPath === "string" && args.outPath.trim()
+      ? resolve(repo, args.outPath.trim())
+      : join(dirname(manifestPath), "badge.svg");
+    const res = await generateBadgeFromFile(manifestPath, {
+      outPath,
+      label: args.label ?? null,
+      style: args.style ?? "flat"
+    });
+    return {
+      manifestPath,
+      outPath: res.outPath,
+      metrics: res.metrics,
+      svgBytes: Buffer.byteLength(res.svg, "utf8")
     };
   }
 
