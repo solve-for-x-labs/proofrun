@@ -24,7 +24,7 @@ const COPY = {
     showPinsBtn: "Show Pins",
     probeSecurityBtn: "Security Probe",
     probingBtn: "Probing...",
-    probeEthicsNote: "Read-only GET probe (Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map) · 0 data stored",
+    probeEthicsNote: "Read-only GET/HEAD probe (HTTP headers, Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map, robots.txt, llms.txt & broken links) · 0 data stored",
     sbBannerTitle: "Supabase detected on this page",
     sbBannerSub: "Run a 1-click read-only check for tables exposed without Row-Level Security (RLS).",
     sbProbeCta: "Check RLS (Read-Only)",
@@ -99,7 +99,7 @@ const COPY = {
     showPinsBtn: "핀 보기",
     probeSecurityBtn: "보안 프로브",
     probingBtn: "진단 중...",
-    probeEthicsNote: "읽기 전용 GET 프로브 (Supabase RLS 최대 3개 테이블, /.env, /.git/HEAD, *.js.map) · 데이터 미저장",
+    probeEthicsNote: "읽기 전용 프로브 (HTTP 헤더, Supabase RLS 최대 3개 테이블, /.env, /.git/HEAD, *.js.map, robots.txt, llms.txt, 깨진 링크) · 데이터 미저장",
     sbBannerTitle: "이 페이지에서 Supabase가 감지되었습니다",
     sbBannerSub: "Row-Level Security(RLS)가 비어 있는 테이블이 있는지 원클릭 읽기 전용 점검을 실행하세요.",
     sbProbeCta: "RLS 읽기 전용 점검",
@@ -747,15 +747,26 @@ function renderReport(report) {
   const secHdr = report.securityHeaders && typeof report.securityHeaders === "object" && report.securityHeaders.inspected
     ? report.securityHeaders
     : null;
+  const lr = report.launchReadiness && typeof report.launchReadiness === "object" && report.launchReadiness.inspected
+    ? report.launchReadiness
+    : null;
+  const linkProbe = report.linkProbeSummary && typeof report.linkProbeSummary === "object" && Number(report.linkProbeSummary.checkedCount || 0) > 0
+    ? report.linkProbeSummary
+    : null;
   if (vitalsRow) {
     const hasVitals = Boolean(wv && (typeof wv.lcpMs === "number" || typeof wv.ttfbMs === "number" || typeof wv.cls === "number"));
     const hasHeaders = Boolean(secHdr && secHdr.grade);
-    if (hasVitals || hasHeaders) {
+    const hasLr = Boolean(lr);
+    const hasLinks = Boolean(linkProbe);
+    if (hasVitals || hasHeaders || hasLr || hasLinks) {
       vitalsRow.hidden = false;
       const lcpEl = document.getElementById("lcpChip");
       const ttfbEl = document.getElementById("ttfbChip");
       const clsEl = document.getElementById("clsChip");
       const hdrEl = document.getElementById("headersChip");
+      const robotsEl = document.getElementById("robotsChip");
+      const llmsEl = document.getElementById("llmsChip");
+      const linksEl = document.getElementById("linksChip");
       if (lcpEl) {
         if (wv && typeof wv.lcpMs === "number") {
           lcpEl.textContent = `LCP ${wv.lcpMs}ms`;
@@ -786,6 +797,34 @@ function renderReport(report) {
           hdrEl.className = `vital-chip ${secHdr.grade === "A" || secHdr.grade === "B" ? "good" : (secHdr.grade === "C" ? "warn" : "poor")}`;
         } else {
           hdrEl.hidden = true;
+        }
+      }
+      if (robotsEl) {
+        if (hasLr) {
+          robotsEl.hidden = false;
+          robotsEl.textContent = lr.blocksAllCrawlers ? "robots.txt BLOCKED" : (lr.hasRobotsTxt ? "robots.txt OK" : "robots.txt —");
+          robotsEl.className = `vital-chip ${lr.blocksAllCrawlers ? "poor" : (lr.hasRobotsTxt ? "good" : "warn")}`;
+        } else {
+          robotsEl.hidden = true;
+        }
+      }
+      if (llmsEl) {
+        if (hasLr && lr.hasLlmsTxt) {
+          llmsEl.hidden = false;
+          llmsEl.textContent = "llms.txt OK";
+          llmsEl.className = "vital-chip good";
+        } else {
+          llmsEl.hidden = true;
+        }
+      }
+      if (linksEl) {
+        if (hasLinks) {
+          linksEl.hidden = false;
+          const broken = Number(linkProbe.brokenCount || 0);
+          linksEl.textContent = broken === 0 ? `Links ${linkProbe.checkedCount} OK` : `Links ${broken} broken`;
+          linksEl.className = `vital-chip ${broken === 0 ? "good" : "poor"}`;
+        } else {
+          linksEl.hidden = true;
         }
       }
     } else {

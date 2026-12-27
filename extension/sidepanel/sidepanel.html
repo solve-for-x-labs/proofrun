@@ -58,11 +58,14 @@
               <span class="sev-chip major"><strong id="majorCount">0</strong> <span data-i18n="sevMajor">Major</span></span>
               <span class="sev-chip minor"><strong id="minorCount">0</strong> <span data-i18n="sevMinor">Minor</span></span>
             </div>
-            <div id="vitalsRow" class="vitals-row" aria-label="Core Web Vitals and Security Headers" hidden>
+            <div id="vitalsRow" class="vitals-row" aria-label="Core Web Vitals, Security Headers and Launch Readiness" hidden>
               <span id="lcpChip" class="vital-chip">LCP —</span>
               <span id="ttfbChip" class="vital-chip">TTFB —</span>
               <span id="clsChip" class="vital-chip">CLS 0.00</span>
               <span id="headersChip" class="vital-chip" hidden>Headers —</span>
+              <span id="robotsChip" class="vital-chip" hidden>robots.txt —</span>
+              <span id="llmsChip" class="vital-chip" hidden>llms.txt —</span>
+              <span id="linksChip" class="vital-chip" hidden>Links —</span>
             </div>
           </div>
         </div>
@@ -72,7 +75,7 @@
           <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security Probe</button>
         </div>
         <div id="probeEthicsNote" class="ethics-note" data-i18n="probeEthicsNote">
-          Read-only probe (HTTP security headers, Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map) · 0 data stored
+          Read-only probe (HTTP headers, Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map, robots.txt, llms.txt &amp; broken links) · 0 data stored
         </div>
       </section>
 
