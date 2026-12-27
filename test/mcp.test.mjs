@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links", "proofrun_launch_readiness"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -709,5 +709,41 @@ test("callMcpTool proofrun_monitor tracks SLA history and transition state", asy
     assert.match(r1.monitorPath, /monitor\.json$/);
   } finally {
     await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_launch_readiness inspects robots.txt and llms.txt", async () => {
+  const { createServer } = await import("node:http");
+  const srv = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nDisallow: /\n");
+      return;
+    }
+    if (req.url === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("# My App\n> Complete production summary for AI agents.\n");
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const repo = await makeTempRepo();
+  try {
+    const res = await callMcpTool(
+      "proofrun_launch_readiness",
+      { url: `http://127.0.0.1:${port}/`, strict: true },
+      { repo }
+    );
+    assert.equal(res.inspected, true);
+    assert.equal(res.hasRobotsTxt, true);
+    assert.equal(res.blocksAllCrawlers, true);
+    assert.equal(res.hasLlmsTxt, true);
+    assert.ok(Array.isArray(res.findings) && res.findings.length >= 1);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
   }
 });
