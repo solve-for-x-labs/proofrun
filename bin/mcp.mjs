@@ -20,6 +20,7 @@ import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness } from "./launch-readiness.mjs";
 import { runBatchAudit } from "./batch.mjs";
+import { runShipCheck } from "./ship.mjs";
 import { generateCardFromFile } from "./card.mjs";
 import { generateSarifFromFile } from "./sarif.mjs";
 import { generateBadgeFromFile } from "./badge.mjs";
@@ -508,6 +509,36 @@ export const MCP_TOOLS = Object.freeze([
         outPath: { type: "string", description: "Optional output SVG path (defaults to badge.svg next to manifest)" },
         label: { type: "string", description: "Optional custom badge label (default ProofRun)" },
         style: { type: "string", enum: ["flat", "flat-square"] },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_ship",
+    description:
+      "Run the unified 1-command Pre-Launch Ship Gate (Site Audit + Broken Link Crawler + robots.txt/llms.txt Launch Readiness + Social Share Preview) and return a 5-pillar SHIP_READY / DO_NOT_SHIP verdict, SHA-256 receipt, and combined AI Fix Prompt.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "Target http(s) URL (defaults to proofrun.config.json url)" },
+        routes: { type: "array", items: { type: "string" } },
+        discover: { type: "boolean" },
+        sitemap: { type: "boolean" },
+        maxPages: { type: "integer", minimum: 1, maximum: 50 },
+        checkExternalLinks: { type: "boolean" },
+        minScore: { type: "number", minimum: 0, maximum: 100 },
+        mobile: { type: "boolean" },
+        checkKeyboard: { type: "boolean" },
+        probeSecurity: { type: "boolean" },
+        throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"] },
+        brand: { type: "string" },
+        client: { type: "string" },
+        targetTool: { type: "string", enum: ["universal", "lovable", "v0", "cursor", "claude-code"] },
+        receipt: { type: "boolean" },
+        sarif: { type: "boolean" },
+        lang: { type: "string", enum: ["ko", "en"] },
+        outDir: { type: "string" },
         repo: { type: "string" }
       }
     }
@@ -1231,6 +1262,54 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       outPath: res.outPath,
       metrics: res.metrics,
       svgBytes: Buffer.byteLength(res.svg, "utf8")
+    };
+  }
+
+  if (name === "proofrun_ship") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
+    const targetUrl = args.url ?? cfg.url ?? null;
+    if (!targetUrl) {
+      throw new Error("proofrun_ship requires `url` or `url` in proofrun.config.json");
+    }
+    const res = await runShipCheck(targetUrl, {
+      repo,
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "ship"),
+      routes: args.routes ?? cfg.routes ?? null,
+      discover: args.discover !== undefined ? Boolean(args.discover) : Boolean(cfg.discover),
+      sitemap: args.sitemap !== undefined ? Boolean(args.sitemap) : Boolean(cfg.sitemap),
+      maxPages: args.maxPages ?? 10,
+      checkExternalLinks: Boolean(args.checkExternalLinks),
+      minScore: args.minScore ?? cfg.minScore ?? null,
+      mobile: args.mobile ?? cfg.mobile ?? true,
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : true,
+      probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(cfg.probeSecurity),
+      throttle: args.throttle ?? cfg.throttle ?? null,
+      brand: args.brand ?? cfg.brand ?? null,
+      client: args.client ?? cfg.client ?? null,
+      targetTool: args.targetTool ?? cfg.targetTool ?? "universal",
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : true,
+      sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(cfg.sarif),
+      lang: args.lang ?? cfg.lang ?? "en",
+      ...(defaults.launcher ? { launcher: defaults.launcher } : {})
+    });
+    return {
+      verdict: res.verdict,
+      shipDecision: res.shipDecision,
+      healthScore: res.healthScore,
+      grade: res.grade,
+      pillarsPassed: res.manifest.pillarsPassed,
+      pillarsFailed: res.manifest.pillarsFailed,
+      pillars: res.manifest.pillars,
+      brokenLinksCount: res.manifest.brokenLinksCount,
+      shipPath: res.shipPath,
+      htmlPath: res.htmlPath,
+      cardPath: res.cardPath,
+      badgePath: res.badgePath,
+      ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
+      ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      fixPromptPath: res.fixPromptPath,
+      fixPrompt: res.manifest.fixPrompt
     };
   }
 

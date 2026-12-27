@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'batch' (multi-URL agency batch QA & portfolio rollup), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), 'links' (zero-dep multi-page broken link & asset crawler), or 'launch-readiness' (robots.txt Disallow: / disaster guard, Sitemap & /llms.txt check)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'ship' (1-command Pre-Launch Ship Gate combining Audit + Links + Launch Readiness + Social Preview), 'batch' (multi-URL agency batch QA & portfolio rollup), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), 'links' (zero-dep multi-page broken link & asset crawler), or 'launch-readiness' (robots.txt Disallow: / disaster guard, Sitemap & /llms.txt check)."
     required: false
     default: "compare"
   urls:
@@ -268,6 +268,9 @@ outputs:
   portfolio-path:
     description: "Absolute path to portfolio.json in batch mode."
     value: ${{ steps.compare.outputs.portfolio-path }}
+  ship-path:
+    description: "Absolute path to ship.json in ship mode."
+    value: ${{ steps.compare.outputs.ship-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -341,8 +344,8 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "batch" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'batch', 'monitor', 'flow', 'links', or 'launch-readiness'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "ship" && "$mode" != "batch" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'ship', 'batch', 'monitor', 'flow', 'links', or 'launch-readiness'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
@@ -351,15 +354,17 @@ runs:
           const repo = path.resolve(process.env.INPUT_REPO || ".");
           const fallbackSub = process.env.INPUT_MODE === "audit"
             ? "audit"
-            : (process.env.INPUT_MODE === "batch"
-              ? "batch"
-              : (process.env.INPUT_MODE === "monitor"
-                ? "monitor"
-                : (process.env.INPUT_MODE === "flow"
-                  ? "flow"
-                  : (process.env.INPUT_MODE === "links"
-                    ? "links"
-                    : (process.env.INPUT_MODE === "launch-readiness" ? "launch-readiness" : "compare")))));
+            : (process.env.INPUT_MODE === "ship"
+              ? "ship"
+              : (process.env.INPUT_MODE === "batch"
+                ? "batch"
+                : (process.env.INPUT_MODE === "monitor"
+                  ? "monitor"
+                  : (process.env.INPUT_MODE === "flow"
+                    ? "flow"
+                    : (process.env.INPUT_MODE === "links"
+                      ? "links"
+                      : (process.env.INPUT_MODE === "launch-readiness" ? "launch-readiness" : "compare"))))));
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
@@ -400,6 +405,51 @@ runs:
           fi
           if [[ "${INPUT_RECEIPT:-false}" == "true" ]]; then
             cmd_args+=(--receipt)
+          fi
+          if [[ -n "${INPUT_BRAND:-}" ]]; then
+            cmd_args+=(--brand "$INPUT_BRAND")
+          fi
+          if [[ -n "${INPUT_CLIENT:-}" ]]; then
+            cmd_args+=(--client "$INPUT_CLIENT")
+          fi
+        elif [[ "$mode" == "ship" ]]; then
+          if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
+            echo "ProofRun mode=ship requires 'after-url' input." >&2
+            exit 1
+          fi
+          cmd_args+=("$INPUT_AFTER_URL")
+          if [[ -n "${INPUT_ROUTES:-}" ]]; then
+            cmd_args+=(--routes "$INPUT_ROUTES")
+          fi
+          if [[ "${INPUT_DISCOVER:-false}" == "true" ]]; then
+            cmd_args+=(--discover)
+          fi
+          if [[ "${INPUT_SITEMAP:-false}" == "true" ]]; then
+            cmd_args+=(--sitemap)
+          fi
+          if [[ -n "${INPUT_MAX_ROUTES:-}" ]]; then
+            cmd_args+=(--max-routes "$INPUT_MAX_ROUTES" --max-pages "$INPUT_MAX_ROUTES")
+          fi
+          if [[ "${INPUT_EXTERNAL:-false}" == "true" ]]; then
+            cmd_args+=(--external)
+          fi
+          if [[ -n "${INPUT_MIN_SCORE:-}" ]]; then
+            cmd_args+=(--min-score "$INPUT_MIN_SCORE")
+          fi
+          if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
+            cmd_args+=(--no-mobile)
+          fi
+          if [[ -n "${INPUT_VIEWPORTS:-}" ]]; then
+            cmd_args+=(--viewports "$INPUT_VIEWPORTS")
+          fi
+          if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
+            cmd_args+=(--probe-security)
+          fi
+          if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
+            cmd_args+=(--throttle "$INPUT_THROTTLE")
+          fi
+          if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
+            cmd_args+=(--sarif)
           fi
           if [[ -n "${INPUT_BRAND:-}" ]]; then
             cmd_args+=(--brand "$INPUT_BRAND")
@@ -530,7 +580,7 @@ runs:
           fi
         fi
 
-        if [[ "$mode" != "links" && "$mode" != "launch-readiness" && "$mode" != "batch" ]]; then
+        if [[ "$mode" != "links" && "$mode" != "launch-readiness" && "$mode" != "batch" && "$mode" != "ship" ]]; then
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
           cmd_args+=(--no-mobile)
         fi
@@ -637,6 +687,9 @@ runs:
         elif [[ "$mode" == "launch-readiness" ]]; then
           manifest_json="${out_dir}/launch-readiness.json"
           report_html=""
+        elif [[ "$mode" == "ship" ]]; then
+          manifest_json="${out_dir}/ship.json"
+          report_html="${out_dir}/ship.html"
         elif [[ "$mode" == "batch" ]]; then
           manifest_json="${out_dir}/portfolio.json"
           report_html="${out_dir}/portfolio.html"
@@ -682,6 +735,16 @@ runs:
               const checked = data.summary?.linksChecked ?? 0;
               const pages = data.summary?.pagesCrawled ?? 0;
               process.stdout.write([v, s, g, "", `ProofRun Links ${v} (${s}/100 ${g}) — ${broken} broken / ${checked} checked across ${pages} pages`, "", "", "", "", ""].join("|") + "\n");
+            } else if (data.kind === "proofrun-ship-check") {
+              const v = clean(data.verdict || "FAIL");
+              const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
+              const g = clean(data.grade || "");
+              const ap = clean(data.artifacts?.auditPath || "");
+              const sp = clean(data.artifacts?.scorecardPath || "");
+              const passedCount = data.pillarsPassed ?? 0;
+              const totalCount = Array.isArray(data.pillars) ? data.pillars.length : 5;
+              const broken = data.brokenLinksCount ?? 0;
+              process.stdout.write([v, s, g, "", `ProofRun Ship Gate ${clean(data.shipDecision || v)} (${s}/100 ${g}) — ${passedCount}/${totalCount} pillars passed, ${broken} broken links`, ap, sp, "", "", ""].join("|") + "\n");
             } else if (data.kind === "proofrun-portfolio-rollup") {
               const v = clean(data.verdict || "FAIL");
               const s = typeof data.averageScore === "number" ? String(data.averageScore) : "";
@@ -715,15 +778,16 @@ runs:
             echo "audit-path=${audit_path:-${out_dir}/audit.json}"
             echo "report-path=${report_html}"
             echo "scorecard-path=${scorecard_path:-${out_dir}/scorecard.html}"
-            echo "sarif-path=${sarif_path:-$([[ "$mode" == "links" ]] && echo "${out_dir}/links.sarif" || echo "${out_dir}/results.sarif")}"
-            echo "qa-card-path=${out_dir}/qa-card.svg"
-            echo "receipt-path=${receipt_path:-${out_dir}/signoff.json}"
-            echo "signoff-cert-path=${signoff_cert_path:-${out_dir}/signoff.html}"
+            echo "sarif-path=${sarif_path:-$([[ "$mode" == "links" ]] && echo "${out_dir}/links.sarif" || ([[ "$mode" == "ship" ]] && echo "${out_dir}/ship.sarif" || echo "${out_dir}/results.sarif"))}"
+            echo "qa-card-path=$([[ "$mode" == "ship" ]] && echo "${out_dir}/ship-card.svg" || echo "${out_dir}/qa-card.svg")"
+            echo "receipt-path=${receipt_path:-$([[ "$mode" == "ship" ]] && echo "${out_dir}/ship-signoff.json" || echo "${out_dir}/signoff.json")}"
+            echo "signoff-cert-path=${signoff_cert_path:-$([[ "$mode" == "ship" ]] && echo "${out_dir}/ship-signoff.html" || echo "${out_dir}/signoff.html")}"
             echo "monitor-path=${out_dir}/monitor.json"
             echo "sla-percent=${sla_percent}"
             echo "links-path=${out_dir}/links.json"
             echo "launch-readiness-path=${out_dir}/launch-readiness.json"
             echo "portfolio-path=${out_dir}/portfolio.json"
+            echo "ship-path=${out_dir}/ship.json"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi

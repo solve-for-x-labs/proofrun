@@ -40,6 +40,7 @@ import { exportFlowToPlaywright, isSensitiveFieldHints, renderFlowReportHtml, ru
 import { extractHtmlReferences, isPrivateHostname, isSafeCrawlTarget, renderLinkAuditHtml, runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness, parseRobotsTxt } from "./launch-readiness.mjs";
 import { parseBatchTargets, parseBatchTargetsFile, runBatchAudit } from "./batch.mjs";
+import { buildShipPillars, renderShipReportHtml, runShipCheck } from "./ship.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -396,5 +397,8 @@ export {
   inspectLaunchReadiness,
   parseBatchTargets,
   parseBatchTargetsFile,
-  runBatchAudit
+  runBatchAudit,
+  buildShipPillars,
+  renderShipReportHtml,
+  runShipCheck
 };

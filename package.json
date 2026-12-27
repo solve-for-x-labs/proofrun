@@ -49,6 +49,7 @@
     "./links": "./bin/links.mjs",
     "./launch-readiness": "./bin/launch-readiness.mjs",
     "./batch": "./bin/batch.mjs",
+    "./ship": "./bin/ship.mjs",
     "./flow": "./bin/flow.mjs",
     "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },
