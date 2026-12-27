@@ -98,7 +98,7 @@ test("stdio MCP server handles initialize, tools/list, record -> status -> gate 
     assert.deepEqual(byId.get(2).result, {});
     assert.deepEqual(
       byId.get(3).result.tools.map((t) => t.name),
-      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links", "proofrun_launch_readiness"]
+      ["proofrun_record", "proofrun_status", "proofrun_gate", "proofrun_pixel_check", "proofrun_pixel_diff", "proofrun_baseline", "proofrun_compare", "proofrun_audit", "proofrun_verify_receipt", "proofrun_portfolio", "proofrun_doctor", "proofrun_check", "proofrun_fix_prompt", "proofrun_monitor", "proofrun_issue", "proofrun_flow", "proofrun_links", "proofrun_launch_readiness", "proofrun_card", "proofrun_sarif"]
     );
     assert.equal(byId.get(4).result.structuredContent.status, "MISSING");
     assert.equal(byId.get(5).result.structuredContent.allow, false);
@@ -797,6 +797,45 @@ test("callMcpTool proofrun_fix_prompt and proofrun_issue fall back to portfolio,
     const evidenceIssue = await callMcpTool("proofrun_issue", { dryRun: true }, { repo });
     assert.equal(evidenceIssue.dryRun, true);
     assert.ok(evidenceIssue.title);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("callMcpTool proofrun_card and proofrun_sarif generate branded SVG cards and SARIF 2.1.0 with fallback", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const linksDir = join(repo, ".proofrun", "links");
+    await mkdir(linksDir, { recursive: true });
+    await writeFile(join(linksDir, "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://client.local/",
+      verdict: "FAIL",
+      healthScore: 72,
+      grade: "C",
+      pagesCrawled: 3,
+      linksChecked: 12,
+      brokenCount: 1,
+      brokenLinks: [
+        { url: "https://client.local/broken", kind: "link", status: 404, isExternal: false, foundOn: ["https://client.local/"] }
+      ]
+    }), "utf8");
+
+    const cardRes = await callMcpTool("proofrun_card", { brand: "Soluni", client: "Acme", theme: "dark", lang: "en" }, { repo });
+    assert.match(cardRes.manifestPath, /\.proofrun\/links\/links\.json$/);
+    assert.match(cardRes.outPath, /qa-card\.svg$/);
+    assert.equal(cardRes.metrics.healthScore, 72);
+    const svg = await readFile(cardRes.outPath, "utf8");
+    assert.match(svg, /<svg\b/);
+    assert.match(svg, /Soluni/);
+
+    const sarifRes = await callMcpTool("proofrun_sarif", {}, { repo });
+    assert.match(sarifRes.manifestPath, /\.proofrun\/links\/links\.json$/);
+    assert.match(sarifRes.outPath, /results\.sarif$/);
+    assert.equal(sarifRes.resultCount, 1);
+    const sarif = JSON.parse(await readFile(sarifRes.outPath, "utf8"));
+    assert.equal(sarif.version, "2.1.0");
+    assert.equal(sarif.runs[0].results[0].ruleId, "proofrun/broken-link");
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
