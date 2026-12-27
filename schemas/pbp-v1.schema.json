@@ -25,7 +25,13 @@
     },
     "kind": {
       "type": "string",
-      "enum": ["proofrun-visual-compare", "proofrun-site-audit", "proofrun-signoff-receipt"]
+      "enum": [
+        "proofrun-visual-compare",
+        "proofrun-site-audit",
+        "proofrun-link-audit",
+        "proofrun-ship-check",
+        "proofrun-signoff-receipt"
+      ]
     },
     "verdict": {
       "type": "string",
@@ -42,7 +48,7 @@
     },
     "grade": {
       "type": "string",
-      "enum": ["A", "B", "C", "F"]
+      "enum": ["A", "B", "C", "D", "F"]
     },
     "beforeLabel": { "type": "string" },
     "afterLabel": { "type": "string" },
@@ -134,6 +140,50 @@
     "artifactSha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
+    },
+    "entryUrl": { "type": "string" },
+    "entryOrigin": { "type": "string" },
+    "pagesCrawled": { "type": "integer", "minimum": 0 },
+    "linksChecked": { "type": "integer", "minimum": 0 },
+    "brokenCount": { "type": "integer", "minimum": 0 },
+    "warningCount": { "type": "integer", "minimum": 0 },
+    "checkExternal": { "type": "boolean" },
+    "brokenLinks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/brokenLink" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/brokenLink" }
+    },
+    "targetUrl": { "type": "string" },
+    "afterOrigin": { "type": "string" },
+    "shipDecision": {
+      "type": "string",
+      "enum": ["SHIP_READY", "DO_NOT_SHIP"]
+    },
+    "auditScore": { "type": "number", "minimum": 0, "maximum": 100 },
+    "linksScore": { "type": "number", "minimum": 0, "maximum": 100 },
+    "brokenLinksCount": { "type": "integer", "minimum": 0 },
+    "totalIssues": { "type": "integer", "minimum": 0 },
+    "pillarsPassed": { "type": "integer", "minimum": 0 },
+    "pillarsFailed": { "type": "integer", "minimum": 0 },
+    "pillars": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/shipPillar" }
+    },
+    "socialPreview": { "type": ["object", "null"] },
+    "launchReadiness": { "type": ["object", "null"] },
+    "securityHeaders": { "type": ["object", "null"] },
+    "artifacts": {
+      "type": ["object", "null"],
+      "properties": {
+        "auditPath": { "type": ["string", "null"] },
+        "scorecardPath": { "type": ["string", "null"] },
+        "linksPath": { "type": ["string", "null"] },
+        "linksHtmlPath": { "type": ["string", "null"] }
+      }
     }
   },
   "$defs": {
@@ -665,6 +715,34 @@
         },
         "diffScreenshot": { "type": ["string", "null"] },
         "annotatedScreenshot": { "type": ["string", "null"] }
+      }
+    },
+    "brokenLink": {
+      "type": "object",
+      "required": ["url", "kind", "status"],
+      "properties": {
+        "url": { "type": "string" },
+        "kind": { "type": "string" },
+        "isExternal": { "type": "boolean" },
+        "status": { "type": "integer", "minimum": 0 },
+        "error": { "type": "string" },
+        "foundOn": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "shipPillar": {
+      "type": "object",
+      "required": ["id", "status", "issueCount"],
+      "properties": {
+        "id": { "type": "string" },
+        "labelKo": { "type": "string" },
+        "labelEn": { "type": "string" },
+        "status": { "type": "string", "enum": ["PASS", "WARN", "FAIL"] },
+        "issueCount": { "type": "integer", "minimum": 0 },
+        "detailKo": { "type": "string" },
+        "detailEn": { "type": "string" }
       }
     }
   }
