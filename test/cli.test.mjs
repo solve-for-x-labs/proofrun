@@ -605,3 +605,50 @@ process.exit(0);
     await rm(workDir, { recursive: true, force: true });
   }
 });
+
+test("CLI `proofrun pr` and `proofrun fix-prompt` support proofrun-link-audit (links.json) and proofrun-url-check (evidence.json) with default fallback", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-pr-links-"));
+  try {
+    const linksDir = join(dir, ".proofrun", "links");
+    await mkdir(linksDir, { recursive: true });
+    await writeFile(join(linksDir, "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://agency.example.com/",
+      branding: { brand: "Soluni", client: "Acme" },
+      verdict: "FAIL",
+      healthScore: 70,
+      grade: "C",
+      pagesCrawled: 3,
+      linksChecked: 12,
+      brokenCount: 1,
+      brokenLinks: [
+        { url: "https://agency.example.com/404", kind: "link", status: 404, isExternal: false, foundOn: ["https://agency.example.com/"] }
+      ]
+    }, null, 2), "utf8");
+
+    const prLinks = await run(process.execPath, ["bin/proofrun.mjs", "pr", "--repo", dir, "--lang", "en"]);
+    assert.match(prLinks.stdout, /<!-- proofrun-pr-comment -->/);
+    assert.match(prLinks.stdout, /Soluni Link Audit/);
+    assert.match(prLinks.stdout, /70\/100 \(Grade C\)/);
+    assert.match(prLinks.stdout, /https:\/\/agency\.example\.com\/404/);
+
+    const fpLinks = await run(process.execPath, ["bin/proofrun.mjs", "fix-prompt", "--repo", dir, "--lang", "en"]);
+    assert.match(fpLinks.stdout, /https:\/\/agency\.example\.com\/404/);
+
+    const evPath = join(dir, "evidence.json");
+    await writeFile(evPath, JSON.stringify({
+      kind: "proofrun-url-check",
+      url: "https://vibe.example.com/pay",
+      status: "FAILED",
+      steps: [
+        { id: "01-desktop", status: "FAILED", leakedSecretCount: 1, leakedSecrets: [{ provider: "Stripe Live Secret Key", source: "inline-script[0]" }] }
+      ]
+    }, null, 2), "utf8");
+    const prCheck = await run(process.execPath, ["bin/proofrun.mjs", "pr", evPath, "--lang", "en"]);
+    assert.match(prCheck.stdout, /<!-- proofrun-pr-comment -->/);
+    assert.match(prCheck.stdout, /ProofRun URL Check — https:\/\/vibe\.example\.com\/pay/);
+    assert.match(prCheck.stdout, /leaked-secret/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
