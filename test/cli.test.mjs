@@ -697,3 +697,53 @@ test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI launch-readiness checks robots.txt and llms.txt with exit 3 on Disallow: / and config url fallback", async () => {
+  const { createServer } = await import("node:http");
+  let disallowAll = true;
+  const srv = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end(disallowAll
+        ? "User-agent: *\nDisallow: /\n"
+        : "User-agent: *\nAllow: /\nSitemap: https://app.local/sitemap.xml\n");
+      return;
+    }
+    if (req.url === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("# Launch App\n> Production summary for AI agents and search crawlers.\n");
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-lr-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: `http://127.0.0.1:${port}/`
+    }), "utf8");
+
+    await assert.rejects(
+      () => run(process.execPath, ["bin/proofrun.mjs", "launch-readiness", "--repo", dir, "--strict", "--json"]),
+      (err) => {
+        assert.equal(err.code, 3);
+        const parsed = JSON.parse(err.stdout);
+        assert.equal(parsed.inspected, true);
+        assert.equal(parsed.blocksAllCrawlers, true);
+        assert.equal(parsed.hasLlmsTxt, true);
+        return true;
+      }
+    );
+
+    disallowAll = false;
+    const passRes = await run(process.execPath, ["bin/proofrun.mjs", "launch-readiness", `http://127.0.0.1:${port}/`, "--strict", "--lang", "en"]);
+    assert.match(passRes.stdout, /PASS/);
+    assert.match(passRes.stdout, /robots\.txt/i);
+    assert.match(passRes.stdout, /llms\.txt/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
