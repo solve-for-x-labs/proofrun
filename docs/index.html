@@ -1333,6 +1333,7 @@ async function renderBundlePanel(bundle) {
   const isMonitor = bundle.kind === "proofrun-monitor-ledger";
   const isFlow = bundle.kind === "proofrun-flow" || bundle.kind === "proofrun-flow-result";
   const isLinks = bundle.kind === "proofrun-link-audit";
+  const isShip = bundle.kind === "proofrun-ship-check";
   const isLaunchReadiness = bundle.kind === "proofrun-launch-readiness" || (typeof bundle.hasRobotsTxt === "boolean" && typeof bundle.blocksAllCrawlers === "boolean");
   const isCompare = bundle.kind === "proofrun-visual-compare";
 
@@ -1407,6 +1408,44 @@ async function renderBundlePanel(bundle) {
     }
     if (tamperRow.childNodes.length > 0) row.appendChild(tamperRow);
     box.appendChild(row);
+    return;
+  }
+
+  if (isShip) {
+    const pillars = Array.isArray(bundle.pillars) ? bundle.pillars : [];
+    if (pillsEl) {
+      const decBadge = document.createElement("span");
+      decBadge.className = `sev-badge ${bundle.shipDecision === "SHIP_READY" ? "pass" : "blocker"}`;
+      decBadge.textContent = String(bundle.shipDecision || displayVerdict).replaceAll("_", " ");
+      pillsEl.appendChild(decBadge);
+      const pilBadge = document.createElement("span");
+      pilBadge.className = "sev-badge minor";
+      pilBadge.textContent = isKo ? `${bundle.pillarsPassed ?? 0}/${pillars.length} 영역 통과` : `${bundle.pillarsPassed ?? 0}/${pillars.length} pillars passed`;
+      pillsEl.appendChild(pilBadge);
+      const lnkBadge = document.createElement("span");
+      lnkBadge.className = `sev-badge ${(bundle.brokenLinksCount ?? 0) === 0 ? "pass" : "blocker"}`;
+      lnkBadge.textContent = isKo ? `깨진 링크 ${bundle.brokenLinksCount ?? 0}건` : `${bundle.brokenLinksCount ?? 0} broken links`;
+      pillsEl.appendChild(lnkBadge);
+    }
+    for (const p of pillars) {
+      const okP = p.status === "PASS";
+      const warnP = p.status === "WARN";
+      const row = document.createElement("div");
+      row.className = `issue-row ${okP ? "" : (warnP ? "major" : "blocker")}`;
+      if (okP) row.style.borderLeftColor = "var(--pass)";
+      const top = document.createElement("div");
+      top.className = "issue-top";
+      const b = document.createElement("span");
+      b.className = `sev-badge ${okP ? "pass" : (warnP ? "major" : "blocker")}`;
+      b.textContent = p.status || "PASS";
+      const strong = document.createElement("strong");
+      strong.textContent = isKo ? (p.labelKo || p.labelEn || p.id) : (p.labelEn || p.labelKo || p.id);
+      top.append(b, strong);
+      const code = document.createElement("code");
+      code.textContent = isKo ? (p.detailKo || p.detailEn || "") : (p.detailEn || p.detailKo || "");
+      row.append(top, code);
+      box.appendChild(row);
+    }
     return;
   }
 

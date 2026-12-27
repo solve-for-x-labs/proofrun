@@ -1446,3 +1446,79 @@ export function runBatchAudit(
     fetchImpl?: typeof fetch;
   }
 ): Promise<BatchAuditResult>;
+
+export interface ShipPillar {
+  id: "visual" | "wcag" | "security" | "links" | "social";
+  labelKo: string;
+  labelEn: string;
+  status: "PASS" | "WARN" | "FAIL";
+  issueCount: number;
+  detailKo: string;
+  detailEn: string;
+}
+
+export interface ShipCheckResult {
+  verdict: Verdict;
+  shipDecision: "SHIP_READY" | "DO_NOT_SHIP";
+  healthScore: number;
+  grade: string;
+  manifest: Record<string, unknown>;
+  shipPath: string;
+  htmlPath: string;
+  cardPath: string;
+  badgePath: string;
+  fixPromptPath: string;
+  receiptPath: string | null;
+  signoffHtmlPath: string | null;
+  sarifPath: string | null;
+  auditResult: Record<string, unknown>;
+  linksResult: Record<string, unknown>;
+}
+
+export function buildShipPillars(input?: {
+  targetUrl?: string;
+  auditManifest?: Record<string, unknown> | null;
+  linksManifest?: Record<string, unknown> | null;
+}): {
+  socialPreview: SocialPreviewMetadata | null;
+  launchReadiness: LaunchReadinessSummary | null;
+  securityHeaders: SecurityHeadersSummary | null;
+  pillars: ShipPillar[];
+};
+
+export function renderShipReportHtml(
+  manifest: Record<string, unknown>,
+  options?: { lang?: "ko" | "en" }
+): string;
+
+export function runShipCheck(
+  targetUrl: string,
+  options?: {
+    outDir?: string | null;
+    repo?: string;
+    routes?: string | string[] | null;
+    discover?: boolean;
+    sitemap?: boolean | string;
+    maxRoutes?: number;
+    maxPages?: number;
+    checkExternalLinks?: boolean;
+    minScore?: number | null;
+    mobile?: boolean;
+    viewports?: string | ViewportSurface[] | null;
+    checkKeyboard?: boolean;
+    probeSecurity?: boolean;
+    strictSecurityProbes?: boolean;
+    throttle?: NetworkThrottlePreset | null;
+    brand?: string | null;
+    client?: string | null;
+    targetTool?: TargetTool;
+    receipt?: boolean;
+    sarif?: boolean;
+    lang?: "ko" | "en";
+    timeoutMs?: number;
+    waitMs?: number;
+    launcher?: unknown;
+    browserPath?: string | null;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<ShipCheckResult>;

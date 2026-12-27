@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
 const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR proof verifier\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--retries <0-5>] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--baseline-tag <tag>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--baseline-tag <tag>] [--publish-baseline] [--max-score-drop <n>] [--retries <0-5>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--check-keyboard] [--probe-security] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]
-  proofrun batch <url1> [<url2> ...] [--file <urls.txt>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--no-mobile] [--viewports <list>] [--check-keyboard] [--probe-security] [--throttle <preset>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--tool <tool>] [--out <dir>] [--lang ko|en] [--json]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
+  proofrun batch <url1> [<url2> ...] [--file <urls.txt>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--no-mobile] [--viewports <list>] [--check-keyboard] [--probe-security] [--throttle <preset>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--tool <tool>] [--out <dir>] [--lang ko|en] [--json]
+  proofrun ship [<url>] [--routes /,/pricing] [--discover] [--sitemap] [--max-pages <n>] [--external] [--min-score <0-100>] [--no-mobile] [--no-keyboard] [--probe-security] [--throttle <preset>] [--brand <name>] [--client <name>] [--tool <tool>] [--no-receipt] [--sarif] [--out <dir>] [--lang ko|en] [--json]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
   proofrun verify-receipt <signoff.json> [--json]
   proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
   proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
@@ -150,6 +151,71 @@ async function main(argv) {
         `${res.sarifPath ? `SARIF: ${res.sarifPath}\n` : ""}` +
         `${res.receiptPath ? `Receipt: ${res.receiptPath}\nSign-Off Cert: ${res.signoffHtmlPath}\n` : ""}`
       );
+    }
+    if (res.verdict !== "PASS") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "ship") {
+    const { runShipCheck } = await import("./ship.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--brand", "--client", "--tool", "--lang", "--timeout"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
+    const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
+    if (!resolvedUrl) {
+      process.stderr.write("Usage: proofrun ship [<url>] [--routes /,/pricing] [--discover] [--sitemap] [--max-pages <n>] [--external] [--min-score <0-100>] [--no-mobile] [--no-keyboard] [--probe-security] [--throttle <preset>] [--brand <name>] [--client <name>] [--tool <tool>] [--no-receipt] [--sarif] [--out <dir>] [--lang ko|en] [--json]\n");
+      process.exit(1);
+    }
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const res = await runShipCheck(resolvedUrl, {
+      repo,
+      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "ship"),
+      routes: argv.includes("--routes") ? option("--routes", null) : (cfg.routes ?? null),
+      discover: argv.includes("--discover") ? true : Boolean(cfg.discover),
+      sitemap: argv.includes("--sitemap") ? true : Boolean(cfg.sitemap),
+      maxRoutes: argv.includes("--max-routes") ? Number(option("--max-routes", "5")) : (cfg.maxRoutes ?? 5),
+      maxPages: argv.includes("--max-pages") ? Number(option("--max-pages", "10")) : 10,
+      checkExternalLinks: argv.includes("--external"),
+      minScore: argv.includes("--min-score") ? Number(option("--min-score", null)) : (cfg.minScore ?? null),
+      mobile: argv.includes("--no-mobile") ? false : (cfg.mobile ?? true),
+      viewports: argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null),
+      checkKeyboard: argv.includes("--no-keyboard") ? false : true,
+      probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
+      strictSecurityProbes: argv.includes("--strict"),
+      throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
+      brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
+      client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
+      targetTool: argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal"),
+      receipt: argv.includes("--no-receipt") ? false : true,
+      sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
+      lang
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res.manifest, null, 2) + "\n");
+    } else {
+      const lines = [
+        `ProofRun ship ${res.shipDecision} (${res.healthScore}/100 ${res.grade}) — ${res.manifest.pillarsPassed}/${res.manifest.pillars.length} pillars passed`,
+        ...res.manifest.pillars.map((p) => `  [${p.status}] ${lang === "en" ? p.labelEn : p.labelKo}: ${lang === "en" ? p.detailEn : p.detailKo}`),
+        `Ship Report: ${res.htmlPath}`,
+        `Ship JSON: ${res.shipPath}`,
+        `QA Card: ${res.cardPath}`,
+        `Fix Prompt: ${res.fixPromptPath}`,
+        ...(res.receiptPath ? [`Receipt: ${res.receiptPath}`, `Sign-Off Cert: ${res.signoffHtmlPath}`] : []),
+        ...(res.sarifPath ? [`SARIF: ${res.sarifPath}`] : [])
+      ];
+      process.stdout.write(lines.join("\n") + "\n");
     }
     if (res.verdict !== "PASS") process.exitCode = 3;
     return;
