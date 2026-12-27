@@ -19,6 +19,7 @@ import { verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness } from "./launch-readiness.mjs";
+import { runBatchAudit } from "./batch.mjs";
 import { generateCardFromFile } from "./card.mjs";
 import { generateSarifFromFile } from "./sarif.mjs";
 
@@ -458,6 +459,38 @@ export const MCP_TOOLS = Object.freeze([
         manifestPath: { type: "string", description: "Optional manifest path (falls back to .proofrun/*)" },
         outPath: { type: "string", description: "Optional output SARIF path (defaults to results.sarif next to manifest)" },
         baseUri: { type: "string", description: "Optional base URI for SARIF artifact locations" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_batch",
+    description:
+      "Audit multiple URLs (up to 20 sites, optional 'Client | https://...' labels) in one run and compile a white-label executive agency portfolio (HTML, QA Card SVG, optional SHA-256 receipt & SARIF) plus a unified cross-site AI Fix Prompt.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["urls"],
+      properties: {
+        urls: {
+          type: "array",
+          minItems: 1,
+          maxItems: 20,
+          items: { type: "string" },
+          description: "Target http(s) URLs or 'Client Name | https://...' entries"
+        },
+        brand: { type: "string" },
+        title: { type: "string" },
+        minScore: { type: "number", minimum: 0, maximum: 100 },
+        mobile: { type: "boolean" },
+        checkKeyboard: { type: "boolean" },
+        probeSecurity: { type: "boolean" },
+        throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"] },
+        receipt: { type: "boolean" },
+        sarif: { type: "boolean" },
+        targetTool: { type: "string", enum: ["universal", "lovable", "v0", "cursor", "claude-code"] },
+        lang: { type: "string", enum: ["ko", "en"] },
+        outDir: { type: "string" },
         repo: { type: "string" }
       }
     }
@@ -1114,6 +1147,48 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       outPath: res.outPath,
       resultCount: res.resultCount,
       ruleCount: res.sarif.runs?.[0]?.tool?.driver?.rules?.length ?? 0
+    };
+  }
+
+  if (name === "proofrun_batch") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
+    if (!Array.isArray(args.urls) || args.urls.length === 0) {
+      throw new Error("proofrun_batch requires a non-empty `urls` array");
+    }
+    const res = await runBatchAudit(args.urls, {
+      repo,
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "batch"),
+      brand: args.brand ?? cfg.brand ?? null,
+      title: args.title ?? null,
+      minScore: args.minScore ?? cfg.minScore ?? null,
+      mobile: args.mobile ?? cfg.mobile ?? true,
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(cfg.checkKeyboard),
+      probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(cfg.probeSecurity),
+      throttle: args.throttle ?? cfg.throttle ?? null,
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : Boolean(cfg.receipt),
+      sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(cfg.sarif),
+      targetTool: args.targetTool ?? cfg.targetTool ?? "universal",
+      lang: args.lang ?? cfg.lang ?? "en",
+      ...(defaults.launcher ? { launcher: defaults.launcher } : {})
+    });
+    return {
+      verdict: res.verdict,
+      averageScore: res.averageScore,
+      overallGrade: res.overallGrade,
+      passRate: res.passRate,
+      siteCount: res.siteCount,
+      passCount: res.passCount,
+      failCount: res.failCount,
+      batchPath: res.batchPath,
+      portfolioPath: res.portfolioPath,
+      htmlPath: res.htmlPath,
+      cardPath: res.cardPath,
+      ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
+      ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      fixPromptPath: res.fixPromptPath,
+      fixPrompt: res.fixPrompt,
+      sites: res.sites
     };
   }
 

@@ -7,9 +7,13 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), 'links' (zero-dep multi-page broken link & asset crawler), or 'launch-readiness' (robots.txt Disallow: / disaster guard, Sitemap & /llms.txt check)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'batch' (multi-URL agency batch QA & portfolio rollup), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), 'links' (zero-dep multi-page broken link & asset crawler), or 'launch-readiness' (robots.txt Disallow: / disaster guard, Sitemap & /llms.txt check)."
     required: false
     default: "compare"
+  urls:
+    description: "Optional newline-separated target URLs (or 'Client | https://...') for mode='batch'."
+    required: false
+    default: ""
   flow-file:
     description: "Path to a recorded proofrun-flow JSON file when mode is 'flow'."
     required: false
@@ -261,6 +265,9 @@ outputs:
   launch-readiness-path:
     description: "Absolute path to launch-readiness.json in launch-readiness mode."
     value: ${{ steps.compare.outputs.launch-readiness-path }}
+  portfolio-path:
+    description: "Absolute path to portfolio.json in batch mode."
+    value: ${{ steps.compare.outputs.portfolio-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -278,6 +285,7 @@ runs:
       shell: bash
       env:
         INPUT_MODE: ${{ inputs.mode }}
+        INPUT_URLS: ${{ inputs.urls }}
         INPUT_FLOW_FILE: ${{ inputs.flow-file }}
         INPUT_BEFORE_URL: ${{ inputs.before-url }}
         INPUT_AFTER_URL: ${{ inputs.after-url }}
@@ -333,8 +341,8 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', 'flow', 'links', or 'launch-readiness'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "batch" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'batch', 'monitor', 'flow', 'links', or 'launch-readiness'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
@@ -343,13 +351,15 @@ runs:
           const repo = path.resolve(process.env.INPUT_REPO || ".");
           const fallbackSub = process.env.INPUT_MODE === "audit"
             ? "audit"
-            : (process.env.INPUT_MODE === "monitor"
-              ? "monitor"
-              : (process.env.INPUT_MODE === "flow"
-                ? "flow"
-                : (process.env.INPUT_MODE === "links"
-                  ? "links"
-                  : (process.env.INPUT_MODE === "launch-readiness" ? "launch-readiness" : "compare"))));
+            : (process.env.INPUT_MODE === "batch"
+              ? "batch"
+              : (process.env.INPUT_MODE === "monitor"
+                ? "monitor"
+                : (process.env.INPUT_MODE === "flow"
+                  ? "flow"
+                  : (process.env.INPUT_MODE === "links"
+                    ? "links"
+                    : (process.env.INPUT_MODE === "launch-readiness" ? "launch-readiness" : "compare")))));
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
@@ -396,6 +406,48 @@ runs:
           fi
           if [[ -n "${INPUT_CLIENT:-}" ]]; then
             cmd_args+=(--client "$INPUT_CLIENT")
+          fi
+        elif [[ "$mode" == "batch" ]]; then
+          if [[ -z "${INPUT_URLS:-}" ]]; then
+            echo "ProofRun mode=batch requires 'urls' input." >&2
+            exit 1
+          fi
+          while IFS= read -r batch_line || [[ -n "$batch_line" ]]; do
+            batch_line="${batch_line#"${batch_line%%[![:space:]]*}"}"
+            batch_line="${batch_line%"${batch_line##*[![:space:]]}"}"
+            if [[ -n "$batch_line" && "$batch_line" != \#* ]]; then
+              cmd_args+=("$batch_line")
+            fi
+          done <<< "$INPUT_URLS"
+          if [[ -n "${INPUT_MIN_SCORE:-}" ]]; then
+            cmd_args+=(--min-score "$INPUT_MIN_SCORE")
+          fi
+          if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
+            cmd_args+=(--sarif)
+          fi
+          if [[ "${INPUT_RECEIPT:-false}" == "true" ]]; then
+            cmd_args+=(--receipt)
+          fi
+          if [[ -n "${INPUT_WEBHOOK_URL:-}" ]]; then
+            cmd_args+=(--webhook "$INPUT_WEBHOOK_URL" --notify-on "${INPUT_NOTIFY_ON:-fail}")
+          fi
+          if [[ -n "${INPUT_BRAND:-}" ]]; then
+            cmd_args+=(--brand "$INPUT_BRAND")
+          fi
+          if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
+            cmd_args+=(--no-mobile)
+          fi
+          if [[ -n "${INPUT_VIEWPORTS:-}" ]]; then
+            cmd_args+=(--viewports "$INPUT_VIEWPORTS")
+          fi
+          if [[ "${INPUT_CHECK_KEYBOARD:-false}" == "true" ]]; then
+            cmd_args+=(--check-keyboard)
+          fi
+          if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
+            cmd_args+=(--probe-security)
+          fi
+          if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
+            cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
         elif [[ "$mode" == "launch-readiness" ]]; then
           if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
@@ -478,7 +530,7 @@ runs:
           fi
         fi
 
-        if [[ "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
+        if [[ "$mode" != "links" && "$mode" != "launch-readiness" && "$mode" != "batch" ]]; then
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
           cmd_args+=(--no-mobile)
         fi
@@ -585,6 +637,9 @@ runs:
         elif [[ "$mode" == "launch-readiness" ]]; then
           manifest_json="${out_dir}/launch-readiness.json"
           report_html=""
+        elif [[ "$mode" == "batch" ]]; then
+          manifest_json="${out_dir}/portfolio.json"
+          report_html="${out_dir}/portfolio.html"
         else
           manifest_json="${out_dir}/compare.json"
           report_html="${out_dir}/report.html"
@@ -627,6 +682,11 @@ runs:
               const checked = data.summary?.linksChecked ?? 0;
               const pages = data.summary?.pagesCrawled ?? 0;
               process.stdout.write([v, s, g, "", `ProofRun Links ${v} (${s}/100 ${g}) — ${broken} broken / ${checked} checked across ${pages} pages`, "", "", "", "", ""].join("|") + "\n");
+            } else if (data.kind === "proofrun-portfolio-rollup") {
+              const v = clean(data.verdict || "FAIL");
+              const s = typeof data.averageScore === "number" ? String(data.averageScore) : "";
+              const g = clean(data.overallGrade || "");
+              process.stdout.write([v, s, g, "", `ProofRun Batch Portfolio ${v} (${s}/100 ${g}) — ${data.passCount ?? 0}/${data.projectCount ?? 0} sites passed (${data.passRate ?? 0}%)`, "", "", "", "", ""].join("|") + "\n");
             } else if (typeof data.hasRobotsTxt === "boolean" && typeof data.blocksAllCrawlers === "boolean") {
               const v = data.blocksAllCrawlers ? "FAIL" : "PASS";
               const s = data.blocksAllCrawlers ? "40" : "100";
@@ -663,6 +723,7 @@ runs:
             echo "sla-percent=${sla_percent}"
             echo "links-path=${out_dir}/links.json"
             echo "launch-readiness-path=${out_dir}/launch-readiness.json"
+            echo "portfolio-path=${out_dir}/portfolio.json"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
