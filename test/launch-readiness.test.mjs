@@ -185,3 +185,12 @@ test("live Chrome CDP runSiteAudit flags robots-disallow-all across scoring, SAR
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("action.yml supports mode=launch-readiness and exposes launch-readiness-path output", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const yml = await readFile(resolve("action.yml"), "utf8");
+  assert.match(yml, /'launch-readiness'/);
+  assert.match(yml, /launch-readiness-path:/);
+  assert.match(yml, /launch-readiness\.json/);
+});

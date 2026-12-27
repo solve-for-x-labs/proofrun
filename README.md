@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.6.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.7.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.7.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -39,12 +39,12 @@
 
 **ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your machine via native Node 22 WebSocket + Chrome DevTools Protocol — **no 400MB Playwright download, no LLM API keys, no SaaS login, and 0 bytes uploaded to external servers**.
 
-| Metric | **ProofRun (`v3.6`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| Metric | **ProofRun (`v3.7`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **Install & Runtime Deps** | **`0` deps · `0MB` browser install** | ~400MB browser + config | Python/SDK + API keys | Paid SaaS + CI setup |
 | **Cost per QA Run** | **`$0` (`0` LLM tokens · 100% local)** | `$0` (manual code only) | Paid LLM/vision tokens every turn | `$199–$999+/mo` |
 | **Non-Dev 1-Click UX** | **Chrome Side Panel + `#1–#N` live pins + 0-install Web Studio** | Developer CLI/code only | Developer scripts/prompts | PR review UI only |
-| **Full-Stack Launch Proof** | **Visual Diff + WCAG + CWV + Supabase RLS SQL + Secrets/Headers/Cookies + `robots.txt` + Broken Links + No-Code Flow + SHA-256 PDF Cert** | Split tools, no security or fix loop | Actions only, no security or sign-off | Pixel diff only |
+| **Full-Stack Launch Proof** | **Visual Diff + WCAG + CWV + Live Social Share Preview + Supabase RLS SQL + Secrets/Headers/Cookies + `robots.txt` + Broken Links + No-Code Flow + SHA-256 PDF Cert** | Split tools, no security or fix loop | Actions only, no security or sign-off | Pixel diff only |
 
 ---
 
@@ -184,7 +184,7 @@ Or add manually to your MCP config:
   }
 }
 ```
-Exposes 17 MCP tools (`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`), all honoring `proofrun.config.json` defaults. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
+Exposes 18 MCP tools (`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`), all honoring `proofrun.config.json` defaults. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
 
 #### 5. Programmatic TypeScript / ESM SDK
 ```ts
@@ -210,7 +210,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | **Visual Diff Engine** | Before/After Slider · Side-by-side · Heatmap, **pure-Node severity-colored defect pin PNGs (`#1`–`#10`)**, **YIQ perceptual anti-aliasing filter** (`--ignore-aa`, `aaPixels`), **16×16 multi-region clustering** (`diffRegions`), deterministic `--freeze-animations`, `--mask`, `--themes light,dark` |
 | **Safe Auto-Explore** | Non-destructive interactive state discovery (`--explore`: tabs, accordions, disclosures, menus, modals) with **Fail-Closed destructive guard** blocking delete/pay/checkout/logout/form submits |
 | **Accessibility (WCAG 2.1 & 2.5.8)** | **Live CDP keyboard `Tab` focus-order & focus-trap audit** (`--check-keyboard`, WCAG 2.1.1/2.1.2), **low-contrast text** (`< 4.5:1` normal / `< 3:1` large with ancestor alpha compositing), **undersized touch targets** (`< 24×24px`), **unlabeled interactive controls**, **missing `img[alt]`**, **suppressed focus outlines** (`outline: none` without replacement ring) |
-| **Broken UI, SEO & Layout Geometry** | **Pre-launch SEO & document structure** (`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **launch metadata** (default `vite.svg` favicon, localhost/relative `og:image`, missing description), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
+| **Broken UI, SEO & Layout Geometry** | **Live Social Share Preview (`X / Slack / LinkedIn / KakaoTalk` link card simulator across CLI, Scorecard, Extension & Web Studio)**, **Pre-launch SEO & document structure** (`noindex-block`, `robots-disallow-all`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **leaked runtime copy** (`undefined`, `$undefined`, `NaN`, `[object Object]`), **dead placeholder links** (`href="#"`, empty `href`, `javascript:void(0)`), **launch metadata** (default `vite.svg` favicon, localhost/relative `og:image`, missing description), **Cumulative Layout Shift** (`CLS > 0.1` via native `PerformanceObserver`), **SSR hydration mismatches**, **blank screen** pixel detector (even on HTTP 200), **mobile horizontal overflow** (`390×844`), **occluded CTA buttons**, **clipped text** |
 | **Runtime, Performance & Security** | **Core Web Vitals (`LCP`, `TTFB`, `lcp-lazy-loaded`) & CDP network throttling (`--throttle 4g\|fast-3g\|slow-3g`)**, **HTTP Security Headers (`HSTS`/`CSP`/`X-Frame-Options`/`nosniff` A–F grade) & fail-closed session cookie hygiene (`HttpOnly`/`Secure`/`SameSite`, 0 values persisted)**, **multi-page broken link & asset crawler (`proofrun links`)**, **client-side leaked secret & `service_role` JWT guard** (`leaked-secret`, masked, SARIF `9.8`) + **opt-in Supabase RLS / `/.env` / `/.git` / `*.js.map` probes (`--probe-security`)**, **insecure HTTP form detector**, heavy-asset gate (`> 500KB`), HTTPS Mixed Content & CSP violation classifiers, authenticated `--header` / `--cookie` / `--storage-state`, broken `<img>`, HTTP 4xx/5xx, JS console & page errors |
 | **Trust & Provenance** | **Git Freshness Binding** (HEAD + uncommitted/untracked SHA-256 fingerprint), **Open Proof Bundle Protocol v1** ([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), tamper-evident Sign-Off Receipts |
 
@@ -243,6 +243,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--check-keyboard`, `--probe-security`, `--throttle`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun flow <flow.json>` | Replay a recorded PBP v1 Vibe Flow across Desktop & Mobile (`--baseline-flow` pixel diff, `--throttle`, Playwright `.spec.ts` export) |
 | `proofrun links <url>` | Zero-dep multi-page broken link & asset crawler (`--max-pages`, `--external`, `--sarif`, `--receipt`, SSRF-safe) |
+| `proofrun launch-readiness <url>` | Check `/robots.txt` (`Disallow: /` guard), `Sitemap:`, and `/llms.txt` AI-agent discoverability (`--strict`, `--json`) |
 | `proofrun monitor [url]` | Continuous production SLA monitor (`monitor.html`, rolling uptime %, `--retries` flake recovery, `--notify-on change` alerts) |
 | `proofrun auth <url> --out <file>` | Zero-config interactive Chrome login capture saving `cookies` + `localStorage` (`0600` Playwright-compatible `storageState`) |
 | `proofrun issue [manifest]` | File Linear or GitHub Issues directly from `audit.json` / `monitor.json` / `portfolio.json` with AI Fix Prompts |

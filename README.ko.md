@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.6.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.6.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.7.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.7.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -39,12 +39,12 @@
 
 **ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **400MB Playwright 다운로드도, 유료 LLM API 키도, SaaS 회원가입도, 외부 서버 전송도 0%**입니다.
 
-| 비교 항목 | **ProofRun (`v3.6`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| 비교 항목 | **ProofRun (`v3.7`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **설치 및 런타임 의존성** | **`0` deps · `0MB` 브라우저 설치** | ~400MB 브라우저 + 코드 설정 | Python/SDK + API 키 필수 | 유료 SaaS + CI 연동 |
 | **실행당 비용** | **`0원` (`0` LLM 토큰 · 100% 로컬)** | `0원` (직접 테스트 코드 작성) | 매 스텝 비전/LLM 토큰 과금 | 월 `$199–$999+` |
 | **비개발자 1-Click UX** | **Chrome Side Panel + `#1–#N` 핀 + 무설치 웹 스튜디오** | 개발자 CLI/코드 전용 | 개발자 스크립트/프롬프트 | PR 리뷰 화면 전용 |
-| **풀스택 출시 검증 범위** | **시각 디프 + WCAG + CWV + Supabase RLS SQL + 시크릿/헤더/쿠키 + `robots.txt` + 깨진 링크 + 노코드 플로우 + SHA-256 PDF 인증서** | 개별 도구 분산, 보안·수정 루프 없음 | 브라우저 액션 위주, 보안·영수증 없음 | 픽셀 비교 전용 |
+| **풀스택 출시 검증 범위** | **시각 디프 + WCAG + CWV + 소셜 공유 미리보기 + Supabase RLS SQL + 시크릿/헤더/쿠키 + `robots.txt` + 깨진 링크 + 노코드 플로우 + SHA-256 PDF 인증서** | 개별 도구 분산, 보안·수정 루프 없음 | 브라우저 액션 위주, 보안·영수증 없음 | 픽셀 비교 전용 |
 
 ---
 
@@ -184,7 +184,7 @@ npx @solve-for-x-labs/proofrun setup-ai --tool all
   }
 }
 ```
-17개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+18개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
@@ -210,7 +210,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | **시각 비교 · 주석 엔진** | 슬라이더 · 나란히 · 차이 히트맵, **순수 Node 결함 번호 핀 PNG(`#1`–`#10`)**, **YIQ 지각 안티앨리어싱 필터**(`--ignore-aa`, `aaPixels`), **16×16 다중 구역 클러스터링**(`diffRegions`), `--freeze-animations`, `--mask`, `--themes light,dark` |
 | **안전 자동 탐색 (`--explore`)** | 탭·아코디언·모달·메뉴 등 비파괴 UI 상태를 자동 순회하며 숨겨진 결함까지 포착 (삭제·결제·로그아웃·폼 제출은 **Fail-Closed 차단**) |
 | **접근성 (WCAG 2.1 & 2.5.8)** | **라이브 CDP 키보드 `Tab` 포커스 순서·트랩 감사**(`--check-keyboard`, WCAG 2.1.1/2.1.2), **텍스트 대비 부족**(`4.5:1` / 큰 텍스트 `3:1`, 부모 알파 합성 포함), **작은 터치 타깃**(`< 24×24px`), **접근성 라벨 누락 컨트롤**, **`img[alt]` 누락**, **대체 링 없는 포커스 테두리 제거**(`outline: none`) |
-| **UI 깨짐 · SEO · 레이아웃 기하** | **출시 SEO·문서 구조 점검**(`noindex-block`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
+| **UI 깨짐 · SEO · 레이아웃 기하** | **실시간 소셜 공유 링크 미리보기 (`X / Slack / LinkedIn / 카카오톡` 카드 시뮬레이터 — CLI·스코어카드·Chrome 확장·웹 스튜디오)**, **출시 SEO·문서 구조 점검**(`noindex-block`, `robots-disallow-all`, `missing-canonical`, `heading-hierarchy`, `missing-html-lang`), **깨진 텍스트 토큰 누출**(`undefined`, `$undefined`, `NaN`, `[object Object]`), **죽은 플레이스홀더 링크**(`href="#"`, 빈 `href`, `javascript:void(0)`), **출시 메타**(기본 `vite.svg` 파비콘, localhost/상대경로 `og:image`, 설명 누락), **누적 레이아웃 시프트**(`CLS > 0.1`, 브라우저 내장 `PerformanceObserver`), **SSR 하이드레이션 불일치**, **빈 화면 감지**(HTTP 200이어도 차단), **모바일 가로 넘침**(`390×844`), **가려진 CTA 버튼**, **잘린 텍스트** |
 | **런타임 · 성능 · 보안** | **Core Web Vitals(`LCP`, `TTFB`, `lcp-lazy-loaded`) · CDP 네트워크 스로틀링(`--throttle 4g\|fast-3g\|slow-3g`)**, **HTTP 보안 헤더(`HSTS`/`CSP`/`X-Frame-Options`/`nosniff` A~F 등급) · Fail-Closed 세션 쿠키 위생(`HttpOnly`/`Secure`/`SameSite`, 쿠키 값 0 저장)**, **다중 페이지 깨진 링크·에셋 크롤러(`proofrun links`)**, **클라이언트 시크릿·`service_role` JWT 가드**(`leaked-secret`, 마스킹, SARIF `9.8`) · **옵트인 Supabase RLS / `/.env` / `/.git` / `*.js.map` 보안 프로브(`--probe-security`)**, **비보안 HTTP 폼 감지**, 대용량 에셋 게이트(`> 500KB`), HTTPS Mixed Content · CSP 위반, 인증 세션(`--header`/`--cookie`/`--storage-state`), 깨진 `<img>`, HTTP 4xx/5xx, JS 콘솔 오류 |
 | **신뢰 · 증적 프로토콜** | **Git 최신성 바인딩**(HEAD + 미커밋/미추적 SHA-256 지문), **Open Proof Bundle Protocol v1**([`schemas/pbp-v1.schema.json`](schemas/pbp-v1.schema.json)), 위변조 방지 승인 영수증 |
 
@@ -243,6 +243,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--check-keyboard`, `--probe-security`, `--throttle`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun flow <flow.json>` | 녹화된 PBP v1 Vibe Flow 데스크톱·모바일 리플레이 (`--baseline-flow` 픽셀 회귀 디프, `--throttle`, Playwright `.spec.ts` 내보내기) |
 | `proofrun links <url>` | 외부 의존성 없는 다중 페이지 깨진 링크·에셋 크롤러 (`--max-pages`, `--external`, `--sarif`, `--receipt`, SSRF 차단) |
+| `proofrun launch-readiness <url>` | `/robots.txt`(`Disallow: /` 차단 가드), `Sitemap:`, `/llms.txt` AI 에이전트 노출 여부 즉시 점검 (`--strict`, `--json`) |
 | `proofrun monitor [url]` | 연속 프로덕션 SLA 모니터 (`monitor.html`, 누적 가용성 %, `--retries` 오탐 복구, `--notify-on change` 상태 전이 알림) |
 | `proofrun auth <url> --out <file>` | 비개발자용 Chrome 대화형 로그인 캡처 (`cookies` + `localStorage` `0600` Playwright 호환 `storageState` 저장) |
 | `proofrun issue [manifest]` | `audit.json` · `monitor.json` · `portfolio.json` 결함에서 Linear / GitHub Issue 티켓 자동 생성 |
