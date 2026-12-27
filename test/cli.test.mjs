@@ -713,6 +713,32 @@ test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json 
     assert.match(batchBadge.stdout, /76\/100 C/);
     assert.match(batchCard.stdout, /Soluni/);
     assert.equal(JSON.parse(batchSarif.stdout).version, "2.1.0");
+
+    await rm(batchDir, { recursive: true, force: true });
+    const shipAuditDir = join(dir, ".proofrun", "ship", "audit");
+    await mkdir(shipAuditDir, { recursive: true });
+    await writeFile(join(shipAuditDir, "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://ship.example.com",
+      branding: { brand: "Soluni" },
+      verdict: "FAIL",
+      healthScore: 81,
+      grade: "B",
+      routes: [{
+        route: "/",
+        verdict: "FAIL",
+        afterUrl: "https://ship.example.com/",
+        surfaces: [{ id: "mobile", ok: false, issues: ["Mobile overflow +16px"] }]
+      }]
+    }, null, 2), "utf8");
+    const [shipBadge, shipCard, shipSarif] = await Promise.all([
+      run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]),
+      run(process.execPath, ["bin/proofrun.mjs", "card", "--repo", dir, "--lang", "en"]),
+      run(process.execPath, ["bin/proofrun.mjs", "sarif", "--repo", dir, "--json"])
+    ]);
+    assert.match(shipBadge.stdout, /81\/100 B/);
+    assert.match(shipCard.stdout, /Soluni/);
+    assert.equal(JSON.parse(shipSarif.stdout).version, "2.1.0");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

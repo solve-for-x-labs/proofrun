@@ -861,6 +861,24 @@ test("callMcpTool proofrun_card and proofrun_sarif generate branded SVG cards an
     assert.match(batchBadge.manifestPath, /\.proofrun\/batch\/portfolio\.json$/);
     const batchSarif = await callMcpTool("proofrun_sarif", {}, { repo });
     assert.match(batchSarif.manifestPath, /\.proofrun\/batch\/portfolio\.json$/);
+
+    await rm(batchDir, { recursive: true, force: true });
+    const shipAuditDir = join(repo, ".proofrun", "ship", "audit");
+    await mkdir(shipAuditDir, { recursive: true });
+    await writeFile(join(shipAuditDir, "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://ship.local",
+      verdict: "FAIL",
+      healthScore: 82,
+      grade: "B",
+      routes: [{ route: "/", verdict: "FAIL", surfaces: [{ id: "mobile", ok: false, issues: ["Overflow"] }] }]
+    }), "utf8");
+    const shipCard = await callMcpTool("proofrun_card", { lang: "en" }, { repo });
+    assert.match(shipCard.manifestPath, /\.proofrun\/ship\/audit\/audit\.json$/);
+    const shipBadge = await callMcpTool("proofrun_badge", {}, { repo });
+    assert.match(shipBadge.manifestPath, /\.proofrun\/ship\/audit\/audit\.json$/);
+    const shipSarif = await callMcpTool("proofrun_sarif", {}, { repo });
+    assert.match(shipSarif.manifestPath, /\.proofrun\/ship\/audit\/audit\.json$/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

@@ -343,3 +343,42 @@ test("buildFixPrompt compiles targeted AI Fix Prompt for proofrun-link-audit (li
   assert.equal(passCompiled.issueCount, 0);
   assert.match(passCompiled.prompt, /agency\.example\.com/);
 });
+
+test("buildFixPrompt supports proofrun-ship-check manifests without false PASS", () => {
+  const failingShip = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://launch.example.com/",
+    verdict: "FAIL",
+    healthScore: 68,
+    grade: "D",
+    totalIssues: 2,
+    pillars: [
+      { id: "site-audit", labelEn: "Site Audit", ok: false, summaryEn: "1 route failed" },
+      { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt blocks crawlers" }
+    ],
+    fixPrompt: {
+      en: "Fix mobile overflow on / and allow crawlers in robots.txt.",
+      ko: "/ 모바일 오버플로우를 수정하고 robots.txt 차단을 해제하세요."
+    }
+  };
+  const compiled = buildFixPrompt(failingShip, { lang: "en", targetTool: "cursor" });
+  assert.equal(compiled.verdict, "FAIL");
+  assert.equal(compiled.hasIssues, true);
+  assert.equal(compiled.issueCount, 2);
+  assert.match(compiled.prompt, /In Cursor/);
+  assert.match(compiled.prompt, /robots\.txt/);
+
+  const passingShip = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://launch.example.com/",
+    verdict: "PASS",
+    healthScore: 100,
+    grade: "A",
+    totalIssues: 0,
+    pillars: [{ id: "site-audit", labelEn: "Site Audit", ok: true, summaryEn: "100/100" }],
+    fixPrompt: null
+  };
+  const passCompiled = buildFixPrompt(passingShip, { lang: "en", targetTool: "universal" });
+  assert.equal(passCompiled.verdict, "PASS");
+  assert.equal(passCompiled.hasIssues, false);
+});
