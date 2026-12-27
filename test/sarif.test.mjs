@@ -316,3 +316,32 @@ test("buildSarifReport emits CVSS 9.8/8.0 alerts for proofrun-url-check leakedSe
   assert.equal(formResult.level, "error");
   assert.match(formResult.message.text, /http:\/\/pay\.example\.com\/submit/);
 });
+
+test("buildSarifReport maps proofrun-link-audit (links.json) broken links and assets into SARIF 2.1.0", () => {
+  const sarif = buildSarifReport({
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    verdict: "FAIL",
+    brokenLinks: [
+      { url: "https://agency.example.com/pricing", kind: "link", status: 404, isExternal: false, foundOn: ["https://agency.example.com/"] },
+      { url: "https://agency.example.com/hero.webp", kind: "asset", status: 500, isExternal: false, foundOn: ["https://agency.example.com/about"] },
+      { url: "https://ext.example.org/docs", kind: "link", status: 404, isExternal: true, foundOn: ["https://agency.example.com/"] }
+    ]
+  }, { toolVersion: "3.6.0" });
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].results.length, 3);
+  const ruleIds = sarif.runs[0].results.map((r) => r.ruleId);
+  assert.ok(ruleIds.includes("proofrun/broken-link"));
+  assert.ok(ruleIds.includes("proofrun/broken-asset"));
+  assert.equal(sarif.runs[0].results[0].level, "error");
+  assert.equal(sarif.runs[0].results[2].level, "warning");
+  assert.equal(sarif.runs[0].results[1].locations[0].physicalLocation.artifactLocation.uri, "about");
+
+  const cleanSarif = buildSarifReport({
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    verdict: "PASS",
+    brokenLinks: []
+  });
+  assert.equal(cleanSarif.runs[0].results.length, 0);
+});
