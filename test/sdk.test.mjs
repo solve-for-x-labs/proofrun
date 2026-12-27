@@ -325,3 +325,19 @@ test("validateProofBundle validates proofrun-link-audit PBP v1 bundles", () => {
   assert.ok(invalidLinks.errors.some((e) => /healthScore/.test(e)));
   assert.ok(invalidLinks.errors.some((e) => /brokenLinks/.test(e)));
 });
+
+test("buildSignOffReceipt resolves targetUrl for proofrun-ship-check manifests", () => {
+  const receipt = buildSignOffReceipt({
+    kind: "proofrun-ship-check",
+    targetUrl: "https://ship.example.com/",
+    verdict: "FAIL",
+    healthScore: 68,
+    grade: "D",
+    branding: { brand: "Soluni" }
+  }, { signedAt: "2026-12-27T14:00:00.000Z" });
+  assert.equal(receipt.verdict, "FAIL");
+  assert.equal(receipt.healthScore, 68);
+  assert.equal(receipt.grade, "D");
+  assert.equal(receipt.target, "https://ship.example.com/");
+  assert.equal(verifySignOffReceipt(receipt).ok, true);
+});

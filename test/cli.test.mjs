@@ -739,6 +739,26 @@ test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json 
     assert.match(shipBadge.stdout, /81\/100 B/);
     assert.match(shipCard.stdout, /Soluni/);
     assert.equal(JSON.parse(shipSarif.stdout).version, "2.1.0");
+
+    const shipJsonPath = join(dir, ".proofrun", "ship", "ship.json");
+    await writeFile(shipJsonPath, JSON.stringify({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.example.com/",
+      branding: { brand: "Soluni", client: "Acme" },
+      verdict: "FAIL",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 68,
+      grade: "D",
+      pillars: [
+        { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt Disallow: /" },
+        { id: "links", labelEn: "Broken Links", ok: true, summaryEn: "0 broken" }
+      ]
+    }, null, 2), "utf8");
+    const shipPr = await run(process.execPath, ["bin/proofrun.mjs", "pr", shipJsonPath, "--repo", dir]);
+    assert.match(shipPr.stdout, /<!-- proofrun-pr-comment -->/);
+    assert.match(shipPr.stdout, /Ship Gate/);
+    assert.match(shipPr.stdout, /68\/100/);
+    assert.match(shipPr.stdout, /Launch Readiness/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

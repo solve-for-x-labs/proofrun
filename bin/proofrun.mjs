@@ -1056,9 +1056,10 @@ async function main(argv) {
     const isMonitor = manifest?.kind === "proofrun-monitor-ledger";
     const isSiteAudit = manifest?.kind === "proofrun-site-audit";
     const isLinkAudit = manifest?.kind === "proofrun-link-audit";
+    const isShipCheck = manifest?.kind === "proofrun-ship-check";
     const isUrlCheck = manifest?.kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.routes) && !Array.isArray(manifest?.surfaces));
     let imageUrls = null;
-    if (attach && !argv.includes("--post") && !isPortfolio && !isMonitor && !isLinkAudit && !isUrlCheck) {
+    if (attach && !argv.includes("--post") && !isPortfolio && !isMonitor && !isLinkAudit && !isUrlCheck && !isShipCheck) {
       const uploaded = isSiteAudit
         ? await auditModule.uploadAuditPrVisualAssets({ manifest, auditPath: input, repo, pr: prNum, assetTag })
         : await module.uploadPrVisualAssets({ manifest, comparePath: input, repo, pr: prNum, assetTag });
@@ -1071,7 +1072,7 @@ async function main(argv) {
     } else if (isMonitor) {
       const { renderMonitorMarkdown } = await import("./monitor.mjs");
       markdown = `<!-- proofrun-pr-comment -->\n${renderMonitorMarkdown(manifest, { lang })}`;
-    } else if (isLinkAudit || isUrlCheck) {
+    } else if (isLinkAudit || isUrlCheck || isShipCheck) {
       const { buildRunExportMarkdown } = await import("./ui.mjs");
       markdown = `<!-- proofrun-pr-comment -->\n${buildRunExportMarkdown(manifest)}`;
     } else {
