@@ -1499,3 +1499,69 @@ test("proofrun ui POST /api/portfolio auto-discovers .proofrun manifests when ru
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui serves /runs/:id exports for ship.json and falls back in /api/fix-prompt and /api/issue", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-ui-ship-run-"));
+  const server = await createUiServer({ repo, port: 0, lang: "en" });
+  const base = new URL(server.url).origin;
+  try {
+    const runDir = join(repo, ".proofrun", "ui-runs", "ship-run-1");
+    await mkdir(runDir, { recursive: true });
+    await writeFile(join(runDir, "ship.json"), JSON.stringify({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.local/",
+      branding: { brand: "Soluni" },
+      verdict: "FAIL",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 72,
+      grade: "C",
+      pillars: [{ id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt Disallow: /" }]
+    }), "utf8");
+
+    const [badgeRes, csvRes, sarifRes] = await Promise.all([
+      fetch(`${base}/runs/ship-run-1/badge.svg`),
+      fetch(`${base}/runs/ship-run-1/export.csv`),
+      fetch(`${base}/runs/ship-run-1/export.sarif`)
+    ]);
+    assert.equal(badgeRes.status, 200);
+    assert.match(await badgeRes.text(), /72\/100 C/);
+    assert.equal(csvRes.status, 200);
+    assert.match(await csvRes.text(), /proofrun-ship-check/);
+    assert.equal(sarifRes.status, 200);
+    assert.equal(JSON.parse(await sarifRes.text()).version, "2.1.0");
+
+    const shipAuditDir = join(repo, ".proofrun", "ship", "audit");
+    await mkdir(shipAuditDir, { recursive: true });
+    await writeFile(join(shipAuditDir, "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://ship.local",
+      verdict: "FAIL",
+      healthScore: 72,
+      grade: "C",
+      routes: [{ route: "/", verdict: "FAIL", surfaces: [{ id: "mobile", ok: false, issues: [{ kind: "overflow", titleEn: "Overflow +12px", raw: "overflowPx=12" }] }] }]
+    }), "utf8");
+
+    const fixRes = await fetch(`${base}/api/fix-prompt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": server.token },
+      body: JSON.stringify({ tool: "cursor", lang: "en" })
+    });
+    assert.equal(fixRes.status, 200);
+    const fixData = await fixRes.json();
+    assert.equal(fixData.verdict, "FAIL");
+    assert.match(fixData.prompt, /In Cursor/);
+
+    const issueRes = await fetch(`${base}/api/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": server.token },
+      body: JSON.stringify({ dryRun: true })
+    });
+    assert.equal(issueRes.status, 200);
+    const issueData = await issueRes.json();
+    assert.equal(issueData.dryRun, true);
+    assert.match(issueData.title, /72\/100 C/);
+  } finally {
+    await server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});

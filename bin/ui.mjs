@@ -4439,7 +4439,7 @@ export async function createUiServer({
 
       const loadRunManifest = async (runId) => {
         const runDir = join(runsDir, runId);
-        for (const candidate of ["audit.json", "compare.json", "links.json", "flow-result.json"]) {
+        for (const candidate of ["audit.json", "compare.json", "ship.json", "links.json", "flow-result.json", "monitor.json", "portfolio.json", "evidence.json"]) {
           try {
             return JSON.parse(await readFile(join(runDir, candidate), "utf8"));
           } catch {}
@@ -4725,6 +4725,24 @@ export async function createUiServer({
         }
       }
 
+      const resolveStudioManifest = async (body) => {
+        if (body.manifest !== undefined) {
+          return { manifest: body.manifest };
+        }
+        if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
+          const manifest = await loadRunManifest(body.runId);
+          return manifest ? { manifest } : { status: 404, error: "Run manifest not found" };
+        }
+        if (typeof body.manifestPath === "string" && body.manifestPath.trim()) {
+          return { manifest: JSON.parse(await readFile(resolve(absRepo, body.manifestPath.trim()), "utf8")) };
+        }
+        const discovered = await discoverPortfolioManifestPaths(absRepo);
+        if (discovered.length > 0) {
+          return { manifest: JSON.parse(await readFile(discovered[0], "utf8")) };
+        }
+        return { status: 400, error: "Provide `manifest`, `runId`, or `manifestPath`" };
+      };
+
       if (req.method === "POST" && pathname === "/api/fix-prompt") {
         const body = await readJsonBody(req);
         let projectCfg = {};
@@ -4732,17 +4750,9 @@ export async function createUiServer({
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
         try {
-          let manifest = body.manifest;
-          if (manifest === undefined) {
-            if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
-              manifest = await loadRunManifest(body.runId);
-              if (!manifest) return sendJson(res, 404, { error: "Run manifest not found" });
-            } else if (typeof body.manifestPath === "string" && body.manifestPath.trim()) {
-              manifest = JSON.parse(await readFile(resolve(absRepo, body.manifestPath.trim()), "utf8"));
-            } else {
-              return sendJson(res, 400, { error: "Provide `manifest`, `runId`, or `manifestPath`" });
-            }
-          }
+          const resolved = await resolveStudioManifest(body);
+          if (resolved.error) return sendJson(res, resolved.status, { error: resolved.error });
+          const manifest = resolved.manifest;
           const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
           const targetTool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
           return sendJson(res, 200, buildFixPrompt(manifest, { lang, targetTool }));
@@ -4758,17 +4768,9 @@ export async function createUiServer({
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
         try {
-          let manifest = body.manifest;
-          if (manifest === undefined) {
-            if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
-              manifest = await loadRunManifest(body.runId);
-              if (!manifest) return sendJson(res, 404, { error: "Run manifest not found" });
-            } else if (typeof body.manifestPath === "string" && body.manifestPath.trim()) {
-              manifest = JSON.parse(await readFile(resolve(absRepo, body.manifestPath.trim()), "utf8"));
-            } else {
-              return sendJson(res, 400, { error: "Provide `manifest`, `runId`, or `manifestPath`" });
-            }
-          }
+          const resolved = await resolveStudioManifest(body);
+          if (resolved.error) return sendJson(res, resolved.status, { error: resolved.error });
+          const manifest = resolved.manifest;
           const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
           const tool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
           const created = await createIssueFromManifest(manifest, {
