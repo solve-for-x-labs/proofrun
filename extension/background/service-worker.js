@@ -48,11 +48,11 @@ function parseContentRangeCount(headerVal) {
   return m ? Number(m[1]) : null;
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 4000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 4000, fetchImpl = globalThis.fetch) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await fetch(url, {
+    return await fetchImpl(url, {
       redirect: "manual",
       ...options,
       signal: ctrl.signal
@@ -60,6 +60,53 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 4000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function parseRobotsTxtExt(rawText) {
+  const text = String(rawText || "");
+  const head = text.trimStart().slice(0, 256).toLowerCase();
+  if (!text.trim() || head.startsWith("<!doctype html") || head.startsWith("<html")) {
+    return { isHtmlFallback: true, blocksAllCrawlers: false, hasSitemapDirective: false };
+  }
+  let inWildcard = false;
+  let seenRule = false;
+  let disallowAll = false;
+  let allowAll = false;
+  let blocksAllCrawlers = false;
+  let hasSitemapDirective = false;
+  const flush = () => {
+    if (inWildcard && disallowAll && !allowAll) blocksAllCrawlers = true;
+    inWildcard = false;
+    seenRule = false;
+    disallowAll = false;
+    allowAll = false;
+  };
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const idx = line.indexOf(":");
+    if (idx === -1) continue;
+    const dir = line.slice(0, idx).trim().toLowerCase();
+    const val = line.slice(idx + 1).trim();
+    if (dir === "sitemap" && /^https?:\/\//i.test(val)) {
+      hasSitemapDirective = true;
+      continue;
+    }
+    if (dir === "user-agent") {
+      if (seenRule) flush();
+      if (val === "*") inWildcard = true;
+      continue;
+    }
+    if (dir === "disallow" || dir === "allow") {
+      seenRule = true;
+      if (inWildcard) {
+        if (dir === "disallow" && val === "/") disallowAll = true;
+        if (dir === "allow" && val === "/") allowAll = true;
+      }
+    }
+  }
+  flush();
+  return { isHtmlFallback: false, blocksAllCrawlers, hasSitemapDirective };
 }
 
 async function updateBadgeForReport(tabId, report) {
@@ -181,9 +228,25 @@ function classifyExtensionSecurityHeaders(pageUrl, headersObj) {
   };
 }
 
-async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, sameOriginScriptUrls = [] }) {
+export async function runReadOnlySecurityProbes({
+  pageUrl,
+  supabaseProjectUrl,
+  tabId,
+  sameOriginScriptUrls = [],
+  sameOriginLinks = [],
+  strict = false,
+  fetchImpl = globalThis.fetch
+}) {
   const findings = [];
   let securityHeaders = null;
+  let launchReadiness = {
+    inspected: false,
+    hasRobotsTxt: false,
+    blocksAllCrawlers: false,
+    hasSitemapDirective: false,
+    hasLlmsTxt: false
+  };
+  let linkProbeSummary = { checkedCount: 0, brokenCount: 0 };
   let origin = null;
   try {
     origin = pageUrl ? new URL(pageUrl).origin : null;
@@ -194,9 +257,9 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
   // 0. Live main-document HTTP security headers inspection (HEAD -> GET fallback, zero secrets stored)
   if (pageUrl && isAuditableUrl(pageUrl)) {
     try {
-      let headRes = await fetchWithTimeout(pageUrl, { method: "HEAD", credentials: "omit" });
+      let headRes = await fetchWithTimeout(pageUrl, { method: "HEAD", credentials: "omit" }, 4000, fetchImpl);
       if (headRes && (headRes.status === 405 || headRes.status === 501)) {
-        headRes = await fetchWithTimeout(pageUrl, { method: "GET", credentials: "omit" });
+        headRes = await fetchWithTimeout(pageUrl, { method: "GET", credentials: "omit" }, 4000, fetchImpl);
       }
       if (headRes && headRes.headers) {
         const evalHeaders = classifyExtensionSecurityHeaders(pageUrl, headRes.headers);
@@ -208,7 +271,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
 
   // Pull ephemeral anon key directly from the live tab only for this opt-in check (never persisted).
   let ephemeralAnonKey = null;
-  if (supabaseProjectUrl && tabId) {
+  if (supabaseProjectUrl && tabId && typeof chrome !== "undefined" && chrome.scripting?.executeScript) {
     try {
       const res = await chrome.scripting.executeScript({
         target: { tabId },
@@ -227,7 +290,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
       Accept: "application/openapi+json, application/json"
     };
     try {
-      const specRes = await fetchWithTimeout(`${base}/rest/v1/`, { method: "GET", headers });
+      const specRes = await fetchWithTimeout(`${base}/rest/v1/`, { method: "GET", headers }, 4000, fetchImpl);
       if (specRes && specRes.ok && !isHtmlContentType(specRes)) {
         const spec = await specRes.json().catch(() => null);
         const rawPaths = spec && typeof spec === "object" && spec.paths && typeof spec.paths === "object"
@@ -243,7 +306,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
             const rowRes = await fetchWithTimeout(tableUrl, {
               method: "GET",
               headers: { ...headers, Prefer: "count=exact" }
-            });
+            }, 4000, fetchImpl);
             if (!rowRes || rowRes.status !== 200 || isHtmlContentType(rowRes)) continue;
             const rows = await rowRes.json().catch(() => null);
             if (Array.isArray(rows) && rows.length > 0 && rows[0] && typeof rows[0] === "object") {
@@ -273,7 +336,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
   if (origin) {
     try {
       const envUrl = `${origin}/.env`;
-      const envRes = await fetchWithTimeout(envUrl, { method: "GET" });
+      const envRes = await fetchWithTimeout(envUrl, { method: "GET" }, 4000, fetchImpl);
       if (envRes && envRes.status === 200 && !isHtmlContentType(envRes)) {
         const body = (await envRes.text().catch(() => "")).slice(0, 8192);
         if (!/<!doctype html|<html\b/i.test(body)) {
@@ -301,7 +364,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
     // 3. Exposed /.git/HEAD check
     try {
       const gitUrl = `${origin}/.git/HEAD`;
-      const gitRes = await fetchWithTimeout(gitUrl, { method: "GET" });
+      const gitRes = await fetchWithTimeout(gitUrl, { method: "GET" }, 4000, fetchImpl);
       if (gitRes && gitRes.status === 200 && !isHtmlContentType(gitRes)) {
         const body = (await gitRes.text().catch(() => "")).trim().slice(0, 512);
         if (/^ref:\s*refs\/heads\/[^\s]+$/.test(body) || /^[a-f0-9]{40}$/i.test(body)) {
@@ -322,7 +385,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
     } catch {}
 
     // 4. Production *.js.map source maps (skip localhost)
-    if (!isLocalOrigin(origin)) {
+    if (!isLocalOrigin(origin) || strict) {
       const checked = new Set();
       for (const rawUrl of (Array.isArray(sameOriginScriptUrls) ? sameOriginScriptUrls : []).slice(0, 3)) {
         try {
@@ -331,7 +394,7 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
           const mapUrl = `${parsed.origin}${parsed.pathname}.map`;
           if (checked.has(mapUrl)) continue;
           checked.add(mapUrl);
-          const mapRes = await fetchWithTimeout(mapUrl, { method: "GET" });
+          const mapRes = await fetchWithTimeout(mapUrl, { method: "GET" }, 4000, fetchImpl);
           if (mapRes && mapRes.status === 200 && !isHtmlContentType(mapRes)) {
             const snippet = (await mapRes.text().catch(() => "")).slice(0, 4096);
             if (/"version"\s*:\s*3\b/.test(snippet) && /"sources"\s*:\s*\[/.test(snippet)) {
@@ -351,10 +414,91 @@ async function runReadOnlySecurityProbes({ pageUrl, supabaseProjectUrl, tabId, s
           }
         } catch {}
       }
+
+      // 5. Production Launch Readiness (/robots.txt Disallow: / guard & /llms.txt)
+      launchReadiness.inspected = true;
+      try {
+        const robotsRes = await fetchWithTimeout(`${origin}/robots.txt`, { method: "GET", redirect: "follow" }, 3000, fetchImpl);
+        if (robotsRes && robotsRes.status === 200 && !isHtmlContentType(robotsRes)) {
+          const robotsText = (await robotsRes.text().catch(() => "")).slice(0, 16384);
+          const parsedRobots = parseRobotsTxtExt(robotsText);
+          if (!parsedRobots.isHtmlFallback) {
+            launchReadiness.hasRobotsTxt = true;
+            launchReadiness.blocksAllCrawlers = parsedRobots.blocksAllCrawlers;
+            launchReadiness.hasSitemapDirective = parsedRobots.hasSitemapDirective;
+            if (parsedRobots.blocksAllCrawlers) {
+              findings.push({
+                kind: "robots-disallow-all",
+                category: "seo",
+                severity: "blocker",
+                penalty: 15,
+                target: "/robots.txt",
+                endpoint: `${origin}/robots.txt`,
+                titleKo: "robots.txt 전체 크롤러 차단 (`Disallow: /`)",
+                titleEn: "robots.txt blocks all search engines (`Disallow: /`)",
+                fixKo: "public/robots.txt (또는 Next.js app/robots.ts)에서 `Disallow: /`를 `Allow: /`로 변경해 검색 노출을 복구하세요.",
+                fixEn: "Update public/robots.txt (or app/robots.ts) to replace `Disallow: /` with `Allow: /` before launch."
+              });
+            }
+          }
+        }
+      } catch {}
+      try {
+        const llmsRes = await fetchWithTimeout(`${origin}/llms.txt`, { method: "GET", redirect: "follow" }, 3000, fetchImpl);
+        if (llmsRes && llmsRes.status === 200 && !isHtmlContentType(llmsRes)) {
+          const llmsText = (await llmsRes.text().catch(() => "")).trim();
+          if (llmsText.length >= 20 && !/^<!doctype html|^<html\b/i.test(llmsText)) {
+            launchReadiness.hasLlmsTxt = true;
+          }
+        }
+      } catch {}
+    }
+
+    // 6. On-page same-origin broken link & image asset probe (bounded to 12 URLs, HEAD -> GET fallback)
+    const linkList = (Array.isArray(sameOriginLinks) ? sameOriginLinks : [])
+      .map((entry) => (typeof entry === "string" ? { url: entry, kind: "link" } : entry))
+      .filter((entry) => {
+        try {
+          return entry?.url && new URL(entry.url).origin === origin;
+        } catch {
+          return false;
+        }
+      })
+      .slice(0, 12);
+
+    const checkOneLink = async (item) => {
+      linkProbeSummary.checkedCount += 1;
+      try {
+        let res = await fetchWithTimeout(item.url, { method: "HEAD", redirect: "follow", credentials: "omit" }, 2500, fetchImpl);
+        if (res && (res.status === 405 || res.status === 501)) {
+          res = await fetchWithTimeout(item.url, { method: "GET", redirect: "follow", credentials: "omit" }, 2500, fetchImpl);
+        }
+        if (res && res.status >= 400) {
+          linkProbeSummary.brokenCount += 1;
+          const shortPath = (() => { try { return new URL(item.url).pathname; } catch { return item.url; } })();
+          findings.push({
+            kind: "broken-link",
+            category: "visual",
+            severity: "major",
+            penalty: 8,
+            target: shortPath,
+            endpoint: item.url,
+            status: res.status,
+            titleKo: `깨진 ${item.kind === "image" ? "이미지" : "링크"} HTTP ${res.status} (${shortPath})`,
+            titleEn: `Broken ${item.kind === "image" ? "image" : "link"} HTTP ${res.status} (${shortPath})`,
+            fixKo: `${shortPath} (${item.url})의 대상 경로를 복구하거나 깨진 링크/에셋 참조를 수정하세요.`,
+            fixEn: `Restore the missing route/asset at ${shortPath} (${item.url}) or update the broken reference.`
+          });
+        }
+      } catch {}
+    };
+
+    for (let i = 0; i < linkList.length; i += 4) {
+      await Promise.all(linkList.slice(i, i + 4).map(checkOneLink));
     }
   }
 
-  return { findings, securityHeaders };
+  return { findings, securityHeaders, launchReadiness, linkProbeSummary };
 }
 
 function recomputeHealthScore(issues) {
@@ -369,7 +513,7 @@ function recomputeHealthScore(issues) {
   return { healthScore: clamped, grade, verdict };
 }
 
-chrome.action.onClicked.addListener(async (tab) => {
+if (typeof chrome !== "undefined" && chrome.action?.onClicked) chrome.action.onClicked.addListener(async (tab) => {
   // Open Side Panel synchronously first while user gesture is active.
   const openPanelPromise = chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
 
@@ -409,7 +553,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== "object") return false;
 
   if (message.type === "GET_LATEST_AUDIT") {
@@ -459,11 +603,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           pageUrl: current.url,
           supabaseProjectUrl: current.supabaseProjectUrl || null,
           tabId: current.tabId || null,
-          sameOriginScriptUrls: current.sameOriginScriptUrls || []
+          sameOriginScriptUrls: current.sameOriginScriptUrls || [],
+          sameOriginLinks: current.sameOriginLinks || []
         });
         const probeFindings = Array.isArray(probeResult?.findings) ? probeResult.findings : [];
         const baseIssues = (Array.isArray(current.issues) ? current.issues : []).filter(
-          (i) => !["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap", "missing-security-headers"].includes(i.kind)
+          (i) => !["supabase-rls-open", "exposed-env", "exposed-git", "exposed-sourcemap", "missing-security-headers", "robots-disallow-all", "broken-link"].includes(i.kind)
         );
         const mergedIssues = [...probeFindings, ...baseIssues];
         const scored = recomputeHealthScore(mergedIssues);
@@ -471,6 +616,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ...current,
           ...scored,
           ...(probeResult?.securityHeaders ? { securityHeaders: probeResult.securityHeaders } : {}),
+          ...(probeResult?.launchReadiness ? { launchReadiness: probeResult.launchReadiness } : {}),
+          ...(probeResult?.linkProbeSummary ? { linkProbeSummary: probeResult.linkProbeSummary } : {}),
           issues: mergedIssues,
           securityProbeRan: true,
           securityProbeFindingsCount: probeFindings.length,

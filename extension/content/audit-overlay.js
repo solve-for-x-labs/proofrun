@@ -1088,6 +1088,26 @@
       clearPins();
     }
 
+    const sameOriginLinks = [];
+    const seenSameOriginLinks = new Set();
+    try {
+      const currentNoHash = window.location.href.split("#")[0];
+      for (const node of document.querySelectorAll("a[href], img[src]")) {
+        if (sameOriginLinks.length >= 12) break;
+        const rawRef = String(node.getAttribute("href") || node.getAttribute("src") || "").trim();
+        if (!rawRef || rawRef.startsWith("#") || /^(?:mailto:|tel:|javascript:|data:|blob:)/i.test(rawRef)) continue;
+        try {
+          const parsed = new URL(rawRef, window.location.href);
+          if (parsed.origin !== window.location.origin) continue;
+          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+          const clean = `${parsed.origin}${parsed.pathname}${parsed.search}`;
+          if (clean === currentNoHash || seenSameOriginLinks.has(clean)) continue;
+          seenSameOriginLinks.add(clean);
+          sameOriginLinks.push({ url: clean, kind: node.tagName.toLowerCase() === "img" ? "image" : "link" });
+        } catch {}
+      }
+    } catch {}
+
     return {
       url: window.location.href,
       origin: window.location.origin,
@@ -1103,6 +1123,7 @@
       supabaseProjectUrl: supabaseProjectUrl || null,
       hasSupabaseAnonKey: Boolean(detectedAnonKey),
       sameOriginScriptUrls: sameOriginScriptUrls.slice(0, 6),
+      sameOriginLinks,
       pinCount: pinCandidates.length,
       issues
     };

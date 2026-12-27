@@ -228,6 +228,8 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       supabaseProjectUrl: "https://vibe-saas.supabase.co",
       webVitals: { lcpMs: 1420, ttfbMs: 120, cls: 0.02 },
       securityHeaders: { inspected: true, grade: "C", present: ["strict-transport-security", "x-content-type-options"], missing: ["content-security-policy", "x-frame-options", "referrer-policy"] },
+      launchReadiness: { inspected: true, hasRobotsTxt: true, blocksAllCrawlers: true, hasSitemapDirective: false, hasLlmsTxt: true },
+      linkProbeSummary: { checkedCount: 5, brokenCount: 1 },
       socialPreview: {
         title: "Vibe SaaS Checkout",
         description: "Fast one-page billing.",
@@ -279,6 +281,12 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const clsText = document.getElementById("clsChip").textContent;
       const headersChip = document.getElementById("headersChip");
       const headersText = headersChip && !headersChip.hidden ? headersChip.textContent : "";
+      const robotsChip = document.getElementById("robotsChip");
+      const robotsText = robotsChip && !robotsChip.hidden ? robotsChip.textContent : "";
+      const llmsChip = document.getElementById("llmsChip");
+      const llmsText = llmsChip && !llmsChip.hidden ? llmsChip.textContent : "";
+      const linksChip = document.getElementById("linksChip");
+      const linksText = linksChip && !linksChip.hidden ? linksChip.textContent : "";
       const socialCard = document.getElementById("socialPreviewCard");
       const socialVisible = Boolean(socialCard && !socialCard.hidden);
       const socialOpen = Boolean(socialCard && socialCard.open);
@@ -301,7 +309,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, socialVisible, socialOpen, socialText, socialKakaoPlatform, hasCopyOgTagsBtn, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, robotsText, llmsText, linksText, socialVisible, socialOpen, socialText, socialKakaoPlatform, hasCopyOgTagsBtn, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
@@ -310,6 +318,9 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     assert.equal(result.ttfbText, "TTFB 120ms");
     assert.equal(result.clsText, "CLS 0.02");
     assert.equal(result.headersText, "Headers C");
+    assert.equal(result.robotsText, "robots.txt BLOCKED");
+    assert.equal(result.llmsText, "llms.txt OK");
+    assert.equal(result.linksText, "Links 1 broken");
     assert.equal(result.socialVisible, true, "Side Panel must display Social Share Preview card");
     assert.equal(result.socialOpen, true, "Side Panel must auto-expand Social Share Preview when og:image needs fix");
     assert.match(result.socialText, /Vibe SaaS Checkout/);
@@ -504,5 +515,59 @@ test("live Chrome CDP verifies Extension No-Code Flow Recorder, password redacti
     await browser.close();
     await new Promise((r) => appServer.close(r));
     await new Promise((r) => extServer.close(r));
+  }
+});
+
+test("service-worker runReadOnlySecurityProbes detects robots.txt Disallow: /, /llms.txt, and same-origin 404 broken links", async () => {
+  const { parseRobotsTxtExt, runReadOnlySecurityProbes } = await import("../extension/background/service-worker.js");
+  assert.equal(parseRobotsTxtExt("User-agent: *\nDisallow: /\n").blocksAllCrawlers, true);
+  assert.equal(parseRobotsTxtExt("<!doctype html><html><body>SPA</body></html>").isHtmlFallback, true);
+
+  const server = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nDisallow: /\n");
+      return;
+    }
+    if (req.url === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("# Acme Docs\n> AI agent guide for Acme product.\n");
+      return;
+    }
+    if (req.url === "/broken-page") {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("Not Found");
+      return;
+    }
+    if (req.url === "/ok-page") {
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end("<html><body>OK</body></html>");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end("<html><body>Home</body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    const res = await runReadOnlySecurityProbes({
+      pageUrl: `${origin}/`,
+      sameOriginLinks: [
+        { url: `${origin}/ok-page`, kind: "link" },
+        { url: `${origin}/broken-page`, kind: "link" },
+        { url: "https://external.example.com/ignored", kind: "link" }
+      ],
+      strict: true
+    });
+    assert.equal(res.launchReadiness.inspected, true);
+    assert.equal(res.launchReadiness.blocksAllCrawlers, true);
+    assert.equal(res.launchReadiness.hasLlmsTxt, true);
+    assert.equal(res.linkProbeSummary.checkedCount, 2, "external links must be skipped");
+    assert.equal(res.linkProbeSummary.brokenCount, 1);
+    assert.ok(res.findings.some((f) => f.kind === "robots-disallow-all"));
+    assert.ok(res.findings.some((f) => f.kind === "broken-link" && f.target === "/broken-page" && f.status === 404));
+  } finally {
+    await new Promise((r) => server.close(r));
   }
 });
