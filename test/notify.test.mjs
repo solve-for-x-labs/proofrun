@@ -157,3 +157,60 @@ test("buildWebhookPayload formats proofrun-portfolio-rollup for Slack, Discord, 
   assert.equal(generic.averageScore, 84);
   assert.equal(generic.projectCount, 2);
 });
+
+test("buildWebhookPayload and sendWebhookNotification support proofrun-link-audit and proofrun-url-check without false-positive fail alerts", async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200, text: async () => "ok" };
+  };
+
+  const passingCheck = {
+    kind: "proofrun-url-check",
+    url: "https://clean-vibe.example.com/",
+    status: "PASSED",
+    steps: [{ id: "01-desktop", status: "PASSED", overflowPx: 0, brokenImages: 0 }]
+  };
+  const skippedPass = await sendWebhookNotification(passingCheck, {
+    webhookUrl: "https://hooks.slack.com/services/T/B/X",
+    notifyOn: "fail",
+    fetchImpl: fakeFetch
+  });
+  assert.equal(skippedPass.skipped, true, "PASSED url-check must not trigger notifyOn=fail webhook");
+  assert.equal(calls.length, 0);
+
+  const failingLinkAudit = {
+    kind: "proofrun-link-audit",
+    entryUrl: "https://agency.example.com/",
+    branding: { brand: "Soluni", client: "LinksCo" },
+    verdict: "FAIL",
+    healthScore: 70,
+    grade: "C",
+    pagesCrawled: 3,
+    linksChecked: 15,
+    brokenCount: 2,
+    brokenLinks: [
+      { url: "https://agency.example.com/404", kind: "link", status: 404, isExternal: false }
+    ]
+  };
+  const sentSlack = await sendWebhookNotification(failingLinkAudit, {
+    webhookUrl: "https://hooks.slack.com/services/T/B/X",
+    notifyOn: "fail",
+    fetchImpl: fakeFetch
+  });
+  assert.equal(sentSlack.sent, true);
+  assert.equal(sentSlack.format, "slack");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].init.body, /LinksCo/);
+  assert.match(calls[0].init.body, /70\/100/);
+
+  const genericCheck = buildWebhookPayload({
+    kind: "proofrun-url-check",
+    url: "https://vibe.example.com/pay",
+    status: "FAILED",
+    steps: [{ id: "01-desktop", status: "FAILED", leakedSecretCount: 1 }]
+  }, { format: "generic" });
+  assert.equal(genericCheck.sourceKind, "proofrun-url-check");
+  assert.equal(genericCheck.verdict, "FAIL");
+  assert.equal(genericCheck.counts.blocker, 1);
+});

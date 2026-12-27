@@ -199,6 +199,7 @@ export function buildWebhookPayload(manifest, {
   return {
     protocol: "pbp/1.0",
     kind: "proofrun-webhook-event",
+    sourceKind: metrics.kind,
     brand,
     client,
     target: metrics.target,
@@ -228,7 +229,10 @@ export async function sendWebhookNotification(manifest, {
 } = {}) {
   const safeUrl = validateWebhookUrl(webhookUrl);
   const resolvedFormat = detectWebhookFormat(safeUrl, format);
-  if (!shouldNotifyVerdict(manifest?.verdict, notifyOn, previousVerdict)) {
+  const resolvedVerdict = manifest?.kind === "proofrun-portfolio-rollup"
+    ? String(manifest?.verdict || "FAIL").toUpperCase()
+    : extractCardMetrics(manifest, { lang }).verdict;
+  if (!shouldNotifyVerdict(resolvedVerdict, notifyOn, previousVerdict)) {
     return { sent: false, skipped: true, format: resolvedFormat, reason: `notifyOn=${notifyOn}` };
   }
   const payload = buildWebhookPayload(manifest, { format: resolvedFormat, lang, receiptDigest });
