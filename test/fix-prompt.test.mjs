@@ -173,6 +173,20 @@ test("schemas/pbp-v1.schema.json is a valid Draft 2020-12 JSON Schema covering P
   assert.equal(pkg.exports["./schemas/pbp-v1.schema.json"], "./schemas/pbp-v1.schema.json");
 });
 
+test("schemas/pbp-v1.schema.json covers proofrun-link-audit and proofrun-ship-check bundles", async () => {
+  const schema = JSON.parse(await readFile(resolve("schemas/pbp-v1.schema.json"), "utf8"));
+  const kinds = schema.properties.kind.enum;
+  for (const kind of ["proofrun-visual-compare", "proofrun-site-audit", "proofrun-link-audit", "proofrun-ship-check", "proofrun-signoff-receipt"]) {
+    assert.ok(kinds.includes(kind), `PBP v1 schema missing kind: ${kind}`);
+  }
+  for (const prop of ["entryUrl", "brokenLinks", "warnings", "targetUrl", "shipDecision", "pillars", "socialPreview", "launchReadiness", "securityHeaders", "artifacts"]) {
+    assert.ok(schema.properties[prop], `PBP v1 schema missing property: ${prop}`);
+  }
+  assert.deepEqual(schema.properties.shipDecision.enum, ["SHIP_READY", "DO_NOT_SHIP"]);
+  assert.ok(schema.$defs.brokenLink, "PBP v1 schema missing $defs.brokenLink");
+  assert.ok(schema.$defs.shipPillar, "PBP v1 schema missing $defs.shipPillar");
+});
+
 test("buildFixPrompt compiles a Master Portfolio Fix Prompt for failing proofrun-portfolio-rollup manifests", () => {
   const portfolioManifest = {
     kind: "proofrun-portfolio-rollup",
