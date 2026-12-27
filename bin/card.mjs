@@ -223,6 +223,54 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
       capturedDate
     };
   }
+  if (m.kind === "proofrun-ship-check") {
+    const pillars = Array.isArray(m.pillars) ? m.pillars : [];
+    const failing = pillars.filter((p) => p && p.ok === false);
+    const counts = { blocker: 0, major: 0, minor: 0 };
+    const flagged = [];
+    for (const pillar of failing) {
+      const id = String(pillar.id || "ship-pillar");
+      const sev = (id === "launch-readiness" || id === "links") ? "blocker" : "major";
+      const kind = id === "launch-readiness"
+        ? "noindex-block"
+        : (id === "security-headers" ? "missing-security-headers" : (id === "links" ? "broken-link" : id));
+      counts[sev] += 1;
+      const label = isKo ? (pillar.labelKo || pillar.labelEn || id) : (pillar.labelEn || pillar.labelKo || id);
+      const detail = isKo ? (pillar.summaryKo || pillar.summaryEn || "") : (pillar.summaryEn || pillar.summaryKo || "");
+      flagged.push({
+        severity: sev,
+        kind,
+        text: truncate(detail ? `${label}: ${detail}` : label, 68)
+      });
+    }
+    const order = { blocker: 0, major: 1, minor: 2 };
+    flagged.sort((a, b) => order[a.severity] - order[b.severity]);
+    const healthScore = typeof m.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(m.healthScore))) : (failing.length === 0 ? 100 : 50);
+    const grade = typeof m.grade === "string" && m.grade
+      ? m.grade
+      : (healthScore >= 90 ? "A" : (healthScore >= 75 ? "B" : (healthScore >= 55 ? "C" : "F")));
+    const verdict = String(m.verdict ?? (failing.length === 0 ? "PASS" : "FAIL")).toUpperCase();
+    const target = String(m.targetUrl || m.afterOrigin || "Ship Gate");
+    const gitSha = m.fingerprint?.gitHead ? String(m.fingerprint.gitHead).slice(0, 8) : null;
+    const capturedDate = m.capturedAt ? String(m.capturedAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return {
+      kind: "proofrun-ship-check",
+      target: truncate(target, 56),
+      verdict,
+      healthScore,
+      grade,
+      minScore: null,
+      scoreDelta: null,
+      baselineScore: null,
+      routeCount: pillars.length || 1,
+      surfaceCount: Number(m.totalIssues ?? failing.length),
+      totalIssues: Math.max(counts.blocker + counts.major + counts.minor, Number(m.totalIssues ?? 0)),
+      counts,
+      topIssues: flagged.slice(0, 3),
+      gitSha,
+      capturedDate
+    };
+  }
   const isUrlCheck = m.kind === "proofrun-url-check" || (Array.isArray(m.steps) && !Array.isArray(m.routes) && !Array.isArray(m.surfaces));
   const isAudit = !isUrlCheck && (m.kind === "proofrun-site-audit" || Array.isArray(m.routes));
   const urlCheckSurfaces = isUrlCheck

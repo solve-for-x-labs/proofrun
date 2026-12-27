@@ -345,3 +345,23 @@ test("buildSarifReport maps proofrun-link-audit (links.json) broken links and as
   });
   assert.equal(cleanSarif.runs[0].results.length, 0);
 });
+
+test("buildSarifReport supports proofrun-ship-check (ship.json) manifests", () => {
+  const sarif = buildSarifReport({
+    kind: "proofrun-ship-check",
+    targetUrl: "https://launch.example.com/",
+    verdict: "FAIL",
+    healthScore: 68,
+    grade: "D",
+    pillars: [
+      { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt Disallow: /" },
+      { id: "security-headers", labelEn: "Security Headers", ok: false, summaryEn: "Missing CSP header" },
+      { id: "links", labelEn: "Broken Links", ok: true, summaryEn: "0 broken" }
+    ]
+  });
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].results.length, 2);
+  const ruleIds = sarif.runs[0].results.map((r) => r.ruleId);
+  assert.ok(ruleIds.includes("proofrun/noindex-block"));
+  assert.ok(ruleIds.includes("proofrun/missing-security-headers"));
+});

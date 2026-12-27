@@ -593,8 +593,34 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
         ]
       });
     }
+  } else if (manifest.kind === "proofrun-ship-check") {
+    const pillars = Array.isArray(manifest.pillars) ? manifest.pillars : [];
+    const targetUri = toSarifUri(manifest.targetUrl || manifest.afterOrigin, "index.html");
+    for (const pillar of pillars) {
+      if (!pillar || pillar.ok !== false) continue;
+      const id = String(pillar.id || "ship-pillar");
+      const ruleKind = id === "launch-readiness"
+        ? "noindex-block"
+        : (id === "security-headers" ? "missing-security-headers" : (id === "links" ? "broken-link" : id));
+      const rule = resolveRule(ruleKind);
+      registerRule(rule);
+      const label = pillar.labelEn || pillar.labelKo || id;
+      const detail = pillar.summaryEn || pillar.summaryKo || "Ship gate check failed";
+      results.push({
+        ruleId: rule.id,
+        level: rule.level,
+        message: { text: `[${label}] ${detail}` },
+        locations: [
+          {
+            physicalLocation: {
+              artifactLocation: { uri: targetUri }
+            }
+          }
+        ]
+      });
+    }
   } else {
-    throw new Error("Manifest must contain `routes` (audit.json), `surfaces` (compare.json), `steps` (evidence.json), or `proofrun-link-audit`.");
+    throw new Error("Manifest must contain `routes` (audit.json), `surfaces` (compare.json), `steps` (evidence.json), `proofrun-link-audit`, or `proofrun-ship-check`.");
   }
 
   return {
