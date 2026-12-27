@@ -23,7 +23,7 @@ export function buildSignOffReceipt(payload, { signedAt = null } = {}) {
     verdict,
     status: verdict === "PASS" ? "PASSED" : "FAILED",
     runId: payload?.runId || null,
-    target: payload?.afterUrl || payload?.afterOrigin || payload?.entryUrl || payload?.entryOrigin || payload?.url || payload?.title || null,
+    target: payload?.afterUrl || payload?.afterOrigin || payload?.entryUrl || payload?.entryOrigin || payload?.targetUrl || payload?.url || payload?.title || null,
     ...(resolvedScore !== null ? { healthScore: resolvedScore } : {}),
     ...(resolvedGrade !== null ? { grade: resolvedGrade } : {}),
     ...(resolvedBranding ? { branding: resolvedBranding } : {}),

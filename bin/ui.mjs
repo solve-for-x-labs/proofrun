@@ -782,7 +782,24 @@ export function buildRunExportMarkdown(manifest) {
   if (kind === "proofrun-monitor-ledger") {
     return renderMonitorMarkdown(manifest, { lang: "en" });
   }
-  if (kind === "proofrun-link-audit") {
+  if (kind === "proofrun-ship-check") {
+    const pillars = Array.isArray(manifest?.pillars) ? manifest.pillars : [];
+    lines.push(`# ${brand} Ship Gate — ${manifest?.targetUrl ?? manifest?.afterOrigin ?? "Site"}`);
+    lines.push("");
+    if (client) lines.push(`- **Client**: ${client}`);
+    lines.push(`- **Verdict**: ${manifest?.verdict ?? "UNKNOWN"}${manifest?.shipDecision ? ` (\`${manifest.shipDecision}\`)` : ""}`);
+    lines.push(`- **Health Score**: ${manifest?.healthScore ?? 0}/100 (Grade ${manifest?.grade ?? "?"})`);
+    lines.push("");
+    if (pillars.length > 0) {
+      lines.push("| Pillar | Status | Summary |");
+      lines.push("| --- | --- | --- |");
+      for (const p of pillars) {
+        const label = p?.labelEn || p?.labelKo || p?.id || "pillar";
+        const summary = String(p?.summaryEn || p?.summaryKo || "-").replace(/\|/g, "\\|");
+        lines.push(`| ${label} | ${p?.ok ? "PASS" : "FAIL"} | ${summary} |`);
+      }
+    }
+  } else if (kind === "proofrun-link-audit") {
     const broken = Array.isArray(manifest.brokenLinks) ? manifest.brokenLinks : [];
     lines.push(`# ${brand} Link Audit — ${manifest.entryUrl ?? manifest.entryOrigin ?? "Site"}`);
     lines.push("");
