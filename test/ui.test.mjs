@@ -1456,3 +1456,46 @@ test("buildRunExportCsv and buildRunExportMarkdown support proofrun-ship-check m
   assert.match(md, /Soluni Ship Gate — https:\/\/ship\.example\.com\//);
   assert.match(md, /\| Launch Readiness \| FAIL \|/);
 });
+
+test("proofrun ui POST /api/portfolio auto-discovers .proofrun manifests when runIds and paths are omitted", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-ui-port-auto-"));
+  const server = await createUiServer({ repo, port: 0, lang: "en" });
+  try {
+    await mkdir(join(repo, ".proofrun", "audit"), { recursive: true });
+    await mkdir(join(repo, ".proofrun", "links"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://site-a.local",
+      verdict: "PASS",
+      healthScore: 95,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+    await writeFile(join(repo, ".proofrun", "links", "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://site-b.local/",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      brokenCount: 0,
+      brokenLinks: []
+    }), "utf8");
+
+    const base = new URL(server.url).origin;
+    const res = await fetch(`${base}/api/portfolio`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-ProofRun-Token": server.token
+      },
+      body: JSON.stringify({ brand: "Soluni" })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.brand, "Soluni");
+    assert.equal(data.projectCount, 2);
+  } finally {
+    await server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});

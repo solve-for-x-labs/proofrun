@@ -1282,6 +1282,8 @@ export function runMonitorCheck(options?: {
 }>;
 export function renderMonitorHtml(ledger: Record<string, unknown>, options?: { lang?: Lang }): string;
 
+export function discoverPortfolioManifestPaths(repo?: string): Promise<string[]>;
+
 export interface SarifRuleDefinition {
   id: string;
   name: string;

@@ -378,3 +378,19 @@ test("validateProofBundle validates proofrun-ship-check PBP v1 bundles", () => {
   assert.ok(invalidShip.errors.some((e) => /pillars/.test(e)));
   assert.ok(invalidShip.errors.some((e) => /shipDecision/.test(e)));
 });
+
+test("SDK exports discoverPortfolioManifestPaths and discovers .proofrun manifests", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const sdk = await import("../bin/sdk.mjs");
+  assert.equal(typeof sdk.discoverPortfolioManifestPaths, "function");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-sdk-port-"));
+  try {
+    await mkdir(join(dir, ".proofrun", "audit"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "audit", "audit.json"), "{}", "utf8");
+    const found = await sdk.discoverPortfolioManifestPaths(dir);
+    assert.equal(found.length, 1);
+    assert.match(found[0], /\.proofrun\/audit\/audit\.json$/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
