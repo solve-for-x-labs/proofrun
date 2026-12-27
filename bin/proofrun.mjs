@@ -787,14 +787,18 @@ async function main(argv) {
         [".proofrun", "compare", "compare.json"],
         [".proofrun", "audit", "audit.json"],
         [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
+        [".proofrun", "monitor", "monitor.json"],
+        [".proofrun", "links", "links.json"],
+        [".proofrun", "evidence.json"]
       ]);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const isPortfolio = manifest?.kind === "proofrun-portfolio-rollup";
     const isMonitor = manifest?.kind === "proofrun-monitor-ledger";
     const isSiteAudit = manifest?.kind === "proofrun-site-audit";
+    const isLinkAudit = manifest?.kind === "proofrun-link-audit";
+    const isUrlCheck = manifest?.kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.routes) && !Array.isArray(manifest?.surfaces));
     let imageUrls = null;
-    if (attach && !argv.includes("--post") && !isPortfolio && !isMonitor) {
+    if (attach && !argv.includes("--post") && !isPortfolio && !isMonitor && !isLinkAudit && !isUrlCheck) {
       const uploaded = isSiteAudit
         ? await auditModule.uploadAuditPrVisualAssets({ manifest, auditPath: input, repo, pr: prNum, assetTag })
         : await module.uploadPrVisualAssets({ manifest, comparePath: input, repo, pr: prNum, assetTag });
@@ -807,6 +811,9 @@ async function main(argv) {
     } else if (isMonitor) {
       const { renderMonitorMarkdown } = await import("./monitor.mjs");
       markdown = `<!-- proofrun-pr-comment -->\n${renderMonitorMarkdown(manifest, { lang })}`;
+    } else if (isLinkAudit || isUrlCheck) {
+      const { buildRunExportMarkdown } = await import("./ui.mjs");
+      markdown = `<!-- proofrun-pr-comment -->\n${buildRunExportMarkdown(manifest)}`;
     } else {
       markdown = isSiteAudit
         ? auditModule.buildAuditPrMarkdown(manifest, { lang, imageUrls })
@@ -847,7 +854,9 @@ async function main(argv) {
         [".proofrun", "compare", "compare.json"],
         [".proofrun", "audit", "audit.json"],
         [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
+        [".proofrun", "monitor", "monitor.json"],
+        [".proofrun", "links", "links.json"],
+        [".proofrun", "evidence.json"]
       ]);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const compiled = buildFixPrompt(manifest, { lang, targetTool });
