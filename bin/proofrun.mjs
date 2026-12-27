@@ -1233,11 +1233,14 @@ async function main(argv) {
   if (argv[0] === "explain") {
     const { generateShareableReport } = await import("./report.mjs");
     const { formatExplanationsText } = await import("./explain.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
-    const input = resolve(positional ?? join(process.cwd(), ".proofrun", "evidence.json"));
-    const lang = option("--lang", "ko");
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
+    const baseDir = repo ?? process.cwd();
+    const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
+    const input = resolve(baseDir, positional ?? join(".proofrun", "evidence.json"));
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const built = await generateShareableReport(input, { repo, lang, embedImages: false, writeFiles: false });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify({ verdict: built.verdict, explanations: built.explanations }, null, 2) + "\n");
@@ -1308,12 +1311,15 @@ async function main(argv) {
   }
   if (argv[0] === "report") {
     const module = await import("./report.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
-    const input = resolve(positional ?? join(process.cwd(), ".proofrun", "evidence.json"));
-    const out = argv.includes("--out") ? resolve(option("--out", ".")) : undefined;
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
-    const lang = option("--lang", "ko");
+    const baseDir = repo ?? process.cwd();
+    const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
+    const input = resolve(baseDir, positional ?? join(".proofrun", "evidence.json"));
+    const out = argv.includes("--out") ? resolve(option("--out", ".")) : undefined;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const embedImages = !argv.includes("--no-embed");
     const result = await module.generateShareableReport(input, { outDir: out, repo, lang, embedImages });
     process.stdout.write(`ProofRun report ${result.verdict}: ${result.htmlPath}\nSummary: ${result.summaryPath}\n`);
