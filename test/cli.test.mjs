@@ -803,6 +803,31 @@ test("CLI explain and report resolve --repo .proofrun/evidence.json and config l
   }
 });
 
+test("CLI verify-receipt resolves default --repo signoff receipt when file argument is omitted", async () => {
+  const { buildSignOffReceipt } = await import("../bin/receipt.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-verify-receipt-"));
+  try {
+    const shipDir = join(dir, ".proofrun", "ship");
+    await mkdir(shipDir, { recursive: true });
+    const receipt = buildSignOffReceipt({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.example.com/",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      branding: { brand: "Soluni" }
+    });
+    await writeFile(join(shipDir, "signoff.json"), JSON.stringify(receipt, null, 2), "utf8");
+
+    const res = await run(process.execPath, ["bin/proofrun.mjs", "verify-receipt", "--repo", dir, "--json"]);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.ok, true);
+    assert.match(parsed.receiptPath, /\.proofrun\/ship\/signoff\.json$/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI launch-readiness checks robots.txt and llms.txt with exit 3 on Disallow: / and config url fallback", async () => {
   const { createServer } = await import("node:http");
   let disallowAll = true;

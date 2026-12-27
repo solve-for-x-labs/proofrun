@@ -554,6 +554,20 @@ const DEFAULT_TAIL_MANIFEST_CANDIDATES = [
   [".proofrun", "evidence.json"]
 ];
 
+const DEFAULT_RECEIPT_CANDIDATES = [
+  [".proofrun", "audit", "signoff.json"],
+  [".proofrun", "compare", "signoff.json"],
+  [".proofrun", "ship", "signoff.json"],
+  [".proofrun", "portfolio", "portfolio-signoff.json"],
+  [".proofrun", "batch", "portfolio-signoff.json"],
+  [".proofrun", "monitor", "signoff.json"],
+  [".proofrun", "links", "signoff.json"]
+];
+
+function resolveDefaultReceiptPath(repo) {
+  return DEFAULT_RECEIPT_CANDIDATES.map((parts) => join(repo, ...parts)).find((p) => existsSync(p)) ?? null;
+}
+
 function resolveDefaultManifestPath(repo, preferredFirst = "audit") {
   const head = preferredFirst === "compare"
     ? [[".proofrun", "compare", "compare.json"], [".proofrun", "audit", "audit.json"]]
@@ -877,13 +891,23 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   if (name === "proofrun_verify_receipt") {
     const repo = resolve(args.repo ?? defaultRepo);
     let payload = args.receipt;
+    let receiptPath = null;
     if (payload === undefined) {
-      if (typeof args.receiptPath !== "string" || !args.receiptPath.trim()) {
-        throw new Error("proofrun_verify_receipt requires `receiptPath` or `receipt`");
+      if (typeof args.receiptPath === "string" && args.receiptPath.trim()) {
+        receiptPath = resolve(repo, args.receiptPath.trim());
+      } else {
+        receiptPath = resolveDefaultReceiptPath(repo);
       }
-      payload = JSON.parse(await readFile(resolve(repo, args.receiptPath.trim()), "utf8"));
+      if (!receiptPath) {
+        throw new Error("proofrun_verify_receipt could not find a signoff receipt; pass `receiptPath` or `receipt`");
+      }
+      payload = JSON.parse(await readFile(receiptPath, "utf8"));
     }
-    return verifySignOffReceipt(payload);
+    const result = verifySignOffReceipt(payload);
+    return {
+      ...result,
+      ...(receiptPath ? { receiptPath } : {})
+    };
   }
 
   if (name === "proofrun_portfolio") {
