@@ -18,7 +18,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { createIssueFromManifest } from "./issue.mjs";
 import { runLinkAudit } from "./links.mjs";
-import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
+import { buildSignOffReceipt, discoverSignoffReceiptPath, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
 import { renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
 import { discoverPortfolioManifestPaths, generatePortfolioFromPaths } from "./portfolio.mjs";
@@ -4705,21 +4705,33 @@ export async function createUiServer({
         const body = await readJsonBody(req);
         try {
           let payload = body.receipt;
+          let resolvedReceiptPath = null;
           if (payload === undefined) {
             if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
               const runDir = join(runsDir, body.runId);
               try {
-                payload = JSON.parse(await readFile(join(runDir, "signoff.json"), "utf8"));
+                resolvedReceiptPath = join(runDir, "signoff.json");
+                payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
               } catch {
-                payload = JSON.parse(await readFile(join(runDir, "portfolio-signoff.json"), "utf8"));
+                resolvedReceiptPath = join(runDir, "portfolio-signoff.json");
+                payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
               }
             } else if (typeof body.receiptPath === "string" && body.receiptPath.trim()) {
-              payload = JSON.parse(await readFile(resolve(absRepo, body.receiptPath.trim()), "utf8"));
+              resolvedReceiptPath = resolve(absRepo, body.receiptPath.trim());
+              payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
             } else {
-              return sendJson(res, 400, { error: "Provide `receipt`, `runId`, or `receiptPath`" });
+              resolvedReceiptPath = discoverSignoffReceiptPath(absRepo);
+              if (!resolvedReceiptPath) {
+                return sendJson(res, 400, { error: "Provide `receipt`, `runId`, or `receiptPath`" });
+              }
+              payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
             }
           }
-          return sendJson(res, 200, verifySignOffReceipt(payload));
+          const verified = verifySignOffReceipt(payload);
+          return sendJson(res, 200, {
+            ...verified,
+            ...(resolvedReceiptPath ? { receiptPath: resolvedReceiptPath } : {})
+          });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
         }

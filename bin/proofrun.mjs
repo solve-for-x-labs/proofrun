@@ -2,6 +2,7 @@
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { readFileSync } from "node:fs";
+import { DEFAULT_RECEIPT_CANDIDATES } from "./receipt.mjs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
@@ -91,16 +92,6 @@ const DEFAULT_COMPARE_FIRST_CANDIDATES = [
   [".proofrun", "monitor", "monitor.json"],
   [".proofrun", "links", "links.json"],
   [".proofrun", "evidence.json"]
-];
-
-const DEFAULT_RECEIPT_CANDIDATES = [
-  [".proofrun", "audit", "signoff.json"],
-  [".proofrun", "compare", "signoff.json"],
-  [".proofrun", "ship", "signoff.json"],
-  [".proofrun", "portfolio", "portfolio-signoff.json"],
-  [".proofrun", "batch", "portfolio-signoff.json"],
-  [".proofrun", "monitor", "signoff.json"],
-  [".proofrun", "links", "signoff.json"]
 ];
 
 async function resolveDefaultManifestPath(repo, candidates, { fallbackToFirst = true } = {}) {
