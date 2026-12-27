@@ -747,3 +747,56 @@ test("callMcpTool proofrun_launch_readiness inspects robots.txt and llms.txt", a
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test("callMcpTool proofrun_fix_prompt and proofrun_issue fall back to portfolio, links, and evidence manifests", async () => {
+  const repo = await makeTempRepo();
+  try {
+    const portfolioDir = join(repo, ".proofrun", "portfolio");
+    await mkdir(portfolioDir, { recursive: true });
+    await writeFile(join(portfolioDir, "portfolio.json"), JSON.stringify({
+      kind: "proofrun-portfolio",
+      verdict: "FAIL",
+      projects: [{ name: "Client A", verdict: "FAIL", healthScore: 62, grade: "D", issues: ["Header overflow"] }]
+    }), "utf8");
+
+    const portfolioFix = await callMcpTool("proofrun_fix_prompt", {}, { repo });
+    assert.match(portfolioFix.manifestPath, /\.proofrun\/portfolio\/portfolio\.json$/);
+    const portfolioIssue = await callMcpTool("proofrun_issue", { dryRun: true }, { repo });
+    assert.equal(portfolioIssue.dryRun, true);
+    assert.ok(portfolioIssue.title);
+
+    await rm(portfolioDir, { recursive: true, force: true });
+    const linksDir = join(repo, ".proofrun", "links");
+    await mkdir(linksDir, { recursive: true });
+    await writeFile(join(linksDir, "links.json"), JSON.stringify({
+      kind: "proofrun-links",
+      verdict: "FAIL",
+      target: "https://app.local/",
+      brokenCount: 1,
+      broken: [{ url: "https://app.local/missing", status: 404, sourcePage: "https://app.local/", text: "Missing" }]
+    }), "utf8");
+
+    const linksFix = await callMcpTool("proofrun_fix_prompt", {}, { repo });
+    assert.match(linksFix.manifestPath, /\.proofrun\/links\/links\.json$/);
+    const linksIssue = await callMcpTool("proofrun_issue", { dryRun: true }, { repo });
+    assert.equal(linksIssue.dryRun, true);
+    assert.ok(linksIssue.title);
+
+    await rm(linksDir, { recursive: true, force: true });
+    await writeFile(join(repo, ".proofrun", "evidence.json"), JSON.stringify({
+      kind: "proofrun-evidence",
+      verdict: "FAIL",
+      command: ["npm", "test"],
+      exitCode: 1,
+      repo: "."
+    }), "utf8");
+
+    const evidenceFix = await callMcpTool("proofrun_fix_prompt", {}, { repo });
+    assert.match(evidenceFix.manifestPath, /\.proofrun\/evidence\.json$/);
+    const evidenceIssue = await callMcpTool("proofrun_issue", { dryRun: true }, { repo });
+    assert.equal(evidenceIssue.dryRun, true);
+    assert.ok(evidenceIssue.title);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

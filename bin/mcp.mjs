@@ -296,12 +296,12 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_fix_prompt",
     description:
-      "Compile a deterministic, pixel-coordinate and selector-grounded AI Fix Prompt from a ProofRun compare.json, audit.json, portfolio.json, or monitor.json manifest.",
+      "Compile a deterministic, pixel-coordinate and selector-grounded AI Fix Prompt from a ProofRun compare.json, audit.json, portfolio.json, monitor.json, links.json, or evidence.json manifest.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
-        manifestPath: { type: "string", description: "Optional path to compare.json, audit.json, portfolio.json, or monitor.json (falls back to .proofrun/*)" },
+        manifestPath: { type: "string", description: "Optional path to compare.json, audit.json, portfolio.json, monitor.json, links.json, or evidence.json (falls back to .proofrun/*)" },
         manifest: { type: "object", description: "Optional inline ProofRun compare/audit/portfolio manifest object" },
         tool: { type: "string", enum: ["universal", "cursor", "lovable", "v0", "claude-code"], description: "Target AI coding assistant format" },
         lang: { type: "string", enum: ["ko", "en"], description: "Prompt language (default from config or en)" },
@@ -345,12 +345,12 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: "proofrun_issue",
     description:
-      "Create a GitHub Issue or Linear ticket from a ProofRun audit.json, compare.json, portfolio.json, or monitor.json manifest with the compiled AI Fix Prompt attached.",
+      "Create a GitHub Issue or Linear ticket from a ProofRun audit.json, compare.json, portfolio.json, monitor.json, links.json, or evidence.json manifest with the compiled AI Fix Prompt attached.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
-        manifestPath: { type: "string", description: "Optional path to audit.json, compare.json, portfolio.json, or monitor.json" },
+        manifestPath: { type: "string", description: "Optional path to audit.json, compare.json, portfolio.json, monitor.json, links.json, or evidence.json" },
         target: { type: "string", enum: ["github", "linear"] },
         teamId: { type: "string", description: "Linear team ID (or LINEAR_TEAM_ID env)" },
         title: { type: "string" },
@@ -428,6 +428,21 @@ export const MCP_TOOLS = Object.freeze([
     }
   }
 ]);
+
+const DEFAULT_TAIL_MANIFEST_CANDIDATES = [
+  [".proofrun", "portfolio", "portfolio.json"],
+  [".proofrun", "monitor", "monitor.json"],
+  [".proofrun", "links", "links.json"],
+  [".proofrun", "evidence.json"]
+];
+
+function resolveDefaultManifestPath(repo, preferredFirst = "audit") {
+  const head = preferredFirst === "compare"
+    ? [[".proofrun", "compare", "compare.json"], [".proofrun", "audit", "audit.json"]]
+    : [[".proofrun", "audit", "audit.json"], [".proofrun", "compare", "compare.json"]];
+  const candidates = [...head, ...DEFAULT_TAIL_MANIFEST_CANDIDATES].map((parts) => join(repo, ...parts));
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
 
 export async function inspectEvidenceStatus(options = {}) {
   const repo = resolve(options.repo ?? process.cwd());
@@ -857,13 +872,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       if (typeof args.manifestPath === "string" && args.manifestPath.trim()) {
         manifestPath = resolve(repo, args.manifestPath.trim());
       } else {
-        const candidates = [
-          join(repo, ".proofrun", "compare", "compare.json"),
-          join(repo, ".proofrun", "audit", "audit.json"),
-          join(repo, ".proofrun", "portfolio", "portfolio.json"),
-          join(repo, ".proofrun", "monitor", "monitor.json")
-        ];
-        manifestPath = candidates.find((p) => existsSync(p)) ?? null;
+        manifestPath = resolveDefaultManifestPath(repo, "compare");
       }
       if (!manifestPath) {
         throw new Error("proofrun_fix_prompt could not find a manifest; pass `manifestPath` or `manifest`");
@@ -919,13 +928,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     if (typeof args.manifestPath === "string" && args.manifestPath.trim()) {
       manifestPath = resolve(repo, args.manifestPath.trim());
     } else {
-      const candidates = [
-        join(repo, ".proofrun", "audit", "audit.json"),
-        join(repo, ".proofrun", "compare", "compare.json"),
-        join(repo, ".proofrun", "portfolio", "portfolio.json"),
-        join(repo, ".proofrun", "monitor", "monitor.json")
-      ];
-      manifestPath = candidates.find((p) => existsSync(p)) ?? null;
+      manifestPath = resolveDefaultManifestPath(repo, "audit");
     }
     if (!manifestPath) {
       throw new Error("proofrun_issue could not find a manifest; pass `manifestPath`");
