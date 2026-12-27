@@ -394,3 +394,19 @@ test("SDK exports discoverPortfolioManifestPaths and discovers .proofrun manifes
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("SDK exports discoverSignoffReceiptPath and discovers .proofrun signoff receipts", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const sdk = await import("../bin/sdk.mjs");
+  assert.equal(typeof sdk.discoverSignoffReceiptPath, "function");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-sdk-receipt-"));
+  try {
+    assert.equal(sdk.discoverSignoffReceiptPath(dir), null);
+    await mkdir(join(dir, ".proofrun", "ship"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "ship", "signoff.json"), "{}", "utf8");
+    const found = sdk.discoverSignoffReceiptPath(dir);
+    assert.match(found, /\.proofrun[\/\\]ship[\/\\]signoff\.json$/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

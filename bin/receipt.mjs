@@ -1,5 +1,25 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { extractCardMetrics } from "./card.mjs";
+
+export const DEFAULT_RECEIPT_CANDIDATES = [
+  [".proofrun", "audit", "signoff.json"],
+  [".proofrun", "compare", "signoff.json"],
+  [".proofrun", "ship", "signoff.json"],
+  [".proofrun", "portfolio", "portfolio-signoff.json"],
+  [".proofrun", "batch", "portfolio-signoff.json"],
+  [".proofrun", "monitor", "signoff.json"],
+  [".proofrun", "links", "signoff.json"]
+];
+
+/**
+ * Discover the first existing .proofrun sign-off receipt in a workspace.
+ */
+export function discoverSignoffReceiptPath(repo = ".") {
+  const absRepo = resolve(repo || ".");
+  return DEFAULT_RECEIPT_CANDIDATES.map((parts) => join(absRepo, ...parts)).find((p) => existsSync(p)) ?? null;
+}
 
 /**
  * Build a tamper-evident SHA-256 PBP v1 Sign-Off Receipt from an audit or compare payload.

@@ -15,7 +15,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { runMonitorCheck } from "./monitor.mjs";
 import { createIssueFromManifest } from "./issue.mjs";
 import { discoverPortfolioManifestPaths, generatePortfolioFromPaths } from "./portfolio.mjs";
-import { verifySignOffReceipt } from "./receipt.mjs";
+import { discoverSignoffReceiptPath, verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness } from "./launch-readiness.mjs";
@@ -554,20 +554,6 @@ const DEFAULT_TAIL_MANIFEST_CANDIDATES = [
   [".proofrun", "evidence.json"]
 ];
 
-const DEFAULT_RECEIPT_CANDIDATES = [
-  [".proofrun", "audit", "signoff.json"],
-  [".proofrun", "compare", "signoff.json"],
-  [".proofrun", "ship", "signoff.json"],
-  [".proofrun", "portfolio", "portfolio-signoff.json"],
-  [".proofrun", "batch", "portfolio-signoff.json"],
-  [".proofrun", "monitor", "signoff.json"],
-  [".proofrun", "links", "signoff.json"]
-];
-
-function resolveDefaultReceiptPath(repo) {
-  return DEFAULT_RECEIPT_CANDIDATES.map((parts) => join(repo, ...parts)).find((p) => existsSync(p)) ?? null;
-}
-
 function resolveDefaultManifestPath(repo, preferredFirst = "audit") {
   const head = preferredFirst === "compare"
     ? [[".proofrun", "compare", "compare.json"], [".proofrun", "audit", "audit.json"]]
@@ -896,7 +882,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       if (typeof args.receiptPath === "string" && args.receiptPath.trim()) {
         receiptPath = resolve(repo, args.receiptPath.trim());
       } else {
-        receiptPath = resolveDefaultReceiptPath(repo);
+        receiptPath = discoverSignoffReceiptPath(repo);
       }
       if (!receiptPath) {
         throw new Error("proofrun_verify_receipt could not find a signoff receipt; pass `receiptPath` or `receipt`");

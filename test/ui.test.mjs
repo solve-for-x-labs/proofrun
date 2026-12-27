@@ -728,6 +728,18 @@ test("proofrun ui POST /api/verify-receipt verifies valid and tampered PBP v1 re
     })).json();
     assert.equal(tamperedRes.ok, false);
     assert.match(tamperedRes.reason, /mismatch/);
+
+    // Fallback to .proofrun/audit/signoff.json when receipt/runId/receiptPath are omitted
+    await mkdir(join(repoDir, ".proofrun", "audit"), { recursive: true });
+    await writeFile(join(repoDir, ".proofrun", "audit", "signoff.json"), await readFile(auditRes.receiptPath, "utf8"), "utf8");
+    const defaultFallbackRes = await (await fetch(`${base}/api/verify-receipt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    })).json();
+    assert.equal(defaultFallbackRes.ok, true);
+    assert.equal(defaultFallbackRes.status, "PASSED");
+    assert.match(defaultFallbackRes.receiptPath, /\.proofrun[\/\\]audit[\/\\]signoff\.json$/);
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
