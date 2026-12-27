@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.0
+
+- **1-Command Pre-Launch Ship Gate (`bin/ship.mjs`, `proofrun ship <url>`, `proofrun_ship` MCP, `action.yml` `mode: ship`, Web Studio viewer, `PR #218`)**:
+  - Combines Site Audit (Visual/Mobile Layout, WCAG/Core Web Vitals, Security/Secrets/Headers, Social Share Preview), Multi-Page Broken Link Crawler, and Production Launch Readiness (`robots.txt` / Sitemap / `/llms.txt`) into one executive **`SHIP_READY` / `DO_NOT_SHIP`** 5-pillar verdict (`ship.html`, PBP v1 `ship.json`, tamper-evident SHA-256 `ship-signoff.json` + printable PDF `ship-signoff.html`, branded `ship-card.svg`, `ship-badge.svg`, merged `ship.sarif`, copy-paste `<meta>` OG tags, and unified `fix-prompt.txt`).
+  - Exposes CLI `proofrun ship [<url>]` (exit `0` on `SHIP_READY`, exit `3` on `DO_NOT_SHIP`), GitHub Action `mode: ship` (`ship-path` output + Step Summary), TypeScript/ESM SDK exports (`runShipCheck`, `buildShipPillars`, `renderShipReportHtml`), and drag-and-drop `proofrun-ship-check` rendering in the Zero-Install Web Studio (`docs/index.html`).
+- **Chrome Extension (MV3) Launch Readiness & Same-Origin Broken Link Probes (`extension/`, `PR #217`)**:
+  - Extends the strictly opt-in single-origin Security Probe with `/robots.txt` (`Disallow: /` staging disaster guard), `/llms.txt` detection, and passive same-origin broken link/image (`404`/`500`) verification plus live Side Panel KPI chips (`Robots`, `llms.txt`, `Links`) with zero new manifest permissions.
+- **23 Stdio MCP Tools & Batch Portfolio Fallbacks (`bin/mcp.mjs`, `bin/setup-ai.mjs`, `PR #215`, `#216`, `#218`)**:
+  - Exposes `proofrun_badge` (tool #22) and `proofrun_ship` (tool #23) via the Official MCP Registry (`io.github.solve-for-x-labs/proofrun`), adds `.proofrun/batch/portfolio.json` default manifest fallback across CLI & MCP, and updates `proofrun setup-ai` rules for Cursor, Claude Code, Windsurf, and VS Code.
+
 ## 3.8.0
 
 - **Zero-Dependency Multi-URL Batch QA Auditor & Agency Portfolio Generator (`bin/batch.mjs`, `proofrun batch`, `proofrun_batch` MCP, Local Studio `/api/batch`, `action.yml` `mode: batch`, `PR #213`)**:
