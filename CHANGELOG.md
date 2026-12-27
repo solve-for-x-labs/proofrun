@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.7.0
+
+- **Live Social Share Preview (`X / Slack / LinkedIn / KakaoTalk`) Across CLI, Scorecard, Chrome Extension & Web Studio (`bin/compare.mjs`, `bin/audit.mjs`, `extension/`, `docs/index.html`, `PR #209`)**:
+  - Added zero-extra-request `buildSocialPreview()` extraction (`domAudit.socialPreview`, exported from `@solve-for-x-labs/proofrun/sdk` and typed in `types/index.d.ts` + `schemas/pbp-v1.schema.json`) classifying `og:title`, `og:description`, `og:image`, `twitter:card`, `og:site_name`, and `canonical` into `ready | missing | localhost | relative` while stripping unsafe URL schemes.
+  - Renders collapsible live link-preview cards (`referrerPolicy="no-referrer"`, broken-image fallback, auto-expanded when OG metadata needs polish) in HTML Scorecards (`scorecard.html`, with `robots.txt` & `llms.txt` badges), Chrome Extension Side Panel (zero new permissions), and the Zero-Install Web Studio (`docs/index.html`, plus `proofrun-launch-readiness` drag-and-drop support).
+- **Standalone Launch Readiness CLI, 18th MCP Tool & GitHub Action Mode (`bin/proofrun.mjs`, `bin/mcp.mjs`, `action.yml`, `PR #202`, `#203`, `#207`, `#210`)**:
+  - Added `proofrun launch-readiness <url>` CLI command, 18th MCP tool `proofrun_launch_readiness`, and GitHub Action `mode: launch-readiness` (`launch-readiness-path` output) to catch accidental staging `robots.txt` `Disallow: /` disasters and inspect `Sitemap:` / `/llms.txt` discoverability in seconds.
+- **Full `proofrun-link-audit` & `proofrun-url-check` Ecosystem Parity & Unified Manifest Fallbacks (`PR #196`–`#201`, `#204`–`#206`, `#208`)**:
+  - Extended `card`, `fix-prompt`, `issue`, `pr`, `receipt`, `portfolio`, `sarif`, `notify`, and Local Studio CSV/Markdown exports to support `proofrun-link-audit` and `proofrun-url-check` bundles with unified default manifest fallbacks across CLI and MCP, and declared all remaining SDK exports in `types/index.d.ts`.
+- **Positioning & Zero-Install Onboarding Upgrade (`README.md`, `README.ko.md`, `docs/index.html`, `PR #195`)**:
+  - Added animated 4-step Vibe-QA loop (`docs/assets/vibe-qa-loop.svg`), above-the-fold competitive matrix, unified Web Studio trust strip, and complete Open Graph / Twitter Card metadata.
+
 ## 3.6.0
 
 - **Official MCP Registry (`registry.modelcontextprotocol.io`) Automated OIDC Publishing (`server.json`, `package.json`, `.github/workflows/publish-npm.yml`)**:

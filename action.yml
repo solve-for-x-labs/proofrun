@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), or 'links' (zero-dep multi-page broken link & asset crawler)."
+    description: "Verification mode: 'compare' (default Before/After diff), 'audit' (multi-route Site Health Score + Annotated Defect PNGs), 'monitor' (continuous SLA ledger + transition alerts), 'flow' (replay a recorded PBP v1 Vibe Flow JSON), 'links' (zero-dep multi-page broken link & asset crawler), or 'launch-readiness' (robots.txt Disallow: / disaster guard, Sitemap & /llms.txt check)."
     required: false
     default: "compare"
   flow-file:
@@ -258,6 +258,9 @@ outputs:
   links-path:
     description: "Absolute path to links.json in links mode."
     value: ${{ steps.compare.outputs.links-path }}
+  launch-readiness-path:
+    description: "Absolute path to launch-readiness.json in launch-readiness mode."
+    value: ${{ steps.compare.outputs.launch-readiness-path }}
   pr-comment-path:
     description: "Absolute path to generated pr-comment.md."
     value: ${{ steps.compare.outputs.pr-comment-path }}
@@ -330,8 +333,8 @@ runs:
 
         cli="${GITHUB_ACTION_PATH}/bin/proofrun.mjs"
         mode="${INPUT_MODE:-compare}"
-        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" ]]; then
-          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', 'flow', or 'links'." >&2
+        if [[ "$mode" != "compare" && "$mode" != "audit" && "$mode" != "monitor" && "$mode" != "flow" && "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
+          echo "Invalid ProofRun mode: ${mode}. Expected 'compare', 'audit', 'monitor', 'flow', 'links', or 'launch-readiness'." >&2
           exit 1
         fi
         repo_dir="${INPUT_REPO:-.}"
@@ -344,7 +347,9 @@ runs:
               ? "monitor"
               : (process.env.INPUT_MODE === "flow"
                 ? "flow"
-                : (process.env.INPUT_MODE === "links" ? "links" : "compare")));
+                : (process.env.INPUT_MODE === "links"
+                  ? "links"
+                  : (process.env.INPUT_MODE === "launch-readiness" ? "launch-readiness" : "compare"))));
           const out = process.env.INPUT_OUT ? path.resolve(process.env.INPUT_OUT) : path.join(repo, ".proofrun", fallbackSub);
           process.stdout.write(out);
         ')"
@@ -392,6 +397,16 @@ runs:
           if [[ -n "${INPUT_CLIENT:-}" ]]; then
             cmd_args+=(--client "$INPUT_CLIENT")
           fi
+        elif [[ "$mode" == "launch-readiness" ]]; then
+          if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
+            echo "ProofRun mode=launch-readiness requires 'after-url' input." >&2
+            exit 1
+          fi
+          mkdir -p "$out_dir"
+          cmd_args+=("$INPUT_AFTER_URL" --repo "$repo_dir" --lang "${INPUT_LANG:-en}" --json)
+          if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
+            cmd_args+=(--strict)
+          fi
         elif [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
           cmd_args+=("$INPUT_BEFORE_URL" "$INPUT_AFTER_URL")
         else
@@ -401,7 +416,9 @@ runs:
           fi
         fi
 
-        cmd_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
+        if [[ "$mode" != "launch-readiness" ]]; then
+          cmd_args+=(--repo "$repo_dir" --out "$out_dir" --lang "${INPUT_LANG:-en}")
+        fi
 
         if [[ "$mode" == "audit" || "$mode" == "monitor" ]]; then
           if [[ -n "${INPUT_ROUTES:-}" ]]; then
@@ -461,7 +478,7 @@ runs:
           fi
         fi
 
-        if [[ "$mode" != "links" ]]; then
+        if [[ "$mode" != "links" && "$mode" != "launch-readiness" ]]; then
         if [[ "${INPUT_MOBILE:-true}" == "false" ]]; then
           cmd_args+=(--no-mobile)
         fi
@@ -543,8 +560,14 @@ runs:
         fi
 
         set +e
-        node "$cli" "${cmd_args[@]}"
-        run_exit=$?
+        if [[ "$mode" == "launch-readiness" ]]; then
+          node "$cli" "${cmd_args[@]}" > "${out_dir}/launch-readiness.json"
+          run_exit=$?
+          cat "${out_dir}/launch-readiness.json"
+        else
+          node "$cli" "${cmd_args[@]}"
+          run_exit=$?
+        fi
         set -e
 
         if [[ "$mode" == "audit" ]]; then
@@ -559,6 +582,9 @@ runs:
         elif [[ "$mode" == "links" ]]; then
           manifest_json="${out_dir}/links.json"
           report_html="${out_dir}/links.html"
+        elif [[ "$mode" == "launch-readiness" ]]; then
+          manifest_json="${out_dir}/launch-readiness.json"
+          report_html=""
         else
           manifest_json="${out_dir}/compare.json"
           report_html="${out_dir}/report.html"
@@ -601,6 +627,14 @@ runs:
               const checked = data.summary?.linksChecked ?? 0;
               const pages = data.summary?.pagesCrawled ?? 0;
               process.stdout.write([v, s, g, "", `ProofRun Links ${v} (${s}/100 ${g}) — ${broken} broken / ${checked} checked across ${pages} pages`, "", "", "", "", ""].join("|") + "\n");
+            } else if (typeof data.hasRobotsTxt === "boolean" && typeof data.blocksAllCrawlers === "boolean") {
+              const v = data.blocksAllCrawlers ? "FAIL" : "PASS";
+              const s = data.blocksAllCrawlers ? "40" : "100";
+              const g = data.blocksAllCrawlers ? "D" : "A";
+              const r = data.blocksAllCrawlers ? "BLOCKED (Disallow: /)" : (data.hasRobotsTxt ? "OK" : "missing");
+              const sm = data.hasSitemapDirective ? "present" : "missing";
+              const llms = data.hasLlmsTxt ? "present" : "missing";
+              process.stdout.write([v, s, g, "", `ProofRun Launch Readiness ${v} (${clean(data.origin)}) — robots.txt: ${r}, Sitemap: ${sm}, llms.txt: ${llms}`, "", "", "", "", ""].join("|") + "\n");
             } else {
               const v = clean(data.verdict || "FAIL");
               const s = typeof data.healthScore === "number" ? String(data.healthScore) : "";
@@ -628,6 +662,7 @@ runs:
             echo "monitor-path=${out_dir}/monitor.json"
             echo "sla-percent=${sla_percent}"
             echo "links-path=${out_dir}/links.json"
+            echo "launch-readiness-path=${out_dir}/launch-readiness.json"
             echo "pr-comment-path=${pr_comment_md}"
           } >> "$GITHUB_OUTPUT"
         fi
