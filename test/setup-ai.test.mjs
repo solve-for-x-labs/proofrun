@@ -56,12 +56,14 @@ test("setupAiIntegrations merges MCP configs non-destructively, updates marked m
     assert.match(claudeMd, /proofrun_card/);
     assert.match(claudeMd, /proofrun_badge/);
     assert.match(claudeMd, /proofrun_sarif/);
+    assert.match(claudeMd, /proofrun_batch/);
 
     const cursorRule = await readFile(join(dir, ".cursor", "rules", "proofrun.mdc"), "utf8");
     assert.match(cursorRule, /alwaysApply: true/);
     assert.match(cursorRule, /proofrun_card/);
     assert.match(cursorRule, /proofrun_badge/);
     assert.match(cursorRule, /proofrun_sarif/);
+    assert.match(cursorRule, /proofrun_batch/);
 
     // 3. Re-running is 100% idempotent
     const second = await setupAiIntegrations({ repo: dir, target: "all" });
