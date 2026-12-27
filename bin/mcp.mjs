@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { computeFingerprint, recordCommand, verifyRecordedEvidence } from "./record.mjs";
 import { verifyEvidence } from "./journey.mjs";
 import { evaluateClaudeHook } from "./hook.mjs";
@@ -19,6 +19,8 @@ import { verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness } from "./launch-readiness.mjs";
+import { generateCardFromFile } from "./card.mjs";
+import { generateSarifFromFile } from "./sarif.mjs";
 
 const VERSION = (() => {
   try {
@@ -423,6 +425,39 @@ export const MCP_TOOLS = Object.freeze([
         url: { type: "string", description: "Target http(s) URL or origin (defaults to proofrun.config.json url)" },
         strict: { type: "boolean", description: "Inspect localhost/127.0.0.1 URLs instead of skipping (default false)" },
         timeoutMs: { type: "integer", minimum: 100, maximum: 10000, description: "Per-request timeout in ms (default 3000)" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_card",
+    description:
+      "Generate a 1200x630 shareable white-label QA summary card (qa-card.svg) from a ProofRun audit.json, compare.json, portfolio.json, monitor.json, links.json, or evidence.json manifest.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        manifestPath: { type: "string", description: "Optional manifest path (falls back to .proofrun/*)" },
+        outPath: { type: "string", description: "Optional output SVG path (defaults to qa-card.svg next to manifest)" },
+        theme: { type: "string", enum: ["light", "dark"] },
+        brand: { type: "string" },
+        client: { type: "string" },
+        lang: { type: "string", enum: ["ko", "en"] },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_sarif",
+    description:
+      "Generate an OASIS SARIF 2.1.0 report (results.sarif) from a ProofRun audit.json, compare.json, portfolio.json, monitor.json, links.json, or evidence.json manifest for GitHub Code Scanning.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        manifestPath: { type: "string", description: "Optional manifest path (falls back to .proofrun/*)" },
+        outPath: { type: "string", description: "Optional output SARIF path (defaults to results.sarif next to manifest)" },
+        baseUri: { type: "string", description: "Optional base URI for SARIF artifact locations" },
         repo: { type: "string" }
       }
     }
@@ -1030,6 +1065,56 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       strict: Boolean(args.strict),
       timeoutMs: args.timeoutMs ?? 3000
     });
+  }
+
+  if (name === "proofrun_card") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
+    const manifestPath = typeof args.manifestPath === "string" && args.manifestPath.trim()
+      ? resolve(repo, args.manifestPath.trim())
+      : resolveDefaultManifestPath(repo, "audit");
+    if (!manifestPath) {
+      throw new Error("proofrun_card could not find a manifest; pass `manifestPath`");
+    }
+    const outPath = typeof args.outPath === "string" && args.outPath.trim()
+      ? resolve(repo, args.outPath.trim())
+      : join(dirname(manifestPath), "qa-card.svg");
+    const res = await generateCardFromFile(manifestPath, {
+      outPath,
+      lang: args.lang ?? cfg.lang ?? "ko",
+      theme: args.theme ?? "light",
+      brand: args.brand ?? cfg.brand ?? null,
+      client: args.client ?? cfg.client ?? null
+    });
+    return {
+      manifestPath,
+      outPath: res.outPath,
+      metrics: res.metrics,
+      svgBytes: Buffer.byteLength(res.svg, "utf8")
+    };
+  }
+
+  if (name === "proofrun_sarif") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const manifestPath = typeof args.manifestPath === "string" && args.manifestPath.trim()
+      ? resolve(repo, args.manifestPath.trim())
+      : resolveDefaultManifestPath(repo, "audit");
+    if (!manifestPath) {
+      throw new Error("proofrun_sarif could not find a manifest; pass `manifestPath`");
+    }
+    const outPath = typeof args.outPath === "string" && args.outPath.trim()
+      ? resolve(repo, args.outPath.trim())
+      : null;
+    const res = await generateSarifFromFile(manifestPath, {
+      outPath,
+      baseUri: args.baseUri ?? null
+    });
+    return {
+      manifestPath,
+      outPath: res.outPath,
+      resultCount: res.resultCount,
+      ruleCount: res.sarif.runs?.[0]?.tool?.driver?.rules?.length ?? 0
+    };
   }
 
   const err = new Error(`Unknown tool: ${name}`);
