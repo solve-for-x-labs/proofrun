@@ -307,6 +307,20 @@ export const PROOFRUN_SARIF_RULES = Object.freeze({
     shortDescription: "Session or authentication cookie is missing HttpOnly, Secure, or SameSite flags.",
     help: "Set `HttpOnly; Secure; SameSite=Lax` on all session and authentication cookies to prevent XSS token theft and CSRF."
   },
+  "broken-link": {
+    id: "proofrun/broken-link",
+    name: "BrokenLink",
+    level: "error",
+    shortDescription: "Crawled anchor or route returned an HTTP 4xx/5xx error or failed to resolve.",
+    help: "Fix or redirect the broken target URL or remove the stale link from the referring page."
+  },
+  "broken-asset": {
+    id: "proofrun/broken-asset",
+    name: "BrokenAsset",
+    level: "error",
+    shortDescription: "Referenced image, script, or stylesheet asset failed to load (HTTP 4xx/5xx or network error).",
+    help: "Restore the missing asset file or update its URL so all static resources return HTTP 200."
+  },
   "lcp-slow": {
     id: "proofrun/lcp-slow",
     name: "SlowLargestContentfulPaint",
@@ -554,8 +568,33 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
         recordSurfaceIssues({ id: step.id || "step", issues: stepIssues }, null, step.url ?? manifest.url);
       }
     }
+  } else if (manifest.kind === "proofrun-link-audit") {
+    const broken = Array.isArray(manifest.brokenLinks) ? manifest.brokenLinks : [];
+    for (const item of broken) {
+      const ruleKind = item?.kind === "asset" ? "broken-asset" : "broken-link";
+      const rule = resolveRule(ruleKind);
+      registerRule(rule);
+      const foundOn = Array.isArray(item?.foundOn) && item.foundOn[0] ? item.foundOn[0] : manifest.entryUrl;
+      const uri = toSarifUri(foundOn, "index.html");
+      const scope = item?.isExternal ? "external" : "internal";
+      const statusStr = item?.status ? `HTTP ${item.status}` : "network error";
+      results.push({
+        ruleId: rule.id,
+        level: item?.isExternal ? "warning" : "error",
+        message: {
+          text: `[${scope} ${item?.kind || "link"}] ${item?.url || ""} returned ${statusStr} (found on ${foundOn || manifest.entryUrl || "/"}).`
+        },
+        locations: [
+          {
+            physicalLocation: {
+              artifactLocation: { uri }
+            }
+          }
+        ]
+      });
+    }
   } else {
-    throw new Error("Manifest must contain `routes` (audit.json), `surfaces` (compare.json), or `steps` (evidence.json).");
+    throw new Error("Manifest must contain `routes` (audit.json), `surfaces` (compare.json), `steps` (evidence.json), or `proofrun-link-audit`.");
   }
 
   return {
