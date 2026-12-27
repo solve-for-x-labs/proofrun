@@ -11,6 +11,7 @@ const HELP = `ProofRun ${VERSION} — zero-install Before/After visual diff & PR
   proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
   proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang ko|en] [--repo <dir>] [--dry-run] [--json]
   proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]
+  proofrun launch-readiness [<url>] [--repo <dir>] [--config <file>] [--strict] [--timeout <ms>] [--lang ko|en] [--json]
   proofrun auth <url> [--out <file>] [--headless] [--wait-ms <n>] [--repo <dir>] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
@@ -150,6 +151,68 @@ async function main(argv) {
     if (res.verdict !== "PASS") process.exitCode = 3;
     return;
   }
+  if (argv[0] === "launch-readiness") {
+    const { inspectLaunchReadiness } = await import("./launch-readiness.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--repo", "--config", "--timeout", "--lang"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const configPath = argv.includes("--config") ? resolve(option("--config", "")) : null;
+    const cfg = (await loadProofRunConfig({ repo, ...(configPath ? { configPath } : {}) }).catch(() => ({ config: {} }))).config;
+    const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
+    if (!resolvedUrl) {
+      process.stderr.write("Usage: proofrun launch-readiness [<url>] [--repo <dir>] [--config <file>] [--strict] [--timeout <ms>] [--lang ko|en] [--json]\n");
+      process.exit(1);
+    }
+    const timeoutMs = argv.includes("--timeout") ? Number(option("--timeout", "3000")) : 3000;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const res = await inspectLaunchReadiness({
+      pageUrl: resolvedUrl,
+      timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
+      strict: argv.includes("--strict")
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+    } else if (!res.inspected) {
+      process.stdout.write(
+        lang === "ko"
+          ? `ProofRun launch-readiness SKIPPED (${res.origin || resolvedUrl}): 로컬호스트 검사를 강제하려면 --strict 를 전달하세요.\n`
+          : `ProofRun launch-readiness SKIPPED (${res.origin || resolvedUrl}): pass --strict to inspect localhost origins.\n`
+      );
+    } else {
+      const verdict = res.blocksAllCrawlers ? "FAIL" : "PASS";
+      const robotsStatus = !res.hasRobotsTxt
+        ? (lang === "ko" ? "없음" : "missing")
+        : res.blocksAllCrawlers
+          ? (lang === "ko" ? "차단됨 (Disallow: /)" : "BLOCKED (Disallow: /)")
+          : (lang === "ko" ? "정상" : "OK");
+      const sitemapStatus = res.hasSitemapDirective
+        ? `${res.sitemapUrls.length} (${res.sitemapUrls[0]})`
+        : (lang === "ko" ? "미설정" : "missing");
+      const llmsStatus = res.hasLlmsTxt
+        ? (lang === "ko" ? "감지됨" : "present")
+        : (lang === "ko" ? "없음" : "missing");
+      process.stdout.write(
+        `ProofRun launch-readiness ${verdict} (${res.origin})\n` +
+        `robots.txt: ${robotsStatus}\n` +
+        `Sitemap: ${sitemapStatus}\n` +
+        `llms.txt: ${llmsStatus}\n`
+      );
+    }
+    if (res.blocksAllCrawlers) process.exitCode = 3;
+    return;
+  }
   if (argv[0] === "flow") {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
@@ -215,6 +278,68 @@ async function main(argv) {
       );
     }
     if (res.verdict !== "PASS") process.exitCode = 3;
+    return;
+  }
+  if (argv[0] === "launch-readiness") {
+    const { inspectLaunchReadiness } = await import("./launch-readiness.mjs");
+    const { loadProofRunConfig } = await import("./config.mjs");
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const valueFlags = new Set(["--repo", "--config", "--timeout", "--lang"]);
+    let targetUrl = null;
+    for (let i = 1; i < argv.length; i += 1) {
+      if (valueFlags.has(argv[i])) {
+        i += 1;
+        continue;
+      }
+      if (!argv[i].startsWith("--")) {
+        targetUrl = argv[i];
+        break;
+      }
+    }
+    const repo = resolve(option("--repo", process.cwd()));
+    const configPath = argv.includes("--config") ? resolve(option("--config", "")) : null;
+    const cfg = (await loadProofRunConfig({ repo, ...(configPath ? { configPath } : {}) }).catch(() => ({ config: {} }))).config;
+    const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
+    if (!resolvedUrl) {
+      process.stderr.write("Usage: proofrun launch-readiness [<url>] [--repo <dir>] [--config <file>] [--strict] [--timeout <ms>] [--lang ko|en] [--json]\n");
+      process.exit(1);
+    }
+    const timeoutMs = argv.includes("--timeout") ? Number(option("--timeout", "3000")) : 3000;
+    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const res = await inspectLaunchReadiness({
+      pageUrl: resolvedUrl,
+      timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
+      strict: argv.includes("--strict")
+    });
+    if (argv.includes("--json")) {
+      process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+    } else if (!res.inspected) {
+      process.stdout.write(
+        lang === "ko"
+          ? `ProofRun launch-readiness SKIPPED (${res.origin || resolvedUrl}): 로컬호스트 검사를 강제하려면 --strict 를 전달하세요.\n`
+          : `ProofRun launch-readiness SKIPPED (${res.origin || resolvedUrl}): pass --strict to inspect localhost origins.\n`
+      );
+    } else {
+      const verdict = res.blocksAllCrawlers ? "FAIL" : "PASS";
+      const robotsStatus = !res.hasRobotsTxt
+        ? (lang === "ko" ? "없음" : "missing")
+        : res.blocksAllCrawlers
+          ? (lang === "ko" ? "차단됨 (Disallow: /)" : "BLOCKED (Disallow: /)")
+          : (lang === "ko" ? "정상" : "OK");
+      const sitemapStatus = res.hasSitemapDirective
+        ? `${res.sitemapUrls.length} (${res.sitemapUrls[0]})`
+        : (lang === "ko" ? "미설정" : "missing");
+      const llmsStatus = res.hasLlmsTxt
+        ? (lang === "ko" ? "감지됨" : "present")
+        : (lang === "ko" ? "없음" : "missing");
+      process.stdout.write(
+        `ProofRun launch-readiness ${verdict} (${res.origin})\n` +
+        `robots.txt: ${robotsStatus}\n` +
+        `Sitemap: ${sitemapStatus}\n` +
+        `llms.txt: ${llmsStatus}\n`
+      );
+    }
+    if (res.blocksAllCrawlers) process.exitCode = 3;
     return;
   }
   if (argv[0] === "init") {
