@@ -652,3 +652,48 @@ test("CLI `proofrun pr` and `proofrun fix-prompt` support proofrun-link-audit (l
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json and .proofrun/evidence.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-fallbacks-"));
+  try {
+    const linksDir = join(dir, ".proofrun", "links");
+    await mkdir(linksDir, { recursive: true });
+    await writeFile(join(linksDir, "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://agency.example.com/",
+      branding: { brand: "Soluni", client: "Acme" },
+      verdict: "FAIL",
+      healthScore: 70,
+      grade: "C",
+      pagesCrawled: 2,
+      linksChecked: 8,
+      brokenCount: 1,
+      brokenLinks: [
+        { url: "https://agency.example.com/404", kind: "link", status: 404, isExternal: false, foundOn: ["https://agency.example.com/"] }
+      ]
+    }, null, 2), "utf8");
+
+    const [badgeRes, cardRes, sarifRes, issueRes] = await Promise.all([
+      run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]),
+      run(process.execPath, ["bin/proofrun.mjs", "card", "--repo", dir, "--lang", "en"]),
+      run(process.execPath, ["bin/proofrun.mjs", "sarif", "--repo", dir, "--json"]),
+      run(process.execPath, ["bin/proofrun.mjs", "issue", "--repo", dir, "--dry-run", "--json"])
+    ]);
+    assert.match(badgeRes.stdout, /70\/100 C/);
+    assert.match(cardRes.stdout, /Soluni/);
+    assert.equal(JSON.parse(sarifRes.stdout).runs[0].results[0].ruleId, "proofrun/broken-link");
+    assert.equal(JSON.parse(issueRes.stdout).verdict, "FAIL");
+
+    await rm(linksDir, { recursive: true, force: true });
+    await writeFile(join(dir, ".proofrun", "evidence.json"), JSON.stringify({
+      kind: "proofrun-url-check",
+      url: "https://vibe.example.com/",
+      status: "PASSED",
+      steps: [{ id: "01-desktop", status: "PASSED", overflowPx: 0, brokenImages: 0 }]
+    }, null, 2), "utf8");
+    const badgeEv = await run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]);
+    assert.match(badgeEv.stdout, /100\/100 A/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
