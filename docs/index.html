@@ -190,6 +190,34 @@
     .issue-row.minor { border-left-color: #2563eb; }
     .issue-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .issue-row code { font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); overflow-wrap: anywhere; word-break: normal; }
+    .social-preview-wrap {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+    }
+    .social-preview-wrap summary {
+      cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      min-block-size: 30px; list-style: none;
+    }
+    .social-preview-wrap summary::-webkit-details-marker { display: none; }
+    .social-card-box {
+      margin-top: 10px; max-width: 520px; border: 1px solid var(--line); border-radius: 11px;
+      overflow: hidden; background: var(--stage);
+    }
+    .social-card-thumb {
+      display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover;
+      border-bottom: 1px solid var(--line); background: var(--track);
+    }
+    .social-card-warn {
+      padding: 14px 14px; border-bottom: 1px dashed var(--line-strong);
+      background: #fef2f2; color: #b91c1c; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .social-card-warn {
+      background: #450a0a; color: #fecaca;
+    }
+    .social-card-meta { padding: 11px 13px; display: flex; flex-direction: column; gap: 4px; }
+    .social-card-host { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; }
+    .social-card-title { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
+    .social-card-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
     .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
 
     .stage {
@@ -989,6 +1017,8 @@ const DEMO_BROKEN_AUDIT = {
             occludedCount: 1,
             webVitals: { lcpMs: 3120, lcpElement: "img.hero-banner", lcpTag: "img", lcpLazyLoaded: true, ttfbMs: 920 },
             securityHeaders: { inspected: true, grade: "C", present: ["strict-transport-security", "x-content-type-options"], missing: ["content-security-policy", "x-frame-options", "referrer-policy"], hasHsts: true, hasCsp: false, hasClickjackingDefense: false, hasNosniff: true, hasReferrerPolicy: false },
+            launchReadiness: { inspected: true, hasRobotsTxt: true, blocksAllCrawlers: false, hasSitemapDirective: true, hasLlmsTxt: true },
+            socialPreview: { title: "Acme Checkout — Pro Plan", description: "Upgrade your team workspace with instant billing.", image: "/og-checkout.png", resolvedImage: null, twitterCard: null, siteName: "Acme", canonical: "https://demo-checkout.example.com/checkout", host: "demo-checkout.example.com", imageStatus: "relative", ready: false },
             lowContrastElements: [{ selector: "p.vat-hint", text: "VAT excluded", contrastRatio: 2.1, requiredRatio: 4.5, foreground: "#c0c4cc", background: "#ffffff" }],
             brokenCopyElements: [{ selector: "span.total-price", token: "NaN", text: "Total: $NaN" }],
             smallTargets: [{ selector: "button.close-modal", width: 18, height: 18, minPx: 24 }],
@@ -1276,19 +1306,20 @@ async function renderBundlePanel(bundle) {
   const isMonitor = bundle.kind === "proofrun-monitor-ledger";
   const isFlow = bundle.kind === "proofrun-flow" || bundle.kind === "proofrun-flow-result";
   const isLinks = bundle.kind === "proofrun-link-audit";
+  const isLaunchReadiness = bundle.kind === "proofrun-launch-readiness" || (typeof bundle.hasRobotsTxt === "boolean" && typeof bundle.blocksAllCrawlers === "boolean");
   const isCompare = bundle.kind === "proofrun-visual-compare";
 
   const displayScore = typeof bundle.healthScore === "number"
     ? bundle.healthScore
     : (typeof bundle.averageScore === "number"
       ? bundle.averageScore
-      : (typeof bundle.sla?.meanHealthScore === "number" ? bundle.sla.meanHealthScore : null));
-  const displayGrade = bundle.grade || bundle.overallGrade || null;
-  const displayVerdict = bundle.verdict || bundle.sla?.latestVerdict || "PASS";
+      : (typeof bundle.sla?.meanHealthScore === "number" ? bundle.sla.meanHealthScore : (isLaunchReadiness ? (bundle.blocksAllCrawlers ? 40 : 100) : null)));
+  const displayGrade = bundle.grade || bundle.overallGrade || (isLaunchReadiness ? (bundle.blocksAllCrawlers ? "D" : "A") : null);
+  const displayVerdict = bundle.verdict || bundle.sla?.latestVerdict || (isLaunchReadiness ? (bundle.blocksAllCrawlers ? "FAIL" : "PASS") : "PASS");
   const scorePart = typeof displayScore === "number" ? ` · ${displayScore}/100${displayGrade ? ` (${displayGrade})` : ""}` : "";
   const gaugeEl = document.getElementById("bundleGauge");
   if (gaugeEl) gaugeEl.innerHTML = renderScoreGaugeSvg(displayScore, displayVerdict);
-  const labelTarget = bundle.flowName || bundle.name || bundle.title || bundle.target || bundle.entryUrl || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
+  const labelTarget = bundle.flowName || bundle.name || bundle.title || bundle.target || bundle.origin || bundle.entryUrl || bundle.afterLabel || bundle.afterOrigin || bundle.afterUrl || bundle.kind || "PBP v1";
   document.getElementById("bundleTitle").textContent = `${displayVerdict}${scorePart} — ${labelTarget}`;
   const brandMeta = bundle.branding?.brand ? [bundle.branding.brand, bundle.branding.client].filter(Boolean).join(" · ") : (bundle.brand || "");
   document.getElementById("bundleMeta").textContent = [bundle.protocol || "pbp/1.0", bundle.kind || "", brandMeta, (bundle.signedAt || bundle.capturedAt || bundle.generatedAt) ? String(bundle.signedAt || bundle.capturedAt || bundle.generatedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
@@ -1349,6 +1380,58 @@ async function renderBundlePanel(bundle) {
     }
     if (tamperRow.childNodes.length > 0) row.appendChild(tamperRow);
     box.appendChild(row);
+    return;
+  }
+
+  if (isLaunchReadiness) {
+    if (pillsEl) {
+      const p1 = document.createElement("span");
+      p1.className = `sev-badge ${bundle.blocksAllCrawlers ? "blocker" : (bundle.hasRobotsTxt ? "pass" : "major")}`;
+      p1.textContent = bundle.blocksAllCrawlers ? "robots.txt Disallow: /" : (bundle.hasRobotsTxt ? "robots.txt OK" : "robots.txt missing");
+      pillsEl.appendChild(p1);
+      const p2 = document.createElement("span");
+      p2.className = `sev-badge ${bundle.hasSitemapDirective ? "pass" : "minor"}`;
+      p2.textContent = bundle.hasSitemapDirective ? "Sitemap OK" : "Sitemap missing";
+      pillsEl.appendChild(p2);
+      const p3 = document.createElement("span");
+      p3.className = `sev-badge ${bundle.hasLlmsTxt ? "pass" : "minor"}`;
+      p3.textContent = bundle.hasLlmsTxt ? "llms.txt OK" : "llms.txt missing";
+      pillsEl.appendChild(p3);
+    }
+    const lrRows = [
+      {
+        sev: bundle.blocksAllCrawlers ? "blocker" : (bundle.hasRobotsTxt ? "pass" : "major"),
+        title: bundle.blocksAllCrawlers
+          ? (isKo ? "robots.txt가 모든 검색 크롤러를 차단하고 있습니다 (Disallow: /)" : "robots.txt blocks all search crawlers (Disallow: /)")
+          : (bundle.hasRobotsTxt ? (isKo ? "robots.txt 정상 허용" : "robots.txt allows indexing") : (isKo ? "robots.txt 파일이 감지되지 않음" : "No robots.txt detected")),
+        detail: `${bundle.origin || ""}/robots.txt`
+      },
+      {
+        sev: bundle.hasSitemapDirective ? "pass" : "minor",
+        title: bundle.hasSitemapDirective
+          ? (isKo ? "Sitemap 지시문 확인됨" : "Sitemap directive declared")
+          : (isKo ? "Sitemap 지시문 미설정" : "No Sitemap directive in robots.txt"),
+        detail: Array.isArray(bundle.sitemapUrls) && bundle.sitemapUrls.length > 0 ? bundle.sitemapUrls.join(", ") : "Sitemap: https://<domain>/sitemap.xml"
+      },
+      {
+        sev: bundle.hasLlmsTxt ? "pass" : "minor",
+        title: bundle.hasLlmsTxt
+          ? (isKo ? "AI 에이전트용 /llms.txt 감지됨" : "AI-agent /llms.txt detected")
+          : (isKo ? "/llms.txt 미설정 (선택)" : "No /llms.txt detected (optional)"),
+        detail: `${bundle.origin || ""}/llms.txt`
+      }
+    ];
+    for (const item of lrRows) {
+      const row = document.createElement("div");
+      row.className = `issue-row ${item.sev === "pass" ? "" : item.sev}`;
+      if (item.sev === "pass") row.style.borderLeftColor = "var(--pass)";
+      const strong = document.createElement("strong");
+      strong.textContent = item.title;
+      const code = document.createElement("code");
+      code.textContent = item.detail;
+      row.append(strong, code);
+      box.appendChild(row);
+    }
     return;
   }
 
@@ -1590,6 +1673,71 @@ async function renderBundlePanel(bundle) {
   const surfaces = isAudit
     ? (bundle.routes || []).flatMap((r) => (r.surfaces || []).map((s) => ({ ...s, _route: r.route })))
     : (isCompare ? (bundle.surfaces || []) : []);
+
+  const firstSocial = surfaces.map((s) => s.domAudit?.socialPreview).find((sp) => sp && typeof sp === "object") || null;
+  if (firstSocial) {
+    const details = document.createElement("details");
+    details.id = "bundleSocialPreview";
+    details.className = "social-preview-wrap";
+    details.open = !firstSocial.ready;
+    const summary = document.createElement("summary");
+    const sumLabel = document.createElement("span");
+    sumLabel.textContent = isKo
+      ? "소셜 공유 링크 미리보기 · X / Slack / LinkedIn / 카카오톡"
+      : "Social Share Preview · X / Slack / LinkedIn / KakaoTalk";
+    const sumBadge = document.createElement("span");
+    sumBadge.className = `sev-badge ${firstSocial.ready ? "pass" : "major"}`;
+    sumBadge.textContent = firstSocial.ready
+      ? (isKo ? "공유 준비됨" : "Share Ready")
+      : (isKo ? "OG 메타 보완 필요" : "Needs OG Fix");
+    summary.append(sumLabel, sumBadge);
+    details.appendChild(summary);
+
+    const card = document.createElement("div");
+    card.className = "social-card-box";
+    const makeWarn = (msg) => {
+      const w = document.createElement("div");
+      w.className = "social-card-warn";
+      w.textContent = msg;
+      return w;
+    };
+    if (firstSocial.imageStatus === "ready" && typeof firstSocial.resolvedImage === "string" && /^https?:\/\//i.test(firstSocial.resolvedImage)) {
+      const img = document.createElement("img");
+      img.className = "social-card-thumb";
+      img.alt = firstSocial.title || "Social share preview image";
+      img.referrerPolicy = "no-referrer";
+      img.loading = "lazy";
+      img.src = firstSocial.resolvedImage;
+      img.addEventListener("error", () => {
+        img.replaceWith(makeWarn(isKo ? `og:image 미리보기를 불러올 수 없습니다: ${firstSocial.resolvedImage}` : `Could not load og:image preview: ${firstSocial.resolvedImage}`));
+      }, { once: true });
+      card.appendChild(img);
+    } else {
+      const baseMsg = firstSocial.imageStatus === "localhost"
+        ? (isKo ? "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다" : "og:image points to localhost — social bots cannot fetch it")
+        : (firstSocial.imageStatus === "relative"
+          ? (isKo ? "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요" : "og:image uses a relative path — use an absolute https:// URL")
+          : (isKo ? "og:image 누락 — X/Slack/카카오톡 공유 시 썸네일이 비어 보입니다" : "Missing og:image — links shared on X, Slack, or KakaoTalk have no thumbnail"));
+      card.appendChild(makeWarn(firstSocial.image ? `${baseMsg} (${firstSocial.image})` : baseMsg));
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "social-card-meta";
+    const hostEl = document.createElement("div");
+    hostEl.className = "social-card-host";
+    hostEl.textContent = firstSocial.siteName ? `${firstSocial.siteName} · ${firstSocial.host || ""}` : (firstSocial.host || "");
+    const titleEl = document.createElement("div");
+    titleEl.className = "social-card-title";
+    titleEl.textContent = firstSocial.title || "(no title)";
+    const descEl = document.createElement("div");
+    descEl.className = "social-card-desc";
+    descEl.textContent = firstSocial.description || (isKo ? "메타 설명(description) 누락" : "Missing meta description");
+    meta.append(hostEl, titleEl, descEl);
+    card.appendChild(meta);
+    details.appendChild(card);
+    box.appendChild(details);
+  }
+
   const counts = { blocker: 0, major: 0, minor: 0 };
   let totalRendered = 0;
   for (const s of surfaces) {
@@ -2075,7 +2223,11 @@ document.getElementById("downloadReceiptBtn").addEventListener("click", async ()
 document.querySelectorAll("[data-mode]").forEach((b) => {
   b.addEventListener("click", () => { mode = b.dataset.mode; applyLang(); });
 });
-document.getElementById("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; applyLang(); });
+document.getElementById("langBtn").addEventListener("click", () => {
+  lang = lang === "ko" ? "en" : "ko";
+  applyLang();
+  if (loadedBundle) renderBundlePanel(loadedBundle);
+});
 document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const ok = await copyTextSafe(btn.getAttribute("data-copy"));

@@ -85,6 +85,14 @@
         <button type="button" id="sbProbeBtn" class="btn-danger" data-i18n="sbProbeCta">Check RLS (Read-Only)</button>
       </section>
 
+      <details id="socialPreviewCard" class="card social-card" hidden>
+        <summary class="social-summary">
+          <span data-i18n="socialPreviewTitle">Social Share Preview</span>
+          <span id="socialStatusBadge" class="vital-chip">Ready</span>
+        </summary>
+        <div id="socialPreviewBody" class="social-body"></div>
+      </details>
+
       <section class="tabs-wrap">
         <div role="tablist" id="categoryTabs" class="tablist" aria-label="Issue categories">
           <button type="button" role="tab" id="tab-all" data-cat="all" aria-selected="true" tabindex="0">All <span class="tab-cnt" id="cnt-all">0</span></button>

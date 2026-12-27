@@ -521,6 +521,21 @@
             "hasLlmsTxt": { "type": "boolean" }
           }
         },
+        "socialPreview": {
+          "type": ["object", "null"],
+          "properties": {
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "image": { "type": ["string", "null"] },
+            "resolvedImage": { "type": ["string", "null"] },
+            "twitterCard": { "type": ["string", "null"] },
+            "siteName": { "type": ["string", "null"] },
+            "canonical": { "type": ["string", "null"] },
+            "host": { "type": "string" },
+            "imageStatus": { "type": "string", "enum": ["ready", "missing", "localhost", "relative"] },
+            "ready": { "type": "boolean" }
+          }
+        },
         "insecureCookies": {
           "type": "array",
           "items": {

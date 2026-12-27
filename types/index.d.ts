@@ -209,6 +209,7 @@ export interface DomAudit {
   insecureCookies?: InsecureCookieFinding[];
   robotsDisallowAll?: boolean;
   launchReadiness?: LaunchReadinessSummary;
+  socialPreview?: SocialPreviewMetadata | null;
   missingAutocompleteCount?: number;
   missingAutocompleteInputs?: MissingAutocompleteInput[];
   webVitals?: WebVitalsMetrics;
@@ -245,6 +246,34 @@ export interface LaunchReadinessSummary {
   hasSitemapDirective: boolean;
   hasLlmsTxt: boolean;
 }
+
+export interface SocialPreviewMetadata {
+  title: string;
+  description: string;
+  image: string | null;
+  resolvedImage: string | null;
+  twitterCard: string | null;
+  siteName: string | null;
+  canonical: string | null;
+  host: string;
+  imageStatus: "ready" | "missing" | "localhost" | "relative";
+  ready: boolean;
+}
+
+export function buildSocialPreview(input?: {
+  pageUrl?: string;
+  docTitle?: string | null;
+  ogTitle?: string | null;
+  twitterTitle?: string | null;
+  description?: string | null;
+  ogDescription?: string | null;
+  twitterDescription?: string | null;
+  ogImage?: string | null;
+  twitterImage?: string | null;
+  twitterCard?: string | null;
+  ogSiteName?: string | null;
+  canonicalHref?: string | null;
+}): SocialPreviewMetadata;
 
 export interface WebVitalsMetrics {
   lcpMs: number | null;

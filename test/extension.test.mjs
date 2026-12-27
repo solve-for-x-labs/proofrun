@@ -228,6 +228,18 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       supabaseProjectUrl: "https://vibe-saas.supabase.co",
       webVitals: { lcpMs: 1420, ttfbMs: 120, cls: 0.02 },
       securityHeaders: { inspected: true, grade: "C", present: ["strict-transport-security", "x-content-type-options"], missing: ["content-security-policy", "x-frame-options", "referrer-policy"] },
+      socialPreview: {
+        title: "Vibe SaaS Checkout",
+        description: "Fast one-page billing.",
+        image: "/og-checkout.png",
+        resolvedImage: null,
+        twitterCard: null,
+        siteName: "Vibe SaaS",
+        canonical: "https://vibe-saas.example.com/checkout",
+        host: "vibe-saas.example.com",
+        imageStatus: "relative",
+        ready: false
+      },
       pinCount: 1,
       auditedAt: "2026-12-26T16:00:00.000Z",
       issues: [
@@ -267,6 +279,10 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const clsText = document.getElementById("clsChip").textContent;
       const headersChip = document.getElementById("headersChip");
       const headersText = headersChip && !headersChip.hidden ? headersChip.textContent : "";
+      const socialCard = document.getElementById("socialPreviewCard");
+      const socialVisible = Boolean(socialCard && !socialCard.hidden);
+      const socialOpen = Boolean(socialCard && socialCard.open);
+      const socialText = socialCard ? socialCard.innerText : "";
       const totalCards = document.querySelectorAll(".finding-card").length;
 
       // Filter to Security tab via click
@@ -282,7 +298,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, socialVisible, socialOpen, socialText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
@@ -291,6 +307,10 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     assert.equal(result.ttfbText, "TTFB 120ms");
     assert.equal(result.clsText, "CLS 0.02");
     assert.equal(result.headersText, "Headers C");
+    assert.equal(result.socialVisible, true, "Side Panel must display Social Share Preview card");
+    assert.equal(result.socialOpen, true, "Side Panel must auto-expand Social Share Preview when og:image needs fix");
+    assert.match(result.socialText, /Vibe SaaS Checkout/);
+    assert.match(result.socialText, /og-checkout\.png/);
     assert.equal(result.totalCards, 2);
     assert.equal(result.securityCards, 1);
     assert.equal(result.securitySelected, "true");

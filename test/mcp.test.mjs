@@ -293,6 +293,7 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
         hasSitemapDirective: false,
         hasLlmsTxt: false
       },
+      socialPreview: null,
       clippedElements: [],
       occludedCtas: [],
       lowContrastElements: [],

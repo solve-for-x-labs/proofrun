@@ -226,6 +226,8 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.match(demoClick.panelText, /LCP 3120ms/, "Web Studio bundle inspector must display LCP badge");
     assert.match(demoClick.panelText, /TTFB 920ms/, "Web Studio bundle inspector must display TTFB badge");
     assert.match(demoClick.panelText, /Headers C/, "Web Studio bundle inspector must display HTTP Security Headers grade badge");
+    assert.match(demoClick.panelText, /Acme Checkout — Pro Plan/, "Web Studio demo audit must render Social Share Preview card");
+    assert.match(demoClick.panelText, /og-checkout\.png/, "Web Studio Social Share Preview must surface relative og:image warning");
     assert.match(demoClick.panelText, /ENABLE ROW LEVEL SECURITY/, "Demo audit must highlight Supabase RLS SQL remediation");
 
     const docsCheck = await page2.evaluate(async (payload) => {
@@ -306,7 +308,18 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
       ]
     };
 
-    const v2BundleChecks = await page2.evaluate(async ({ validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor }) => {
+    const sampleLaunchReadiness = {
+      inspected: true,
+      origin: "https://staging.example.com",
+      hasRobotsTxt: true,
+      blocksAllCrawlers: true,
+      hasSitemapDirective: false,
+      sitemapUrls: [],
+      hasLlmsTxt: false,
+      findings: [{ kind: "robots-disallow-all", endpoint: "https://staging.example.com/robots.txt", reason: "robots-txt-disallow-all" }]
+    };
+
+    const v2BundleChecks = await page2.evaluate(async ({ validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor, sampleLaunchReadiness }) => {
       async function loadJson(name, obj) {
         const file = new File([JSON.stringify(obj)], name, { type: "application/json" });
         const dt = new DataTransfer();
@@ -324,8 +337,9 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
       const tamperedRes = await loadJson("tampered-signoff.json", tamperedReceipt);
       const portfolioRes = await loadJson("portfolio.json", samplePortfolio);
       const monitorRes = await loadJson("monitor.json", sampleMonitor);
-      return { validRes, tamperedRes, portfolioRes, monitorRes };
-    }, { validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor });
+      const lrRes = await loadJson("launch-readiness.json", sampleLaunchReadiness);
+      return { validRes, tamperedRes, portfolioRes, monitorRes, lrRes };
+    }, { validReceipt, tamperedReceipt, samplePortfolio, sampleMonitor, sampleLaunchReadiness });
 
     assert.match(v2BundleChecks.validRes.badgeClass, /\bpass\b/, "valid CLI receipt must verify cleanly in browser");
     assert.match(v2BundleChecks.validRes.text, /Acme Corp/);
@@ -340,6 +354,8 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     assert.match(v2BundleChecks.portfolioRes.text, /100%/);
     assert.match(v2BundleChecks.monitorRes.text, /SLA 100%/);
     assert.match(v2BundleChecks.monitorRes.text, /FLAKY RECOVERED/);
+    assert.match(v2BundleChecks.lrRes.text, /robots\.txt Disallow: \//);
+    assert.match(v2BundleChecks.lrRes.text, /staging\.example\.com/);
 
     // 2c) Verify 1-click Agency Portfolio Demo & live interactive SHA-256 Tamper Simulation
     const interactiveDemos = await page2.evaluate(async () => {
