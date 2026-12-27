@@ -693,6 +693,26 @@ test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json 
     }, null, 2), "utf8");
     const badgeEv = await run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]);
     assert.match(badgeEv.stdout, /100\/100 A/);
+
+    await rm(join(dir, ".proofrun", "evidence.json"), { force: true });
+    const batchDir = join(dir, ".proofrun", "batch");
+    await mkdir(batchDir, { recursive: true });
+    await writeFile(join(batchDir, "portfolio.json"), JSON.stringify({
+      kind: "proofrun-portfolio-rollup",
+      branding: { brand: "Soluni" },
+      verdict: "FAIL",
+      averageScore: 76,
+      overallGrade: "C",
+      projects: [{ client: "BatchClient", verdict: "FAIL", healthScore: 76, grade: "C", auditPath: "a.json", issues: ["Header overflow"] }]
+    }, null, 2), "utf8");
+    const [batchBadge, batchCard, batchSarif] = await Promise.all([
+      run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]),
+      run(process.execPath, ["bin/proofrun.mjs", "card", "--repo", dir, "--lang", "en"]),
+      run(process.execPath, ["bin/proofrun.mjs", "sarif", "--repo", dir, "--json"])
+    ]);
+    assert.match(batchBadge.stdout, /76\/100 C/);
+    assert.match(batchCard.stdout, /Soluni/);
+    assert.equal(JSON.parse(batchSarif.stdout).version, "2.1.0");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

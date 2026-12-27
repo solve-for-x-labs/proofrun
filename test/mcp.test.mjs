@@ -843,6 +843,24 @@ test("callMcpTool proofrun_card and proofrun_sarif generate branded SVG cards an
     const badgeSvg = await readFile(badgeRes.outPath, "utf8");
     assert.match(badgeSvg, /<svg\b/);
     assert.match(badgeSvg, /QA/);
+
+    await rm(linksDir, { recursive: true, force: true });
+    const batchDir = join(repo, ".proofrun", "batch");
+    await mkdir(batchDir, { recursive: true });
+    await writeFile(join(batchDir, "portfolio.json"), JSON.stringify({
+      kind: "proofrun-portfolio-rollup",
+      branding: { brand: "Soluni" },
+      verdict: "FAIL",
+      averageScore: 78,
+      overallGrade: "C",
+      projects: [{ client: "BatchClient", verdict: "FAIL", healthScore: 78, grade: "C", auditPath: "a.json", issues: ["CTA occluded"] }]
+    }), "utf8");
+    const batchCard = await callMcpTool("proofrun_card", { lang: "en" }, { repo });
+    assert.match(batchCard.manifestPath, /\.proofrun\/batch\/portfolio\.json$/);
+    const batchBadge = await callMcpTool("proofrun_badge", {}, { repo });
+    assert.match(batchBadge.manifestPath, /\.proofrun\/batch\/portfolio\.json$/);
+    const batchSarif = await callMcpTool("proofrun_sarif", {}, { repo });
+    assert.match(batchSarif.manifestPath, /\.proofrun\/batch\/portfolio\.json$/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

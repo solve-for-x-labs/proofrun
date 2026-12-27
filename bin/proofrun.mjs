@@ -74,6 +74,7 @@ const DEFAULT_AUDIT_FIRST_CANDIDATES = [
   [".proofrun", "audit", "audit.json"],
   [".proofrun", "compare", "compare.json"],
   [".proofrun", "portfolio", "portfolio.json"],
+  [".proofrun", "batch", "portfolio.json"],
   [".proofrun", "monitor", "monitor.json"],
   [".proofrun", "links", "links.json"],
   [".proofrun", "evidence.json"]
@@ -83,6 +84,7 @@ const DEFAULT_COMPARE_FIRST_CANDIDATES = [
   [".proofrun", "compare", "compare.json"],
   [".proofrun", "audit", "audit.json"],
   [".proofrun", "portfolio", "portfolio.json"],
+  [".proofrun", "batch", "portfolio.json"],
   [".proofrun", "monitor", "monitor.json"],
   [".proofrun", "links", "links.json"],
   [".proofrun", "evidence.json"]
