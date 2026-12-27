@@ -764,6 +764,45 @@ test("CLI badge, card, sarif, and issue fall back to .proofrun/links/links.json 
   }
 });
 
+test("CLI explain and report resolve --repo .proofrun/evidence.json and config lang when positional file is omitted", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-explain-report-"));
+  const outDir = join(dir, "out");
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({ lang: "en" }), "utf8");
+    await mkdir(join(dir, ".proofrun"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "evidence.json"), JSON.stringify({
+      schemaVersion: "0.2",
+      kind: "proofrun-url-check",
+      name: "Check · app.local",
+      url: "https://app.local/",
+      status: "FAILED",
+      steps: [{ id: "01-desktop", status: "FAILED", overflowPx: 24, brokenImages: 0, error: "Horizontal overflow (24px)" }]
+    }, null, 2), "utf8");
+
+    await assert.rejects(
+      () => run(process.execPath, ["bin/proofrun.mjs", "explain", "--repo", dir, "--json"]),
+      (err) => {
+        assert.equal(err.code, 3);
+        const parsed = JSON.parse(err.stdout);
+        assert.equal(parsed.verdict, "FAIL");
+        assert.ok(Array.isArray(parsed.explanations) && parsed.explanations.length >= 1);
+        return true;
+      }
+    );
+
+    await assert.rejects(
+      () => run(process.execPath, ["bin/proofrun.mjs", "report", "--repo", dir, "--out", outDir]),
+      (err) => {
+        assert.equal(err.code, 3);
+        assert.match(err.stdout, /ProofRun report FAIL:/);
+        return true;
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI launch-readiness checks robots.txt and llms.txt with exit 3 on Disallow: / and config url fallback", async () => {
   const { createServer } = await import("node:http");
   let disallowAll = true;
