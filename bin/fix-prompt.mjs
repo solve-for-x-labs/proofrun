@@ -316,6 +316,53 @@ function buildLinkAuditFixPrompt(manifest, { isKo, toolId }) {
   };
 }
 
+function buildShipFixPrompt(manifest, { isKo, toolId }) {
+  const target = manifest?.targetUrl || manifest?.afterOrigin || "target";
+  const pillars = Array.isArray(manifest?.pillars) ? manifest.pillars : [];
+  const failingPillars = pillars.filter((p) => p && p.ok === false);
+  const verdict = String(manifest?.verdict || (failingPillars.length > 0 ? "FAIL" : "PASS")).toUpperCase();
+  const issueCount = Number(manifest?.totalIssues ?? failingPillars.length) || failingPillars.length;
+
+  if (verdict === "PASS" && failingPillars.length === 0) {
+    return {
+      verdict: "PASS",
+      lang: isKo ? "ko" : "en",
+      targetTool: toolId,
+      hasIssues: false,
+      issueCount: 0,
+      summary: isKo ? "출시 게이트 통과" : "Ship gate passed",
+      prompt: isKo
+        ? `ProofRun 출시 게이트 검증을 모두 통과했습니다 (PASS). 대상: ${target}`
+        : `All ProofRun launch-gate pillars passed (PASS). Target: ${target}`
+    };
+  }
+
+  const lines = [
+    toolGuidanceLine(toolId, isKo),
+    "",
+    `${isKo ? "대상 사이트" : "Target"}: ${target}`,
+    `${isKo ? "출시 점수" : "Ship Score"}: ${manifest?.healthScore ?? "-"}/100 (${manifest?.grade || "-"}) · ${isKo ? "실패 영역" : "Failed Pillars"} ${failingPillars.length}`
+  ];
+  for (const pillar of failingPillars) {
+    const label = isKo ? (pillar.labelKo || pillar.labelEn || pillar.id) : (pillar.labelEn || pillar.labelKo || pillar.id);
+    const detail = isKo ? (pillar.summaryKo || pillar.summaryEn || "") : (pillar.summaryEn || pillar.summaryKo || "");
+    lines.push(`- [${label}] ${detail}`);
+  }
+  const embedded = isKo ? (manifest?.fixPrompt?.ko || manifest?.fixPrompt?.en) : (manifest?.fixPrompt?.en || manifest?.fixPrompt?.ko);
+  if (embedded) {
+    lines.push("", String(embedded).trim());
+  }
+  return {
+    verdict: "FAIL",
+    lang: isKo ? "ko" : "en",
+    targetTool: toolId,
+    hasIssues: true,
+    issueCount: Math.max(1, issueCount),
+    summary: isKo ? `출시 게이트 실패 (${failingPillars.length}개 영역)` : `Ship gate failed (${failingPillars.length} pillar(s))`,
+    prompt: lines.join("\n") + "\n"
+  };
+}
+
 export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
@@ -328,6 +375,9 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
   }
   if (manifest?.kind === "proofrun-link-audit") {
     return buildLinkAuditFixPrompt(manifest, { isKo, toolId });
+  }
+  if (manifest?.kind === "proofrun-ship-check") {
+    return buildShipFixPrompt(manifest, { isKo, toolId });
   }
   const isUrlCheck = manifest?.kind === "proofrun-url-check" || (Array.isArray(manifest?.steps) && !Array.isArray(manifest?.surfaces) && !Array.isArray(manifest?.routes));
   const normalizedManifest = isUrlCheck
