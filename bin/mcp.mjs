@@ -18,6 +18,7 @@ import { generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
+import { inspectLaunchReadiness } from "./launch-readiness.mjs";
 
 const VERSION = (() => {
   try {
@@ -407,6 +408,21 @@ export const MCP_TOOLS = Object.freeze([
         client: { type: "string" },
         lang: { type: "string", enum: ["ko", "en"] },
         outDir: { type: "string" },
+        repo: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "proofrun_launch_readiness",
+    description:
+      "Inspect /robots.txt (staging Disallow: / blocks, Sitemap directives) and /llms.txt AI-agent discoverability once per origin for production launch readiness.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "Target http(s) URL or origin (defaults to proofrun.config.json url)" },
+        strict: { type: "boolean", description: "Inspect localhost/127.0.0.1 URLs instead of skipping (default false)" },
+        timeoutMs: { type: "integer", minimum: 100, maximum: 10000, description: "Per-request timeout in ms (default 3000)" },
         repo: { type: "string" }
       }
     }
@@ -997,6 +1013,20 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       brokenLinks: res.manifest.brokenLinks,
       fixPrompt: res.manifest.fixPrompt
     };
+  }
+
+  if (name === "proofrun_launch_readiness") {
+    const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
+    const targetUrl = args.url ?? cfg.url ?? null;
+    if (!targetUrl) {
+      throw new Error("proofrun_launch_readiness requires `url` or `url` in proofrun.config.json");
+    }
+    return inspectLaunchReadiness({
+      pageUrl: targetUrl,
+      strict: Boolean(args.strict),
+      timeoutMs: args.timeoutMs ?? 3000
+    });
   }
 
   const err = new Error(`Unknown tool: ${name}`);
