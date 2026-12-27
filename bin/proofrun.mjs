@@ -545,7 +545,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] === "portfolio") {
-    const { generatePortfolioFromPaths } = await import("./portfolio.mjs");
+    const { discoverPortfolioManifestPaths, generatePortfolioFromPaths } = await import("./portfolio.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const valueFlags = new Set(["--out", "--brand", "--title", "--lang", "--repo", "--min-score", "--webhook", "--notify-on"]);
@@ -557,11 +557,12 @@ async function main(argv) {
       }
       if (!argv[i].startsWith("--")) paths.push(argv[i]);
     }
-    if (paths.length === 0) {
-      process.stderr.write("Usage: proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]\n");
+    const repo = resolve(option("--repo", process.cwd()));
+    const resolvedPaths = paths.length > 0 ? paths : await discoverPortfolioManifestPaths(repo);
+    if (resolvedPaths.length === 0) {
+      process.stderr.write("Usage: proofrun portfolio [<audit-or-dir...>] [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]\n");
       process.exit(1);
     }
-    const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "portfolio");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
@@ -572,7 +573,7 @@ async function main(argv) {
     const sarif = argv.includes("--sarif") || Boolean(cfg.sarif);
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? null);
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail");
-    const res = await generatePortfolioFromPaths(paths, { outDir, brand, title, lang, minScore, receipt, sarif, webhookUrl, notifyOn });
+    const res = await generatePortfolioFromPaths(resolvedPaths, { outDir, brand, title, lang, minScore, receipt, sarif, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.report, null, 2) + "\n");
     } else {

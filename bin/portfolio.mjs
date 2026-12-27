@@ -243,6 +243,27 @@ export function renderPortfolioMarkdown(report, { lang = "ko" } = {}) {
   return lines.join("\n");
 }
 
+const DEFAULT_PORTFOLIO_DISCOVERY_CANDIDATES = [
+  [".proofrun", "audit", "audit.json"],
+  [".proofrun", "compare", "compare.json"],
+  [".proofrun", "ship", "audit", "audit.json"],
+  [".proofrun", "monitor", "monitor.json"],
+  [".proofrun", "links", "links.json"],
+  [".proofrun", "evidence.json"]
+];
+
+export async function discoverPortfolioManifestPaths(repo = process.cwd()) {
+  const absRepo = resolve(repo);
+  const found = [];
+  for (const parts of DEFAULT_PORTFOLIO_DISCOVERY_CANDIDATES) {
+    const candidate = join(absRepo, ...parts);
+    if (await stat(candidate).then((s) => s.isFile()).catch(() => false)) {
+      found.push(candidate);
+    }
+  }
+  return found;
+}
+
 export async function generatePortfolioFromPaths(inputPaths, {
   outDir = null,
   brand = null,
