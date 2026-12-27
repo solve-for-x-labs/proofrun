@@ -626,6 +626,28 @@ export function buildRunExportCsv(manifest) {
     return rows.join("\n") + "\n";
   }
 
+  if (kind === "proofrun-ship-check" && Array.isArray(manifest?.pillars)) {
+    const target = manifest.targetUrl ?? manifest.afterOrigin ?? "";
+    for (const p of manifest.pillars) {
+      const ok = Boolean(p?.ok);
+      const id = String(p?.id || "ship-pillar");
+      rows.push([
+        kind,
+        target,
+        id,
+        p?.labelEn || p?.labelKo || id,
+        ok ? "PASS" : "FAIL",
+        manifest.healthScore ?? "",
+        manifest.grade ?? "",
+        0,
+        0,
+        ok ? "none" : id,
+        p?.summaryEn || p?.summaryKo || (ok ? "PASS" : "FAIL")
+      ].map(escapeCsvCell).join(","));
+    }
+    return rows.join("\n") + "\n";
+  }
+
   if (kind === "proofrun-site-audit" && Array.isArray(manifest.routes)) {
     for (const r of manifest.routes) {
       for (const s of r.surfaces ?? []) {

@@ -1432,3 +1432,27 @@ test("buildRunExportCsv and buildRunExportMarkdown support proofrun-link-audit a
   assert.match(checkMd, /leaked-secret/);
   assert.match(checkMd, /\| 01-desktop \| FAIL \|/);
 });
+
+test("buildRunExportCsv and buildRunExportMarkdown support proofrun-ship-check manifests with formula injection protection", () => {
+  const shipCheck = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://ship.example.com/",
+    branding: { brand: "Soluni", client: "Acme" },
+    verdict: "FAIL",
+    shipDecision: "DO_NOT_SHIP",
+    healthScore: 68,
+    grade: "D",
+    pillars: [
+      { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "=CMD('calc') robots.txt Disallow: /" },
+      { id: "links", labelEn: "Broken Links", ok: true, summaryEn: "0 broken" }
+    ]
+  };
+  const csv = buildRunExportCsv(shipCheck);
+  assert.match(csv, /proofrun-ship-check/);
+  assert.match(csv, /launch-readiness/);
+  assert.match(csv, /'=CMD/);
+  assert.match(csv, /68/);
+  const md = buildRunExportMarkdown(shipCheck);
+  assert.match(md, /Soluni Ship Gate — https:\/\/ship\.example\.com\//);
+  assert.match(md, /\| Launch Readiness \| FAIL \|/);
+});
