@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.8.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.8.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.9.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.9.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -39,7 +39,7 @@
 
 **ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your machine via native Node 22 WebSocket + Chrome DevTools Protocol — **no 400MB Playwright download, no LLM API keys, no SaaS login, and 0 bytes uploaded to external servers**.
 
-| Metric | **ProofRun (`v3.8`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| Metric | **ProofRun (`v3.9`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **Install & Runtime Deps** | **`0` deps · `0MB` browser install** | ~400MB browser + config | Python/SDK + API keys | Paid SaaS + CI setup |
 | **Cost per QA Run** | **`$0` (`0` LLM tokens · 100% local)** | `$0` (manual code only) | Paid LLM/vision tokens every turn | `$199–$999+/mo` |
@@ -159,7 +159,10 @@ npx @solve-for-x-labs/proofrun monitor https://client.example.com \
 # 4. File Linear or GitHub Issues directly from audit/monitor/portfolio findings + AI Fix Prompt
 npx @solve-for-x-labs/proofrun issue .proofrun/audit/audit.json --target linear --tool cursor --dry-run
 
-# 5. Audit multiple client URLs in 1 click OR roll up existing audits & verify receipts offline
+# 5. 1-command Pre-Launch Ship Gate (5-pillar SHIP_READY / DO_NOT_SHIP verdict + receipt)
+npx @solve-for-x-labs/proofrun ship https://your-app.example.com --probe-security --sarif
+
+# 6. Audit multiple client URLs in 1 click OR roll up existing audits & verify receipts offline
 npx @solve-for-x-labs/proofrun batch "Acme | https://acme.example.com" "Nova | https://nova.example.com" --brand "Your Agency" --receipt --sarif
 npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
 npx @solve-for-x-labs/proofrun portfolio ./clients/* --brand "Your Agency" --out ./portfolio-out
@@ -185,7 +188,7 @@ Or add manually to your MCP config:
   }
 }
 ```
-Exposes 21 MCP tools (`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_batch`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_card`, `proofrun_sarif`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`), all honoring `proofrun.config.json` defaults. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
+Exposes 23 MCP tools (`proofrun_ship`, `proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_batch`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_card`, `proofrun_badge`, `proofrun_sarif`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`), all honoring `proofrun.config.json` defaults. Includes a root [`server.json`](server.json) manifest for Official MCP Registry discovery.
 
 #### 5. Programmatic TypeScript / ESM SDK
 ```ts
@@ -241,6 +244,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun init [--ci]` | Auto-detect framework port, create `proofrun.config.json`, and optionally scaffold `.github/workflows/proofrun.yml` |
 | `proofrun setup-ai` | Non-destructively wire ProofRun MCP & QA rules into Cursor, Claude Code, Windsurf, and VS Code |
 | `proofrun ui` | Launch Local Studio (`http://127.0.0.1:4318`: Compare, Site Audit, SLA Monitor, Portfolio & Vibe Flow tabs, network throttling, keyboard/security toggles, PDF Certificate, Verify Receipt, Issue Draft, SARIF/Badge/CSV/JSON exports) |
+| `proofrun ship [url]` | **1-Command Pre-Launch Ship Gate**: combines Site Audit + Broken Links + `robots.txt`/`llms.txt` + Social OG into one 5-pillar `SHIP_READY`/`DO_NOT_SHIP` verdict (`ship.html`, SHA-256 `ship-signoff.json` + PDF cert, `ship-card.svg`, `ship.sarif`, unified `fix-prompt.txt`) |
 | `proofrun audit [url] [--watch]` | Multi-route Site QA Audit (`--sitemap`, `--explore`, `--check-keyboard`, `--probe-security`, `--throttle`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun batch <urls...> [--file]` | Audit up to 20 URLs (`"Client \| https://..."`) in 1 run and generate an executive Agency Portfolio (`portfolio.html`, `qa-card.svg`, SHA-256 `portfolio-signoff.json` + PDF cert, SARIF & cross-site `fix-prompt.txt`) |
 | `proofrun flow <flow.json>` | Replay a recorded PBP v1 Vibe Flow across Desktop & Mobile (`--baseline-flow` pixel diff, `--throttle`, Playwright `.spec.ts` export) |

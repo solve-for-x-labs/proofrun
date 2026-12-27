@@ -123,6 +123,7 @@ https://solve-for-x-labs.github.io/proofrun/
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.9.0 | 2026-12-27 | Extended the opt-in read-only Security Probe with `/robots.txt` (`Disallow: /` guard), `/llms.txt` AI-agent discoverability, and same-origin broken link/image (`404`/`500`) verification plus Side Panel KPI chips (`Robots`, `llms.txt`, `Links`) with zero new permissions, and synced with ProofRun v3.9.0 (`proofrun ship` 1-Command Pre-Launch Ship Gate and 23 MCP tools). | Ready |
 | 3.8.0 | 2026-12-27 | Upgraded the Side Panel Social Share Preview with an interactive 4-platform simulator (X / Slack / LinkedIn / KakaoTalk) and 1-click Copy `<meta>` OG Tags (zero new permissions), and synced with ProofRun v3.8.0 (Multi-URL Batch QA Auditor `proofrun batch`, Local Studio batch runner, Action `mode: batch`, and 21 MCP tools). | Ready |
 | 3.7.0 | 2026-12-27 | Added live Social Share Preview (X / Slack / LinkedIn / KakaoTalk) card inside the Side Panel with zero new permissions (highlighting missing, relative, or localhost `og:image` tags), and synced with ProofRun v3.7.0 (`proofrun launch-readiness`, 18th MCP tool, Action `mode: launch-readiness`, and full link-audit ecosystem parity). | Ready |
 | 3.6.0 | 2026-12-27 | Synced with ProofRun v3.6.0 (Official MCP Registry OIDC publishing, upgraded OSS community governance, and new 1280×800 live Side Panel + `#1–#3` Defect Pins hero screenshot). | Ready |
@@ -141,7 +142,7 @@ https://solve-for-x-labs.github.io/proofrun/
 ### Known Issues / Limitations
 - Chrome internal pages (`chrome://`, `chrome-extension://`, Chrome Web Store pages) cannot be inspected per Chrome security policy; the side panel displays a clear explanation rather than failing silently.
 - Active security probes are strictly opt-in, issue read-only `GET` requests only, check at most 3 Supabase tables with `limit=1`, and never store table row values, `.env` file contents, or raw API keys.
-- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.8.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
+- Run `npm run build:extension` to produce a clean `dist/proofrun-extension-v3.9.0.zip` excluding `.git/`, `node_modules/`, `.env`, tests, and `CHROMEWEBSTORE.md`.
 
 ### Rejection History
 None.

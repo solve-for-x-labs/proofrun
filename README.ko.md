@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.8.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.8.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.9.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.9.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -39,7 +39,7 @@
 
 **ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **400MB Playwright 다운로드도, 유료 LLM API 키도, SaaS 회원가입도, 외부 서버 전송도 0%**입니다.
 
-| 비교 항목 | **ProofRun (`v3.8`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| 비교 항목 | **ProofRun (`v3.9`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **설치 및 런타임 의존성** | **`0` deps · `0MB` 브라우저 설치** | ~400MB 브라우저 + 코드 설정 | Python/SDK + API 키 필수 | 유료 SaaS + CI 연동 |
 | **실행당 비용** | **`0원` (`0` LLM 토큰 · 100% 로컬)** | `0원` (직접 테스트 코드 작성) | 매 스텝 비전/LLM 토큰 과금 | 월 `$199–$999+` |
@@ -159,7 +159,10 @@ npx @solve-for-x-labs/proofrun monitor https://client.example.com \
 # 4. 감지된 결함을 Linear / GitHub Issue 티켓으로 즉시 생성 (AI 수정 프롬프트 자동 첨부)
 npx @solve-for-x-labs/proofrun issue .proofrun/audit/audit.json --target linear --tool cursor --dry-run
 
-# 5. 여러 고객사 URL 원클릭 일괄 QA 감사 또는 기존 감사 집계 & 오프라인 영수증 검증
+# 5. 원커맨드 출시 전 최종 검증 게이트 (5대 영역 SHIP_READY / DO_NOT_SHIP 판정 + 영수증)
+npx @solve-for-x-labs/proofrun ship https://your-app.example.com --probe-security --sarif
+
+# 6. 여러 고객사 URL 원클릭 일괄 QA 감사 또는 기존 감사 집계 & 오프라인 영수증 검증
 npx @solve-for-x-labs/proofrun batch "Acme | https://acme.example.com" "Nova | https://nova.example.com" --brand "Your Agency" --receipt --sarif
 npx @solve-for-x-labs/proofrun verify-receipt .proofrun/audit/signoff.json
 npx @solve-for-x-labs/proofrun portfolio ./clients/* --brand "Your Agency" --out ./portfolio-out
@@ -185,7 +188,7 @@ npx @solve-for-x-labs/proofrun setup-ai --tool all
   }
 }
 ```
-21개 MCP 도구(`proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_batch`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_card`, `proofrun_sarif`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
+23개 MCP 도구(`proofrun_ship`, `proofrun_doctor`, `proofrun_check`, `proofrun_baseline`, `proofrun_compare`, `proofrun_audit`, `proofrun_batch`, `proofrun_monitor`, `proofrun_flow`, `proofrun_links`, `proofrun_launch_readiness`, `proofrun_card`, `proofrun_badge`, `proofrun_sarif`, `proofrun_issue`, `proofrun_fix_prompt`, `proofrun_portfolio`, `proofrun_verify_receipt`, `proofrun_record`, `proofrun_status`, `proofrun_gate`, `proofrun_pixel_check`, `proofrun_pixel_diff`)를 제공하며(`proofrun.config.json` 기본값 자동 적용) 공식 MCP Registry용 루트 [`server.json`](server.json)을 포함합니다.
 
 #### 5. TypeScript / ESM SDK
 ```ts
@@ -241,6 +244,7 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 | `proofrun init [--ci]` | 프레임워크 포트 자동 감지, `proofrun.config.json` 생성 및 `.github/workflows/proofrun.yml` 원클릭 스캐폴딩 |
 | `proofrun setup-ai` | Cursor·Claude Code·Windsurf·VS Code에 ProofRun MCP 및 UI 자동 검증 규칙 안전 병합 |
 | `proofrun ui` | 로컬 스튜디오 실행 (`http://127.0.0.1:4318`: 비교·진단·SLA 모니터·포트폴리오·Vibe Flow 5탭, 네트워크 스로틀링, 키보드/보안 토글, PDF 인증서, 영수증 검증, 이슈 초안 복사, SARIF/Badge/CSV/JSON 내보내기) |
+| `proofrun ship [url]` | **원커맨드 출시 전 최종 검증 게이트**: 사이트 감사 + 깨진 링크 + `robots.txt`/`llms.txt` + 소셜 OG 카드를 5대 영역 `SHIP_READY`/`DO_NOT_SHIP` 단일 리포트(`ship.html`, SHA-256 영수증+PDF, `ship-card.svg`, `ship.sarif`, 통합 `fix-prompt.txt`)로 통합 판정 |
 | `proofrun audit [url] [--watch]` | 다중 경로 사이트 QA 진단 (`--sitemap`, `--explore`, `--check-keyboard`, `--probe-security`, `--throttle`, `--themes`, `--viewports`, `--storage-state`, `--retries`, `--min-score`, `--baseline-audit`, `--baseline-tag`, `--max-score-drop`, `--brand`, `--client`, `--receipt`, `--sarif`, `--webhook`) |
 | `proofrun batch <urls...> [--file]` | 최대 20개 URL(`"Client \| https://..."`)을 한 번에 일괄 감사해 에이전시 포트폴리오(`portfolio.html`, `qa-card.svg`, SHA-256 영수증+PDF 인증서, SARIF, 통합 `fix-prompt.txt`) 생성 |
 | `proofrun flow <flow.json>` | 녹화된 PBP v1 Vibe Flow 데스크톱·모바일 리플레이 (`--baseline-flow` 픽셀 회귀 디프, `--throttle`, Playwright `.spec.ts` 내보내기) |
