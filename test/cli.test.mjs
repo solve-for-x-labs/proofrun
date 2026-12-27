@@ -828,6 +828,44 @@ test("CLI verify-receipt resolves default --repo signoff receipt when file argum
   }
 });
 
+test("CLI portfolio auto-discovers .proofrun manifests when no paths are passed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-portfolio-auto-"));
+  try {
+    await mkdir(join(dir, ".proofrun", "audit"), { recursive: true });
+    await mkdir(join(dir, ".proofrun", "links"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://site-a.local",
+      verdict: "PASS",
+      healthScore: 95,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+    await writeFile(join(dir, ".proofrun", "links", "links.json"), JSON.stringify({
+      kind: "proofrun-link-audit",
+      entryUrl: "https://site-b.local/",
+      verdict: "FAIL",
+      healthScore: 70,
+      grade: "C",
+      brokenCount: 1,
+      brokenLinks: [{ url: "https://site-b.local/404", status: 404, kind: "link", isExternal: false }]
+    }), "utf8");
+
+    await assert.rejects(
+      () => run(process.execPath, ["bin/proofrun.mjs", "portfolio", "--repo", dir, "--brand", "Soluni", "--json"]),
+      (err) => {
+        assert.equal(err.code, 3);
+        const parsed = JSON.parse(err.stdout);
+        assert.equal(parsed.brand, "Soluni");
+        assert.equal(parsed.projectCount, 2);
+        return true;
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI launch-readiness checks robots.txt and llms.txt with exit 3 on Disallow: / and config url fallback", async () => {
   const { createServer } = await import("node:http");
   let disallowAll = true;

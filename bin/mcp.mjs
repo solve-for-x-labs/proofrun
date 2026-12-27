@@ -14,7 +14,7 @@ import { formatDoctorReport, runDoctor } from "./doctor.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { runMonitorCheck } from "./monitor.mjs";
 import { createIssueFromManifest } from "./issue.mjs";
-import { generatePortfolioFromPaths } from "./portfolio.mjs";
+import { discoverPortfolioManifestPaths, generatePortfolioFromPaths } from "./portfolio.mjs";
 import { verifySignOffReceipt } from "./receipt.mjs";
 import { exportFlowToPlaywright, runFlowReplay } from "./flow.mjs";
 import { runLinkAudit } from "./links.mjs";
@@ -912,9 +912,10 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_portfolio") {
     const repo = resolve(args.repo ?? defaultRepo);
-    const inputPaths = Array.isArray(args.paths) ? args.paths.map((p) => resolve(repo, String(p))) : [];
+    const explicitPaths = Array.isArray(args.paths) ? args.paths.map((p) => resolve(repo, String(p))) : [];
+    const inputPaths = explicitPaths.length > 0 ? explicitPaths : await discoverPortfolioManifestPaths(repo);
     if (inputPaths.length === 0) {
-      throw new Error("proofrun_portfolio requires a non-empty `paths` array");
+      throw new Error("proofrun_portfolio requires a non-empty `paths` array or existing .proofrun/* manifests");
     }
     const outDir = args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "portfolio");
     const res = await generatePortfolioFromPaths(inputPaths, {

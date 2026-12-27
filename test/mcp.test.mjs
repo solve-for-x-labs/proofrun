@@ -907,3 +907,32 @@ test("callMcpTool proofrun_verify_receipt resolves default signoff.json when rec
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_portfolio auto-discovers .proofrun manifests when paths is omitted", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await mkdir(join(repo, ".proofrun", "audit"), { recursive: true });
+    await mkdir(join(repo, ".proofrun", "compare"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://site-a.local",
+      verdict: "PASS",
+      healthScore: 98,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+    await writeFile(join(repo, ".proofrun", "compare", "compare.json"), JSON.stringify({
+      kind: "proofrun-visual-compare",
+      afterUrl: "https://site-b.local/",
+      verdict: "PASS",
+      surfaces: [{ id: "desktop", ok: true, diffPercent: 0, issues: [] }]
+    }), "utf8");
+
+    const res = await callMcpTool("proofrun_portfolio", { brand: "Soluni" }, { repo });
+    assert.equal(res.verdict, "PASS");
+    assert.equal(res.projectCount, 2);
+    assert.match(res.jsonPath, /portfolio\.json$/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
