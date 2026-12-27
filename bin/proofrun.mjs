@@ -68,6 +68,24 @@ function html(graph) {
 
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
 
+const DEFAULT_AUDIT_FIRST_CANDIDATES = [
+  [".proofrun", "audit", "audit.json"],
+  [".proofrun", "compare", "compare.json"],
+  [".proofrun", "portfolio", "portfolio.json"],
+  [".proofrun", "monitor", "monitor.json"],
+  [".proofrun", "links", "links.json"],
+  [".proofrun", "evidence.json"]
+];
+
+const DEFAULT_COMPARE_FIRST_CANDIDATES = [
+  [".proofrun", "compare", "compare.json"],
+  [".proofrun", "audit", "audit.json"],
+  [".proofrun", "portfolio", "portfolio.json"],
+  [".proofrun", "monitor", "monitor.json"],
+  [".proofrun", "links", "links.json"],
+  [".proofrun", "evidence.json"]
+];
+
 async function resolveDefaultManifestPath(repo, candidates) {
   for (const parts of candidates) {
     const candidate = join(repo, ...parts);
@@ -446,12 +464,7 @@ async function main(argv) {
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const target = option("--target", "github");
     const teamId = argv.includes("--team-id") ? option("--team-id", null) : null;
@@ -783,14 +796,7 @@ async function main(argv) {
     const prNum = argv.includes("--pr") ? option("--pr", null) : null;
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"],
-        [".proofrun", "links", "links.json"],
-        [".proofrun", "evidence.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_COMPARE_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const isPortfolio = manifest?.kind === "proofrun-portfolio-rollup";
     const isMonitor = manifest?.kind === "proofrun-monitor-ledger";
@@ -850,14 +856,7 @@ async function main(argv) {
     const targetTool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"],
-        [".proofrun", "links", "links.json"],
-        [".proofrun", "evidence.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_COMPARE_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const compiled = buildFixPrompt(manifest, { lang, targetTool });
     if (argv.includes("--json")) {
@@ -887,12 +886,7 @@ async function main(argv) {
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const label = argv.includes("--label") ? option("--label", null) : (cfg.brand ?? null);
     const style = option("--style", "flat");
@@ -924,12 +918,7 @@ async function main(argv) {
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const theme = option("--theme", "light");
@@ -961,12 +950,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const input = positional
       ? resolve(positional)
-      : await resolveDefaultManifestPath(repo, [
-        [".proofrun", "audit", "audit.json"],
-        [".proofrun", "compare", "compare.json"],
-        [".proofrun", "portfolio", "portfolio.json"],
-        [".proofrun", "monitor", "monitor.json"]
-      ]);
+      : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const baseUri = argv.includes("--base-uri") ? option("--base-uri", null) : null;
     if (argv.includes("--json") && !argv.includes("--out")) {
       const manifest = JSON.parse(await readFile(input, "utf8"));
