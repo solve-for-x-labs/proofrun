@@ -112,6 +112,18 @@ test("setupAiIntegrations rules document --viewports, proofrun_portfolio, and pr
     assert.match(claudeMd, /proofrun auth/);
     assert.match(claudeMd, /--check-keyboard/);
     assert.match(claudeMd, /--baseline-tag/);
+    assert.match(mdc, /proofrun_links/);
+    assert.match(mdc, /proofrun_launch_readiness/);
+    assert.match(mdc, /proofrun_flow/);
+    assert.match(mdc, /missing-security-headers/);
+    assert.match(mdc, /insecure-cookie/);
+    assert.match(mdc, /lcp-slow/);
+    assert.match(claudeMd, /proofrun_links/);
+    assert.match(claudeMd, /proofrun_launch_readiness/);
+    assert.match(claudeMd, /proofrun_flow/);
+    assert.match(claudeMd, /missing-security-headers/);
+    assert.match(claudeMd, /insecure-cookie/);
+    assert.match(claudeMd, /lcp-slow/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
