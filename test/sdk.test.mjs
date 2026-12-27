@@ -173,6 +173,11 @@ test("SDK exposes inspectPng, diffPng, compileFixPrompt, and auditSite with stri
   ]) {
     assert.ok(dts.includes(sym), `types/index.d.ts missing declaration: ${sym}`);
   }
+  const sdkMod = await import("../bin/sdk.mjs");
+  for (const exportName of Object.keys(sdkMod)) {
+    const declared = new RegExp(`export\\s+(?:const|function|async function|type|interface)\\s+${exportName}\\b`).test(dts);
+    assert.ok(declared, `types/index.d.ts missing export declaration for SDK symbol: ${exportName}`);
+  }
   const playbook = await readFile(resolve("docs/AGENCY-QA-PLAYBOOK.md"), "utf8");
   for (const docToken of ["proofrun auth", "proofrun issue", "--retries"]) {
     assert.ok(playbook.includes(docToken), `docs/AGENCY-QA-PLAYBOOK.md missing ${docToken}`);
