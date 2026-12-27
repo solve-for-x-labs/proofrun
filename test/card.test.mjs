@@ -408,3 +408,35 @@ test("extractCardMetrics and renderShareableQaCardSvg support proofrun-link-audi
   assert.match(svg, /62/);
   assert.match(svg, /Soluni/);
 });
+
+test("extractCardMetrics and renderShareableQaCardSvg support proofrun-ship-check (ship.json) manifests", () => {
+  const failingShip = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://launch.example.com/",
+    verdict: "FAIL",
+    healthScore: 68,
+    grade: "D",
+    totalIssues: 2,
+    capturedAt: "2026-12-27T10:00:00.000Z",
+    fingerprint: { gitHead: "cafe1234abcd" },
+    pillars: [
+      { id: "site-audit", labelEn: "Site Audit", ok: false, summaryEn: "Mobile overflow +20px" },
+      { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt Disallow: /" },
+      { id: "links", labelEn: "Broken Links", ok: true, summaryEn: "0 broken" }
+    ]
+  };
+  const metrics = extractCardMetrics(failingShip, { lang: "en" });
+  assert.equal(metrics.kind, "proofrun-ship-check");
+  assert.equal(metrics.verdict, "FAIL");
+  assert.equal(metrics.healthScore, 68);
+  assert.equal(metrics.grade, "D");
+  assert.equal(metrics.counts.blocker, 1);
+  assert.equal(metrics.counts.major, 1);
+  assert.equal(metrics.gitSha, "cafe1234");
+  assert.ok(metrics.topIssues.some((i) => /Launch Readiness|robots\.txt/.test(i.text)));
+
+  const svg = renderShareableQaCardSvg(failingShip, { lang: "en", brand: "Soluni" });
+  assert.match(svg, /launch\.example\.com/);
+  assert.match(svg, /68/);
+  assert.match(svg, /Soluni/);
+});

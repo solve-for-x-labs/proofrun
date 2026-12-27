@@ -158,3 +158,25 @@ test("buildIssuePayload renders [MAJOR] for keyboard-trap and noindex-block defe
   assert.match(payload.body, /\*\*\[MAJOR\]\*\* `keyboard-trap`/);
   assert.match(payload.body, /\*\*\[MAJOR\]\*\* `noindex-block`/);
 });
+
+test("buildIssuePayload compiles actionable GitHub/Linear issue for proofrun-ship-check manifests", () => {
+  const payload = buildIssuePayload({
+    kind: "proofrun-ship-check",
+    targetUrl: "https://launch.example.com/",
+    branding: { brand: "Soluni", client: "Acme" },
+    verdict: "FAIL",
+    healthScore: 68,
+    grade: "D",
+    totalIssues: 2,
+    pillars: [
+      { id: "launch-readiness", labelEn: "Launch Readiness", ok: false, summaryEn: "robots.txt blocks crawlers" }
+    ],
+    fixPrompt: {
+      en: "Allow crawlers in robots.txt before launch."
+    }
+  }, { target: "github", lang: "en", tool: "cursor" });
+  assert.equal(payload.verdict, "FAIL");
+  assert.equal(payload.healthScore, 68);
+  assert.match(payload.title, /Soluni · Acme.*68\/100 D/);
+  assert.match(payload.body, /Allow crawlers in robots\.txt/);
+});
