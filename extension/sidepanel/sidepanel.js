@@ -73,6 +73,14 @@ const COPY = {
     pwCopied: "Copied Playwright .spec.ts to clipboard",
     replayPass: (n) => `Replay PASSED (${n}/${n} steps)`,
     replayFail: (p, total) => `Replay FAILED (${p}/${total} steps passed)`,
+    socialPreviewTitle: "Social Share Preview · X / Slack / Kakao",
+    socialReady: "Ready",
+    socialNeedsFix: "Needs OG Fix",
+    socialMissingImg: "Missing og:image — shared links will show no thumbnail",
+    socialLocalhostImg: "og:image uses localhost — external bots cannot fetch it",
+    socialRelativeImg: "og:image is a relative path — use an absolute https:// URL",
+    socialBrokenImg: "Could not load og:image preview",
+    socialNoDesc: "Missing meta description",
     tabLabels: { all: "All", security: "Security", visual: "Visual", wcag: "WCAG", seo: "SEO" }
   },
   ko: {
@@ -137,6 +145,14 @@ const COPY = {
     pwCopied: "Playwright .spec.ts 코드 복사됨",
     replayPass: (n) => `리플레이 통과 (${n}/${n} 단계)`,
     replayFail: (p, total) => `리플레이 실패 (${p}/${total} 단계 통과)`,
+    socialPreviewTitle: "소셜 공유 미리보기 · X / Slack / 카카오톡",
+    socialReady: "공유 준비됨",
+    socialNeedsFix: "OG 보완 필요",
+    socialMissingImg: "og:image 누락 — X/Slack/카카오톡 공유 시 썸네일이 비어 보입니다",
+    socialLocalhostImg: "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다",
+    socialRelativeImg: "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요",
+    socialBrokenImg: "og:image 미리보기를 불러올 수 없습니다",
+    socialNoDesc: "메타 설명(description) 누락",
     tabLabels: { all: "전체", security: "보안", visual: "시각", wcag: "WCAG", seo: "SEO" }
   }
 };
@@ -477,6 +493,79 @@ function renderFindingsList() {
   }
 }
 
+function renderSocialPreview(social) {
+  const card = document.getElementById("socialPreviewCard");
+  const body = document.getElementById("socialPreviewBody");
+  const badge = document.getElementById("socialStatusBadge");
+  if (!card || !body || !badge) return;
+  if (!social || typeof social !== "object") {
+    card.hidden = true;
+    body.textContent = "";
+    return;
+  }
+  card.hidden = false;
+  card.open = !social.ready;
+  badge.textContent = social.ready ? t("socialReady") : t("socialNeedsFix");
+  badge.className = `vital-chip ${social.ready ? "good" : "warn"}`;
+
+  body.textContent = "";
+  const mock = document.createElement("div");
+  mock.className = "social-mock";
+
+  const makeWarn = (msg) => {
+    const w = document.createElement("div");
+    w.className = "social-thumb-warn";
+    w.textContent = msg;
+    return w;
+  };
+
+  if (social.imageStatus === "ready" && typeof social.resolvedImage === "string" && /^https?:\/\//i.test(social.resolvedImage)) {
+    const img = document.createElement("img");
+    img.className = "social-thumb";
+    img.alt = social.title || "Social share preview image";
+    img.referrerPolicy = "no-referrer";
+    img.loading = "lazy";
+    img.src = social.resolvedImage;
+    img.addEventListener("error", () => {
+      img.replaceWith(makeWarn(`${t("socialBrokenImg")}: ${social.resolvedImage}`));
+    }, { once: true });
+    mock.appendChild(img);
+  } else {
+    const msg = social.imageStatus === "localhost"
+      ? t("socialLocalhostImg")
+      : (social.imageStatus === "relative" ? t("socialRelativeImg") : t("socialMissingImg"));
+    mock.appendChild(makeWarn(social.image ? `${msg} (${social.image})` : msg));
+  }
+
+  const meta = document.createElement("div");
+  meta.className = "social-meta";
+  const hostEl = document.createElement("div");
+  hostEl.className = "social-host";
+  hostEl.textContent = social.siteName ? `${social.siteName} · ${social.host || ""}` : (social.host || "");
+  const titleEl = document.createElement("div");
+  titleEl.className = "social-title";
+  titleEl.textContent = social.title || "(no title)";
+  const descEl = document.createElement("div");
+  descEl.className = "social-desc";
+  descEl.textContent = social.description || t("socialNoDesc");
+  meta.append(hostEl, titleEl, descEl);
+  mock.appendChild(meta);
+
+  const chips = document.createElement("div");
+  chips.className = "social-chips";
+  const addChip = (label, cls) => {
+    const c = document.createElement("span");
+    c.className = `vital-chip ${cls}`;
+    c.textContent = label;
+    chips.appendChild(c);
+  };
+  addChip(`og:image ${social.imageStatus || "missing"}`, social.imageStatus === "ready" ? "good" : "poor");
+  addChip(`twitter:card ${social.twitterCard || "none"}`, social.twitterCard ? "good" : "warn");
+  addChip(social.canonical ? "canonical OK" : "canonical missing", social.canonical ? "good" : "warn");
+
+  body.append(mock, chips);
+}
+
 function renderReport(report) {
   state.report = report;
   const emptyState = document.getElementById("emptyState");
@@ -595,6 +684,7 @@ function renderReport(report) {
   const togglePinsBtn = document.getElementById("togglePinsBtn");
   togglePinsBtn.hidden = !(Number(report.pinCount || 0) > 0);
 
+  renderSocialPreview(report.socialPreview || null);
   renderFindingsList();
   document.getElementById("promptPreview").textContent = buildFixPromptText(report);
 }

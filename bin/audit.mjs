@@ -862,6 +862,40 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
       border: 1px solid var(--line); font: 12px/1.55 ui-monospace, monospace;
       white-space: pre-wrap; max-height: 220px; overflow: auto;
     }
+    .social-details summary {
+      cursor: pointer; font-weight: 700; font-size: 13px; color: var(--ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      min-block-size: 30px; list-style: none;
+    }
+    .social-details summary::-webkit-details-marker { display: none; }
+    .social-card-mock {
+      margin-top: 10px; max-width: 520px; border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden; background: var(--stage);
+    }
+    .social-thumb {
+      display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover;
+      background: var(--track); border-bottom: 1px solid var(--line);
+    }
+    .social-thumb-warn {
+      padding: 18px 16px; border-bottom: 1px dashed var(--line-strong);
+      background: var(--fail-bg); color: var(--fail); font-size: 12.5px; font-weight: 600;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .social-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+    .social-host { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .02em; }
+    .social-title { font-size: 14.5px; font-weight: 700; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
+    .social-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+    .social-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .social-chip {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; background: var(--track); color: var(--ink-2);
+    }
+    .social-chip.ok { background: #ecfdf5; color: #047857; }
+    .social-chip.warn { background: #fffbeb; color: #92400e; }
+    .social-chip.fail { background: #fef2f2; color: #b91c1c; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .social-chip.ok { background: #064e3b; color: #a7f3d0; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .social-chip.warn { background: #451a03; color: #fde68a; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .social-chip.fail { background: #450a0a; color: #fecaca; }
     @media print {
       @page { size: A4; margin: 14mm; }
       body { background: #fff !important; color: #111 !important; }
@@ -891,14 +925,15 @@ export function renderAuditScorecardHtml(payload, { defaultLang = "ko" } = {}) {
     <div class="segmented" role="tablist" id="surfaceTabs"></div>
   </div>
   <div class="stage" id="stageMount"></div>
+  <section class="panel" id="socialPanel" hidden></section>
   <section class="panel" id="issuesPanel" hidden></section>
 </main>
 <div id="auditStatus" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
 <script>
 const DATA = ${clientData};
 const COPY = {
-  ko: { copyFix: "마스터 AI 수정 프롬프트 복사", copyPin: "이 결함 프롬프트 복사", preview: "프롬프트 미리보기", copied: "복사됨", failed: "복사 실패", ok: "문제 없음" },
-  en: { copyFix: "Copy Master AI Fix Prompt", copyPin: "Copy pin fix", preview: "Preview prompt", copied: "Copied", failed: "Copy failed", ok: "All clear" }
+  ko: { copyFix: "마스터 AI 수정 프롬프트 복사", copyPin: "이 결함 프롬프트 복사", preview: "프롬프트 미리보기", copied: "복사됨", failed: "복사 실패", ok: "문제 없음", socialHeading: "소셜 공유 링크 미리보기 · X / Slack / LinkedIn / 카카오톡", socialReady: "공유 카드 준비됨", socialFix: "공유 메타 보완 필요", socialImgMissing: "og:image 미설정 — X/Slack/카카오톡 공유 시 썸네일이 비어 보입니다", socialImgLocalhost: "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다", socialImgRelative: "og:image가 상대 경로입니다 — 절대 https:// URL이 필요합니다", socialImgBroken: "og:image URL을 불러올 수 없습니다", socialNoDesc: "메타 설명(description)이 비어 있습니다" },
+  en: { copyFix: "Copy Master AI Fix Prompt", copyPin: "Copy pin fix", preview: "Preview prompt", copied: "Copied", failed: "Copy failed", ok: "All clear", socialHeading: "Social Share Preview · X / Slack / LinkedIn / KakaoTalk", socialReady: "Share Card Ready", socialFix: "Needs OG Polish", socialImgMissing: "Missing og:image — links shared on X, Slack, or KakaoTalk will have no thumbnail", socialImgLocalhost: "og:image points to localhost — social bots cannot fetch it", socialImgRelative: "og:image uses a relative path — use an absolute https:// URL", socialImgBroken: "Could not load og:image preview", socialNoDesc: "Missing meta description" }
 };
 let lang = DATA.initialLang || "ko";
 let routeIdx = 0;
@@ -995,6 +1030,88 @@ function render() {
       wrap.appendChild(pin);
     }
     stage.appendChild(wrap);
+  }
+
+  const socialPanel = document.getElementById("socialPanel");
+  const sp = surf?.socialPreview || null;
+  const lr = surf?.launchReadiness || null;
+  if (socialPanel && sp) {
+    const t = COPY[lang];
+    socialPanel.hidden = false;
+    socialPanel.innerHTML = "";
+    const details = document.createElement("details");
+    details.className = "social-details";
+    details.open = !sp.ready;
+    const summary = document.createElement("summary");
+    const sumTitle = document.createElement("span");
+    sumTitle.textContent = t.socialHeading;
+    const sumChip = document.createElement("span");
+    sumChip.className = "social-chip " + (sp.ready ? "ok" : "warn");
+    sumChip.textContent = sp.ready ? t.socialReady : t.socialFix;
+    summary.append(sumTitle, sumChip);
+    details.appendChild(summary);
+
+    const card = document.createElement("div");
+    card.className = "social-card-mock";
+    const makeWarn = (msg) => {
+      const w = document.createElement("div");
+      w.className = "social-thumb-warn";
+      w.textContent = msg;
+      return w;
+    };
+    const lowerImg = typeof sp.resolvedImage === "string" ? sp.resolvedImage.toLowerCase() : "";
+    if (sp.imageStatus === "ready" && (lowerImg.startsWith("https://") || lowerImg.startsWith("http://"))) {
+      const thumb = document.createElement("img");
+      thumb.className = "social-thumb";
+      thumb.alt = sp.title || "Social share preview image";
+      thumb.referrerPolicy = "no-referrer";
+      thumb.loading = "lazy";
+      thumb.src = sp.resolvedImage;
+      thumb.addEventListener("error", () => {
+        thumb.replaceWith(makeWarn(t.socialImgBroken + ": " + sp.resolvedImage));
+      }, { once: true });
+      card.appendChild(thumb);
+    } else {
+      const msg = sp.imageStatus === "localhost"
+        ? t.socialImgLocalhost
+        : (sp.imageStatus === "relative" ? t.socialImgRelative : t.socialImgMissing);
+      card.appendChild(makeWarn(sp.image ? msg + " (" + sp.image + ")" : msg));
+    }
+
+    const body = document.createElement("div");
+    body.className = "social-body";
+    const hostEl = document.createElement("div");
+    hostEl.className = "social-host";
+    hostEl.textContent = sp.siteName ? (sp.siteName + " · " + (sp.host || DATA.afterOrigin || "")) : (sp.host || DATA.afterOrigin || "");
+    const titleEl = document.createElement("div");
+    titleEl.className = "social-title";
+    titleEl.textContent = sp.title || "(no title)";
+    const descEl = document.createElement("div");
+    descEl.className = "social-desc";
+    descEl.textContent = sp.description || t.socialNoDesc;
+    body.append(hostEl, titleEl, descEl);
+    card.appendChild(body);
+
+    const chips = document.createElement("div");
+    chips.className = "social-chips";
+    const addChip = (label, cls) => {
+      const c = document.createElement("span");
+      c.className = "social-chip " + cls;
+      c.textContent = label;
+      chips.appendChild(c);
+    };
+    addChip("og:image " + sp.imageStatus, sp.imageStatus === "ready" ? "ok" : "fail");
+    addChip("twitter:card " + (sp.twitterCard || "none"), sp.twitterCard ? "ok" : "warn");
+    addChip(sp.canonical ? "canonical OK" : "canonical missing", sp.canonical ? "ok" : "warn");
+    if (lr && lr.inspected) {
+      addChip(lr.blocksAllCrawlers ? "robots.txt BLOCKED" : (lr.hasRobotsTxt ? "robots.txt OK" : "robots.txt none"), lr.blocksAllCrawlers ? "fail" : (lr.hasRobotsTxt ? "ok" : "warn"));
+      addChip(lr.hasLlmsTxt ? "llms.txt OK" : "llms.txt none", lr.hasLlmsTxt ? "ok" : "");
+    }
+    details.append(card, chips);
+    socialPanel.appendChild(details);
+  } else if (socialPanel) {
+    socialPanel.hidden = true;
+    socialPanel.innerHTML = "";
   }
 
   const panel = document.getElementById("issuesPanel");
@@ -1560,6 +1677,8 @@ async function runSiteAuditAttempt({
         ok: s.ok,
         issues: s.issues,
         annotations: s.annotations ?? [],
+        socialPreview: s.domAudit?.socialPreview ?? null,
+        launchReadiness: s.domAudit?.launchReadiness ?? null,
         afterSrc: s._inline.afterSrc,
         diffSrc: s._inline.diffSrc,
         annotatedSrc: s._inline.annotatedSrc ?? null

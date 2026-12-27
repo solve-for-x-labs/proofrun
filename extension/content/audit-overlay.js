@@ -813,6 +813,54 @@
       });
     }
     const metaDesc = (document.querySelector('meta[name="description" i]')?.getAttribute("content") || "").trim();
+    const ogTitle = (document.querySelector('meta[property="og:title" i]')?.getAttribute("content") || "").replace(/\s+/g, " ").trim();
+    const ogDesc = (document.querySelector('meta[property="og:description" i]')?.getAttribute("content") || "").replace(/\s+/g, " ").trim();
+    const ogImgRaw = (document.querySelector('meta[property="og:image" i]')?.getAttribute("content") || "").trim();
+    const ogSite = (document.querySelector('meta[property="og:site_name" i]')?.getAttribute("content") || "").replace(/\s+/g, " ").trim();
+    const twTitle = (document.querySelector('meta[name="twitter:title" i]')?.getAttribute("content") || "").replace(/\s+/g, " ").trim();
+    const twDesc = (document.querySelector('meta[name="twitter:description" i]')?.getAttribute("content") || "").replace(/\s+/g, " ").trim();
+    const twImgRaw = (document.querySelector('meta[name="twitter:image" i]')?.getAttribute("content") || "").trim();
+    const twCard = (document.querySelector('meta[name="twitter:card" i]')?.getAttribute("content") || "").trim().toLowerCase() || null;
+    const canonicalRaw = (document.querySelector('link[rel="canonical" i]')?.getAttribute("href") || "").trim();
+    const unsafePreviewSchemeRe = /^(?:javascript|data|vbscript|file):/i;
+    const previewImgCandidate = (ogImgRaw || twImgRaw).slice(0, 300);
+    let previewImg = null;
+    let previewResolvedImg = null;
+    let previewImgStatus = "missing";
+    if (previewImgCandidate && !unsafePreviewSchemeRe.test(previewImgCandidate)) {
+      previewImg = previewImgCandidate;
+      if (/^https?:\/\//i.test(previewImgCandidate)) {
+        try {
+          const parsedImg = new URL(previewImgCandidate);
+          if (parsedImg.protocol === "http:" || parsedImg.protocol === "https:") {
+            if (/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|.*\.local)$/i.test(parsedImg.hostname)) {
+              previewImgStatus = "localhost";
+            } else {
+              previewImgStatus = "ready";
+              previewResolvedImg = parsedImg.href;
+            }
+          }
+        } catch {
+          previewImgStatus = "relative";
+        }
+      } else {
+        previewImgStatus = "relative";
+      }
+    }
+    const previewTitle = (ogTitle || twTitle || docTitle).slice(0, 160);
+    const previewDescription = (ogDesc || twDesc || metaDesc).slice(0, 240);
+    const socialPreview = {
+      title: previewTitle,
+      description: previewDescription,
+      image: previewImg,
+      resolvedImage: previewResolvedImg,
+      twitterCard: twCard ? twCard.slice(0, 40) : null,
+      siteName: ogSite ? ogSite.slice(0, 80) : null,
+      canonical: canonicalRaw && !unsafePreviewSchemeRe.test(canonicalRaw) ? canonicalRaw.slice(0, 300) : null,
+      host: window.location.host || "",
+      imageStatus: previewImgStatus,
+      ready: Boolean(previewTitle && previewDescription && previewImgStatus === "ready")
+    };
     if (!metaDesc) {
       addIssue({
         kind: "launch-meta",
@@ -1050,6 +1098,7 @@
       verdict,
       overflowPx,
       webVitals,
+      socialPreview,
       supabaseDetected: Boolean(supabaseProjectUrl),
       supabaseProjectUrl: supabaseProjectUrl || null,
       hasSupabaseAnonKey: Boolean(detectedAnonKey),

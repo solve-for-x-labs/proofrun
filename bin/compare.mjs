@@ -284,6 +284,85 @@ export function classifyLaunchMeta({
   return issues;
 }
 
+const UNSAFE_PREVIEW_SCHEME_RE = /^(?:javascript|data|vbscript|file):/i;
+
+function cleanPreviewText(value, maxLen) {
+  const s = String(value ?? "").replace(/\s+/g, " ").trim();
+  return s ? s.slice(0, maxLen) : "";
+}
+
+export function buildSocialPreview({
+  pageUrl = "",
+  docTitle = null,
+  ogTitle = null,
+  twitterTitle = null,
+  description = null,
+  ogDescription = null,
+  twitterDescription = null,
+  ogImage = null,
+  twitterImage = null,
+  twitterCard = null,
+  ogSiteName = null,
+  canonicalHref = null
+} = {}) {
+  let host = "";
+  try {
+    if (pageUrl) host = new URL(pageUrl).host;
+  } catch {}
+
+  const title = cleanPreviewText(ogTitle, 160)
+    || cleanPreviewText(twitterTitle, 160)
+    || cleanPreviewText(docTitle, 160);
+  const resolvedDesc = cleanPreviewText(ogDescription, 240)
+    || cleanPreviewText(twitterDescription, 240)
+    || cleanPreviewText(description, 240);
+  const rawImageCandidate = cleanPreviewText(ogImage, 300) || cleanPreviewText(twitterImage, 300);
+
+  let image = null;
+  let resolvedImage = null;
+  let imageStatus = "missing";
+
+  if (rawImageCandidate && !UNSAFE_PREVIEW_SCHEME_RE.test(rawImageCandidate)) {
+    image = rawImageCandidate;
+    if (/^https?:\/\//i.test(rawImageCandidate)) {
+      try {
+        const parsed = new URL(rawImageCandidate);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          if (isLocalhostUrl(parsed.href)) {
+            imageStatus = "localhost";
+            resolvedImage = null;
+          } else {
+            imageStatus = "ready";
+            resolvedImage = parsed.href;
+          }
+        }
+      } catch {
+        imageStatus = "relative";
+      }
+    } else {
+      imageStatus = "relative";
+    }
+  }
+
+  const cardVal = cleanPreviewText(twitterCard, 40).toLowerCase() || null;
+  const siteName = cleanPreviewText(ogSiteName, 80) || null;
+  const rawCanonical = cleanPreviewText(canonicalHref, 300);
+  const canonical = rawCanonical && !UNSAFE_PREVIEW_SCHEME_RE.test(rawCanonical) ? rawCanonical : null;
+
+  return {
+    title,
+    description: resolvedDesc,
+    image,
+    resolvedImage,
+    twitterCard: cardVal,
+    siteName,
+    canonical,
+    host,
+    imageStatus,
+    ready: Boolean(title && resolvedDesc && imageStatus === "ready")
+  };
+}
+
 export function classifySeoStructure({
   pageUrl = "",
   robotsContent = null,
@@ -1131,6 +1210,7 @@ export async function capturePageSurface(browser, {
     webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
     securityHeaders: { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
     launchReadiness: { inspected: false, hasRobotsTxt: false, blocksAllCrawlers: false, hasSitemapDirective: false, hasLlmsTxt: false },
+    socialPreview: null,
     clippedElements: [],
     occludedCtas: [],
     lowContrastElements: [],
@@ -1758,6 +1838,13 @@ export async function capturePageSurface(browser, {
         }
 
         const ogMetaEl = document.querySelector('meta[property="og:image"]');
+        const ogTitleEl = document.querySelector('meta[property="og:title"]');
+        const ogDescEl = document.querySelector('meta[property="og:description"]');
+        const ogSiteEl = document.querySelector('meta[property="og:site_name"]');
+        const twTitleEl = document.querySelector('meta[name="twitter:title"]');
+        const twDescEl = document.querySelector('meta[name="twitter:description"]');
+        const twImgEl = document.querySelector('meta[name="twitter:image"]');
+        const twCardEl = document.querySelector('meta[name="twitter:card"]');
         const descMetaEl = document.querySelector('meta[name="description"]');
         const favLinkEl = document.querySelector('link[rel~="icon"], link[rel="shortcut icon"], link[rel*="icon"]');
         const robotsMetaEl = document.querySelector('meta[name="robots"], meta[name="googlebot"]');
@@ -1784,6 +1871,14 @@ export async function capturePageSurface(browser, {
           return st.display !== "none" && st.visibility !== "hidden";
         });
         const pageMeta = {
+          docTitle: String(document.title || ""),
+          ogTitle: ogTitleEl ? ogTitleEl.getAttribute("content") : null,
+          ogDescription: ogDescEl ? ogDescEl.getAttribute("content") : null,
+          ogSiteName: ogSiteEl ? ogSiteEl.getAttribute("content") : null,
+          twitterTitle: twTitleEl ? twTitleEl.getAttribute("content") : null,
+          twitterDescription: twDescEl ? twDescEl.getAttribute("content") : null,
+          twitterImage: twImgEl ? twImgEl.getAttribute("content") : null,
+          twitterCard: twCardEl ? twCardEl.getAttribute("content") : null,
           hasOgImageMeta: Boolean(ogMetaEl),
           ogImage: ogMetaEl ? ogMetaEl.getAttribute("content") : null,
           hasDescriptionMeta: Boolean(descMetaEl),
@@ -2214,6 +2309,9 @@ export async function capturePageSurface(browser, {
             if (launchReadinessCache) launchReadinessCache.set(lrKey, launchReadiness);
           }
         } catch {}
+        const socialPreview = domStats.pageMeta
+          ? buildSocialPreview({ ...domStats.pageMeta, pageUrl: finalUrl })
+          : null;
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -2241,6 +2339,7 @@ export async function capturePageSurface(browser, {
           webVitals,
           securityHeaders,
           launchReadiness,
+          socialPreview,
           clippedElements,
           occludedCtas,
           lowContrastElements,
