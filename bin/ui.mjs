@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promi
 import { basename, join, resolve } from "node:path";
 import { renderAnnotatedDefectPng } from "./annotate.mjs";
 import { computeHealthScore, runSiteAudit } from "./audit.mjs";
+import { runBatchAudit } from "./batch.mjs";
 import { renderProofBadgeSvg } from "./badge.mjs";
 import { renderShareableQaCardSvg } from "./card.mjs";
 import { runUrlCheck, validateCheckUrl } from "./check.mjs";
@@ -1530,11 +1531,14 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       </select>
       <button type="submit" id="monitorBtn" class="btn-accent" data-i18n="runMonitorBtn">SLA 점검</button>
     </form>
-    <form id="portfolioForm" class="compare-form" hidden>
-      <input id="portfolioBrandInput" class="url-field" type="text" placeholder="Brand (e.g. Soluni)" aria-label="Brand name">
-      <span class="swap-sep" aria-hidden="true">|</span>
-      <input id="portfolioTitleInput" class="url-field" type="text" placeholder="Portfolio Title (optional)" aria-label="Portfolio title" style="max-width:220px">
-      <button type="submit" id="portfolioBtn" class="btn-accent" data-i18n="runPortfolioBtn">포트폴리오 생성</button>
+    <form id="portfolioForm" class="compare-form flow-form" hidden>
+      <div class="flow-form-row">
+        <input id="portfolioBrandInput" class="url-field" type="text" placeholder="Brand (e.g. Soluni)" aria-label="Brand name">
+        <span class="swap-sep" aria-hidden="true">|</span>
+        <input id="portfolioTitleInput" class="url-field" type="text" placeholder="Portfolio Title (optional)" aria-label="Portfolio title" style="max-width:220px">
+        <button type="submit" id="portfolioBtn" class="btn-accent" data-i18n="runPortfolioBtn">포트폴리오 생성</button>
+      </div>
+      <textarea id="portfolioUrlsInput" class="flow-json" rows="3" aria-label="Batch URLs (optional)" placeholder="선택: 여러 URL을 한 줄씩 붙여넣어 원클릭 일괄 QA (예: Acme | https://acme.example.com) · 비워두면 기존 진단 기록을 집계합니다"></textarea>
     </form>
     <div class="form-meta">
       <div class="form-left">
@@ -2909,8 +2913,43 @@ function renderPortfolioView() {
   mount.appendChild(card);
 }
 
-async function runPortfolioAction(brandRaw, titleRaw) {
+async function runPortfolioAction(brandRaw, titleRaw, batchUrlsRaw) {
   showError("");
+  const urlsText = String(batchUrlsRaw || "").trim();
+  const minScoreRaw = document.getElementById("minScoreSelect").value;
+  if (urlsText) {
+    setBusy(true, lang === "ko" ? "멀티 URL 일괄 QA 감사 중…" : "Running multi-URL batch QA…");
+    try {
+      const res = await fetch("/api/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+        body: JSON.stringify({
+          urls: urlsText,
+          brand: brandRaw || undefined,
+          title: titleRaw || undefined,
+          minScore: minScoreRaw ? Number(minScoreRaw) : undefined,
+          mobile: document.getElementById("mobileOpt")?.checked ?? true,
+          checkKeyboard: Boolean(document.getElementById("keyboardOpt")?.checked),
+          probeSecurity: Boolean(document.getElementById("probeSecurityOpt")?.checked),
+          receipt: true,
+          sarif: true,
+          lang
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showError(data.error || "Batch QA failed");
+        return;
+      }
+      activePortfolio = data;
+      renderPortfolioView();
+    } catch (err) {
+      showError(String(err));
+    } finally {
+      setBusy(false, "");
+    }
+    return;
+  }
   setBusy(true, COPY[lang].buildingPortfolio);
   try {
     const runs = await refreshHistory();
@@ -2919,7 +2958,6 @@ async function runPortfolioAction(brandRaw, titleRaw) {
       showError(COPY[lang].portfolioNeedAudit);
       return;
     }
-    const minScoreRaw = document.getElementById("minScoreSelect").value;
     const res = await fetch("/api/portfolio", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
@@ -3768,7 +3806,11 @@ document.getElementById("monitorForm").addEventListener("submit", (e) => {
 });
 document.getElementById("portfolioForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  runPortfolioAction(document.getElementById("portfolioBrandInput").value.trim(), document.getElementById("portfolioTitleInput").value.trim());
+  runPortfolioAction(
+    document.getElementById("portfolioBrandInput").value.trim(),
+    document.getElementById("portfolioTitleInput").value.trim(),
+    document.getElementById("portfolioUrlsInput")?.value || ""
+  );
 });
 document.getElementById("dockForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -4831,6 +4873,63 @@ export async function createUiServer({
           return sendJson(res, 200, result);
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/batch") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        if (!body.urls || (Array.isArray(body.urls) && body.urls.length === 0) || (typeof body.urls === "string" && !body.urls.trim())) {
+          return sendJson(res, 400, { error: "Provide non-empty `urls` (array or newline-separated URLs)" });
+        }
+        const outDir = body.outDir ? resolve(absRepo, String(body.outDir)) : join(absRepo, ".proofrun", "portfolio");
+        try {
+          const resBatch = await runBatchAudit(body.urls, {
+            outDir,
+            repo: absRepo,
+            brand: body.brand ?? projectCfg.brand ?? null,
+            title: body.title ?? null,
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko")),
+            minScore: body.minScore ?? projectCfg.minScore ?? null,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
+            receipt: body.receipt !== undefined ? Boolean(body.receipt) : true,
+            sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? null,
+            notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
+            ...(launcher ? { launcher } : {})
+          });
+          return sendJson(res, 200, {
+            brand: resBatch.report.brand,
+            title: resBatch.report.title,
+            verdict: resBatch.verdict,
+            ...(typeof resBatch.report.minScore === "number" ? { minScore: resBatch.report.minScore, gatePassed: resBatch.report.gatePassed } : {}),
+            averageScore: resBatch.averageScore,
+            overallGrade: resBatch.overallGrade,
+            projectCount: resBatch.siteCount,
+            passCount: resBatch.passCount,
+            failCount: resBatch.failCount,
+            passRate: resBatch.passRate,
+            verifiedReceiptsCount: resBatch.report.verifiedReceiptsCount,
+            invalidReceiptsCount: resBatch.report.invalidReceiptsCount,
+            projects: resBatch.report.projects,
+            sites: resBatch.sites,
+            fixPrompt: resBatch.fixPrompt,
+            batchPath: resBatch.batchPath,
+            jsonPath: resBatch.portfolioPath,
+            htmlPath: resBatch.htmlPath,
+            cardPath: resBatch.cardPath,
+            receiptPath: resBatch.receiptPath,
+            signoffHtmlPath: resBatch.signoffHtmlPath,
+            sarifPath: resBatch.sarifPath
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err?.message ?? String(err) });
         }
       }
 

@@ -1363,3 +1363,86 @@ export function inspectLaunchReadiness(options?: {
   timeoutMs?: number;
   strict?: boolean;
 }): Promise<LaunchReadinessResult>;
+
+export interface BatchTarget {
+  url: string;
+  client?: string | null;
+  routes?: string[];
+}
+
+export interface BatchSiteResult {
+  slug: string;
+  client: string;
+  url: string;
+  verdict: Verdict;
+  healthScore: number;
+  grade: string;
+  totalIssues: number;
+  auditPath: string;
+  scorecardPath: string | null;
+  receiptPath?: string;
+  signoffHtmlPath?: string;
+  error: string | null;
+}
+
+export interface BatchAuditResult {
+  verdict: Verdict;
+  averageScore: number;
+  overallGrade: string;
+  passRate: number;
+  siteCount: number;
+  passCount: number;
+  failCount: number;
+  report: Record<string, unknown>;
+  manifest: Record<string, unknown>;
+  sites: BatchSiteResult[];
+  batchPath: string;
+  portfolioPath: string;
+  htmlPath: string;
+  markdownPath: string;
+  cardPath: string;
+  badgePath: string;
+  receiptPath: string | null;
+  signoffHtmlPath: string | null;
+  sarifPath: string | null;
+  fixPromptPath: string;
+  fixPrompt: string;
+}
+
+export function parseBatchTargets(
+  input: string | Array<string | BatchTarget>,
+  options?: { maxSites?: number }
+): BatchTarget[];
+
+export function parseBatchTargetsFile(
+  filePath: string,
+  options?: { maxSites?: number }
+): Promise<BatchTarget[]>;
+
+export function runBatchAudit(
+  targetsInput: string | Array<string | BatchTarget>,
+  options?: {
+    outDir?: string | null;
+    repo?: string;
+    brand?: string | null;
+    title?: string | null;
+    lang?: "ko" | "en";
+    targetTool?: TargetTool;
+    minScore?: number | null;
+    mobile?: boolean;
+    viewports?: string | ViewportSurface[] | null;
+    checkKeyboard?: boolean;
+    probeSecurity?: boolean;
+    strictSecurityProbes?: boolean;
+    throttle?: NetworkThrottlePreset | null;
+    receipt?: boolean;
+    sarif?: boolean;
+    webhookUrl?: string | null;
+    notifyOn?: "fail" | "always" | "never";
+    timeoutMs?: number;
+    waitMs?: number;
+    launcher?: unknown;
+    browserPath?: string | null;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<BatchAuditResult>;

@@ -39,6 +39,7 @@ import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName, nor
 import { exportFlowToPlaywright, isSensitiveFieldHints, renderFlowReportHtml, runFlowReplay, validateProofRunFlow } from "./flow.mjs";
 import { extractHtmlReferences, isPrivateHostname, isSafeCrawlTarget, renderLinkAuditHtml, runLinkAudit } from "./links.mjs";
 import { inspectLaunchReadiness, parseRobotsTxt } from "./launch-readiness.mjs";
+import { parseBatchTargets, parseBatchTargetsFile, runBatchAudit } from "./batch.mjs";
 import { buildAuditScoreTrend } from "./ui.mjs";
 
 export const PBP_PROTOCOL_VERSION = "pbp/1.0";
@@ -392,5 +393,8 @@ export {
   renderLinkAuditHtml,
   runLinkAudit,
   parseRobotsTxt,
-  inspectLaunchReadiness
+  inspectLaunchReadiness,
+  parseBatchTargets,
+  parseBatchTargetsFile,
+  runBatchAudit
 };

@@ -48,6 +48,7 @@
     "./security-headers": "./bin/security-headers.mjs",
     "./links": "./bin/links.mjs",
     "./launch-readiness": "./bin/launch-readiness.mjs",
+    "./batch": "./bin/batch.mjs",
     "./flow": "./bin/flow.mjs",
     "./schemas/pbp-v1.schema.json": "./schemas/pbp-v1.schema.json"
   },
