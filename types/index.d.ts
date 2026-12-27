@@ -1247,3 +1247,85 @@ export function runMonitorCheck(options?: {
   notification: { sent: boolean; skipped: boolean; status?: number; format?: string; reason?: string };
 }>;
 export function renderMonitorHtml(ledger: Record<string, unknown>, options?: { lang?: Lang }): string;
+
+export interface SarifRuleDefinition {
+  id: string;
+  name: string;
+  level: "error" | "warning" | "note";
+  shortDescription: string;
+  help: string;
+}
+
+export const PROOFRUN_SARIF_RULES: Readonly<Record<string, SarifRuleDefinition>>;
+
+export function discoverSafeExploreTargets(
+  browser: unknown,
+  url: string,
+  options?: {
+    maxStates?: number;
+    timeoutMs?: number;
+    extraHeaders?: Record<string, string>;
+    cookies?: Array<Record<string, unknown>>;
+  }
+): Promise<Array<{ label: string; selector: string; kind: string }>>;
+
+export interface DiagnosticExplanation {
+  id: string;
+  severity: "blocker" | "major" | "minor" | "info";
+  source: string;
+  url: string | null;
+  raw: string;
+  titleKo: string;
+  titleEn: string;
+  causeKo: string;
+  causeEn: string;
+  fixKo: string;
+  fixEn: string;
+}
+
+export function translateDiagnostic(
+  rawText: string,
+  options?: { source?: string; url?: string | null }
+): DiagnosticExplanation;
+
+export function explainDiagnostics(input?: {
+  steps?: Array<Record<string, unknown>>;
+  consoleEvents?: Array<Record<string, unknown>>;
+  networkFailures?: Array<Record<string, unknown>>;
+  freshness?: Record<string, unknown> | null;
+}): DiagnosticExplanation[];
+
+export function formatExplanationsText(
+  findings: DiagnosticExplanation[],
+  options?: { lang?: Lang }
+): string;
+
+export function normalizeHeadersMap(headers: Record<string, unknown> | null | undefined): Record<string, string>;
+
+export interface RobotsTxtParseResult {
+  isHtmlFallback: boolean;
+  hasUserAgentWildcard: boolean;
+  blocksAllCrawlers: boolean;
+  hasSitemapDirective: boolean;
+  sitemapUrls: string[];
+}
+
+export interface LaunchReadinessResult {
+  inspected: boolean;
+  origin: string | null;
+  hasRobotsTxt: boolean;
+  blocksAllCrawlers: boolean;
+  hasSitemapDirective: boolean;
+  sitemapUrls: string[];
+  hasLlmsTxt: boolean;
+  findings: Array<{ kind: string; endpoint: string; reason: string }>;
+}
+
+export function parseRobotsTxt(rawText: string): RobotsTxtParseResult;
+
+export function inspectLaunchReadiness(options?: {
+  pageUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  strict?: boolean;
+}): Promise<LaunchReadinessResult>;
