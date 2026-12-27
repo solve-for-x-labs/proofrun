@@ -883,3 +883,27 @@ test("callMcpTool proofrun_card and proofrun_sarif generate branded SVG cards an
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_verify_receipt resolves default signoff.json when receiptPath is omitted", async () => {
+  const { buildSignOffReceipt } = await import("../bin/receipt.mjs");
+  const repo = await makeTempRepo();
+  try {
+    const auditDir = join(repo, ".proofrun", "audit");
+    await mkdir(auditDir, { recursive: true });
+    const receipt = buildSignOffReceipt({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://audit.local",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      branding: { brand: "Soluni" }
+    });
+    await writeFile(join(auditDir, "signoff.json"), JSON.stringify(receipt, null, 2), "utf8");
+
+    const res = await callMcpTool("proofrun_verify_receipt", {}, { repo });
+    assert.equal(res.ok, true);
+    assert.match(res.receiptPath, /\.proofrun\/audit\/signoff\.json$/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
