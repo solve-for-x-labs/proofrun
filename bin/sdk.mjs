@@ -18,7 +18,7 @@ import { PROOFRUN_SARIF_RULES, buildSarifReport, generateSarifFromFile } from ".
 import { discoverSafeExploreTargets, isSafeExploreCandidate, normalizeThemes } from "./explore.mjs";
 import { generateBadgeFromFile, renderProofBadgeSvg, resolveBadgeMetrics } from "./badge.mjs";
 import { extractCardMetrics, generateCardFromFile, renderShareableQaCardSvg } from "./card.mjs";
-import { buildPrCommentMarkdown, buildSocialPreview, captureVisualBaseline, normalizeViewportSurfaces, runVisualCompare } from "./compare.mjs";
+import { buildOgFixMetaTags, buildPrCommentMarkdown, buildSocialPreview, captureVisualBaseline, normalizeViewportSurfaces, runVisualCompare } from "./compare.mjs";
 import { NETWORK_THROTTLE_PRESETS, normalizeThrottlePreset } from "./cdp.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, generateCiWorkflowYaml, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
@@ -339,6 +339,7 @@ export {
   uploadAuditPrVisualAssets,
   buildPrCommentMarkdown,
   buildSocialPreview,
+  buildOgFixMetaTags,
   analyzePngPixels as inspectPng,
   diffPngBuffers as diffPng,
   renderDiffHeatmapPng as renderDiffHeatmap,

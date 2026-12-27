@@ -69,6 +69,13 @@ function defaultDomAudit(raw) {
     securityHeaders: d.securityHeaders && typeof d.securityHeaders === "object"
       ? d.securityHeaders
       : { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
+    robotsDisallowAll: Boolean(d.robotsDisallowAll),
+    launchReadiness: d.launchReadiness && typeof d.launchReadiness === "object"
+      ? d.launchReadiness
+      : { inspected: false, hasRobotsTxt: false, blocksAllCrawlers: false, hasSitemapDirective: false, hasLlmsTxt: false },
+    socialPreview: d.socialPreview && typeof d.socialPreview === "object"
+      ? d.socialPreview
+      : null,
     clippedElements: Array.isArray(d.clippedElements) ? d.clippedElements : [],
     occludedCtas: Array.isArray(d.occludedCtas) ? d.occludedCtas : [],
     lowContrastElements: Array.isArray(d.lowContrastElements) ? d.lowContrastElements : [],
@@ -1149,6 +1156,58 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       font-size: 11px; font-weight: 700; border: 1px solid var(--line-strong);
       color: var(--ink-2); background: var(--stage);
     }
+    .social-sim-box {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--bg);
+    }
+    .social-sim-box summary {
+      cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      min-block-size: 30px; list-style: none;
+    }
+    .social-sim-box summary::-webkit-details-marker { display: none; }
+    .social-tabs {
+      display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line);
+      margin-top: 8px; scrollbar-width: none;
+    }
+    .social-tabs::-webkit-scrollbar { display: none; }
+    .social-tabs [role="tab"] {
+      position: relative; flex: none; min-block-size: 30px; padding: 5px 10px;
+      border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-3); background: transparent;
+    }
+    .social-tabs [role="tab"][aria-selected="true"] { color: var(--ink); }
+    .social-tabs [role="tab"][aria-selected="true"]::after {
+      content: ""; position: absolute; inset: auto 4px 0; border-block-end: 2.5px solid var(--accent);
+    }
+    .social-card-mock {
+      margin-top: 10px; max-width: 520px; border: 1px solid var(--line); border-radius: 11px;
+      overflow: hidden; background: var(--stage);
+    }
+    .social-card-mock[data-platform="slack"] {
+      border-radius: 6px; border-inline-start: 4px solid var(--accent); background: var(--bg);
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .social-card-mock[data-platform="slack"] .social-card-meta { padding: 0; }
+    .social-card-mock[data-platform="slack"] .social-card-title { color: var(--accent-ink); }
+    .social-card-mock[data-platform="slack"] .social-card-thumb { border: 1px solid var(--line); border-radius: 6px; max-width: 280px; }
+    .social-card-mock[data-platform="linkedin"] { border-radius: 6px; }
+    .social-card-mock[data-platform="kakao"] { max-width: 290px; border-radius: 14px; background: var(--bg); }
+    .social-card-thumb {
+      display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover;
+      border-bottom: 1px solid var(--line); background: var(--track);
+    }
+    .social-card-warn {
+      padding: 12px 14px; border-bottom: 1px dashed var(--line-strong);
+      background: var(--fail-bg); color: var(--fail); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere;
+    }
+    .social-card-meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+    .social-card-host { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; }
+    .social-card-title { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
+    .social-card-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+    .social-kakao-cta {
+      padding: 8px 12px; border-top: 1px solid var(--line); text-align: center;
+      font-size: 12px; font-weight: 700; color: var(--ink); background: var(--stage);
+    }
+    .social-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .form-meta {
       margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
@@ -2367,6 +2426,180 @@ function renderAuditView() {
     routeGrid.appendChild(box);
   }
   card.appendChild(routeGrid);
+
+  if (firstDomAudit && firstDomAudit.socialPreview) {
+    const sp = firstDomAudit.socialPreview;
+    const lr = firstDomAudit.launchReadiness;
+    const isKo = lang === "ko";
+    const details = document.createElement("details");
+    details.id = "studioSocialPreview";
+    details.className = "social-sim-box";
+    details.open = !sp.ready;
+    const summary = document.createElement("summary");
+    const sumLabel = document.createElement("span");
+    sumLabel.textContent = isKo
+      ? "소셜 공유 링크 시뮬레이터 · X / Slack / LinkedIn / 카카오톡"
+      : "Social Share Simulator · X / Slack / LinkedIn / KakaoTalk";
+    const sumBadge = document.createElement("span");
+    sumBadge.className = "stat-pill" + (sp.ready ? "" : " fail");
+    sumBadge.textContent = sp.ready
+      ? (isKo ? "공유 준비됨" : "Share Ready")
+      : (isKo ? "OG 보완 필요" : "Needs OG Fix");
+    summary.append(sumLabel, sumBadge);
+    details.appendChild(summary);
+
+    const platforms = [
+      { id: "x", label: "X" },
+      { id: "slack", label: "Slack" },
+      { id: "linkedin", label: "LinkedIn" },
+      { id: "kakao", label: isKo ? "카카오톡" : "KakaoTalk" }
+    ];
+    let curPlatform = "x";
+    const tablist = document.createElement("div");
+    tablist.className = "social-tabs";
+    tablist.setAttribute("role", "tablist");
+    tablist.setAttribute("aria-label", "Social preview platform");
+    const panelMount = document.createElement("div");
+    panelMount.setAttribute("role", "tabpanel");
+
+    const buildCard = (pid) => {
+      curPlatform = pid;
+      tablist.querySelectorAll('[role="tab"]').forEach((b) => {
+        const active = b.dataset.platform === pid;
+        b.setAttribute("aria-selected", String(active));
+        b.tabIndex = active ? 0 : -1;
+      });
+      panelMount.setAttribute("aria-labelledby", "ui-social-tab-" + pid);
+      panelMount.innerHTML = "";
+      const mock = document.createElement("div");
+      mock.className = "social-card-mock";
+      mock.dataset.platform = pid;
+      const makeWarn = (msg) => {
+        const w = document.createElement("div");
+        w.className = "social-card-warn";
+        w.textContent = msg;
+        return w;
+      };
+      const buildMedia = () => {
+        const lowerImg = typeof sp.resolvedImage === "string" ? sp.resolvedImage.toLowerCase() : "";
+        if (sp.imageStatus === "ready" && (lowerImg.startsWith("https://") || lowerImg.startsWith("http://"))) {
+          const img = document.createElement("img");
+          img.className = "social-card-thumb";
+          img.alt = sp.title || "Social share preview image";
+          img.referrerPolicy = "no-referrer";
+          img.loading = "lazy";
+          img.src = sp.resolvedImage;
+          img.addEventListener("error", () => {
+            img.replaceWith(makeWarn((isKo ? "og:image 미리보기를 불러올 수 없습니다: " : "Could not load og:image: ") + sp.resolvedImage));
+          }, { once: true });
+          return img;
+        }
+        const msg = sp.imageStatus === "localhost"
+          ? (isKo ? "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다" : "og:image points to localhost — social bots cannot fetch it")
+          : (sp.imageStatus === "relative"
+            ? (isKo ? "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요" : "og:image uses a relative path — use an absolute https:// URL")
+            : (isKo ? "og:image 누락 — 공유 시 썸네일이 비어 보입니다" : "Missing og:image — shared links will have no thumbnail"));
+        return makeWarn(sp.image ? (msg + " (" + sp.image + ")") : msg);
+      };
+      const meta = document.createElement("div");
+      meta.className = "social-card-meta";
+      const hostEl = document.createElement("div");
+      hostEl.className = "social-card-host";
+      hostEl.textContent = pid === "slack"
+        ? (sp.siteName || sp.host || activeAudit.afterOrigin || "")
+        : (sp.siteName ? (sp.siteName + " · " + (sp.host || activeAudit.afterOrigin || "")) : (sp.host || activeAudit.afterOrigin || ""));
+      const titleEl = document.createElement("div");
+      titleEl.className = "social-card-title";
+      titleEl.textContent = sp.title || "(no title)";
+      const descEl = document.createElement("div");
+      descEl.className = "social-card-desc";
+      descEl.textContent = sp.description || (isKo ? "메타 설명(description) 누락" : "Missing meta description");
+      if (pid === "slack") {
+        meta.append(hostEl, titleEl, descEl);
+        mock.append(meta, buildMedia());
+      } else if (pid === "linkedin") {
+        meta.append(titleEl, hostEl);
+        mock.append(buildMedia(), meta);
+      } else if (pid === "kakao") {
+        meta.append(titleEl, descEl, hostEl);
+        const cta = document.createElement("div");
+        cta.className = "social-kakao-cta";
+        cta.textContent = isKo ? "웹으로 보기" : "Open Link";
+        mock.append(buildMedia(), meta, cta);
+      } else {
+        meta.append(hostEl, titleEl, descEl);
+        mock.append(buildMedia(), meta);
+      }
+      panelMount.appendChild(mock);
+    };
+
+    platforms.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "ui-social-tab-" + p.id;
+      btn.setAttribute("role", "tab");
+      btn.dataset.platform = p.id;
+      btn.setAttribute("aria-selected", String(p.id === curPlatform));
+      btn.tabIndex = p.id === curPlatform ? 0 : -1;
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => buildCard(p.id));
+      btn.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "Home" && ev.key !== "End") return;
+        ev.preventDefault();
+        const nextIdx = ev.key === "ArrowRight" ? (idx + 1) % platforms.length
+          : (ev.key === "ArrowLeft" ? (idx - 1 + platforms.length) % platforms.length
+            : (ev.key === "Home" ? 0 : platforms.length - 1));
+        buildCard(platforms[nextIdx].id);
+        document.getElementById("ui-social-tab-" + platforms[nextIdx].id)?.focus();
+      });
+      tablist.appendChild(btn);
+    });
+    buildCard("x");
+
+    const footRow = document.createElement("div");
+    footRow.className = "social-foot-row";
+    const chipsWrap = document.createElement("div");
+    chipsWrap.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+    const addChip = (txt) => {
+      const c = document.createElement("span");
+      c.className = "flow-chip";
+      c.textContent = txt;
+      chipsWrap.appendChild(c);
+    };
+    addChip("og:image " + sp.imageStatus);
+    addChip("twitter:card " + (sp.twitterCard || "none"));
+    if (lr && lr.inspected) {
+      addChip(lr.blocksAllCrawlers ? "robots.txt BLOCKED" : (lr.hasRobotsTxt ? "robots.txt OK" : "robots.txt none"));
+      addChip(lr.hasLlmsTxt ? "llms.txt OK" : "llms.txt none");
+    }
+    const copyOgBtn = document.createElement("button");
+    copyOgBtn.type = "button";
+    copyOgBtn.id = "studioCopyOgTagsBtn";
+    copyOgBtn.className = "btn-outline";
+    copyOgBtn.textContent = isKo ? "<meta> OG 태그 복사" : "Copy <meta> OG Tags";
+    copyOgBtn.addEventListener("click", async () => {
+      const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const origin = activeAudit.afterOrigin || "";
+      const safeOrigin = (origin && !origin.includes("localhost") && !origin.includes("127.0.0.1")) ? origin : "https://your-domain.com";
+      const ogImg = sp.imageStatus === "ready" && sp.resolvedImage ? sp.resolvedImage : (safeOrigin + "/og-image.png");
+      const ogUrl = sp.canonical || (safeOrigin + "/");
+      const snippet = [
+        '<meta name="description" content="' + esc(sp.description || "Clear 1-sentence description.") + '">',
+        '<meta property="og:type" content="website">',
+        '<meta property="og:url" content="' + esc(ogUrl) + '">',
+        '<meta property="og:title" content="' + esc(sp.title || "Your Product Name") + '">',
+        '<meta property="og:description" content="' + esc(sp.description || "Clear 1-sentence description.") + '">',
+        '<meta property="og:image" content="' + esc(ogImg) + '">',
+        '<meta name="twitter:card" content="' + esc(sp.twitterCard || "summary_large_image") + '">',
+        '<link rel="canonical" href="' + esc(ogUrl) + '">'
+      ].join("\\n");
+      const copied = await copyTextSafe(snippet);
+      showToast(copied ? (isKo ? "<meta> OG 태그 복사됨" : "Copied <meta> OG tags") : t.copyFailed);
+    });
+    footRow.append(chipsWrap, copyOgBtn);
+    details.append(tablist, panelMount, footRow);
+    card.appendChild(details);
+  }
 
   if (allIssues.length === 0) {
     const okMsg = document.createElement("div");

@@ -363,6 +363,55 @@ export function buildSocialPreview({
   };
 }
 
+function escapeMetaAttr(val) {
+  return String(val ?? "").replace(/[&<>"]/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;"
+  })[ch]);
+}
+
+export function buildOgFixMetaTags(socialPreview = {}, { pageUrl = "" } = {}) {
+  const sp = socialPreview && typeof socialPreview === "object" ? socialPreview : {};
+  let origin = "";
+  let canonicalUrl = sp.canonical || "";
+  try {
+    if (pageUrl) {
+      const parsed = new URL(pageUrl);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        origin = parsed.origin;
+        if (!canonicalUrl) canonicalUrl = parsed.href;
+      }
+    }
+  } catch {}
+  const host = sp.host || (origin ? new URL(origin).host : "your-domain.com");
+  const safeOrigin = origin && !isLocalhostUrl(origin) ? origin : `https://${host && !isLocalhostUrl(`https://${host}`) ? host : "your-domain.com"}`;
+  const title = sp.title || "Your Product Name — Concise Value Proposition";
+  const description = sp.description || "Clear 1-sentence summary of what your app does for visitors.";
+  const imageUrl = sp.imageStatus === "ready" && sp.resolvedImage
+    ? sp.resolvedImage
+    : `${safeOrigin}/og-image.png`;
+  const finalCanonical = canonicalUrl && /^https?:\/\//i.test(canonicalUrl) && !isLocalhostUrl(canonicalUrl)
+    ? canonicalUrl
+    : `${safeOrigin}/`;
+  const twitterCard = sp.twitterCard || "summary_large_image";
+
+  return [
+    `<meta name="description" content="${escapeMetaAttr(description)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:url" content="${escapeMetaAttr(finalCanonical)}">`,
+    `<meta property="og:title" content="${escapeMetaAttr(title)}">`,
+    `<meta property="og:description" content="${escapeMetaAttr(description)}">`,
+    `<meta property="og:image" content="${escapeMetaAttr(imageUrl)}">`,
+    `<meta name="twitter:card" content="${escapeMetaAttr(twitterCard)}">`,
+    `<meta name="twitter:title" content="${escapeMetaAttr(title)}">`,
+    `<meta name="twitter:description" content="${escapeMetaAttr(description)}">`,
+    `<meta name="twitter:image" content="${escapeMetaAttr(imageUrl)}">`,
+    `<link rel="canonical" href="${escapeMetaAttr(finalCanonical)}">`
+  ].join("\n");
+}
+
 export function classifySeoStructure({
   pageUrl = "",
   robotsContent = null,

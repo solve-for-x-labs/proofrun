@@ -218,6 +218,33 @@
     .social-card-host { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; }
     .social-card-title { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
     .social-card-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+    .social-tabs {
+      display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line);
+      margin-top: 8px; scrollbar-width: none;
+    }
+    .social-tabs::-webkit-scrollbar { display: none; }
+    .social-tabs [role="tab"] {
+      position: relative; flex: none; min-block-size: 30px; padding: 5px 10px;
+      border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-3); background: transparent;
+    }
+    .social-tabs [role="tab"][aria-selected="true"] { color: var(--ink); }
+    .social-tabs [role="tab"][aria-selected="true"]::after {
+      content: ""; position: absolute; inset: auto 4px 0; border-block-end: 2.5px solid var(--accent);
+    }
+    .social-card-box[data-platform="slack"] {
+      border-radius: 6px; border-inline-start: 4px solid var(--accent); background: var(--bg);
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .social-card-box[data-platform="slack"] .social-card-meta { padding: 0; }
+    .social-card-box[data-platform="slack"] .social-card-title { color: var(--accent); }
+    .social-card-box[data-platform="slack"] .social-card-thumb { border: 1px solid var(--line); border-radius: 6px; max-width: 280px; }
+    .social-card-box[data-platform="linkedin"] { border-radius: 6px; }
+    .social-card-box[data-platform="kakao"] { max-width: 290px; border-radius: 14px; background: var(--bg); box-shadow: var(--shadow-pill); }
+    .social-kakao-cta {
+      padding: 8px 12px; border-top: 1px solid var(--line); text-align: center;
+      font-size: 12px; font-weight: 700; color: var(--ink); background: var(--stage);
+    }
+    .social-foot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pass); display: inline-block; }
 
     .stage {
@@ -1693,48 +1720,141 @@ async function renderBundlePanel(bundle) {
     summary.append(sumLabel, sumBadge);
     details.appendChild(summary);
 
-    const card = document.createElement("div");
-    card.className = "social-card-box";
-    const makeWarn = (msg) => {
-      const w = document.createElement("div");
-      w.className = "social-card-warn";
-      w.textContent = msg;
-      return w;
-    };
-    if (firstSocial.imageStatus === "ready" && typeof firstSocial.resolvedImage === "string" && /^https?:\/\//i.test(firstSocial.resolvedImage)) {
-      const img = document.createElement("img");
-      img.className = "social-card-thumb";
-      img.alt = firstSocial.title || "Social share preview image";
-      img.referrerPolicy = "no-referrer";
-      img.loading = "lazy";
-      img.src = firstSocial.resolvedImage;
-      img.addEventListener("error", () => {
-        img.replaceWith(makeWarn(isKo ? `og:image 미리보기를 불러올 수 없습니다: ${firstSocial.resolvedImage}` : `Could not load og:image preview: ${firstSocial.resolvedImage}`));
-      }, { once: true });
-      card.appendChild(img);
-    } else {
-      const baseMsg = firstSocial.imageStatus === "localhost"
-        ? (isKo ? "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다" : "og:image points to localhost — social bots cannot fetch it")
-        : (firstSocial.imageStatus === "relative"
-          ? (isKo ? "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요" : "og:image uses a relative path — use an absolute https:// URL")
-          : (isKo ? "og:image 누락 — X/Slack/카카오톡 공유 시 썸네일이 비어 보입니다" : "Missing og:image — links shared on X, Slack, or KakaoTalk have no thumbnail"));
-      card.appendChild(makeWarn(firstSocial.image ? `${baseMsg} (${firstSocial.image})` : baseMsg));
-    }
+    const platforms = [
+      { id: "x", label: "X" },
+      { id: "slack", label: "Slack" },
+      { id: "linkedin", label: "LinkedIn" },
+      { id: "kakao", label: isKo ? "카카오톡" : "KakaoTalk" }
+    ];
+    let activePlatform = "x";
+    const tablist = document.createElement("div");
+    tablist.className = "social-tabs";
+    tablist.setAttribute("role", "tablist");
+    tablist.setAttribute("aria-label", "Social preview platform");
+    const panelMount = document.createElement("div");
+    panelMount.setAttribute("role", "tabpanel");
 
-    const meta = document.createElement("div");
-    meta.className = "social-card-meta";
-    const hostEl = document.createElement("div");
-    hostEl.className = "social-card-host";
-    hostEl.textContent = firstSocial.siteName ? `${firstSocial.siteName} · ${firstSocial.host || ""}` : (firstSocial.host || "");
-    const titleEl = document.createElement("div");
-    titleEl.className = "social-card-title";
-    titleEl.textContent = firstSocial.title || "(no title)";
-    const descEl = document.createElement("div");
-    descEl.className = "social-card-desc";
-    descEl.textContent = firstSocial.description || (isKo ? "메타 설명(description) 누락" : "Missing meta description");
-    meta.append(hostEl, titleEl, descEl);
-    card.appendChild(meta);
-    details.appendChild(card);
+    const buildCard = (pid) => {
+      activePlatform = pid;
+      tablist.querySelectorAll('[role="tab"]').forEach((b) => {
+        const active = b.dataset.platform === pid;
+        b.setAttribute("aria-selected", String(active));
+        b.tabIndex = active ? 0 : -1;
+      });
+      panelMount.setAttribute("aria-labelledby", `ws-social-tab-${pid}`);
+      panelMount.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "social-card-box";
+      card.dataset.platform = pid;
+      const makeWarn = (msg) => {
+        const w = document.createElement("div");
+        w.className = "social-card-warn";
+        w.textContent = msg;
+        return w;
+      };
+      const buildMedia = () => {
+        if (firstSocial.imageStatus === "ready" && typeof firstSocial.resolvedImage === "string" && /^https?:\/\//i.test(firstSocial.resolvedImage)) {
+          const img = document.createElement("img");
+          img.className = "social-card-thumb";
+          img.alt = firstSocial.title || "Social share preview image";
+          img.referrerPolicy = "no-referrer";
+          img.loading = "lazy";
+          img.src = firstSocial.resolvedImage;
+          img.addEventListener("error", () => {
+            img.replaceWith(makeWarn(isKo ? `og:image 미리보기를 불러올 수 없습니다: ${firstSocial.resolvedImage}` : `Could not load og:image preview: ${firstSocial.resolvedImage}`));
+          }, { once: true });
+          return img;
+        }
+        const baseMsg = firstSocial.imageStatus === "localhost"
+          ? (isKo ? "og:image가 localhost URL입니다 — 외부 공유 봇이 불러올 수 없습니다" : "og:image points to localhost — social bots cannot fetch it")
+          : (firstSocial.imageStatus === "relative"
+            ? (isKo ? "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요" : "og:image uses a relative path — use an absolute https:// URL")
+            : (isKo ? "og:image 누락 — X/Slack/카카오톡 공유 시 썸네일이 비어 보입니다" : "Missing og:image — links shared on X, Slack, or KakaoTalk have no thumbnail"));
+        return makeWarn(firstSocial.image ? `${baseMsg} (${firstSocial.image})` : baseMsg);
+      };
+      const meta = document.createElement("div");
+      meta.className = "social-card-meta";
+      const hostEl = document.createElement("div");
+      hostEl.className = "social-card-host";
+      hostEl.textContent = pid === "slack"
+        ? (firstSocial.siteName || firstSocial.host || "")
+        : (firstSocial.siteName ? `${firstSocial.siteName} · ${firstSocial.host || ""}` : (firstSocial.host || ""));
+      const titleEl = document.createElement("div");
+      titleEl.className = "social-card-title";
+      titleEl.textContent = firstSocial.title || "(no title)";
+      const descEl = document.createElement("div");
+      descEl.className = "social-card-desc";
+      descEl.textContent = firstSocial.description || (isKo ? "메타 설명(description) 누락" : "Missing meta description");
+      if (pid === "slack") {
+        meta.append(hostEl, titleEl, descEl);
+        card.append(meta, buildMedia());
+      } else if (pid === "linkedin") {
+        meta.append(titleEl, hostEl);
+        card.append(buildMedia(), meta);
+      } else if (pid === "kakao") {
+        meta.append(titleEl, descEl, hostEl);
+        const cta = document.createElement("div");
+        cta.className = "social-kakao-cta";
+        cta.textContent = isKo ? "웹으로 보기" : "Open Link";
+        card.append(buildMedia(), meta, cta);
+      } else {
+        meta.append(hostEl, titleEl, descEl);
+        card.append(buildMedia(), meta);
+      }
+      panelMount.appendChild(card);
+    };
+
+    platforms.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = `ws-social-tab-${p.id}`;
+      btn.setAttribute("role", "tab");
+      btn.dataset.platform = p.id;
+      btn.setAttribute("aria-selected", String(p.id === activePlatform));
+      btn.tabIndex = p.id === activePlatform ? 0 : -1;
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => buildCard(p.id));
+      btn.addEventListener("keydown", (ev) => {
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
+        ev.preventDefault();
+        const nextIdx = ev.key === "ArrowRight" ? (idx + 1) % platforms.length
+          : (ev.key === "ArrowLeft" ? (idx - 1 + platforms.length) % platforms.length
+            : (ev.key === "Home" ? 0 : platforms.length - 1));
+        buildCard(platforms[nextIdx].id);
+        document.getElementById(`ws-social-tab-${platforms[nextIdx].id}`)?.focus();
+      });
+      tablist.appendChild(btn);
+    });
+    buildCard("x");
+
+    const footBar = document.createElement("div");
+    footBar.className = "social-foot-bar";
+    const copyOgBtn = document.createElement("button");
+    copyOgBtn.type = "button";
+    copyOgBtn.id = "bundleCopyOgTagsBtn";
+    copyOgBtn.className = "btn-outline";
+    copyOgBtn.textContent = isKo ? "<meta> OG 태그 복사" : "Copy <meta> OG Tags";
+    copyOgBtn.addEventListener("click", async () => {
+      const esc = (v) => String(v || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+      const host = firstSocial.host || "your-domain.com";
+      const safeOrigin = /^(localhost|127\.0\.0\.1)/i.test(host) ? "https://your-domain.com" : `https://${host}`;
+      const ogImg = firstSocial.imageStatus === "ready" && firstSocial.resolvedImage ? firstSocial.resolvedImage : `${safeOrigin}/og-image.png`;
+      const ogUrl = firstSocial.canonical || `${safeOrigin}/`;
+      const snippet = [
+        `<meta name="description" content="${esc(firstSocial.description || "Clear 1-sentence description.")}">`,
+        `<meta property="og:type" content="website">`,
+        `<meta property="og:url" content="${esc(ogUrl)}">`,
+        `<meta property="og:title" content="${esc(firstSocial.title || "Your Product Name")}">`,
+        `<meta property="og:description" content="${esc(firstSocial.description || "Clear 1-sentence description.")}">`,
+        `<meta property="og:image" content="${esc(ogImg)}">`,
+        `<meta name="twitter:card" content="${esc(firstSocial.twitterCard || "summary_large_image")}">`,
+        `<link rel="canonical" href="${esc(ogUrl)}">`
+      ].join("\n");
+      const ok = await copyTextSafe(snippet);
+      showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
+    });
+    footBar.appendChild(copyOgBtn);
+    details.append(tablist, panelMount, footBar);
     box.appendChild(details);
   }
 
