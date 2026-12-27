@@ -283,6 +283,9 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const socialVisible = Boolean(socialCard && !socialCard.hidden);
       const socialOpen = Boolean(socialCard && socialCard.open);
       const socialText = socialCard ? socialCard.innerText : "";
+      document.getElementById("social-tab-kakao")?.click();
+      const socialKakaoPlatform = socialCard?.querySelector(".social-mock")?.dataset.platform || "";
+      const hasCopyOgTagsBtn = Boolean(document.getElementById("copyOgTagsBtn"));
       const totalCards = document.querySelectorAll(".finding-card").length;
 
       // Filter to Security tab via click
@@ -298,7 +301,7 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, socialVisible, socialOpen, socialText, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, socialVisible, socialOpen, socialText, socialKakaoPlatform, hasCopyOgTagsBtn, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
@@ -311,6 +314,8 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     assert.equal(result.socialOpen, true, "Side Panel must auto-expand Social Share Preview when og:image needs fix");
     assert.match(result.socialText, /Vibe SaaS Checkout/);
     assert.match(result.socialText, /og-checkout\.png/);
+    assert.equal(result.socialKakaoPlatform, "kakao", "Side Panel must switch social card preview to KakaoTalk layout");
+    assert.equal(result.hasCopyOgTagsBtn, true, "Side Panel must expose Copy <meta> OG Tags button");
     assert.equal(result.totalCards, 2);
     assert.equal(result.securityCards, 1);
     assert.equal(result.securitySelected, "true");

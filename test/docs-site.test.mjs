@@ -214,13 +214,18 @@ test("live Chrome CDP verifies viewer/index.html and docs/index.html run YIQ AA 
     const demoClick = await page2.evaluate(async () => {
       document.getElementById("tryAuditDemoBtn").click();
       await new Promise((r) => setTimeout(r, 80));
+      document.getElementById("ws-social-tab-kakao")?.click();
       const panel = document.getElementById("bundlePanel");
       return {
         panelVisible: panel ? !panel.hidden : false,
-        panelText: panel ? panel.innerText : ""
+        panelText: panel ? panel.innerText : "",
+        kakaoPlatform: document.querySelector("#bundleSocialPreview .social-card-box")?.dataset.platform || "",
+        hasCopyOgBtn: Boolean(document.getElementById("bundleCopyOgTagsBtn"))
       };
     });
     assert.equal(demoClick.panelVisible, true, "1-click Try Bug Audit Demo must open bundle panel");
+    assert.equal(demoClick.kakaoPlatform, "kakao", "Web Studio must switch Social Share Preview to KakaoTalk layout");
+    assert.equal(demoClick.hasCopyOgBtn, true, "Web Studio must expose Copy <meta> OG Tags button");
     assert.match(demoClick.panelText, /62\/100/);
     assert.match(demoClick.panelText, /NaN/);
     assert.match(demoClick.panelText, /LCP 3120ms/, "Web Studio bundle inspector must display LCP badge");

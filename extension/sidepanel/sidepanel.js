@@ -81,6 +81,9 @@ const COPY = {
     socialRelativeImg: "og:image is a relative path — use an absolute https:// URL",
     socialBrokenImg: "Could not load og:image preview",
     socialNoDesc: "Missing meta description",
+    copyOgTagsBtn: "Copy <meta> OG Tags",
+    ogTagsCopied: "Copied <meta> OG tags to clipboard",
+    kakaoOpenLink: "Open Link",
     tabLabels: { all: "All", security: "Security", visual: "Visual", wcag: "WCAG", seo: "SEO" }
   },
   ko: {
@@ -153,6 +156,9 @@ const COPY = {
     socialRelativeImg: "og:image가 상대 경로입니다 — 절대 https:// URL을 지정하세요",
     socialBrokenImg: "og:image 미리보기를 불러올 수 없습니다",
     socialNoDesc: "메타 설명(description) 누락",
+    copyOgTagsBtn: "<meta> OG 태그 복사",
+    ogTagsCopied: "<meta> OG 태그가 복사되었습니다",
+    kakaoOpenLink: "웹으로 보기",
     tabLabels: { all: "전체", security: "보안", visual: "시각", wcag: "WCAG", seo: "SEO" }
   }
 };
@@ -161,6 +167,7 @@ const state = {
   report: null,
   activeMode: "audit",
   activeCategory: "all",
+  socialPlatform: "x",
   pinsVisible: true,
   selectedPinIndex: null,
   flowState: {
@@ -493,6 +500,33 @@ function renderFindingsList() {
   }
 }
 
+function buildOgMetaTagsSnippet(social, pageUrl) {
+  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+  const host = social?.host || "your-domain.com";
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|.*\.local)(:\d+)?$/i.test(host);
+  const safeOrigin = isLocal ? "https://your-domain.com" : `https://${host}`;
+  const title = social?.title || "Your Product Name";
+  const desc = social?.description || "Concise 1-sentence description for social previews.";
+  const img = social?.imageStatus === "ready" && social?.resolvedImage ? social.resolvedImage : `${safeOrigin}/og-image.png`;
+  const canonical = social?.canonical && /^https?:\/\//i.test(social.canonical) && !isLocal
+    ? social.canonical
+    : (pageUrl && /^https?:\/\//i.test(pageUrl) && !isLocal ? pageUrl : `${safeOrigin}/`);
+  const card = social?.twitterCard || "summary_large_image";
+  return [
+    `<meta name="description" content="${esc(desc)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:url" content="${esc(canonical)}">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(desc)}">`,
+    `<meta property="og:image" content="${esc(img)}">`,
+    `<meta name="twitter:card" content="${esc(card)}">`,
+    `<meta name="twitter:title" content="${esc(title)}">`,
+    `<meta name="twitter:description" content="${esc(desc)}">`,
+    `<meta name="twitter:image" content="${esc(img)}">`,
+    `<link rel="canonical" href="${esc(canonical)}">`
+  ].join("\n");
+}
+
 function renderSocialPreview(social) {
   const card = document.getElementById("socialPreviewCard");
   const body = document.getElementById("socialPreviewBody");
@@ -504,53 +538,129 @@ function renderSocialPreview(social) {
     return;
   }
   card.hidden = false;
-  card.open = !social.ready;
+  if (!card.dataset.userToggled) {
+    card.open = !social.ready;
+  }
   badge.textContent = social.ready ? t("socialReady") : t("socialNeedsFix");
   badge.className = `vital-chip ${social.ready ? "good" : "warn"}`;
 
   body.textContent = "";
-  const mock = document.createElement("div");
-  mock.className = "social-mock";
+  const isKo = state.settings.lang === "ko";
+  const platforms = [
+    { id: "x", label: "X" },
+    { id: "slack", label: "Slack" },
+    { id: "linkedin", label: "LinkedIn" },
+    { id: "kakao", label: isKo ? "카카오톡" : "KakaoTalk" }
+  ];
+  const tablist = document.createElement("div");
+  tablist.className = "social-tabs";
+  tablist.setAttribute("role", "tablist");
+  tablist.setAttribute("aria-label", "Social platform preview");
 
-  const makeWarn = (msg) => {
-    const w = document.createElement("div");
-    w.className = "social-thumb-warn";
-    w.textContent = msg;
-    return w;
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+
+  const renderPlatformCard = (platformId) => {
+    state.socialPlatform = platformId;
+    const btns = [...tablist.querySelectorAll('[role="tab"]')];
+    for (const b of btns) {
+      const active = b.dataset.platform === platformId;
+      b.setAttribute("aria-selected", String(active));
+      b.tabIndex = active ? 0 : -1;
+    }
+    panel.setAttribute("aria-labelledby", `social-tab-${platformId}`);
+    panel.textContent = "";
+
+    const mock = document.createElement("div");
+    mock.className = "social-mock";
+    mock.dataset.platform = platformId;
+
+    const makeWarn = (msg) => {
+      const w = document.createElement("div");
+      w.className = "social-thumb-warn";
+      w.textContent = msg;
+      return w;
+    };
+
+    const buildMedia = () => {
+      if (social.imageStatus === "ready" && typeof social.resolvedImage === "string" && /^https?:\/\//i.test(social.resolvedImage)) {
+        const img = document.createElement("img");
+        img.className = "social-thumb";
+        img.alt = social.title || "Social share preview image";
+        img.referrerPolicy = "no-referrer";
+        img.loading = "lazy";
+        img.src = social.resolvedImage;
+        img.addEventListener("error", () => {
+          img.replaceWith(makeWarn(`${t("socialBrokenImg")}: ${social.resolvedImage}`));
+        }, { once: true });
+        return img;
+      }
+      const msg = social.imageStatus === "localhost"
+        ? t("socialLocalhostImg")
+        : (social.imageStatus === "relative" ? t("socialRelativeImg") : t("socialMissingImg"));
+      return makeWarn(social.image ? `${msg} (${social.image})` : msg);
+    };
+
+    const meta = document.createElement("div");
+    meta.className = "social-meta";
+    const hostEl = document.createElement("div");
+    hostEl.className = "social-host";
+    hostEl.textContent = platformId === "slack"
+      ? (social.siteName || social.host || "")
+      : (social.siteName ? `${social.siteName} · ${social.host || ""}` : (social.host || ""));
+    const titleEl = document.createElement("div");
+    titleEl.className = "social-title";
+    titleEl.textContent = social.title || "(no title)";
+    const descEl = document.createElement("div");
+    descEl.className = "social-desc";
+    descEl.textContent = social.description || t("socialNoDesc");
+
+    if (platformId === "slack") {
+      meta.append(hostEl, titleEl, descEl);
+      mock.append(meta, buildMedia());
+    } else if (platformId === "linkedin") {
+      meta.append(titleEl, hostEl);
+      mock.append(buildMedia(), meta);
+    } else if (platformId === "kakao") {
+      meta.append(titleEl, descEl, hostEl);
+      const cta = document.createElement("div");
+      cta.className = "social-kakao-cta";
+      cta.textContent = t("kakaoOpenLink");
+      mock.append(buildMedia(), meta, cta);
+    } else {
+      meta.append(hostEl, titleEl, descEl);
+      mock.append(buildMedia(), meta);
+    }
+    panel.appendChild(mock);
   };
 
-  if (social.imageStatus === "ready" && typeof social.resolvedImage === "string" && /^https?:\/\//i.test(social.resolvedImage)) {
-    const img = document.createElement("img");
-    img.className = "social-thumb";
-    img.alt = social.title || "Social share preview image";
-    img.referrerPolicy = "no-referrer";
-    img.loading = "lazy";
-    img.src = social.resolvedImage;
-    img.addEventListener("error", () => {
-      img.replaceWith(makeWarn(`${t("socialBrokenImg")}: ${social.resolvedImage}`));
-    }, { once: true });
-    mock.appendChild(img);
-  } else {
-    const msg = social.imageStatus === "localhost"
-      ? t("socialLocalhostImg")
-      : (social.imageStatus === "relative" ? t("socialRelativeImg") : t("socialMissingImg"));
-    mock.appendChild(makeWarn(social.image ? `${msg} (${social.image})` : msg));
-  }
+  platforms.forEach((p, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = `social-tab-${p.id}`;
+    btn.setAttribute("role", "tab");
+    btn.dataset.platform = p.id;
+    btn.setAttribute("aria-selected", String(p.id === state.socialPlatform));
+    btn.tabIndex = p.id === state.socialPlatform ? 0 : -1;
+    btn.textContent = p.label;
+    btn.addEventListener("click", () => renderPlatformCard(p.id));
+    btn.addEventListener("keydown", (ev) => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
+      ev.preventDefault();
+      const nextIdx = ev.key === "ArrowRight" ? (idx + 1) % platforms.length
+        : (ev.key === "ArrowLeft" ? (idx - 1 + platforms.length) % platforms.length
+          : (ev.key === "Home" ? 0 : platforms.length - 1));
+      const next = platforms[nextIdx];
+      renderPlatformCard(next.id);
+      document.getElementById(`social-tab-${next.id}`)?.focus();
+    });
+    tablist.appendChild(btn);
+  });
 
-  const meta = document.createElement("div");
-  meta.className = "social-meta";
-  const hostEl = document.createElement("div");
-  hostEl.className = "social-host";
-  hostEl.textContent = social.siteName ? `${social.siteName} · ${social.host || ""}` : (social.host || "");
-  const titleEl = document.createElement("div");
-  titleEl.className = "social-title";
-  titleEl.textContent = social.title || "(no title)";
-  const descEl = document.createElement("div");
-  descEl.className = "social-desc";
-  descEl.textContent = social.description || t("socialNoDesc");
-  meta.append(hostEl, titleEl, descEl);
-  mock.appendChild(meta);
+  renderPlatformCard(state.socialPlatform || "x");
 
+  const footRow = document.createElement("div");
+  footRow.className = "social-foot-row";
   const chips = document.createElement("div");
   chips.className = "social-chips";
   const addChip = (label, cls) => {
@@ -563,7 +673,21 @@ function renderSocialPreview(social) {
   addChip(`twitter:card ${social.twitterCard || "none"}`, social.twitterCard ? "good" : "warn");
   addChip(social.canonical ? "canonical OK" : "canonical missing", social.canonical ? "good" : "warn");
 
-  body.append(mock, chips);
+  const copyOgBtn = document.createElement("button");
+  copyOgBtn.type = "button";
+  copyOgBtn.id = "copyOgTagsBtn";
+  copyOgBtn.className = "mini-btn";
+  copyOgBtn.textContent = t("copyOgTagsBtn");
+  copyOgBtn.addEventListener("click", async () => {
+    const snippet = buildOgMetaTagsSnippet(social, state.report?.url || "");
+    try {
+      await navigator.clipboard.writeText(snippet);
+      showToast(t("ogTagsCopied"));
+    } catch {}
+  });
+
+  footRow.append(chips, copyOgBtn);
+  body.append(tablist, panel, footRow);
 }
 
 function renderReport(report) {

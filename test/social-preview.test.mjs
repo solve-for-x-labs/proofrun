@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { buildSocialPreview } from "../bin/compare.mjs";
-import { buildSocialPreview as sdkBuildSocialPreview } from "../bin/sdk.mjs";
+import { buildOgFixMetaTags, buildSocialPreview } from "../bin/compare.mjs";
+import { buildOgFixMetaTags as sdkBuildOgFixMetaTags, buildSocialPreview as sdkBuildSocialPreview } from "../bin/sdk.mjs";
 import { runSiteAudit } from "../bin/audit.mjs";
 import { findSystemBrowser, resolveBrowserLauncher } from "../bin/cdp.mjs";
 
@@ -64,6 +64,19 @@ test("buildSocialPreview classifies ready, relative, localhost, missing, and uns
   assert.equal(unsafe.image, null);
   assert.equal(unsafe.resolvedImage, null);
   assert.equal(unsafe.canonical, null);
+
+  assert.equal(sdkBuildOgFixMetaTags, buildOgFixMetaTags);
+  const snippet = buildOgFixMetaTags({
+    title: 'Acme "Pro" <App>',
+    description: "Ship cleanly & fast.",
+    image: "/relative.png",
+    imageStatus: "relative",
+    host: "acme.example.com"
+  }, { pageUrl: "https://acme.example.com/pricing" });
+  assert.match(snippet, /property="og:title" content="Acme &quot;Pro&quot; &lt;App&gt;"/);
+  assert.match(snippet, /property="og:image" content="https:\/\/acme\.example\.com\/og-image\.png"/);
+  assert.match(snippet, /name="twitter:card" content="summary_large_image"/);
+  assert.match(snippet, /rel="canonical" href="https:\/\/acme\.example\.com\/pricing"/);
 });
 
 test("live Chrome CDP runSiteAudit extracts domAudit.socialPreview and renders interactive Social Share Preview in scorecard.html", async (t) => {
@@ -163,13 +176,17 @@ test("live Chrome CDP runSiteAudit extracts domAudit.socialPreview and renders i
         const panel1Text = document.getElementById("socialPanel").innerText;
         const details1Open = Boolean(document.querySelector("#socialPanel details")?.open);
 
-        // Switch to /broken-og route tab
+        // Switch to /broken-og route tab and cycle social platform tabs (X -> KakaoTalk)
         const tabs = [...document.querySelectorAll('#routeTabs [role="tab"]')];
         tabs[1]?.click();
         const panel2Visible = !document.getElementById("socialPanel").hidden;
         const panel2Text = document.getElementById("socialPanel").innerText;
         const details2Open = Boolean(document.querySelector("#socialPanel details")?.open);
-        return { panel1Visible, panel1Text, details1Open, panel2Visible, panel2Text, details2Open };
+        document.getElementById("sc-social-tab-kakao")?.click();
+        const kakaoPlatform = document.querySelector("#socialPanel .social-card-mock")?.dataset.platform || "";
+        const kakaoCtaText = document.querySelector("#socialPanel .social-kakao-cta")?.textContent || "";
+        const hasCopyOgBtn = Boolean(document.getElementById("copyOgTagsBtn"));
+        return { panel1Visible, panel1Text, details1Open, panel2Visible, panel2Text, details2Open, kakaoPlatform, kakaoCtaText, hasCopyOgBtn };
       });
 
       assert.deepEqual(errors, [], `scorecard.html must have 0 page errors: ${errors.join("; ")}`);
@@ -180,6 +197,9 @@ test("live Chrome CDP runSiteAudit extracts domAudit.socialPreview and renders i
       assert.equal(check.details2Open, true, "broken social card auto-opens to alert non-devs");
       assert.match(check.panel2Text, /relative-og\.png/);
       assert.match(check.panel2Text, /Needs OG Polish/);
+      assert.equal(check.kakaoPlatform, "kakao");
+      assert.equal(check.kakaoCtaText, "Open Link");
+      assert.equal(check.hasCopyOgBtn, true);
       assert.deepEqual(errors, []);
       await ctx.close();
     } finally {

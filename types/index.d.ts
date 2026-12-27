@@ -275,6 +275,11 @@ export function buildSocialPreview(input?: {
   canonicalHref?: string | null;
 }): SocialPreviewMetadata;
 
+export function buildOgFixMetaTags(
+  socialPreview?: Partial<SocialPreviewMetadata> | null,
+  options?: { pageUrl?: string }
+): string;
+
 export interface WebVitalsMetrics {
   lcpMs: number | null;
   lcpElement: string | null;
