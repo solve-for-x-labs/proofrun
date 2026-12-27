@@ -21,7 +21,7 @@ import { runLinkAudit } from "./links.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml, verifySignOffReceipt } from "./receipt.mjs";
 import { encodePngRgba } from "./png-pixel.mjs";
 import { renderMonitorMarkdown, runMonitorCheck } from "./monitor.mjs";
-import { generatePortfolioFromPaths } from "./portfolio.mjs";
+import { discoverPortfolioManifestPaths, generatePortfolioFromPaths } from "./portfolio.mjs";
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 import { setupAiIntegrations } from "./setup-ai.mjs";
@@ -4993,12 +4993,13 @@ export async function createUiServer({
             }
           }
         }
-        if (inputPaths.length === 0) {
+        const resolvedPaths = inputPaths.length > 0 ? inputPaths : await discoverPortfolioManifestPaths(absRepo);
+        if (resolvedPaths.length === 0) {
           return sendJson(res, 400, { error: "Provide non-empty `runIds` or `paths`" });
         }
         const outDir = body.outDir ? resolve(absRepo, String(body.outDir)) : join(absRepo, ".proofrun", "portfolio");
         try {
-          const resPort = await generatePortfolioFromPaths(inputPaths, {
+          const resPort = await generatePortfolioFromPaths(resolvedPaths, {
             outDir,
             brand: body.brand ?? projectCfg.brand ?? null,
             title: body.title ?? null,
