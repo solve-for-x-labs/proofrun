@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.8.0
+
+- **Zero-Dependency Multi-URL Batch QA Auditor & Agency Portfolio Generator (`bin/batch.mjs`, `proofrun batch`, `proofrun_batch` MCP, Local Studio `/api/batch`, `action.yml` `mode: batch`, `PR #213`)**:
+  - Audits up to 20 URLs (with optional `Client Name | https://...` labels or `--file urls.txt`) in one command with per-site fail-closed isolation, automatically rolling every site into a branded executive portfolio (`portfolio.html`, `portfolio.json`, `portfolio.md`, `portfolio-card.svg`, `portfolio-badge.svg`, tamper-evident SHA-256 `portfolio-signoff.json` + printable PDF `portfolio-signoff.html`, `portfolio.sarif`), `batch.json`, and a unified cross-site `fix-prompt.txt`.
+  - Adds a multi-URL batch input directly inside Local Studio's Portfolio tab (`POST /api/batch`), registers the 21st MCP tool `proofrun_batch`, and wires GitHub Action `mode: batch` (`urls` input + `portfolio-path` output).
+- **Interactive 4-Platform Social Share Card Simulator (`X / Slack / LinkedIn / KakaoTalk`) + 1-Click Copy `<meta>` OG Tags (`PR #212`)**:
+  - Adds an accessible, single-row keyboard-navigable platform switcher (`X` / `Slack` / `LinkedIn` / `KakaoTalk`) and 1-click **Copy `<meta>` OG Tags** (`buildOgFixMetaTags()` in `bin/compare.mjs` & `bin/sdk.mjs`) across the Chrome Extension MV3 Side Panel, HTML Site Audit Scorecard, Zero-Install Web Studio, and Local Studio (`bin/ui.mjs`, now surfacing both `socialPreview` and `launchReadiness` telemetry).
+- **21 Stdio MCP Tools (`proofrun_card`, `proofrun_sarif`, `proofrun_batch`, `PR #211`, `#213`)**:
+  - Exposes `proofrun_card` (1200×630 shareable QA card SVG), `proofrun_sarif` (OASIS SARIF 2.1.0), and `proofrun_batch` (multi-site agency batch QA) directly to Cursor, Claude Code, Windsurf, and VS Code via the Official MCP Registry (`io.github.solve-for-x-labs/proofrun`).
+
 ## 3.7.0
 
 - **Live Social Share Preview (`X / Slack / LinkedIn / KakaoTalk`) Across CLI, Scorecard, Chrome Extension & Web Studio (`bin/compare.mjs`, `bin/audit.mjs`, `extension/`, `docs/index.html`, `PR #209`)**:
