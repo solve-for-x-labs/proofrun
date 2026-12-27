@@ -341,3 +341,40 @@ test("buildSignOffReceipt resolves targetUrl for proofrun-ship-check manifests",
   assert.equal(receipt.target, "https://ship.example.com/");
   assert.equal(verifySignOffReceipt(receipt).ok, true);
 });
+
+test("validateProofBundle validates proofrun-ship-check PBP v1 bundles", () => {
+  const validShip = validateProofBundle({
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-ship-check",
+    verdict: "PASS",
+    status: "PASSED",
+    shipDecision: "SHIP_READY",
+    targetUrl: "https://ship.example.com/",
+    healthScore: 96,
+    capturedAt: "2026-12-27T14:00:00Z",
+    fingerprint: {},
+    pillars: [{ id: "visual", ok: true, status: "PASS" }],
+    artifactSha256: "c".repeat(64)
+  });
+  assert.equal(validShip.valid, true, JSON.stringify(validShip.errors));
+
+  const invalidShip = validateProofBundle({
+    schemaVersion: "1.0",
+    protocol: "pbp/1.0",
+    kind: "proofrun-ship-check",
+    verdict: "FAIL",
+    status: "FAILED",
+    shipDecision: "MAYBE",
+    healthScore: 150,
+    capturedAt: "2026-12-27T14:00:00Z",
+    fingerprint: {},
+    pillars: [],
+    artifactSha256: "c".repeat(64)
+  });
+  assert.equal(invalidShip.valid, false);
+  assert.ok(invalidShip.errors.some((e) => /targetUrl/.test(e)));
+  assert.ok(invalidShip.errors.some((e) => /healthScore/.test(e)));
+  assert.ok(invalidShip.errors.some((e) => /pillars/.test(e)));
+  assert.ok(invalidShip.errors.some((e) => /shipDecision/.test(e)));
+});

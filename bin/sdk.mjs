@@ -49,6 +49,7 @@ const VALID_KINDS = new Set([
   "proofrun-visual-compare",
   "proofrun-site-audit",
   "proofrun-link-audit",
+  "proofrun-ship-check",
   "proofrun-signoff-receipt"
 ]);
 const VALID_VERDICTS = new Set(["PASS", "FAIL"]);
@@ -273,6 +274,19 @@ export function validateProofBundle(bundle) {
     }
     if (!Array.isArray(bundle.brokenLinks)) {
       errors.push("brokenLinks: expected array");
+    }
+  } else if (bundle.kind === "proofrun-ship-check") {
+    if (typeof bundle.targetUrl !== "string" || !bundle.targetUrl.trim()) {
+      errors.push("targetUrl: required non-empty string");
+    }
+    if (typeof bundle.healthScore !== "number" || bundle.healthScore < 0 || bundle.healthScore > 100) {
+      errors.push("healthScore: expected number in [0, 100]");
+    }
+    if (bundle.shipDecision !== "SHIP_READY" && bundle.shipDecision !== "DO_NOT_SHIP") {
+      errors.push("shipDecision: expected SHIP_READY or DO_NOT_SHIP");
+    }
+    if (!Array.isArray(bundle.pillars) || bundle.pillars.length === 0) {
+      errors.push("pillars: required non-empty array");
     }
   } else {
     if (!Array.isArray(bundle.surfaces) || bundle.surfaces.length === 0) {
