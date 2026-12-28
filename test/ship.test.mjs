@@ -175,6 +175,30 @@ test("live Chrome CDP runShipCheck, CLI proofrun ship, MCP proofrun_ship, action
     assert.equal(failRes.manifest.pillars.find((p) => p.id === "links").status, "FAIL");
     assert.equal(failRes.manifest.pillars.find((p) => p.id === "visual").status, "FAIL");
 
+    // 2b) Webhook delivery on DO_NOT_SHIP + skip on SHIP_READY when notifyOn="fail"
+    const webhookCalls = [];
+    const notifiedFail = await runShipCheck(targetUrl, {
+      repo: repoDir,
+      outDir: join(repoDir, "ship-webhook-fail"),
+      mobile: false,
+      receipt: true,
+      webhookUrl: "https://hooks.slack.com/services/T000/B000/SHIP",
+      notifyOn: "fail",
+      lang: "en",
+      waitMs: 50,
+      fetchImpl: async (url, init) => {
+        if (String(url).startsWith("https://hooks.slack.com/")) {
+          webhookCalls.push({ url, body: JSON.parse(init.body) });
+          return { ok: true, status: 200, text: async () => "ok" };
+        }
+        return globalThis.fetch(url, init);
+      }
+    });
+    assert.equal(notifiedFail.notification?.sent, true);
+    assert.equal(notifiedFail.notification?.format, "slack");
+    assert.equal(webhookCalls.length, 1);
+    assert.match(JSON.stringify(webhookCalls[0].body), /DO_NOT_SHIP/);
+
     // 3) 23rd MCP tool `proofrun_ship`
     assert.ok(MCP_TOOLS.some((tool) => tool.name === "proofrun_ship"));
     brokenMode = false;

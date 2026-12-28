@@ -16,6 +16,7 @@ import { validateCheckUrl } from "./check.mjs";
 import { buildOgFixMetaTags } from "./compare.mjs";
 import { buildFixPrompt } from "./fix-prompt.mjs";
 import { runLinkAudit } from "./links.mjs";
+import { sendWebhookNotification } from "./notify.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 
@@ -298,6 +299,9 @@ export async function runShipCheck(targetUrl, {
   brand = null,
   client = null,
   targetTool = "universal",
+  storageState = null,
+  webhookUrl = null,
+  notifyOn = "fail",
   receipt = true,
   sarif = false,
   lang = "ko",
@@ -330,6 +334,7 @@ export async function runShipCheck(targetUrl, {
       probeSecurity,
       strictSecurityProbes,
       throttle,
+      storageState,
       lang,
       timeoutMs,
       waitMs,
@@ -438,11 +443,13 @@ export async function runShipCheck(targetUrl, {
 
   let receiptPath = null;
   let signoffHtmlPath = null;
+  let receiptDigest = null;
   if (receipt) {
     const signed = buildSignOffReceipt({
       ...cardModel,
       runId: manifest.fingerprint?.gitHead || null
     });
+    receiptDigest = signed.integrity?.digest || null;
     receiptPath = join(absOut, "ship-signoff.json");
     signoffHtmlPath = join(absOut, "ship-signoff.html");
     writes.push(
@@ -472,6 +479,17 @@ export async function runShipCheck(targetUrl, {
 
   await Promise.all(writes);
 
+  let notification = null;
+  if (webhookUrl) {
+    notification = await sendWebhookNotification(manifest, {
+      webhookUrl,
+      notifyOn,
+      lang,
+      receiptDigest,
+      fetchImpl
+    });
+  }
+
   return {
     verdict,
     shipDecision,
@@ -486,6 +504,7 @@ export async function runShipCheck(targetUrl, {
     receiptPath,
     signoffHtmlPath,
     sarifPath,
+    notification,
     auditResult,
     linksResult
   };

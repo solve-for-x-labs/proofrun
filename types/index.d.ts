@@ -1515,6 +1515,9 @@ export function runShipCheck(
     brand?: string | null;
     client?: string | null;
     targetTool?: TargetTool;
+    storageState?: string | null;
+    webhookUrl?: string | null;
+    notifyOn?: "fail" | "always" | "never";
     receipt?: boolean;
     sarif?: boolean;
     lang?: "ko" | "en";
