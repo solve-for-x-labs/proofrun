@@ -936,3 +936,40 @@ test("callMcpTool proofrun_portfolio auto-discovers .proofrun manifests when pat
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_fix_prompt and proofrun_card prefer .proofrun/ship/ship.json over .proofrun/ship/audit/audit.json", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await mkdir(join(repo, ".proofrun", "ship", "audit"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "ship", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://ship.local",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+    await writeFile(join(repo, ".proofrun", "ship", "ship.json"), JSON.stringify({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.local/",
+      verdict: "FAIL",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 72,
+      grade: "C",
+      totalIssues: 1,
+      pillars: [
+        { id: "links", labelEn: "Broken Links", status: "FAIL", issueCount: 1, detailEn: "1 broken link" }
+      ]
+    }), "utf8");
+
+    const fix = await callMcpTool("proofrun_fix_prompt", { lang: "en" }, { repo });
+    assert.equal(fix.verdict, "FAIL");
+    assert.match(fix.prompt, /1 broken link/);
+    const card = await callMcpTool("proofrun_card", { lang: "en" }, { repo });
+    assert.match(card.manifestPath, /\.proofrun[\/\\]ship[\/\\]ship\.json$/);
+    const badge = await callMcpTool("proofrun_badge", {}, { repo });
+    assert.match(badge.manifestPath, /\.proofrun[\/\\]ship[\/\\]ship\.json$/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

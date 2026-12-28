@@ -915,3 +915,41 @@ test("CLI launch-readiness checks robots.txt and llms.txt with exit 3 on Disallo
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test("CLI badge, card, and fix-prompt prefer .proofrun/ship/ship.json over .proofrun/ship/audit/audit.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-ship-fallback-"));
+  try {
+    await mkdir(join(dir, ".proofrun", "ship", "audit"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "ship", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://ship.example.com",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }, null, 2), "utf8");
+    await writeFile(join(dir, ".proofrun", "ship", "ship.json"), JSON.stringify({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.example.com/",
+      verdict: "FAIL",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 72,
+      grade: "C",
+      totalIssues: 1,
+      pillars: [
+        { id: "links", labelEn: "Broken Links", status: "FAIL", issueCount: 1, detailEn: "1 broken link" }
+      ]
+    }, null, 2), "utf8");
+
+    const [badgeRes, fixRes] = await Promise.all([
+      run(process.execPath, ["bin/proofrun.mjs", "badge", "--repo", dir]),
+      run(process.execPath, ["bin/proofrun.mjs", "fix-prompt", "--repo", dir, "--lang", "en", "--json"])
+    ]);
+    assert.match(badgeRes.stdout, /DO NOT SHIP · 72\/100 C/);
+    const fixParsed = JSON.parse(fixRes.stdout);
+    assert.equal(fixParsed.verdict, "FAIL");
+    assert.match(fixParsed.prompt, /1 broken link/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

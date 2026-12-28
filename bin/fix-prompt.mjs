@@ -319,7 +319,7 @@ function buildLinkAuditFixPrompt(manifest, { isKo, toolId }) {
 function buildShipFixPrompt(manifest, { isKo, toolId }) {
   const target = manifest?.targetUrl || manifest?.afterOrigin || "target";
   const pillars = Array.isArray(manifest?.pillars) ? manifest.pillars : [];
-  const failingPillars = pillars.filter((p) => p && p.ok === false);
+  const failingPillars = pillars.filter((p) => p && (p.ok === false || String(p.status ?? "").toUpperCase() === "FAIL"));
   const verdict = String(manifest?.verdict || (failingPillars.length > 0 ? "FAIL" : "PASS")).toUpperCase();
   const issueCount = Number(manifest?.totalIssues ?? failingPillars.length) || failingPillars.length;
 
@@ -345,7 +345,9 @@ function buildShipFixPrompt(manifest, { isKo, toolId }) {
   ];
   for (const pillar of failingPillars) {
     const label = isKo ? (pillar.labelKo || pillar.labelEn || pillar.id) : (pillar.labelEn || pillar.labelKo || pillar.id);
-    const detail = isKo ? (pillar.summaryKo || pillar.summaryEn || "") : (pillar.summaryEn || pillar.summaryKo || "");
+    const detail = isKo
+      ? (pillar.detailKo || pillar.summaryKo || pillar.detailEn || pillar.summaryEn || "")
+      : (pillar.detailEn || pillar.summaryEn || pillar.detailKo || pillar.summaryKo || "");
     lines.push(`- [${label}] ${detail}`);
   }
   const embedded = isKo ? (manifest?.fixPrompt?.ko || manifest?.fixPrompt?.en) : (manifest?.fixPrompt?.en || manifest?.fixPrompt?.ko);
