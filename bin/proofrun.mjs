@@ -164,7 +164,7 @@ async function main(argv) {
     const { runShipCheck } = await import("./ship.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--brand", "--client", "--tool", "--lang", "--timeout"]);
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--storage-state", "--webhook", "--notify-on", "--brand", "--client", "--tool", "--lang", "--timeout"]);
     let targetUrl = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -203,6 +203,9 @@ async function main(argv) {
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
       targetTool: argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal"),
+      storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
+      webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhook ?? null),
+      notifyOn: argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail"),
       receipt: argv.includes("--no-receipt") ? false : true,
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
       lang
