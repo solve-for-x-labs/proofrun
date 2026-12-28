@@ -122,3 +122,47 @@ test("report blocks blank screens and escaping media paths with exit code 3", as
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("proofrun report summarizes proofrun-ship-check (ship.json) pillars and fails on DO_NOT_SHIP", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-report-ship-"));
+  try {
+    const shipPath = join(dir, "ship.json");
+    await writeFile(shipPath, JSON.stringify({
+      schemaVersion: "1.0",
+      protocol: "pbp/1.0",
+      kind: "proofrun-ship-check",
+      verdict: "FAIL",
+      status: "FAILED",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 68,
+      grade: "D",
+      targetUrl: "https://ship.example.com/",
+      pillarsPassed: 3,
+      pillarsFailed: 1,
+      pillars: [
+        { id: "visual", labelKo: "시각 · 모바일 레이아웃", labelEn: "Visual & Mobile Layout", status: "PASS", issueCount: 0, detailKo: "정상", detailEn: "Zero defects" },
+        { id: "security", labelKo: "바이브 보안 · 시크릿 · 헤더", labelEn: "Security, Secrets & Headers", status: "FAIL", issueCount: 1, detailKo: "노출 시크릿 1건", detailEn: "1 leaked client secret" }
+      ],
+      fingerprint: { gitHead: "abc123456789", capturedAt: new Date().toISOString() }
+    }, null, 2));
+
+    let exitCode = 0;
+    let stdout = "";
+    try {
+      const out = await exec("node", [CLI, "report", shipPath, "--lang", "en"]);
+      stdout = out.stdout;
+    } catch (err) {
+      exitCode = err.code;
+      stdout = err.stdout;
+    }
+
+    assert.equal(exitCode, 3);
+    assert.match(stdout, /ProofRun report FAIL/);
+    const md = await readFile(join(dir, "summary.md"), "utf8");
+    assert.match(md, /🔴 FAIL/);
+    assert.match(md, /Security, Secrets & Headers/);
+    assert.match(md, /1 leaked client secret/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
