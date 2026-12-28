@@ -597,7 +597,8 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
     const pillars = Array.isArray(manifest.pillars) ? manifest.pillars : [];
     const targetUri = toSarifUri(manifest.targetUrl || manifest.afterOrigin, "index.html");
     for (const pillar of pillars) {
-      if (!pillar || pillar.ok !== false) continue;
+      const isFailing = pillar && (pillar.ok === false || String(pillar.status ?? "").toUpperCase() === "FAIL");
+      if (!isFailing) continue;
       const id = String(pillar.id || "ship-pillar");
       const ruleKind = id === "launch-readiness"
         ? "noindex-block"
@@ -605,7 +606,7 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
       const rule = resolveRule(ruleKind);
       registerRule(rule);
       const label = pillar.labelEn || pillar.labelKo || id;
-      const detail = pillar.summaryEn || pillar.summaryKo || "Ship gate check failed";
+      const detail = pillar.detailEn || pillar.summaryEn || pillar.detailKo || pillar.summaryKo || "Ship gate check failed";
       results.push({
         ruleId: rule.id,
         level: rule.level,
