@@ -242,10 +242,13 @@ test("live Chrome CDP runShipCheck, CLI proofrun ship, MCP proofrun_ship, action
     }
     assert.equal(failCode, 3);
 
-    // 5) action.yml declares mode='ship' & ship-path output
+    // 5) action.yml declares mode='ship' & ship-path output & webhook forwarding
     const actionYml = await readFile(resolve("action.yml"), "utf8");
     assert.match(actionYml, /'ship'/);
     assert.match(actionYml, /ship-path:/);
+    const shipBlockMatch = actionYml.match(/elif \[\[ "\$mode" == "ship" \]\]; then([\s\S]*?)elif \[\[ "\$mode" == "batch" \]\]; then/);
+    assert.ok(shipBlockMatch, "Expected mode == ship block in action.yml");
+    assert.match(shipBlockMatch[1], /--webhook "\$INPUT_WEBHOOK_URL" --notify-on "\$\{INPUT_NOTIFY_ON:-fail\}"/);
 
     // 6) Web Studio docs/index.html renders dropped proofrun-ship-check JSON cleanly
     const docsHtml = await readFile(resolve("docs/index.html"), "utf8");
