@@ -629,20 +629,21 @@ export function buildRunExportCsv(manifest) {
   if (kind === "proofrun-ship-check" && Array.isArray(manifest?.pillars)) {
     const target = manifest.targetUrl ?? manifest.afterOrigin ?? "";
     for (const p of manifest.pillars) {
-      const ok = Boolean(p?.ok);
+      const status = String(p?.status ?? "").toUpperCase();
+      const ok = typeof p?.ok === "boolean" ? p.ok : status !== "FAIL";
       const id = String(p?.id || "ship-pillar");
       rows.push([
         kind,
         target,
         id,
         p?.labelEn || p?.labelKo || id,
-        ok ? "PASS" : "FAIL",
+        status === "WARN" ? "WARN" : (ok ? "PASS" : "FAIL"),
         manifest.healthScore ?? "",
         manifest.grade ?? "",
         0,
         0,
         ok ? "none" : id,
-        p?.summaryEn || p?.summaryKo || (ok ? "PASS" : "FAIL")
+        p?.detailEn || p?.summaryEn || p?.detailKo || p?.summaryKo || (ok ? "PASS" : "FAIL")
       ].map(escapeCsvCell).join(","));
     }
     return rows.join("\n") + "\n";
@@ -817,8 +818,11 @@ export function buildRunExportMarkdown(manifest) {
       lines.push("| --- | --- | --- |");
       for (const p of pillars) {
         const label = p?.labelEn || p?.labelKo || p?.id || "pillar";
-        const summary = String(p?.summaryEn || p?.summaryKo || "-").replace(/\|/g, "\\|");
-        lines.push(`| ${label} | ${p?.ok ? "PASS" : "FAIL"} | ${summary} |`);
+        const status = String(p?.status ?? "").toUpperCase();
+        const ok = typeof p?.ok === "boolean" ? p.ok : status !== "FAIL";
+        const statusText = status === "WARN" ? "WARN" : (ok ? "PASS" : "FAIL");
+        const summary = String(p?.detailEn || p?.summaryEn || p?.detailKo || p?.summaryKo || "-").replace(/\|/g, "\\|");
+        lines.push(`| ${label} | ${statusText} | ${summary} |`);
       }
     }
   } else if (kind === "proofrun-link-audit") {

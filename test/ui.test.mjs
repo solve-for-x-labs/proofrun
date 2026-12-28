@@ -1577,3 +1577,25 @@ test("proofrun ui serves /runs/:id exports for ship.json and falls back in /api/
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("buildRunExportCsv and buildRunExportMarkdown honor status and detailEn/detailKo on proofrun-ship-check pillars", () => {
+  const shipManifest = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://ship.example.com/",
+    verdict: "FAIL",
+    shipDecision: "DO_NOT_SHIP",
+    healthScore: 80,
+    grade: "B",
+    pillars: [
+      { id: "visual", labelEn: "Visual & Mobile Layout", status: "PASS", issueCount: 0, detailEn: "Zero defects" },
+      { id: "security", labelEn: "Security, Secrets & Headers", status: "FAIL", issueCount: 1, detailEn: "1 leaked secret" }
+    ]
+  };
+  const csv = buildRunExportCsv(shipManifest);
+  assert.match(csv, /Visual & Mobile Layout,PASS,80,B,0,0,none,Zero defects/);
+  assert.match(csv, /"Security, Secrets & Headers",FAIL,80,B,0,0,security,1 leaked secret/);
+
+  const md = buildRunExportMarkdown(shipManifest);
+  assert.match(md, /\| Visual & Mobile Layout \| PASS \| Zero defects \|/);
+  assert.match(md, /\| Security, Secrets & Headers \| FAIL \| 1 leaked secret \|/);
+});
