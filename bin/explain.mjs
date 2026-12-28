@@ -734,7 +734,16 @@ export function translateDiagnostic(rawText, { source = "runtime", url = null } 
   };
 }
 
-export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFailures = [], freshness = null } = {}) {
+export function explainEvidenceModel({
+  kind = null,
+  pillars = null,
+  targetUrl = null,
+  shipDecision = null,
+  steps = [],
+  consoleEvents = [],
+  networkFailures = [],
+  freshness = null
+} = {}) {
   const findings = [];
   const seen = new Set();
   const pushUnique = (item) => {
@@ -746,6 +755,38 @@ export function explainEvidenceModel({ steps = [], consoleEvents = [], networkFa
 
   if (freshness?.status === "STALE") {
     pushUnique(translateDiagnostic("STALE_REVERIFY_REQUIRED", { source: "git" }));
+  }
+
+  if (kind === "proofrun-ship-check" && Array.isArray(pillars)) {
+    for (const pillar of pillars) {
+      const status = String(pillar?.status ?? "").toUpperCase();
+      if (status !== "FAIL" && status !== "WARN") continue;
+      const isFail = status === "FAIL";
+      const labelKo = pillar.labelKo || pillar.id;
+      const labelEn = pillar.labelEn || pillar.id;
+      const detailKo = pillar.detailKo || `${pillar.issueCount ?? 0}건 감지`;
+      const detailEn = pillar.detailEn || `${pillar.issueCount ?? 0} issue(s) detected`;
+      const raw = `${pillar.id} (${status}): ${detailEn}`;
+      pushUnique({
+        id: `ship-pillar-${pillar.id}`,
+        severity: isFail ? "blocker" : "minor",
+        source: "ship",
+        url: targetUrl ?? null,
+        titleKo: `${labelKo} (${status})`,
+        titleEn: `${labelEn} (${status})`,
+        meaningKo: detailKo,
+        meaningEn: detailEn,
+        impactKo: isFail
+          ? "통합 출시 게이트(DO_NOT_SHIP)가 차단되어 배포 전 수정이 필요합니다."
+          : "경고 항목이 있어 배포 전 확인을 권장합니다.",
+        impactEn: isFail
+          ? `Blocks the ship gate (${shipDecision || "DO_NOT_SHIP"}) until resolved before release.`
+          : "Recommended to review before production launch.",
+        actionKo: `proofrun fix-prompt 또는 ship.html에서 '${labelKo}' 상세 원인을 확인하고 수정 후 다시 검증하세요.`,
+        actionEn: `Inspect '${labelEn}' details in ship.html or run proofrun fix-prompt, fix the underlying issues, and re-run ship check.`,
+        raw
+      });
+    }
   }
 
   for (const step of steps) {

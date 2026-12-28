@@ -123,7 +123,13 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
   const reasonsKo = [];
   const reasonsEn = [];
 
-  if (evidence?.status && evidence.status !== "PASSED") {
+  if (evidence?.kind === "proofrun-ship-check" && evidence?.shipDecision === "DO_NOT_SHIP") {
+    const scorePart = typeof evidence.healthScore === "number"
+      ? ` (${evidence.healthScore}/100${evidence.grade ? ` ${evidence.grade}` : ""})`
+      : "";
+    reasonsKo.push(`출시 게이트 판정이 DO_NOT_SHIP 입니다${scorePart}.`);
+    reasonsEn.push(`Ship gate decision is DO_NOT_SHIP${scorePart}.`);
+  } else if (evidence?.status && evidence.status !== "PASSED") {
     reasonsKo.push(`전체 실행 상태가 통과가 아닙니다 (${evidence.status}).`);
     reasonsEn.push(`Overall run status is not PASSED (${evidence.status}).`);
   }
@@ -1056,6 +1062,31 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
 
   const rawSteps = Array.isArray(evidence.steps) ? evidence.steps : [];
   const steps = [];
+  if (evidence.kind === "proofrun-ship-check" && rawSteps.length === 0 && Array.isArray(evidence.pillars)) {
+    for (let i = 0; i < evidence.pillars.length; i += 1) {
+      const p = evidence.pillars[i];
+      const status = String(p?.status ?? "").toUpperCase();
+      const label = lang === "en" ? (p.labelEn || p.id || `Pillar ${i + 1}`) : (p.labelKo || p.id || `필러 ${i + 1}`);
+      const detail = lang === "en" ? (p.detailEn || p.detailKo || null) : (p.detailKo || p.detailEn || null);
+      steps.push({
+        id: p.id ?? `pillar-${i + 1}`,
+        label,
+        status: status === "FAIL" ? "FAILED" : "PASSED",
+        url: evidence.targetUrl ?? null,
+        title: p.labelEn || p.id || null,
+        error: status === "FAIL" ? detail : null,
+        durationMs: 0,
+        brokenImages: 0,
+        keyboardTrapCount: 0,
+        keyboardTraps: [],
+        leakedSecretCount: 0,
+        leakedSecrets: [],
+        insecureFormCount: 0,
+        insecureForms: [],
+        media: { hasScreenshot: false, mediaMissing: false, pixelCheck: null }
+      });
+    }
+  }
   for (let i = 0; i < rawSteps.length; i += 1) {
     const s = rawSteps[i];
     const media = await inspectStepMedia(s, baseDir, { embedImages });
@@ -1088,7 +1119,16 @@ export async function generateShareableReport(inputPath, { outDir, repo, lang = 
   const verdict = computeOverallVerdict({ evidence, steps, freshness });
   const consoleEvents = Array.isArray(evidence.console) ? evidence.console : [];
   const networkFailures = Array.isArray(evidence.networkFailures) ? evidence.networkFailures : [];
-  const explanations = explainEvidenceModel({ steps, consoleEvents, networkFailures, freshness });
+  const explanations = explainEvidenceModel({
+    kind: evidence.kind ?? null,
+    pillars: evidence.pillars ?? null,
+    targetUrl: evidence.targetUrl ?? null,
+    shipDecision: evidence.shipDecision ?? null,
+    steps,
+    consoleEvents,
+    networkFailures,
+    freshness
+  });
 
   let videoPath = null;
   const rawVideo = evidence?.runtime?.video ?? evidence?.visualEvidence?.video ?? null;

@@ -122,3 +122,23 @@ test("explainEvidenceModel translates step-level leakedSecretCount and insecureF
   assert.ok(findings.some((f) => f.id === "leaked-secret"), JSON.stringify(findings));
   assert.ok(findings.some((f) => f.id === "insecure-form"), JSON.stringify(findings));
 });
+
+test("explainEvidenceModel translates failing and warning pillars from proofrun-ship-check manifests", () => {
+  const findings = explainEvidenceModel({
+    kind: "proofrun-ship-check",
+    targetUrl: "https://ship.example.com/",
+    shipDecision: "DO_NOT_SHIP",
+    pillars: [
+      { id: "visual", labelKo: "시각 · 모바일 레이아웃", labelEn: "Visual & Mobile Layout", status: "PASS", issueCount: 0, detailKo: "이상 없음", detailEn: "OK" },
+      { id: "security", labelKo: "바이브 보안 · 시크릿 · 헤더", labelEn: "Security, Secrets & Headers", status: "FAIL", issueCount: 2, detailKo: "보안·헤더 위험 2건 감지", detailEn: "2 security/header risk(s) detected" },
+      { id: "social", labelKo: "소셜 OG · 런치 메타", labelEn: "Social OG & Launch Meta", status: "WARN", issueCount: 1, detailKo: "og:image 누락", detailEn: "Missing og:image" }
+    ]
+  });
+  assert.equal(findings.length, 2);
+  assert.equal(findings[0].id, "ship-pillar-security");
+  assert.equal(findings[0].severity, "blocker");
+  assert.equal(findings[0].url, "https://ship.example.com/");
+  assert.match(findings[0].meaningEn, /2 security\/header risk/);
+  assert.equal(findings[1].id, "ship-pillar-social");
+  assert.equal(findings[1].severity, "minor");
+});
