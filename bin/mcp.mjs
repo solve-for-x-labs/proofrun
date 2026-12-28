@@ -548,6 +548,7 @@ export const MCP_TOOLS = Object.freeze([
 const DEFAULT_TAIL_MANIFEST_CANDIDATES = [
   [".proofrun", "portfolio", "portfolio.json"],
   [".proofrun", "batch", "portfolio.json"],
+  [".proofrun", "ship", "ship.json"],
   [".proofrun", "ship", "audit", "audit.json"],
   [".proofrun", "monitor", "monitor.json"],
   [".proofrun", "links", "links.json"],
