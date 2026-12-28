@@ -287,3 +287,39 @@ test("generatePortfolioFromPaths resolves links.json (proofrun-link-audit) and e
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("discoverPortfolioManifestPaths and generatePortfolioFromPaths support .proofrun/ship/ship.json and ship-signoff.json", async () => {
+  const { discoverPortfolioManifestPaths } = await import("../bin/portfolio.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-portfolio-ship-"));
+  try {
+    const shipDir = join(dir, ".proofrun", "ship");
+    await mkdir(shipDir, { recursive: true });
+    const shipManifest = {
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.client.com/",
+      branding: { brand: "Soluni", client: "ShipCo" },
+      verdict: "PASS",
+      shipDecision: "SHIP_READY",
+      healthScore: 98,
+      grade: "A",
+      totalIssues: 0,
+      pillars: [
+        { id: "visual", labelEn: "Visual", status: "PASS", issueCount: 0, detailEn: "OK" }
+      ]
+    };
+    await writeFile(join(shipDir, "ship.json"), JSON.stringify(shipManifest, null, 2), "utf8");
+    await writeFile(join(shipDir, "ship-signoff.json"), JSON.stringify(buildSignOffReceipt(shipManifest), null, 2), "utf8");
+
+    const discovered = await discoverPortfolioManifestPaths(dir);
+    assert.ok(discovered.some((p) => p.endsWith("ship.json")), `Expected ship.json in ${JSON.stringify(discovered)}`);
+
+    const rolled = await generatePortfolioFromPaths([shipDir], { brand: "Soluni", lang: "en" });
+    assert.equal(rolled.report.projectCount, 1);
+    assert.equal(rolled.report.projects[0].client, "ShipCo");
+    assert.equal(rolled.report.projects[0].healthScore, 98);
+    assert.equal(rolled.report.projects[0].receiptStatus, "VERIFIED");
+    assert.equal(rolled.report.verifiedReceiptsCount, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

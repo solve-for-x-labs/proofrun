@@ -246,6 +246,7 @@ export function renderPortfolioMarkdown(report, { lang = "ko" } = {}) {
 const DEFAULT_PORTFOLIO_DISCOVERY_CANDIDATES = [
   [".proofrun", "audit", "audit.json"],
   [".proofrun", "compare", "compare.json"],
+  [".proofrun", "ship", "ship.json"],
   [".proofrun", "ship", "audit", "audit.json"],
   [".proofrun", "monitor", "monitor.json"],
   [".proofrun", "links", "links.json"],
@@ -283,7 +284,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
     let auditPath = abs;
     if (info.isDirectory()) {
       auditPath = join(abs, "audit.json");
-      for (const candidateName of ["audit.json", "monitor.json", "compare.json", "links.json", "evidence.json"]) {
+      for (const candidateName of ["ship.json", "audit.json", "monitor.json", "compare.json", "links.json", "evidence.json"]) {
         const candidatePath = join(abs, candidateName);
         if (await stat(candidatePath).then((s) => s.isFile()).catch(() => false)) {
           auditPath = candidatePath;
@@ -292,13 +293,16 @@ export async function generatePortfolioFromPaths(inputPaths, {
       }
     }
     const audit = JSON.parse(await readFile(auditPath, "utf8"));
-    const receiptPath = audit?.kind === "proofrun-monitor-ledger" && audit?.latest?.receiptPath
-      ? resolve(dirname(auditPath), audit.latest.receiptPath)
-      : join(dirname(auditPath), "signoff.json");
+    const receiptCandidates = audit?.kind === "proofrun-monitor-ledger" && audit?.latest?.receiptPath
+      ? [resolve(dirname(auditPath), audit.latest.receiptPath)]
+      : [join(dirname(auditPath), "signoff.json"), join(dirname(auditPath), "ship-signoff.json")];
     let receipt = null;
-    try {
-      receipt = JSON.parse(await readFile(receiptPath, "utf8"));
-    } catch {}
+    for (const candidateReceipt of receiptCandidates) {
+      try {
+        receipt = JSON.parse(await readFile(candidateReceipt, "utf8"));
+        break;
+      } catch {}
+    }
     entries.push({ audit, receipt, sourcePath: auditPath });
   }
 

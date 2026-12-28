@@ -6,6 +6,7 @@ import { extractCardMetrics } from "./card.mjs";
 export const DEFAULT_RECEIPT_CANDIDATES = [
   [".proofrun", "audit", "signoff.json"],
   [".proofrun", "compare", "signoff.json"],
+  [".proofrun", "ship", "ship-signoff.json"],
   [".proofrun", "ship", "signoff.json"],
   [".proofrun", "portfolio", "portfolio-signoff.json"],
   [".proofrun", "batch", "portfolio-signoff.json"],
