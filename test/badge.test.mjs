@@ -206,3 +206,36 @@ test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-url-check (ev
   const svg = renderProofBadgeSvg(failManifest);
   assert.match(svg, /#c62828/);
 });
+
+test("resolveBadgeMetrics and renderProofBadgeSvg support proofrun-ship-check (ship.json) manifests", () => {
+  const shipReady = resolveBadgeMetrics({
+    kind: "proofrun-ship-check",
+    verdict: "PASS",
+    shipDecision: "SHIP_READY",
+    healthScore: 96,
+    grade: "A",
+    targetUrl: "https://ship.example.com/"
+  });
+  assert.equal(shipReady.verdict, "PASS");
+  assert.equal(shipReady.color, "#047857");
+  assert.equal(shipReady.value, "SHIP READY · 96/100 A");
+
+  const doNotShip = resolveBadgeMetrics({
+    kind: "proofrun-ship-check",
+    verdict: "FAIL",
+    shipDecision: "DO_NOT_SHIP",
+    healthScore: 78,
+    grade: "B",
+    targetUrl: "https://ship.example.com/"
+  });
+  assert.equal(doNotShip.verdict, "FAIL");
+  assert.equal(doNotShip.color, "#c62828", "DO_NOT_SHIP must render red badge even when score is 78");
+  assert.equal(doNotShip.value, "DO NOT SHIP · 78/100 B");
+  assert.match(renderProofBadgeSvg({
+    kind: "proofrun-ship-check",
+    verdict: "FAIL",
+    shipDecision: "DO_NOT_SHIP",
+    healthScore: 78,
+    grade: "B"
+  }), /DO NOT SHIP · 78\/100 B/);
+});
