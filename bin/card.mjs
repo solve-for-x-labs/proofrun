@@ -225,18 +225,20 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
   }
   if (m.kind === "proofrun-ship-check") {
     const pillars = Array.isArray(m.pillars) ? m.pillars : [];
-    const failing = pillars.filter((p) => p && p.ok === false);
+    const failing = pillars.filter((p) => p && (p.ok === false || String(p.status ?? "").toUpperCase() === "FAIL"));
     const counts = { blocker: 0, major: 0, minor: 0 };
     const flagged = [];
     for (const pillar of failing) {
       const id = String(pillar.id || "ship-pillar");
-      const sev = (id === "launch-readiness" || id === "links") ? "blocker" : "major";
+      const sev = (id === "launch-readiness" || id === "links" || id === "security") ? "blocker" : "major";
       const kind = id === "launch-readiness"
         ? "noindex-block"
         : (id === "security-headers" ? "missing-security-headers" : (id === "links" ? "broken-link" : id));
       counts[sev] += 1;
       const label = isKo ? (pillar.labelKo || pillar.labelEn || id) : (pillar.labelEn || pillar.labelKo || id);
-      const detail = isKo ? (pillar.summaryKo || pillar.summaryEn || "") : (pillar.summaryEn || pillar.summaryKo || "");
+      const detail = isKo
+        ? (pillar.detailKo || pillar.summaryKo || pillar.detailEn || pillar.summaryEn || "")
+        : (pillar.detailEn || pillar.summaryEn || pillar.detailKo || pillar.summaryKo || "");
       flagged.push({
         severity: sev,
         kind,

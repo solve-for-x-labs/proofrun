@@ -214,3 +214,33 @@ test("buildWebhookPayload and sendWebhookNotification support proofrun-link-audi
   assert.equal(genericCheck.verdict, "FAIL");
   assert.equal(genericCheck.counts.blocker, 1);
 });
+
+test("buildWebhookPayload and sendWebhookNotification support proofrun-ship-check (ship.json) with shipDecision and pillar findings", async () => {
+  const shipManifest = {
+    kind: "proofrun-ship-check",
+    targetUrl: "https://ship.example.com/",
+    branding: { brand: "Soluni", client: "ShipCo" },
+    verdict: "FAIL",
+    shipDecision: "DO_NOT_SHIP",
+    healthScore: 74,
+    grade: "C",
+    totalIssues: 1,
+    pillars: [
+      { id: "visual", labelEn: "Visual & Mobile Layout", status: "PASS", issueCount: 0, detailEn: "OK" },
+      { id: "security", labelEn: "Security, Secrets & Headers", status: "FAIL", issueCount: 1, detailEn: "1 leaked client secret" }
+    ]
+  };
+
+  const generic = buildWebhookPayload(shipManifest, { format: "generic" });
+  assert.equal(generic.sourceKind, "proofrun-ship-check");
+  assert.equal(generic.shipDecision, "DO_NOT_SHIP");
+  assert.equal(generic.topIssues.length, 1);
+  assert.match(generic.topIssues[0].text, /1 leaked client secret/);
+
+  const slack = buildWebhookPayload(shipManifest, { format: "slack" });
+  assert.match(JSON.stringify(slack), /DO_NOT_SHIP/);
+  assert.match(JSON.stringify(slack), /1 leaked client secret/);
+
+  const discord = buildWebhookPayload(shipManifest, { format: "discord" });
+  assert.match(JSON.stringify(discord), /DO_NOT_SHIP/);
+});

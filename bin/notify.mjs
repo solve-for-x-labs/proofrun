@@ -135,6 +135,9 @@ export function buildWebhookPayload(manifest, {
     return buildPortfolioWebhookPayload(m, format);
   }
   const metrics = extractCardMetrics(m, { lang });
+  const shipDecision = m.kind === "proofrun-ship-check"
+    ? String(m.shipDecision || (metrics.verdict === "PASS" ? "SHIP_READY" : "DO_NOT_SHIP"))
+    : null;
   const brand = String(m.branding?.brand || "ProofRun").trim() || "ProofRun";
   const client = String(m.branding?.client || "").trim() || null;
   const headerBrand = client ? `${brand} · ${client}` : brand;
@@ -149,6 +152,7 @@ export function buildWebhookPayload(manifest, {
     const color = metrics.verdict === "PASS" ? "#047857" : "#c62828";
     const fields = [
       { type: "mrkdwn", text: `*Verdict*\n${metrics.verdict}` },
+      ...(shipDecision ? [{ type: "mrkdwn", text: `*Ship Gate*\n${shipDecision}` }] : []),
       { type: "mrkdwn", text: `*Health Score*\n${scoreSummary}` },
       { type: "mrkdwn", text: `*Target*\n${metrics.target}` },
       { type: "mrkdwn", text: `*Issues*\n${metrics.totalIssues} (B:${metrics.counts.blocker} M:${metrics.counts.major} m:${metrics.counts.minor})` }
@@ -175,6 +179,7 @@ export function buildWebhookPayload(manifest, {
     const color = metrics.verdict === "PASS" ? 0x047857 : 0xc62828;
     const fields = [
       { name: "Verdict", value: metrics.verdict, inline: true },
+      ...(shipDecision ? [{ name: "Ship Gate", value: shipDecision, inline: true }] : []),
       { name: "Health Score", value: scoreSummary, inline: true },
       { name: "Issues", value: `${metrics.totalIssues} (B:${metrics.counts.blocker} M:${metrics.counts.major} m:${metrics.counts.minor})`, inline: true }
     ];
@@ -200,6 +205,7 @@ export function buildWebhookPayload(manifest, {
     protocol: "pbp/1.0",
     kind: "proofrun-webhook-event",
     sourceKind: metrics.kind,
+    ...(shipDecision ? { shipDecision } : {}),
     brand,
     client,
     target: metrics.target,

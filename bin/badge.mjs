@@ -48,6 +48,20 @@ export function resolveBadgeMetrics(manifest) {
     return { value, color, verdict };
   }
 
+  if (manifest.kind === "proofrun-ship-check") {
+    const score = Math.max(0, Math.min(100, Math.round(Number(manifest.healthScore ?? 0))));
+    const grade = String(manifest.grade ?? (score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F"));
+    const decision = String(manifest.shipDecision ?? (String(manifest.verdict ?? "").toUpperCase() === "PASS" ? "SHIP_READY" : "DO_NOT_SHIP")).toUpperCase();
+    const verdict = decision === "SHIP_READY" && String(manifest.verdict ?? "PASS").toUpperCase() === "PASS" ? "PASS" : "FAIL";
+    const color = verdict === "FAIL" ? "#c62828" : (score >= 85 ? "#047857" : "#b45309");
+    const labelPrefix = decision === "SHIP_READY" ? "SHIP READY" : "DO NOT SHIP";
+    return {
+      value: `${labelPrefix} · ${score}/100 ${grade}`,
+      color,
+      verdict
+    };
+  }
+
   if (manifest.kind === "proofrun-site-audit" || manifest.kind === "proofrun-portfolio-rollup" || typeof manifest.healthScore === "number") {
     const rawScore = manifest.kind === "proofrun-portfolio-rollup" ? manifest.averageScore : manifest.healthScore;
     const rawGrade = manifest.kind === "proofrun-portfolio-rollup" ? manifest.overallGrade : manifest.grade;
