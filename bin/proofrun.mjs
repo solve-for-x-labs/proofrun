@@ -96,6 +96,12 @@ const DEFAULT_COMPARE_FIRST_CANDIDATES = [
   [".proofrun", "evidence.json"]
 ];
 
+const DEFAULT_REPORT_CANDIDATES = [
+  [".proofrun", "evidence.json"],
+  [".proofrun", "check", "evidence.json"],
+  [".proofrun", "ship", "ship.json"]
+];
+
 async function resolveDefaultManifestPath(repo, candidates, { fallbackToFirst = true } = {}) {
   for (const parts of candidates) {
     const candidate = join(repo, ...parts);
@@ -1252,7 +1258,9 @@ async function main(argv) {
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
     const baseDir = repo ?? process.cwd();
     const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
-    const input = resolve(baseDir, positional ?? join(".proofrun", "evidence.json"));
+    const input = positional
+      ? resolve(baseDir, positional)
+      : await resolveDefaultManifestPath(baseDir, DEFAULT_REPORT_CANDIDATES);
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const built = await generateShareableReport(input, { repo, lang, embedImages: false, writeFiles: false });
     if (argv.includes("--json")) {
@@ -1330,7 +1338,9 @@ async function main(argv) {
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
     const baseDir = repo ?? process.cwd();
     const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
-    const input = resolve(baseDir, positional ?? join(".proofrun", "evidence.json"));
+    const input = positional
+      ? resolve(baseDir, positional)
+      : await resolveDefaultManifestPath(baseDir, DEFAULT_REPORT_CANDIDATES);
     const out = argv.includes("--out") ? resolve(option("--out", ".")) : undefined;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const embedImages = !argv.includes("--no-embed");

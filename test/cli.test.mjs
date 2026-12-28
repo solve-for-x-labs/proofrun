@@ -953,3 +953,45 @@ test("CLI badge, card, and fix-prompt prefer .proofrun/ship/ship.json over .proo
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI explain and report fall back to .proofrun/check/evidence.json and .proofrun/ship/ship.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-exp-rep-"));
+  try {
+    await mkdir(join(dir, ".proofrun", "ship"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "ship", "ship.json"), JSON.stringify({
+      kind: "proofrun-ship-check",
+      targetUrl: "https://ship.example.com/",
+      verdict: "FAIL",
+      shipDecision: "DO_NOT_SHIP",
+      healthScore: 70,
+      grade: "C",
+      pillars: [
+        { id: "security", labelEn: "Security", status: "FAIL", issueCount: 1, detailEn: "1 leaked secret" }
+      ]
+    }, null, 2), "utf8");
+
+    await assert.rejects(
+      () => run(process.execPath, ["bin/proofrun.mjs", "explain", "--repo", dir, "--lang", "en", "--json"]),
+      (err) => {
+        assert.equal(err.code, 3);
+        const parsed = JSON.parse(err.stdout);
+        assert.equal(parsed.verdict, "FAIL");
+        assert.equal(parsed.explanations[0].id, "ship-pillar-security");
+        return true;
+      }
+    );
+
+    await mkdir(join(dir, ".proofrun", "check"), { recursive: true });
+    await writeFile(join(dir, ".proofrun", "check", "evidence.json"), JSON.stringify({
+      kind: "proofrun-url-check",
+      url: "https://check.example.com/",
+      status: "PASSED",
+      steps: [{ id: "01-desktop", status: "PASSED", overflowPx: 0, brokenImages: 0 }]
+    }, null, 2), "utf8");
+
+    const repRes = await run(process.execPath, ["bin/proofrun.mjs", "report", "--repo", dir, "--lang", "en"]);
+    assert.match(repRes.stdout, /ProofRun report PASS/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
