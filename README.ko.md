@@ -18,6 +18,22 @@
 
 ---
 
+### 30초 퀵스타트
+
+```bash
+npx @solve-for-x-labs/proofrun ship https://your-app.example.com
+```
+
+명령 한 줄로 **레이아웃·모바일 · 접근성·웹 바이탈 · 보안·시크릿 · 깨진 링크·`robots.txt` · 소셜 공유 카드**를 점검하고 **`SHIP_READY`(출시 가능) 아니면 `DO_NOT_SHIP`(출시 보류)** 으로 답합니다. AI에게 그대로 붙여넣을 수정 프롬프트와 위변조 방지 SHA-256 검수 영수증도 함께 나옵니다. Node 22+와 이미 설치된 Chrome만 있으면 되고, 아무것도 외부로 업로드되지 않습니다.
+
+<p align="center">
+  <img src="docs/assets/ship-gate-report.png" alt="ProofRun ship 리포트: DO NOT SHIP 42/100, 5대 영역(시각·접근성·보안·깨진 링크·소셜 카드)과 통합 AI 수정 프롬프트" width="80%">
+</p>
+
+> 타이핑보다 클릭이 편하다면 [설치 없는 웹 스튜디오](https://solve-for-x-labs.github.io/proofrun/) 또는 [Chrome 확장](extension/)을 쓰세요.
+
+---
+
 <p align="center">
   <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome 확장 Side Panel이 결제 버튼 가림(#1), $NaN 가격 누출(#2), 저대비 텍스트(#3), Supabase RLS 미설정 테이블을 원클릭으로 감지하고 AI 수정 프롬프트를 생성하는 화면" width="100%">
 </p>

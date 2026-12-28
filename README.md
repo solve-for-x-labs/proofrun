@@ -18,6 +18,22 @@
 
 ---
 
+### 30-Second Quickstart
+
+```bash
+npx @solve-for-x-labs/proofrun ship https://your-app.example.com
+```
+
+One command checks **layout & mobile · accessibility & Web Vitals · security & secrets · broken links & `robots.txt` · social share cards** and answers a single question: **`SHIP_READY` or `DO_NOT_SHIP`?** You also get a copy-paste AI fix prompt and a tamper-evident SHA-256 sign-off. Needs only Node 22+ and the Chrome you already have — nothing is uploaded anywhere.
+
+<p align="center">
+  <img src="docs/assets/ship-gate-report.png" alt="ProofRun ship report: DO NOT SHIP 42/100 with 5 pillars (Visual, WCAG, Security, Broken Links, Social Cards) and a unified AI fix prompt" width="80%">
+</p>
+
+> Prefer clicking over typing? Use the [0-install Web Studio](https://solve-for-x-labs.github.io/proofrun/) or the [Chrome Extension](extension/).
+
+---
+
 <p align="center">
   <img src="docs/assets/extension-sidepanel-pins.png" alt="ProofRun Chrome Extension Side Panel catching occluded Pay Now CTA (#1), leaked $NaN price (#2), low contrast text (#3), and unprotected Supabase RLS users table with 1-click AI fix prompt" width="100%">
 </p>
