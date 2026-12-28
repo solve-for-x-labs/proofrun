@@ -451,6 +451,9 @@ runs:
           if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
             cmd_args+=(--sarif)
           fi
+          if [[ -n "${INPUT_WEBHOOK_URL:-}" ]]; then
+            cmd_args+=(--webhook "$INPUT_WEBHOOK_URL" --notify-on "${INPUT_NOTIFY_ON:-fail}")
+          fi
           if [[ -n "${INPUT_BRAND:-}" ]]; then
             cmd_args+=(--brand "$INPUT_BRAND")
           fi
