@@ -25,6 +25,7 @@ import { discoverPortfolioManifestPaths, generatePortfolioFromPaths } from "./po
 import { buildMarkdownSummary, generateShareableReport, renderShareableHtml } from "./report.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 import { setupAiIntegrations } from "./setup-ai.mjs";
+import { runShipCheck } from "./ship.mjs";
 
 const FIX_PROMPT_TOOLS = ["universal", "lovable", "v0", "cursor", "claude-code"];
 
@@ -4713,12 +4714,15 @@ export async function createUiServer({
           if (payload === undefined) {
             if (typeof body.runId === "string" && RUN_ID_RE.test(body.runId)) {
               const runDir = join(runsDir, body.runId);
-              try {
-                resolvedReceiptPath = join(runDir, "signoff.json");
-                payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
-              } catch {
-                resolvedReceiptPath = join(runDir, "portfolio-signoff.json");
-                payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
+              for (const candidateName of ["signoff.json", "portfolio-signoff.json", "ship-signoff.json"]) {
+                try {
+                  resolvedReceiptPath = join(runDir, candidateName);
+                  payload = JSON.parse(await readFile(resolvedReceiptPath, "utf8"));
+                  break;
+                } catch {}
+              }
+              if (payload === undefined) {
+                throw new Error("Signoff receipt not found for runId");
               }
             } else if (typeof body.receiptPath === "string" && body.receiptPath.trim()) {
               resolvedReceiptPath = resolve(absRepo, body.receiptPath.trim());
@@ -4844,6 +4848,71 @@ export async function createUiServer({
             resultPath: result.resultPath,
             ...(result.sarifPath ? { sarifPath: result.sarifPath } : {}),
             ...(result.receiptPath ? { receiptPath: result.receiptPath, signoffHtmlPath: result.signoffHtmlPath } : {}),
+            manifest: result.manifest
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/ship") {
+        const body = await readJsonBody(req);
+        let projectCfg = {};
+        try {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        const targetUrl = String(body.url ?? body.targetUrl ?? body.afterUrl ?? projectCfg.url ?? projectCfg.afterUrl ?? "").trim();
+        if (!targetUrl) {
+          return sendJson(res, 400, { error: "Provide `url` for ship check" });
+        }
+        const runId = makeRunId("ship");
+        const outDir = join(runsDir, runId);
+        try {
+          const result = await runShipCheck(targetUrl, {
+            repo: absRepo,
+            outDir,
+            routes: body.routes ?? projectCfg.routes ?? null,
+            discover: body.discover !== undefined ? Boolean(body.discover) : Boolean(projectCfg.discover),
+            sitemap: body.sitemap !== undefined ? Boolean(body.sitemap) : Boolean(projectCfg.sitemap),
+            maxRoutes: Number(body.maxRoutes ?? projectCfg.maxRoutes ?? 5),
+            maxPages: Number(body.maxPages ?? 10),
+            checkExternalLinks: Boolean(body.checkExternalLinks ?? body.external),
+            minScore: body.minScore ?? projectCfg.minScore ?? null,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : true,
+            probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            strictSecurityProbes: Boolean(body.strictSecurityProbes ?? body.strict),
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
+            brand: body.brand ?? projectCfg.brand ?? null,
+            client: body.client ?? projectCfg.client ?? null,
+            targetTool: body.targetTool ?? body.tool ?? projectCfg.targetTool ?? "universal",
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
+            webhookUrl: body.webhookUrl ?? projectCfg.webhook ?? null,
+            notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
+            receipt: body.receipt !== false,
+            sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "ko")),
+            ...(launcher ? { launcher } : {}),
+            fetchImpl
+          });
+          return sendJson(res, 200, {
+            runId,
+            verdict: result.verdict,
+            shipDecision: result.shipDecision,
+            healthScore: result.healthScore,
+            grade: result.grade,
+            pillarsPassed: result.manifest.pillarsPassed,
+            pillarsFailed: result.manifest.pillarsFailed,
+            pillars: result.manifest.pillars,
+            shipPath: result.shipPath,
+            htmlPath: result.htmlPath,
+            cardPath: result.cardPath,
+            badgePath: result.badgePath,
+            fixPromptPath: result.fixPromptPath,
+            ...(result.receiptPath ? { receiptPath: result.receiptPath, signoffHtmlPath: result.signoffHtmlPath } : {}),
+            ...(result.sarifPath ? { sarifPath: result.sarifPath } : {}),
+            ...(result.notification ? { notification: result.notification } : {}),
             manifest: result.manifest
           });
         } catch (err) {
