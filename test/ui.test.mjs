@@ -1599,3 +1599,58 @@ test("buildRunExportCsv and buildRunExportMarkdown honor status and detailEn/det
   assert.match(md, /\| Visual & Mobile Layout \| PASS \| Zero defects \|/);
   assert.match(md, /\| Security, Secrets & Headers \| FAIL \| 1 leaked secret \|/);
 });
+
+test("proofrun ui POST /api/ship runs runShipCheck with config defaults and exposes /runs/:id exports", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-ship-api-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://ship.example.local",
+    brand: "Soluni",
+    client: "ShipClient",
+    lang: "en"
+  }), "utf8");
+  const fakeFetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/robots.txt")) return { ok: true, status: 200, text: async () => "User-agent: *\nAllow: /\n", headers: new Map() };
+    if (u.endsWith("/llms.txt")) return { ok: true, status: 200, text: async () => "# Ship\n", headers: new Map() };
+    if (u.endsWith("/sitemap.xml")) return { ok: false, status: 404, text: async () => "", headers: new Map() };
+    return { ok: true, status: 200, text: async () => "<html><head><title>Ship</title></head><body><h1>Ship</h1></body></html>", headers: new Map() };
+  };
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true,
+    fetchImpl: fakeFetch
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await fetch(`${base}/api/ship`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ mobile: false, sarif: true })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.ok(data.runId);
+    assert.equal(data.shipDecision, "SHIP_READY");
+    assert.equal(data.verdict, "PASS");
+    assert.ok(Array.isArray(data.pillars) && data.pillars.length >= 4);
+    assert.match(data.receiptPath, /ship-signoff\.json$/);
+
+    const verRes = await (await fetch(`${base}/api/verify-receipt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ runId: data.runId })
+    })).json();
+    assert.equal(verRes.ok, true);
+
+    const csvRes = await fetch(`${base}/runs/${data.runId}/export.csv`, {
+      headers: { "X-ProofRun-Token": studio.token }
+    });
+    assert.equal(csvRes.status, 200);
+    assert.match(await csvRes.text(), /proofrun-ship-check/);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
