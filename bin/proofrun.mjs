@@ -146,7 +146,7 @@ async function main(argv) {
       concurrency: argv.includes("--concurrency") ? Number(option("--concurrency", "6")) : 6,
       timeoutMs: argv.includes("--timeout") ? Number(option("--timeout", "8000")) : 8000,
       repo,
-      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "links"),
+      outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "links"),
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
@@ -310,7 +310,7 @@ async function main(argv) {
       }
     }
     const repo = resolve(option("--repo", process.cwd()));
-    const configPath = argv.includes("--config") ? resolve(option("--config", "")) : null;
+    const configPath = argv.includes("--config") ? resolve(repo, option("--config", "")) : null;
     const cfg = (await loadProofRunConfig({ repo, ...(configPath ? { configPath } : {}) }).catch(() => ({ config: {} }))).config;
     const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
     if (!resolvedUrl) {
@@ -439,7 +439,7 @@ async function main(argv) {
       }
     }
     const repo = resolve(option("--repo", process.cwd()));
-    const configPath = argv.includes("--config") ? resolve(option("--config", "")) : null;
+    const configPath = argv.includes("--config") ? resolve(repo, option("--config", "")) : null;
     const cfg = (await loadProofRunConfig({ repo, ...(configPath ? { configPath } : {}) }).catch(() => ({ config: {} }))).config;
     const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
     if (!resolvedUrl) {
@@ -608,7 +608,7 @@ async function main(argv) {
       }
     }
     const repo = resolve(option("--repo", process.cwd()));
-    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : undefined;
+    const outDir = argv.includes("--out") ? resolve(repo, option("--out", "")) : undefined;
     const routes = argv.includes("--routes") ? option("--routes", null) : undefined;
     const discover = argv.includes("--discover") ? true : undefined;
     const sitemapIdx = argv.indexOf("--sitemap");
@@ -807,7 +807,7 @@ async function main(argv) {
       throw new Error("compare requires `<before-url> <after-url>`, `<after-url>` with a saved baseline, or `url`/`afterUrl` in proofrun.config.json");
     }
     const outDir = argv.includes("--out")
-      ? resolve(option("--out", "proofrun-compare"))
+      ? resolve(repo, option("--out", "proofrun-compare"))
       : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "compare"));
     const baselinePath = argv.includes("--baseline") ? resolve(option("--baseline", "")) : null;
     const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
@@ -929,7 +929,7 @@ async function main(argv) {
       throw new Error("audit requires `<url>`, `<before-url> <after-url>`, or `url` in proofrun.config.json");
     }
     const outDir = argv.includes("--out")
-      ? resolve(option("--out", "proofrun-audit"))
+      ? resolve(repo, option("--out", "proofrun-audit"))
       : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "audit"));
     const routes = argv.includes("--routes") ? option("--routes", "/") : (cfg.routes ?? null);
     const discover = argv.includes("--discover") ? true : (cfg.discover ?? false);
@@ -939,7 +939,7 @@ async function main(argv) {
       ? Number(option("--min-score", 0))
       : (argv.includes("--fail-under") ? Number(option("--fail-under", 0)) : (cfg.minScore ?? null));
     const baselineAudit = argv.includes("--baseline-audit")
-      ? resolve(option("--baseline-audit", ""))
+      ? resolve(repo, option("--baseline-audit", ""))
       : (cfg.baselineAudit ? resolve(repo, cfg.baselineAudit) : null);
     const baselineTag = argv.includes("--baseline-tag")
       ? option("--baseline-tag", "proofrun-baseline")
@@ -1319,7 +1319,7 @@ async function main(argv) {
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     targetUrl = targetUrl ?? cfg.url ?? cfg.afterUrl ?? null;
     if (!targetUrl) throw new Error("check requires a URL, e.g. `proofrun check https://example.com`");
-    const out = argv.includes("--out") ? resolve(option("--out", "proofrun-check")) : join(repo, ".proofrun", "check");
+    const out = argv.includes("--out") ? resolve(repo, option("--out", "proofrun-check")) : join(repo, ".proofrun", "check");
     const lang = option("--lang", cfg.lang ?? "ko");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
@@ -1536,7 +1536,7 @@ async function main(argv) {
       return values;
     };
     const repo = baselineRepo;
-    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "baseline");
+    const outDir = argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "baseline");
     const mobile = argv.includes("--no-mobile") ? false : (baselineCfg.mobile ?? true);
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (baselineCfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (baselineCfg.fullPage ?? false);

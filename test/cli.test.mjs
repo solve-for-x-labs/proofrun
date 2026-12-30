@@ -1049,6 +1049,13 @@ test("CLI badge, card, sarif, and issue resolve relative positional manifest pat
     await run(process.execPath, ["bin/proofrun.mjs", "badge", "custom/audit.json", "--repo", dir, "--out", "custom/badge.svg"]);
     const badgeSvg = await readFile(join(dir, "custom", "badge.svg"), "utf8");
     assert.match(badgeSvg, /98\/100/);
+
+    await writeFile(join(dir, "custom", "proofrun.config.json"), JSON.stringify({
+      url: "http://127.0.0.1:4321/"
+    }), "utf8");
+    const lrRes = await run(process.execPath, ["bin/proofrun.mjs", "launch-readiness", "--repo", dir, "--config", "custom/proofrun.config.json", "--json"]);
+    const lrJson = JSON.parse(lrRes.stdout);
+    assert.equal(lrJson.origin, "http://127.0.0.1:4321");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
