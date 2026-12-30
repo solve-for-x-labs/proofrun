@@ -1,0 +1,63 @@
+# Copy this file to .github/workflows/ship-gate.yml in your repository.
+# Zero-install 1-Command Pre-Launch Ship Gate powered by ProofRun @v3:
+# Checks Visual/Mobile Layout, WCAG & Core Web Vitals, Security/Secrets/Headers,
+# Broken Links & robots.txt/llms.txt, and Social Share OG Cards in one step.
+name: ProofRun Pre-Launch Ship Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Live preview or staging URL to gate before shipping"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  ship-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run 5-Pillar Pre-Launch Ship Gate
+        id: ship
+        uses: solve-for-x-labs/proofrun@v3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          mode: ship
+          after-url: ${{ inputs.target_url || vars.PREVIEW_URL || 'https://example.com' }}
+          sitemap: "true"
+          max-routes: "6"
+          min-score: "85"
+          probe-security: "true"
+          sarif: "true"
+          receipt: "true"
+          fail-on-diff: "true"
+          lang: "en"
+
+      - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+        if: always() && steps.ship.outputs.sarif-path != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.ship.outputs.sarif-path }}
+          category: proofrun-ship-gate
+
+      - name: Upload Ship Report & SHA-256 Sign-Off Certificate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proofrun-ship-gate
+          path: |
+            .proofrun/ship/ship.html
+            .proofrun/ship/ship.json
+            .proofrun/ship/ship-card.svg
+            .proofrun/ship/ship-signoff.json
+            .proofrun/ship/ship-signoff.html
+            .proofrun/ship/fix-prompt.txt

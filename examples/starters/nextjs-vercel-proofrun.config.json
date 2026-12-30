@@ -1,0 +1,15 @@
+{
+  "url": "http://localhost:3000",
+  "routes": ["/", "/pricing"],
+  "sitemap": true,
+  "maxRoutes": 6,
+  "mobile": true,
+  "ignoreAntialiasing": true,
+  "checkKeyboard": true,
+  "probeSecurity": true,
+  "minScore": 90,
+  "receipt": true,
+  "sarif": true,
+  "targetTool": "cursor",
+  "lang": "en"
+}
