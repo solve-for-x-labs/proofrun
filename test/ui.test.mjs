@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1667,8 +1667,101 @@ test("proofrun ui POST /api/ship runs runShipCheck with config defaults and expo
     assert.equal(data.notification?.sent, true);
     assert.equal(webhookCalls.length, 1);
     assert.equal(webhookCalls[0].url, "https://hooks.slack.com/services/T000/B000/SHIPCFG");
+
+    // Verify GET /api/ships/:runId and /runs/:runId/ship.html artifact route
+    const shipDetailRes = await fetch(`${base}/api/ships/${data.runId}`, {
+      headers: { "X-ProofRun-Token": studio.token }
+    });
+    assert.equal(shipDetailRes.status, 200);
+    const shipDetail = await shipDetailRes.json();
+    assert.equal(shipDetail.runId, data.runId);
+    assert.equal(shipDetail.shipDecision, "SHIP_READY");
+    assert.equal(shipDetail.manifest.kind, "proofrun-ship-check");
+
+    const shipHtmlRes = await fetch(`${base}/runs/${data.runId}/ship.html`);
+    assert.equal(shipHtmlRes.status, 200);
+    assert.match(await shipHtmlRes.text(), /SHIP READY/);
   } finally {
     await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("live Chrome CDP verifies Local Studio 1-Click Ship Gate UI, 5-pillar table, receipt verify, and history reload", async (t) => {
+  const sysBrowser = await findSystemBrowser();
+  if (!sysBrowser) {
+    t.skip("No system Chromium browser available in this environment");
+    return;
+  }
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-ship-live-"));
+  const targetServer = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nAllow: /\n");
+      return;
+    }
+    if (req.url === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("# Ship Studio Fixture\n> Live ship check fixture.\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Studio Ship App</title><meta name="description" content="Clean ship app."><meta property="og:title" content="Studio Ship App"><meta property="og:description" content="Clean ship app."><meta property="og:image" content="https://example.com/og.png"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://example.com/"></head><body style="margin:0;background:#fff;color:#111827"><main style="padding:48px;background:#f8fafc;min-height:420px"><h1>Studio Ship App</h1><p>Clean pre-launch verification target.</p></main></body></html>`);
+  });
+  await new Promise((r) => targetServer.listen(0, "127.0.0.1", r));
+  const targetUrl = `http://127.0.0.1:${targetServer.address().port}/`;
+  const studio = await createUiServer({ repo: repoDir, port: 0, lang: "en" });
+  const resolvedBrowser = await resolveBrowserLauncher();
+  const chromium = await resolvedBrowser.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e?.message || String(e)));
+
+    await page.goto(studio.url, { waitUntil: "networkidle" });
+    const rendered = await page.evaluate(async (u) => {
+      document.querySelector('[data-launch="audit"]').click();
+      document.getElementById("auditUrlInput").value = u;
+      document.getElementById("mobileOpt").checked = false;
+      document.getElementById("shipGateBtn").click();
+      const deadline = Date.now() + 25000;
+      while (!document.getElementById("shipResultCard") && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      const cardText = document.getElementById("shipResultCard")?.innerText || "";
+      const rows = document.querySelectorAll("#shipPillarsTable tbody tr").length;
+      const htmlHref = document.getElementById("shipHtmlLink")?.getAttribute("href") || "";
+      const histVal = document.getElementById("historySelect")?.value || "";
+      document.getElementById("shipVerifyBtn")?.click();
+      await new Promise((r) => setTimeout(r, 250));
+      const verifyText = document.getElementById("shipVerifyStatus")?.innerText || "";
+      return { cardText, rows, htmlHref, histVal, verifyText };
+    }, targetUrl);
+    assert.deepEqual(errs, []);
+    assert.match(rendered.cardText, /SHIP READY/);
+    assert.equal(rendered.rows, 5);
+    assert.match(rendered.htmlHref, /\/runs\/ship-.*\/ship\.html$/);
+    assert.match(rendered.histVal, /^ship:ship-/);
+    assert.match(rendered.verifyText, /SHA-256 receipt verified/i);
+
+    // Reload Studio and confirm latest ship run auto-hydrates via GET /api/ships/:runId
+    await page.goto(studio.url, { waitUntil: "networkidle" });
+    const reloadedText = await page.evaluate(async () => {
+      const deadline = Date.now() + 10000;
+      while (!document.getElementById("shipResultCard") && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return document.getElementById("shipResultCard")?.innerText || "";
+    });
+    assert.match(reloadedText, /SHIP READY/);
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await studio.close();
+    await new Promise((r) => targetServer.close(r));
     await rm(repoDir, { recursive: true, force: true });
   }
 });
