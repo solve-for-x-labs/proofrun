@@ -1278,6 +1278,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_badge") {
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
     const manifestPath = typeof args.manifestPath === "string" && args.manifestPath.trim()
       ? resolve(repo, args.manifestPath.trim())
       : resolveDefaultManifestPath(repo, "audit");
@@ -1289,7 +1290,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       : join(dirname(manifestPath), "badge.svg");
     const res = await generateBadgeFromFile(manifestPath, {
       outPath,
-      label: args.label ?? null,
+      label: args.label ?? cfg.brand ?? null,
       style: args.style ?? "flat"
     });
     return {
