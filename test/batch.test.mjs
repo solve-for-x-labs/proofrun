@@ -131,12 +131,15 @@ test("live Chrome CDP runBatchAudit, CLI proofrun batch, MCP proofrun_batch, and
       brand: "Solve for X",
       mobile: false,
       receipt: true,
+      webhookUrl: "https://example.com/webhook",
+      notifyOn: "never",
       outDir: "mcp-batch-out"
     }, { repo: repoDir });
     assert.equal(mcpRes.verdict, "PASS");
     assert.equal(mcpRes.averageScore, 100);
     assert.equal(mcpRes.siteCount, 1);
     assert.ok(mcpRes.receiptPath);
+    assert.equal(mcpRes.notification?.skipped, true);
 
     // 3) Local Studio POST /api/batch + GET /api/portfolio/latest/signoff.json
     const batchResp = await fetch(new URL("/api/batch", studio.url), {
