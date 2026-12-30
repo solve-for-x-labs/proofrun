@@ -4671,11 +4671,11 @@ export async function createUiServer({
         } catch {}
         try {
           const result = await runSiteAudit({
-            beforeUrl: body.beforeUrl || null,
-            afterUrl: body.afterUrl,
-            routes: body.routes ?? null,
-            discover: Boolean(body.discover),
-            sitemap: body.sitemap ?? false,
+            beforeUrl: body.beforeUrl ?? projectCfg.beforeUrl ?? null,
+            afterUrl: body.afterUrl ?? projectCfg.afterUrl ?? projectCfg.url ?? null,
+            routes: body.routes ?? projectCfg.routes ?? null,
+            discover: body.discover !== undefined ? Boolean(body.discover) : Boolean(projectCfg.discover),
+            sitemap: body.sitemap !== undefined ? Boolean(body.sitemap) : Boolean(projectCfg.sitemap),
             maxRoutes: typeof body.maxRoutes === "number" ? body.maxRoutes : (projectCfg.maxRoutes ?? 5),
             minScore: body.minScore ?? projectCfg.minScore ?? null,
             baselineAudit: body.baselineAudit ?? projectCfg.baselineAudit ?? null,
@@ -4685,13 +4685,13 @@ export async function createUiServer({
             ...(typeof body.retryDelayMs === "number" ? { retryDelayMs: body.retryDelayMs } : {}),
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
-            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? null,
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? projectCfg.webhook ?? null,
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,
             repo: absRepo,
             outDir,
-            mobile: body.mobile !== false,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
@@ -5450,7 +5450,7 @@ export async function createUiServer({
             minScore: body.minScore ?? projectCfg.minScore ?? null,
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
-            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? null,
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? projectCfg.webhook ?? null,
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail"
           });
           return sendJson(res, 200, {
