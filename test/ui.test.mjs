@@ -1765,3 +1765,49 @@ test("live Chrome CDP verifies Local Studio 1-Click Ship Gate UI, 5-pillar table
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/batch forwards config viewports, targetTool, and fetchImpl for webhooks", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-batch-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    brand: "Soluni",
+    targetTool: "cursor",
+    viewports: "desktop:1280x800,tablet:768x1024",
+    webhookUrl: "https://hooks.slack.com/services/T000/B000/BATCHCFG",
+    notifyOn: "always",
+    lang: "en"
+  }), "utf8");
+  const webhookCalls = [];
+  const fakeFetch = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith("https://hooks.slack.com/")) {
+      webhookCalls.push({ url: u, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, text: async () => "ok" };
+    }
+    return { ok: true, status: 200, text: async () => "ok", headers: new Map() };
+  };
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true,
+    fetchImpl: fakeFetch
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await fetch(`${base}/api/batch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ urls: ["ClientA|https://batch-a.example.local"] })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.verdict, "PASS");
+    const siteAudit = JSON.parse(await readFile(data.sites[0].auditPath, "utf8"));
+    assert.equal(siteAudit.routes[0].surfaces.length, 2);
+    assert.equal(webhookCalls.length, 1);
+    assert.equal(webhookCalls[0].url, "https://hooks.slack.com/services/T000/B000/BATCHCFG");
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
