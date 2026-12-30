@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-label="ProofRun 15-second Ship Gate workflow: run npx proofrun ship, catch DO_NOT_SHIP 42/100 across 5 pillars, copy AI fix prompt, re-run and ship 100/100 Grade A with SHA-256 receipt">
+  <title>ProofRun Pre-Launch Ship Gate Demo</title>
+  <style>
+    .bg { fill: #0b1120; }
+    .chrome { fill: #111c36; stroke: #24324d; stroke-width: 1.5; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+    .step-1 { opacity: 0; animation: fadeIn1 15s infinite; }
+    .step-2 { opacity: 0; animation: fadeIn2 15s infinite; }
+    .step-3 { opacity: 0; animation: fadeIn3 15s infinite; }
+    .step-4 { opacity: 0; animation: fadeIn4 15s infinite; }
+    @keyframes fadeIn1 {
+      0%, 2% { opacity: 0; }
+      6%, 94% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    @keyframes fadeIn2 {
+      0%, 16% { opacity: 0; }
+      22%, 62% { opacity: 1; }
+      68%, 100% { opacity: 0; }
+    }
+    @keyframes fadeIn3 {
+      0%, 34% { opacity: 0; }
+      40%, 62% { opacity: 1; }
+      68%, 100% { opacity: 0; }
+    }
+    @keyframes fadeIn4 {
+      0%, 66% { opacity: 0; }
+      72%, 96% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step-1, .step-2, .step-3, .step-4 { animation: none; opacity: 1; }
+      .step-2, .step-3 { opacity: 0; }
+    }
+  </style>
+
+  <rect class="bg" width="960" height="420" rx="18"/>
+  <rect class="chrome" x="20" y="20" width="920" height="380" rx="14"/>
+
+  <!-- Window controls -->
+  <circle cx="46" cy="44" r="6" fill="#ef4444"/>
+  <circle cx="66" cy="44" r="6" fill="#f59e0b"/>
+  <circle cx="86" cy="44" r="6" fill="#10b981"/>
+  <text x="112" y="49" class="mono" font-size="13" fill="#94a3b8">proofrun — 1-command Pre-Launch Ship Gate (0 deps · $0 LLM cost · 100% local)</text>
+  <line x1="20" y1="64" x2="940" y2="64" stroke="#24324d" stroke-width="1"/>
+
+  <!-- Step 1: Command -->
+  <g class="step-1">
+    <text x="42" y="96" class="mono" font-size="15" fill="#34d399">$</text>
+    <text x="60" y="96" class="mono" font-size="15" font-weight="700" fill="#f8fafc">npx @solve-for-x-labs/proofrun ship https://your-app.example.com --probe-security</text>
+  </g>
+
+  <!-- Step 2: DO_NOT_SHIP 42/100 -->
+  <g class="step-2">
+    <rect x="42" y="116" width="876" height="178" rx="10" fill="#0f172a" stroke="#7f1d1d" stroke-width="1.5"/>
+    <rect x="60" y="132" width="230" height="28" rx="14" fill="#450a0a" stroke="#ef4444"/>
+    <text x="76" y="151" class="sans" font-size="13" font-weight="800" fill="#fca5a5">DO NOT SHIP · 42/100 (D)</text>
+    <text x="310" y="151" class="mono" font-size="13" fill="#94a3b8">1/5 pillars passed · exit code 3</text>
+
+    <text x="60" y="184" class="mono" font-size="13" fill="#f87171">[FAIL] Visual &amp; Mobile Layout     Occluded Pay CTA (#1), leaked $NaN (#2)</text>
+    <text x="60" y="208" class="mono" font-size="13" fill="#f87171">[FAIL] WCAG &amp; Core Web Vitals     Low contrast 1.92:1 &lt; 4.5:1 (#3)</text>
+    <text x="60" y="232" class="mono" font-size="13" fill="#34d399">[PASS] Security, Secrets &amp; Headers Zero leaked keys or open Supabase RLS</text>
+    <text x="60" y="256" class="mono" font-size="13" fill="#f87171">[FAIL] Broken Links &amp; Crawlability 2 broken 404 links · robots.txt Disallow: /</text>
+    <text x="60" y="280" class="mono" font-size="13" fill="#fbbf24">[WARN] Social Share Cards &amp; SEO   og:image is relative (/og.png)</text>
+  </g>
+
+  <!-- Step 3: 1-Click Fix Prompt -->
+  <g class="step-3">
+    <rect x="42" y="308" width="876" height="72" rx="10" fill="#172554" stroke="#3b82f6" stroke-width="1.2"/>
+    <text x="60" y="332" class="sans" font-size="13" font-weight="800" fill="#93c5fd">1-Click Unified AI Fix Prompt Compiled (.proofrun/ship/fix-prompt.txt)</text>
+    <text x="60" y="356" class="mono" font-size="12.5" fill="#e2e8f0">Paste directly into Lovable / v0 / Cursor / Claude Code → fixes z-index, $NaN, robots.txt &amp; og:image</text>
+  </g>
+
+  <!-- Step 4: SHIP_READY 100/100 -->
+  <g class="step-4">
+    <rect x="42" y="116" width="876" height="264" rx="10" fill="#052e16" stroke="#10b981" stroke-width="1.8"/>
+    <rect x="60" y="136" width="236" height="32" rx="16" fill="#064e3b" stroke="#34d399"/>
+    <text x="78" y="157" class="sans" font-size="14" font-weight="800" fill="#a7f3d0">SHIP READY · 100/100 (A)</text>
+    <text x="316" y="157" class="mono" font-size="13.5" fill="#6ee7b7">5/5 pillars passed · exit code 0</text>
+
+    <text x="60" y="196" class="mono" font-size="13.5" fill="#a7f3d0">[PASS] Visual &amp; Mobile Layout      Zero overflow, occluded CTAs, or broken copy</text>
+    <text x="60" y="222" class="mono" font-size="13.5" fill="#a7f3d0">[PASS] WCAG &amp; Core Web Vitals      Contrast, tap targets, keyboard &amp; LCP healthy</text>
+    <text x="60" y="248" class="mono" font-size="13.5" fill="#a7f3d0">[PASS] Security, Secrets &amp; Headers Zero leaked secrets, RLS exposures, or HTTP forms</text>
+    <text x="60" y="274" class="mono" font-size="13.5" fill="#a7f3d0">[PASS] Broken Links &amp; Crawlability 0 broken links · robots.txt OK · llms.txt present</text>
+    <text x="60" y="300" class="mono" font-size="13.5" fill="#a7f3d0">[PASS] Social Share Cards &amp; SEO    X / Slack / LinkedIn / KakaoTalk OG card ready</text>
+
+    <line x1="60" y1="322" x2="896" y2="322" stroke="#065f46" stroke-width="1"/>
+    <text x="60" y="348" class="mono" font-size="13" font-weight="700" fill="#34d399">✓ ProofRun Receipt VERIFIED: Tamper-evident SHA-256 PBP v1 Sign-Off Certificate</text>
+    <text x="60" y="368" class="mono" font-size="12" fill="#94a3b8">Artifacts: ship.html · ship-card.svg · ship-signoff.html · ship.sarif</text>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "url": "http://localhost:5173",
+  "discover": true,
+  "maxRoutes": 5,
+  "mobile": true,
+  "ignoreAntialiasing": true,
+  "checkKeyboard": true,
+  "probeSecurity": true,
+  "minScore": 85,
+  "receipt": true,
+  "targetTool": "lovable",
+  "lang": "en"
+}
