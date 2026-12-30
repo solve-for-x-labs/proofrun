@@ -338,7 +338,7 @@ export async function runMonitorCheck({
   const nextEntries = [...historyEntries, entry].slice(-Math.max(1, Number(maxHistory) || 200));
   const sla = computeSlaSummary(nextEntries);
 
-  const effectiveWebhook = webhookUrl !== undefined ? webhookUrl : (cfg.webhookUrl ?? null);
+  const effectiveWebhook = webhookUrl !== undefined ? webhookUrl : (cfg.webhookUrl ?? cfg.webhook ?? null);
   const effectiveNotifyOn = notifyOn ?? cfg.notifyOn ?? "fail";
   let notification = { sent: false, skipped: true, reason: "No webhook URL configured" };
   if (effectiveWebhook) {
