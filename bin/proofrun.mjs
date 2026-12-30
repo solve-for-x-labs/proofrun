@@ -192,7 +192,7 @@ async function main(argv) {
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const res = await runShipCheck(resolvedUrl, {
       repo,
-      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "ship"),
+      outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "ship"),
       routes: argv.includes("--routes") ? option("--routes", null) : (cfg.routes ?? null),
       discover: argv.includes("--discover") ? true : Boolean(cfg.discover),
       sitemap: argv.includes("--sitemap") ? true : Boolean(cfg.sitemap),
@@ -265,7 +265,7 @@ async function main(argv) {
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const res = await runBatchAudit(targets, {
       repo,
-      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "batch"),
+      outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "batch"),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       title: argv.includes("--title") ? option("--title", null) : null,
       lang,
@@ -393,7 +393,7 @@ async function main(argv) {
     const res = await runFlowReplay(resolve(flowFile), {
       baseUrl: argv.includes("--url") ? option("--url", null) : (cfg.url ?? cfg.afterUrl ?? null),
       repo,
-      outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "flow"),
+      outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "flow"),
       mobile: argv.includes("--no-mobile") ? false : (cfg.mobile ?? true),
       viewports: argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null),
       colorScheme: argv.includes("--color-scheme") ? option("--color-scheme", null) : (cfg.colorScheme ?? null),
@@ -567,7 +567,7 @@ async function main(argv) {
       process.exit(1);
     }
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
-    const outDir = argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "portfolio");
+    const outDir = argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "portfolio");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const title = argv.includes("--title") ? option("--title", null) : null;
     const lang = option("--lang", cfg.lang ?? "ko");
@@ -690,7 +690,7 @@ async function main(argv) {
     if (!targetUrl) {
       throw new Error("proofrun auth requires a URL (pass `<url>` or set `url` in proofrun.config.json).");
     }
-    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
     const headless = argv.includes("--headless");
     const waitMs = argv.includes("--wait-ms") ? Number(option("--wait-ms", 300)) : 300;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
@@ -1161,7 +1161,7 @@ async function main(argv) {
     const input = positional
       ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
-    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
     const label = argv.includes("--label") ? option("--label", null) : (cfg.brand ?? null);
     const style = option("--style", "flat");
     const built = await generateBadgeFromFile(input, { outPath, label, style });
@@ -1193,7 +1193,7 @@ async function main(argv) {
     const input = positional
       ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
-    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const theme = option("--theme", "light");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
@@ -1231,7 +1231,7 @@ async function main(argv) {
       process.stdout.write(JSON.stringify(buildSarifReport(manifest, { baseUri }), null, 2) + "\n");
       return;
     }
-    const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
+    const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
     const built = await generateSarifFromFile(input, { outPath, baseUri });
     process.stdout.write(`ProofRun SARIF (${built.resultCount} findings) written to ${built.outPath}\n`);
     return;
