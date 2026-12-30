@@ -1851,3 +1851,30 @@ test("proofrun ui POST /api/audit reads url, routes, mobile, and webhookUrl defa
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/flow falls back to url/afterUrl from proofrun.config.json", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-flow-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://flow-cfg.example.local"
+  }), "utf8");
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await fetch(`${base}/api/flow`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ flow: { name: "Config Flow", steps: [{ action: "audit-checkpoint", label: "Check" }] } })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.ok(data.manifest, "expected manifest");
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
