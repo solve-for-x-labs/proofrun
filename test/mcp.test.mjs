@@ -1188,3 +1188,52 @@ test("proofrun_ship MCP schema declares strictSecurityProbes", async () => {
   const shipTool = MCP_TOOLS.find((t) => t.name === "proofrun_ship");
   assert.ok(shipTool.inputSchema.properties.strictSecurityProbes, "proofrun_ship schema missing strictSecurityProbes");
 });
+
+test("proofrun_compare declares fullPage, lang, and outDir and honors config.lang/outDir", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const cmpTool = MCP_TOOLS.find((t) => t.name === "proofrun_compare");
+  assert.ok(cmpTool.inputSchema.properties.fullPage, "proofrun_compare schema missing fullPage");
+  assert.ok(cmpTool.inputSchema.properties.lang, "proofrun_compare schema missing lang");
+  assert.ok(cmpTool.inputSchema.properties.outDir, "proofrun_compare schema missing outDir");
+
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      beforeUrl: "https://before.example.local",
+      afterUrl: "https://after.example.local",
+      mobile: false,
+      lang: "ko"
+    }), "utf8");
+
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Compare KO"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await callMcpTool("proofrun_compare", { outDir: "custom-cmp" }, { repo, launcher });
+    assert.match(res.reportPath, /custom-cmp/);
+    assert.match(res.prMarkdown, /시각|리포트|판정|비교/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
