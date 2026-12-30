@@ -1050,3 +1050,36 @@ test("callMcpTool proofrun_ship declares maxRoutes, reads afterUrl from proofrun
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_flow and proofrun_launch_readiness read defaults from proofrun.config.json", async () => {
+  const repo = await makeTempRepo();
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html><head><title>Flow OK</title><meta name=\"description\" content=\"Clean flow page\"></head><body><main><h1>Flow OK</h1></main></body></html>");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      afterUrl: `http://127.0.0.1:${port}/`,
+      mobile: false,
+      brand: "Soluni",
+      receipt: true
+    }), "utf8");
+
+    const lr = await callMcpTool("proofrun_launch_readiness", {}, { repo });
+    assert.equal(lr.origin, `http://127.0.0.1:${port}`);
+
+    const flowRes = await callMcpTool("proofrun_flow", {
+      flow: { name: "Cfg Flow", steps: [{ action: "audit-checkpoint", label: "Check" }] }
+    }, { repo });
+    assert.ok(flowRes.receiptPath, "expected receiptPath from config.receipt");
+    assert.equal(flowRes.surfaces.length, 1);
+    const resultJson = JSON.parse(await readFile(flowRes.resultPath, "utf8"));
+    assert.equal(resultJson.branding?.brand, "Soluni");
+  } finally {
+    server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});
