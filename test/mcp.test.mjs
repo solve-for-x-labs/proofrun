@@ -1138,3 +1138,23 @@ test("callMcpTool proofrun_compare and proofrun_audit read storageState and lega
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_audit and proofrun_doctor honor lang from args and proofrun.config.json", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const auditTool = MCP_TOOLS.find((t) => t.name === "proofrun_audit");
+  assert.ok(auditTool.inputSchema.properties.lang, "proofrun_audit schema missing lang");
+
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      afterUrl: "https://lang.example.local",
+      mobile: false,
+      lang: "ko"
+    }), "utf8");
+
+    const docRes = await callMcpTool("proofrun_doctor", {}, { repo });
+    assert.match(docRes.summary, /확인/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
