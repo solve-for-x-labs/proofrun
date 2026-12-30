@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.9.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.9.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.10.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -55,7 +55,7 @@ One command checks **layout & mobile · accessibility & Web Vitals · security &
 
 **ProofRun** connects directly to the **Chrome, Brave, Edge, or Arc** already on your machine via native Node 22 WebSocket + Chrome DevTools Protocol — **no 400MB Playwright download, no LLM API keys, no SaaS login, and 0 bytes uploaded to external servers**.
 
-| Metric | **ProofRun (`v3.9`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| Metric | **ProofRun (`v3.10`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **Install & Runtime Deps** | **`0` deps · `0MB` browser install** | ~400MB browser + config | Python/SDK + API keys | Paid SaaS + CI setup |
 | **Cost per QA Run** | **`$0` (`0` LLM tokens · 100% local)** | `$0` (manual code only) | Paid LLM/vision tokens every turn | `$199–$999+/mo` |

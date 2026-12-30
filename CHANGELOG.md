@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.10.0
+
+- **Local Studio 1-Click Pre-Launch Ship Gate UI, API & History Hydration (`bin/ui.mjs`, `PR #241`–`#244`)**:
+  - Adds a 1-click **Run Ship Gate** trigger (`#shipGateBtn`) inside Local Studio (`proofrun ui`) calling `POST /api/ship` and rendering an interactive 5-pillar `SHIP_READY` / `DO_NOT_SHIP` table, collapsible Unified AI Fix Prompt, live SHA-256 Receipt Verification, PDF Certificate, Share Card SVG, and SARIF/CSV/JSON exports.
+  - Exposes `GET /api/ships/:runId` and `/runs/:runId/ship.{html,json,sarif}` artifact routes, surfaces `ship.json` and `links.json` runs in `GET /api/runs` & the Run History dropdown, and auto-hydrates the latest Ship Gate run on reload.
+- **Full `proofrun-ship-check` Ecosystem Parity Across Every Surface (`PR #220`–`#236`, `#238`–`#240`)**:
+  - Adds `proofrun-ship-check` and `proofrun-link-audit` to `schemas/pbp-v1.schema.json` and `validateProofBundle()` in `@solve-for-x-labs/proofrun/sdk`.
+  - Adds webhook notification alerts (`--webhook` / canonical `webhookUrl` in `proofrun.config.json`) and authenticated `--storage-state` support across `runShipCheck`, CLI `proofrun ship`, MCP `proofrun_ship`, GitHub Action `mode: ship`, and Local Studio `/api/ship`.
+  - Completes `proofrun-ship-check` support and unified default manifest / receipt auto-discovery across `explain`, `report`, `card`, `badge`, `notify`, `sarif`, `issue`, `pr`, `receipt`, `verify-receipt`, `portfolio`, `fix-prompt`, and Studio CSV/Markdown exports.
+- **30-Second Quickstart & Real `DO_NOT_SHIP` Report Showcase (`README.md`, `README.ko.md`, `PR #237`)**:
+  - Places a single-command `npx @solve-for-x-labs/proofrun ship <url>` quickstart and real `docs/assets/ship-gate-report.png` screenshot right below the README header badges.
+
 ## 3.9.0
 
 - **1-Command Pre-Launch Ship Gate (`bin/ship.mjs`, `proofrun ship <url>`, `proofrun_ship` MCP, `action.yml` `mode: ship`, Web Studio viewer, `PR #218`)**:

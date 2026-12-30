@@ -12,7 +12,7 @@
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.9.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.9.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.10.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -55,7 +55,7 @@ npx @solve-for-x-labs/proofrun ship https://your-app.example.com
 
 **ProofRun**은 이미 PC에 설치된 **Chrome · Brave · Edge · Arc**를 순수 Node 22 내장 WebSocket + Chrome DevTools Protocol로 직접 연결합니다. **400MB Playwright 다운로드도, 유료 LLM API 키도, SaaS 회원가입도, 외부 서버 전송도 0%**입니다.
 
-| 비교 항목 | **ProofRun (`v3.9`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
+| 비교 항목 | **ProofRun (`v3.10`)** | Playwright / Lighthouse | Midscene / Browser Use / DevTools MCP | Percy / Chromatic |
 | --- | --- | --- | --- | --- |
 | **설치 및 런타임 의존성** | **`0` deps · `0MB` 브라우저 설치** | ~400MB 브라우저 + 코드 설정 | Python/SDK + API 키 필수 | 유료 SaaS + CI 연동 |
 | **실행당 비용** | **`0원` (`0` LLM 토큰 · 100% 로컬)** | `0원` (직접 테스트 코드 작성) | 매 스텝 비전/LLM 토큰 과금 | 월 `$199–$999+` |
