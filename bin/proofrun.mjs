@@ -378,19 +378,19 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const exportOnly = argv.includes("--export-only");
-    const exportPlaywrightPath = argv.includes("--export-playwright") ? option("--export-playwright", null) : null;
+    const exportPlaywrightPath = argv.includes("--export-playwright") ? resolve(repo, option("--export-playwright", "")) : null;
     if (exportOnly) {
-      const flowRaw = JSON.parse(await readFile(resolve(flowFile), "utf8"));
+      const flowRaw = JSON.parse(await readFile(resolve(repo, flowFile), "utf8"));
       const code = exportFlowToPlaywright(flowRaw);
       if (exportPlaywrightPath) {
-        await writeFile(resolve(exportPlaywrightPath), code, "utf8");
-        process.stdout.write(`Playwright test written: ${resolve(exportPlaywrightPath)}\n`);
+        await writeFile(exportPlaywrightPath, code, "utf8");
+        process.stdout.write(`Playwright test written: ${exportPlaywrightPath}\n`);
       } else {
         process.stdout.write(code);
       }
       return;
     }
-    const res = await runFlowReplay(resolve(flowFile), {
+    const res = await runFlowReplay(resolve(repo, flowFile), {
       baseUrl: argv.includes("--url") ? option("--url", null) : (cfg.url ?? cfg.afterUrl ?? null),
       repo,
       outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "flow"),
@@ -400,7 +400,7 @@ async function main(argv) {
       storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
-      baselineFlow: argv.includes("--baseline-flow") ? option("--baseline-flow", null) : null,
+      baselineFlow: argv.includes("--baseline-flow") ? resolve(repo, option("--baseline-flow", "")) : null,
       maxDiffRatio: argv.includes("--max-diff-ratio") ? Number(option("--max-diff-ratio", "0.01")) : (cfg.maxDiffRatio ?? 0.01),
       ignoreAntialiasing: argv.includes("--ignore-antialiasing") ? true : Boolean(cfg.ignoreAntialiasing),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
@@ -809,7 +809,7 @@ async function main(argv) {
     const outDir = argv.includes("--out")
       ? resolve(repo, option("--out", "proofrun-compare"))
       : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "compare"));
-    const baselinePath = argv.includes("--baseline") ? resolve(option("--baseline", "")) : null;
+    const baselinePath = argv.includes("--baseline") ? resolve(repo, option("--baseline", "")) : null;
     const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);

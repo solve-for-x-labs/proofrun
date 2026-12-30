@@ -82,6 +82,12 @@ test("validateProofRunConfig enforces schema bounds and loadProofRunConfig handl
     assert.throws(() => validateProofRunConfig({ maxDiffRatio: 2 }), /between 0 and 1/);
     assert.throws(() => validateProofRunConfig({ colorScheme: "sepia" }), /light.*dark/);
     assert.throws(() => validateProofRunConfig({ targetTool: "unknown-tool" }), /targetTool/);
+
+    await mkdir(join(dir, "custom"), { recursive: true });
+    await writeFile(join(dir, "custom", "my.config.json"), JSON.stringify({ url: "https://cfg-rel.example.com" }), "utf8");
+    const relLoaded = await loadProofRunConfig({ repo: dir, configPath: "custom/my.config.json" });
+    assert.equal(relLoaded.exists, true);
+    assert.equal(relLoaded.config.url, "https://cfg-rel.example.com");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
