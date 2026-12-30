@@ -973,3 +973,15 @@ test("callMcpTool proofrun_fix_prompt and proofrun_card prefer .proofrun/ship/sh
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_batch and proofrun_ship MCP schemas declare viewports, webhookUrl, notifyOn, and storageState", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const batchTool = MCP_TOOLS.find((t) => t.name === "proofrun_batch");
+  const shipTool = MCP_TOOLS.find((t) => t.name === "proofrun_ship");
+  assert.ok(batchTool && shipTool);
+  for (const key of ["viewports", "webhookUrl", "notifyOn"]) {
+    assert.ok(batchTool.inputSchema.properties[key], `proofrun_batch schema missing ${key}`);
+    assert.ok(shipTool.inputSchema.properties[key], `proofrun_ship schema missing ${key}`);
+  }
+  assert.ok(shipTool.inputSchema.properties.storageState, "proofrun_ship schema missing storageState");
+});
