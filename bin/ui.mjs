@@ -5372,16 +5372,19 @@ export async function createUiServer({
             brand: body.brand ?? projectCfg.brand ?? null,
             title: body.title ?? null,
             lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko")),
+            targetTool: body.targetTool ?? body.tool ?? projectCfg.targetTool ?? "universal",
             minScore: body.minScore ?? projectCfg.minScore ?? null,
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : true,
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
-            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? null,
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? projectCfg.webhook ?? null,
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
-            ...(launcher ? { launcher } : {})
+            ...(launcher ? { launcher } : {}),
+            fetchImpl
           });
           return sendJson(res, 200, {
             brand: resBatch.report.brand,
