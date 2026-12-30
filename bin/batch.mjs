@@ -330,6 +330,7 @@ export async function runBatchAudit(targetsInput, {
     receiptPath: portfolio.receiptPath ?? null,
     signoffHtmlPath: portfolio.receiptHtmlPath ?? null,
     sarifPath: portfolio.sarifPath ?? null,
+    ...(portfolio.notification ? { notification: portfolio.notification } : {}),
     fixPromptPath,
     fixPrompt: fixPromptText
   };

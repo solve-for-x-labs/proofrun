@@ -134,7 +134,7 @@ async function main(argv) {
     }
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
-    const resolvedUrl = targetUrl || cfg.url || null;
+    const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
     if (!resolvedUrl) {
       process.stderr.write("Usage: proofrun links <url> [--max-pages 15] [--max-links 120] [--external] [--out <dir>] [--sarif] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n");
       process.exit(1);
@@ -391,7 +391,7 @@ async function main(argv) {
       return;
     }
     const res = await runFlowReplay(resolve(flowFile), {
-      baseUrl: argv.includes("--url") ? option("--url", null) : null,
+      baseUrl: argv.includes("--url") ? option("--url", null) : (cfg.url ?? cfg.afterUrl ?? null),
       repo,
       outDir: argv.includes("--out") ? resolve(option("--out", "")) : join(repo, ".proofrun", "flow"),
       mobile: argv.includes("--no-mobile") ? false : (cfg.mobile ?? true),
