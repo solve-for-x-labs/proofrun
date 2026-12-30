@@ -1942,7 +1942,9 @@ export async function capturePageSurface(browser, {
           headingJump,
           hasMainLandmark: mainLandmarks.length > 0,
           mainLandmarkCount: mainLandmarks.length,
-          hasSensitiveForm: Boolean(document.querySelector('form input[type="password"], form input[type="email"], form input[name*="pass" i], form input[name*="card" i]'))
+          hasSensitiveForm: Boolean(document.querySelector('form input[type="password"], form input[type="email"], form input[name*="pass" i], form input[name*="card" i]')),
+          metaCsp: document.querySelector('meta[http-equiv="Content-Security-Policy" i]')?.getAttribute("content") ?? null,
+          metaReferrerPolicy: document.querySelector('meta[name="referrer" i]')?.getAttribute("content") ?? null
         };
 
         const missingAutocompleteInputs = [];
@@ -2325,6 +2327,8 @@ export async function capturePageSurface(browser, {
         const secHeaderEval = classifySecurityHeaders({
           pageUrl: finalUrl,
           headers: responseHeaders,
+          metaCsp: domStats.pageMeta?.metaCsp || "",
+          metaReferrerPolicy: domStats.pageMeta?.metaReferrerPolicy || "",
           hasSensitiveForm: Boolean(domStats.pageMeta?.hasSensitiveForm),
           hasAuthCookies,
           strict: Boolean(strictSecurityProbes)

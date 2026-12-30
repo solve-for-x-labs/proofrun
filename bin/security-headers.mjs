@@ -46,6 +46,8 @@ export function isAuthCookieName(name) {
 export function classifySecurityHeaders({
   pageUrl = "",
   headers = null,
+  metaCsp = "",
+  metaReferrerPolicy = "",
   hasSensitiveForm = false,
   hasAuthCookies = false,
   strict = false
@@ -55,24 +57,32 @@ export function classifySecurityHeaders({
 
   const hstsVal = map["strict-transport-security"] || "";
   const cspVal = map["content-security-policy"] || "";
+  const metaCspVal = String(metaCsp || "").trim();
   const xfoVal = map["x-frame-options"] || "";
   const xctoVal = map["x-content-type-options"] || "";
   const rpVal = map["referrer-policy"] || "";
+  const metaRpVal = String(metaReferrerPolicy || "").trim();
 
   const hasHsts = /max-age\s*=\s*[1-9]\d*/i.test(hstsVal);
-  const hasCsp = cspVal.length > 0;
+  const hasHttpCsp = cspVal.length > 0;
+  const hasMetaCsp = metaCspVal.length > 0;
+  const hasCsp = hasHttpCsp || hasMetaCsp;
+  // Browsers ignore frame-ancestors inside <meta> CSP; only HTTP CSP counts as clickjacking defense.
   const hasFrameAncestors = /(?:^|;)\s*frame-ancestors\b/i.test(cspVal);
   const hasXfo = /^(deny|sameorigin)$/i.test(xfoVal.trim());
   const hasClickjackingDefense = hasXfo || hasFrameAncestors;
   const hasNosniff = /^nosniff$/i.test(xctoVal.trim());
-  const hasReferrerPolicy = rpVal.length > 0;
+  const hasHttpReferrerPolicy = rpVal.length > 0;
+  const hasSafeMetaReferrerPolicy =
+    metaRpVal.length > 0 && !/^(unsafe-url|no-referrer-when-downgrade)$/i.test(metaRpVal);
+  const hasReferrerPolicy = hasHttpReferrerPolicy || hasSafeMetaReferrerPolicy;
 
   const present = [];
   const missing = [];
   if (hasHsts) present.push("strict-transport-security");
   else missing.push("strict-transport-security");
 
-  if (hasCsp) present.push("content-security-policy");
+  if (hasCsp) present.push(hasHttpCsp ? "content-security-policy" : "meta:content-security-policy");
   else missing.push("content-security-policy");
 
   if (hasClickjackingDefense) present.push(hasFrameAncestors ? "csp:frame-ancestors" : "x-frame-options");
@@ -81,7 +91,7 @@ export function classifySecurityHeaders({
   if (hasNosniff) present.push("x-content-type-options");
   else missing.push("x-content-type-options");
 
-  if (hasReferrerPolicy) present.push("referrer-policy");
+  if (hasReferrerPolicy) present.push(hasHttpReferrerPolicy ? "referrer-policy" : "meta:referrer-policy");
   else missing.push("referrer-policy");
 
   const presentCount = [hasHsts, hasCsp, hasClickjackingDefense, hasNosniff, hasReferrerPolicy].filter(Boolean).length;
