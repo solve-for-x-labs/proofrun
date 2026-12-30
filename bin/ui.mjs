@@ -4927,7 +4927,7 @@ export async function createUiServer({
             client: body.client ?? projectCfg.client ?? null,
             targetTool: body.targetTool ?? body.tool ?? projectCfg.targetTool ?? "universal",
             storageState: body.storageState ?? projectCfg.storageState ?? null,
-            webhookUrl: body.webhookUrl ?? projectCfg.webhook ?? null,
+            webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? projectCfg.webhook ?? null,
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
             receipt: body.receipt !== false,
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),

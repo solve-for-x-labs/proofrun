@@ -210,7 +210,7 @@ async function main(argv) {
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
       targetTool: argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal"),
       storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
-      webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhook ?? null),
+      webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? cfg.webhook ?? null),
       notifyOn: argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail"),
       receipt: argv.includes("--no-receipt") ? false : true,
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),

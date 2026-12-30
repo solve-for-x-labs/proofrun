@@ -1302,7 +1302,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       client: args.client ?? cfg.client ?? null,
       targetTool: args.targetTool ?? cfg.targetTool ?? "universal",
       storageState: args.storageState ?? cfg.storageState ?? null,
-      webhookUrl: args.webhookUrl ?? cfg.webhook ?? null,
+      webhookUrl: args.webhookUrl ?? cfg.webhookUrl ?? cfg.webhook ?? null,
       notifyOn: args.notifyOn ?? cfg.notifyOn ?? "fail",
       receipt: args.receipt !== undefined ? Boolean(args.receipt) : true,
       sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(cfg.sarif),

@@ -1606,10 +1606,17 @@ test("proofrun ui POST /api/ship runs runShipCheck with config defaults and expo
     url: "https://ship.example.local",
     brand: "Soluni",
     client: "ShipClient",
+    webhookUrl: "https://hooks.slack.com/services/T000/B000/SHIPCFG",
+    notifyOn: "always",
     lang: "en"
   }), "utf8");
-  const fakeFetch = async (url) => {
+  const webhookCalls = [];
+  const fakeFetch = async (url, init) => {
     const u = String(url);
+    if (u.startsWith("https://hooks.slack.com/")) {
+      webhookCalls.push({ url: u, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, text: async () => "ok" };
+    }
     if (u.endsWith("/robots.txt")) return { ok: true, status: 200, text: async () => "User-agent: *\nAllow: /\n", headers: new Map() };
     if (u.endsWith("/llms.txt")) return { ok: true, status: 200, text: async () => "# Ship\n", headers: new Map() };
     if (u.endsWith("/sitemap.xml")) return { ok: false, status: 404, text: async () => "", headers: new Map() };
@@ -1657,6 +1664,9 @@ test("proofrun ui POST /api/ship runs runShipCheck with config defaults and expo
     assert.ok(shipRun, `Expected ship run ${data.runId} in GET /api/runs`);
     assert.equal(shipRun.kind, "proofrun-ship-check");
     assert.equal(shipRun.shipDecision, "SHIP_READY");
+    assert.equal(data.notification?.sent, true);
+    assert.equal(webhookCalls.length, 1);
+    assert.equal(webhookCalls[0].url, "https://hooks.slack.com/services/T000/B000/SHIPCFG");
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
