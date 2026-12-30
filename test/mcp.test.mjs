@@ -1083,3 +1083,58 @@ test("callMcpTool proofrun_flow and proofrun_launch_readiness read defaults from
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_compare and proofrun_audit read storageState and legacy webhook from proofrun.config.json", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await mkdir(join(repo, ".proofrun"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "auth.json"), JSON.stringify({
+      cookies: [{ name: "sid", value: "tok123", url: "https://auth.example.local" }],
+      origins: []
+    }), "utf8");
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      afterUrl: "https://auth.example.local",
+      mobile: false,
+      storageState: ".proofrun/auth.json",
+      webhookUrl: "https://example.com/webhook",
+      notifyOn: "never"
+    }), "utf8");
+
+    const cookieCalls = [];
+    const spyingLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          async addCookies(cookies) { cookieCalls.push(...cookies); },
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Auth OK"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_compare", { beforeUrl: "https://before.example.local" }, { repo, launcher: spyingLauncher });
+    assert.equal(cookieCalls.filter((c) => c.name === "sid").length, 2, "proofrun_compare must apply config.storageState");
+
+    const auditRes = await callMcpTool("proofrun_audit", {}, { repo, launcher: spyingLauncher });
+    assert.equal(cookieCalls.filter((c) => c.name === "sid").length, 3, "proofrun_audit must apply config.storageState");
+    assert.ok(auditRes.notification, "proofrun_audit must read legacy config.webhook");
+    assert.equal(auditRes.notification.skipped, true);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
