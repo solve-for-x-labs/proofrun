@@ -3654,8 +3654,8 @@ async function runShipAction(siteUrl, routesRaw) {
     activeMonitor = null;
     activePortfolio = null;
     document.getElementById("dockAfter").value = siteUrl;
+    await refreshHistory(activeShip.runId).catch(() => {});
     renderShipView();
-    refreshHistory(activeShip.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -3933,8 +3933,8 @@ async function runCompareAction(beforeUrl, afterUrl) {
     activeIdx = 0;
     document.getElementById("dockBefore").value = beforeUrl || "";
     document.getElementById("dockAfter").value = afterUrl || "";
+    await refreshHistory(activeCompare.runId).catch(() => {});
     renderCompareView();
-    refreshHistory(activeCompare.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -3978,8 +3978,8 @@ async function runAuditAction(siteUrl, routesRaw) {
     activeShip = null;
     activeCompare = null;
     document.getElementById("dockAfter").value = siteUrl;
+    await refreshHistory(activeAudit.runId).catch(() => {});
     renderAuditView();
-    refreshHistory(activeAudit.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -4195,8 +4195,8 @@ document.getElementById("auditDemoBtn").addEventListener("click", async () => {
     activeAudit = data;
     activeShip = null;
     activeCompare = null;
+    await refreshHistory(activeAudit.runId).catch(() => {});
     renderAuditView();
-    refreshHistory(activeAudit.runId);
   } catch (err) {
     showError(String(err));
   } finally {
