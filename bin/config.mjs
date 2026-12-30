@@ -131,8 +131,11 @@ export function validateProofRunConfig(raw) {
   }
   if (raw.sarif !== undefined) out.sarif = Boolean(raw.sarif);
   if (raw.receipt !== undefined) out.receipt = Boolean(raw.receipt);
-  if (raw.webhookUrl !== undefined && raw.webhookUrl !== null && raw.webhookUrl !== "") {
-    out.webhookUrl = validateWebhookUrl(raw.webhookUrl);
+  const rawWebhook = raw.webhookUrl !== undefined && raw.webhookUrl !== null && raw.webhookUrl !== ""
+    ? raw.webhookUrl
+    : raw.webhook;
+  if (rawWebhook !== undefined && rawWebhook !== null && rawWebhook !== "") {
+    out.webhookUrl = validateWebhookUrl(rawWebhook);
   }
   if (raw.notifyOn !== undefined && raw.notifyOn !== null) {
     const mode = String(raw.notifyOn).trim().toLowerCase();

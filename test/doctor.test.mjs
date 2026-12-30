@@ -199,3 +199,28 @@ test("initProofRunConfig and runDoctor support checkKeyboard and baselineTag gat
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runDoctor surfaces probeSecurity, throttle, and notifyOn in gates and detail", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-gates-"));
+  try {
+    const { initProofRunConfig } = await import("../bin/config.mjs");
+    await initProofRunConfig({
+      repo: dir,
+      url: "https://agency.example.com/",
+      probeSecurity: true,
+      throttle: "4g",
+      notifyOn: "change"
+    });
+    const report = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfg = report.checks.find((c) => c.id === "config");
+    assert.equal(cfg?.status, "PASS");
+    assert.equal(cfg?.gates?.probeSecurity, true);
+    assert.equal(cfg?.gates?.throttle, "4g");
+    assert.equal(cfg?.gates?.notifyOn, "change");
+    assert.match(cfg?.detail ?? "", /probeSecurity/);
+    assert.match(cfg?.detail ?? "", /throttle:4g/);
+    assert.match(cfg?.detail ?? "", /notifyOn:change/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

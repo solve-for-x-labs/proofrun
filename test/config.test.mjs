@@ -72,6 +72,10 @@ test("validateProofRunConfig enforces schema bounds and loadProofRunConfig handl
     assert.equal(valid.sarif, true);
     assert.equal(valid.receipt, true);
 
+    const legacyWebhook = validateProofRunConfig({ webhook: "https://example.com/hook" });
+    assert.equal(legacyWebhook.webhookUrl, "https://example.com/hook");
+    assert.throws(() => validateProofRunConfig({ webhook: "ftp://example.com/hook" }), /http|https/i);
+
     assert.throws(() => validateProofRunConfig([]), /JSON object/);
     assert.throws(() => validateProofRunConfig({ maxRoutes: 99 }), /between 1 and 20/);
     assert.throws(() => validateProofRunConfig({ maxScoreDrop: 150 }), /between 0 and 100/);
