@@ -528,6 +528,7 @@ export const MCP_TOOLS = Object.freeze([
         routes: { type: "array", items: { type: "string" } },
         discover: { type: "boolean" },
         sitemap: { type: "boolean" },
+        maxRoutes: { type: "integer", minimum: 1, maximum: 50 },
         maxPages: { type: "integer", minimum: 1, maximum: 50 },
         checkExternalLinks: { type: "boolean" },
         minScore: { type: "number", minimum: 0, maximum: 100 },
@@ -1260,6 +1261,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       cardPath: res.cardPath,
       ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
       ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      ...(res.notification ? { notification: res.notification } : {}),
       fixPromptPath: res.fixPromptPath,
       fixPrompt: res.fixPrompt,
       sites: res.sites
@@ -1293,7 +1295,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   if (name === "proofrun_ship") {
     const repo = resolve(args.repo ?? defaultRepo);
     const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
-    const targetUrl = args.url ?? cfg.url ?? null;
+    const targetUrl = args.url ?? cfg.url ?? cfg.afterUrl ?? null;
     if (!targetUrl) {
       throw new Error("proofrun_ship requires `url` or `url` in proofrun.config.json");
     }
@@ -1303,6 +1305,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       routes: args.routes ?? cfg.routes ?? null,
       discover: args.discover !== undefined ? Boolean(args.discover) : Boolean(cfg.discover),
       sitemap: args.sitemap !== undefined ? Boolean(args.sitemap) : Boolean(cfg.sitemap),
+      maxRoutes: args.maxRoutes ?? cfg.maxRoutes ?? 5,
       maxPages: args.maxPages ?? 10,
       checkExternalLinks: Boolean(args.checkExternalLinks),
       minScore: args.minScore ?? cfg.minScore ?? null,
@@ -1337,6 +1340,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       badgePath: res.badgePath,
       ...(res.receiptPath ? { receiptPath: res.receiptPath, signoffHtmlPath: res.signoffHtmlPath } : {}),
       ...(res.sarifPath ? { sarifPath: res.sarifPath } : {}),
+      ...(res.notification ? { notification: res.notification } : {}),
       fixPromptPath: res.fixPromptPath,
       fixPrompt: res.manifest.fixPrompt
     };
