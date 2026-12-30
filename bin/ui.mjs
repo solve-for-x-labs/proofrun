@@ -5287,7 +5287,7 @@ export async function createUiServer({
         const outDir = join(runsDir, runId);
         try {
           const result = await runFlowReplay(flowInput, {
-            baseUrl: body.baseUrl ?? body.url ?? null,
+            baseUrl: body.baseUrl ?? body.url ?? projectCfg.url ?? projectCfg.afterUrl ?? null,
             repo: absRepo,
             outDir,
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== false),

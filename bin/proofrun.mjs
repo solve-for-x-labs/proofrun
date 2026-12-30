@@ -278,7 +278,7 @@ async function main(argv) {
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
-      webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? null),
+      webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? cfg.webhook ?? null),
       notifyOn: argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail")
     });
     if (argv.includes("--json")) {
@@ -574,7 +574,7 @@ async function main(argv) {
     const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : (cfg.minScore ?? null);
     const receipt = argv.includes("--receipt") || Boolean(cfg.receipt);
     const sarif = argv.includes("--sarif") || Boolean(cfg.sarif);
-    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? null);
+    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? cfg.webhook ?? null);
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail");
     const res = await generatePortfolioFromPaths(resolvedPaths, { outDir, brand, title, lang, minScore, receipt, sarif, webhookUrl, notifyOn });
     if (argv.includes("--json")) {
@@ -951,7 +951,7 @@ async function main(argv) {
     const retries = argv.includes("--retries") ? Number(option("--retries", 0)) : (cfg.retries ?? 0);
     const sarif = argv.includes("--sarif") ? true : Boolean(cfg.sarif);
     const receipt = argv.includes("--receipt") ? true : Boolean(cfg.receipt);
-    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? null);
+    const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? cfg.webhook ?? null);
     const notifyOn = argv.includes("--notify-on") ? option("--notify-on", "fail") : (cfg.notifyOn ?? "fail");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const client = argv.includes("--client") ? option("--client", null) : (cfg.client ?? null);
