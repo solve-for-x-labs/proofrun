@@ -215,7 +215,8 @@ export const MCP_TOOLS = Object.freeze([
         probeSecurity: { type: "boolean", description: "Run opt-in read-only Vibe-Coding security probes: Supabase RLS open tables, /.env, /.git/HEAD, and production *.js.map (default false)" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
         baselineTag: { type: "string", description: "Optional GitHub Release tag (e.g. 'proofrun-baseline') for zero-SaaS baseline audit lookup" },
-        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" }
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature" },
+        lang: { type: "string", enum: ["ko", "en"], description: "Report and fixPrompt language (defaults to proofrun.config.json lang or en)" }
       }
     }
   },
@@ -806,6 +807,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     if (!afterUrl) {
       throw new Error("proofrun_audit requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
     }
+    const effectiveLang = (args.lang ?? config.lang) === "ko" ? "ko" : "en";
     const result = await runSiteAudit({
       beforeUrl: args.beforeUrl || config.beforeUrl || null,
       afterUrl,
@@ -842,6 +844,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       brand: args.brand ?? config.brand ?? null,
       client: args.client ?? config.client ?? null,
+      lang: effectiveLang,
       launcher: defaults.launcher ?? null
     });
     return {
@@ -862,7 +865,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       ...(result.receiptPath ? { receiptPath: result.receiptPath } : {}),
       ...(result.signoffHtmlPath ? { signoffHtmlPath: result.signoffHtmlPath } : {}),
       prPath: result.prPath,
-      fixPrompt: result.manifest.fixPrompt?.en ?? null,
+      fixPrompt: result.manifest.fixPrompt?.[effectiveLang] ?? result.manifest.fixPrompt?.en ?? null,
       routes: result.manifest.routes.map((r) => ({
         route: r.route,
         verdict: r.verdict,
@@ -952,12 +955,16 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_doctor") {
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({
+      repo,
+      ...(args.configPath ? { configPath: args.configPath } : {})
+    }).catch(() => ({ config: {} }));
     const report = await runDoctor({
       repo,
       configPath: args.configPath ?? null,
       checkUrl: Boolean(args.checkUrl),
       targetUrl: args.targetUrl ?? null,
-      lang: args.lang === "ko" ? "ko" : "en"
+      lang: (args.lang ?? cfg.lang) === "ko" ? "ko" : "en"
     });
     return {
       ...report,
