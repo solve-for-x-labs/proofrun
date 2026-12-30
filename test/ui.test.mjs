@@ -1811,3 +1811,43 @@ test("proofrun ui POST /api/batch forwards config viewports, targetTool, and fet
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/audit reads url, routes, mobile, and webhookUrl defaults from proofrun.config.json", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-audit-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://audit-cfg.example.local",
+    routes: ["/", "/pricing"],
+    mobile: false,
+    webhookUrl: "https://example.com/audit-webhook",
+    notifyOn: "always"
+  }), "utf8");
+  const webhookCalls = [];
+  const fakeFetch = async (url, init) => {
+    webhookCalls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+    return { ok: true, status: 200, text: async () => "ok" };
+  };
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeFakeLauncher(),
+    playwrightProbe: async () => true,
+    fetchImpl: fakeFetch
+  });
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+    const res = await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.routes.length, 2);
+    assert.equal(data.routes[0].surfaces.length, 1);
+    assert.equal(webhookCalls.length, 1);
+    assert.equal(webhookCalls[0].url, "https://example.com/audit-webhook");
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
