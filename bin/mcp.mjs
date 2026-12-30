@@ -168,7 +168,10 @@ export const MCP_TOOLS = Object.freeze([
         checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
         probeSecurity: { type: "boolean", description: "Run opt-in read-only Vibe-Coding security probes: Supabase RLS open tables, /.env, /.git/HEAD, and production *.js.map (default false)" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
-        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" }
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme media feature (light or dark)" },
+        fullPage: { type: "boolean", description: "Capture full scrollable page height instead of viewport only (default false)" },
+        lang: { type: "string", enum: ["ko", "en"], description: "PR markdown and fixPrompt language (defaults to proofrun.config.json lang or en)" },
+        outDir: { type: "string", description: "Optional output directory relative to repo" }
       }
     }
   },
@@ -758,12 +761,16 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     if (!afterUrl) {
       throw new Error("proofrun_compare requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
     }
+    const effectiveLang = (args.lang ?? config.lang) === "ko" ? "ko" : "en";
+    const outDir = args.outDir ? resolve(repo, String(args.outDir)) : (config.outDir ? resolve(repo, String(config.outDir)) : undefined);
     const result = await runVisualCompare({
       beforeUrl: args.beforeUrl || config.beforeUrl || null,
       afterUrl,
       repo,
+      ...(outDir ? { outDir } : {}),
       mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
       viewports: args.viewports ?? config.viewports ?? null,
+      fullPage: args.fullPage !== undefined ? Boolean(args.fullPage) : Boolean(config.fullPage),
       maxDiffRatio: typeof args.maxDiffRatio === "number" ? args.maxDiffRatio : (config.maxDiffRatio ?? null),
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
@@ -777,14 +784,15 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       storageState: args.storageState ?? config.storageState ?? null,
       ignoreAntialiasing: args.ignoreAntialiasing !== undefined ? Boolean(args.ignoreAntialiasing) : Boolean(config.ignoreAntialiasing),
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
+      lang: effectiveLang,
       launcher: defaults.launcher ?? null
     });
     return {
       verdict: result.verdict,
       reportPath: result.reportPath,
       prPath: result.prPath,
-      prMarkdown: result.prMarkdownEn,
-      fixPrompt: result.manifest.fixPrompt?.en ?? null,
+      prMarkdown: effectiveLang === "ko" ? result.prMarkdownKo : result.prMarkdownEn,
+      fixPrompt: result.manifest.fixPrompt?.[effectiveLang] ?? result.manifest.fixPrompt?.en ?? null,
       surfaces: result.manifest.surfaces.map((s) => ({
         id: s.id,
         ok: s.ok,

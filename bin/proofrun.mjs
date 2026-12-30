@@ -856,7 +856,7 @@ async function main(argv) {
     };
     if (argv.includes("--watch")) {
       const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");
-      const watchDir = argv.includes("--watch-dir") ? resolve(option("--watch-dir", repo)) : repo;
+      const watchDir = argv.includes("--watch-dir") ? resolve(repo, option("--watch-dir", ".")) : repo;
       const debounceMs = Number(option("--debounce", 350));
       const ac = new AbortController();
       process.once("SIGINT", () => ac.abort());
@@ -1022,7 +1022,7 @@ async function main(argv) {
     };
     if (argv.includes("--watch")) {
       const { startWatchLoop, formatWatchSummary } = await import("./watch.mjs");
-      const watchDir = argv.includes("--watch-dir") ? resolve(option("--watch-dir", repo)) : repo;
+      const watchDir = argv.includes("--watch-dir") ? resolve(repo, option("--watch-dir", ".")) : repo;
       const debounceMs = Number(option("--debounce", 350));
       const ac = new AbortController();
       process.once("SIGINT", () => ac.abort());
