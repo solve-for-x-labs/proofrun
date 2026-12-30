@@ -906,22 +906,24 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_portfolio") {
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
     const explicitPaths = Array.isArray(args.paths) ? args.paths.map((p) => resolve(repo, String(p))) : [];
     const inputPaths = explicitPaths.length > 0 ? explicitPaths : await discoverPortfolioManifestPaths(repo);
     if (inputPaths.length === 0) {
       throw new Error("proofrun_portfolio requires a non-empty `paths` array or existing .proofrun/* manifests");
     }
     const outDir = args.outDir ? resolve(repo, String(args.outDir)) : join(repo, ".proofrun", "portfolio");
+    const effectiveLang = args.lang ?? cfg.lang ?? "en";
     const res = await generatePortfolioFromPaths(inputPaths, {
       outDir,
-      brand: args.brand ?? null,
+      brand: args.brand ?? cfg.brand ?? null,
       title: args.title ?? null,
-      lang: args.lang === "ko" ? "ko" : "en",
-      minScore: typeof args.minScore === "number" ? args.minScore : null,
-      receipt: Boolean(args.receipt),
-      sarif: Boolean(args.sarif),
-      webhookUrl: args.webhookUrl ?? null,
-      notifyOn: args.notifyOn ?? "fail"
+      lang: effectiveLang === "ko" ? "ko" : "en",
+      minScore: typeof args.minScore === "number" ? args.minScore : (typeof cfg.minScore === "number" ? cfg.minScore : null),
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : Boolean(cfg.receipt),
+      sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(cfg.sarif),
+      webhookUrl: args.webhookUrl ?? cfg.webhookUrl ?? cfg.webhook ?? null,
+      notifyOn: args.notifyOn ?? cfg.notifyOn ?? "fail"
     });
     return {
       verdict: res.report.verdict,

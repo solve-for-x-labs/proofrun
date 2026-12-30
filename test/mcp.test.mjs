@@ -985,3 +985,38 @@ test("proofrun_batch and proofrun_ship MCP schemas declare viewports, webhookUrl
   }
   assert.ok(shipTool.inputSchema.properties.storageState, "proofrun_ship schema missing storageState");
 });
+
+test("callMcpTool proofrun_portfolio reads brand, minScore, receipt, sarif, and lang from proofrun.config.json", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      brand: "Soluni",
+      minScore: 95,
+      receipt: true,
+      sarif: true,
+      lang: "ko"
+    }), "utf8");
+    await mkdir(join(repo, ".proofrun", "audit"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://client.example.com",
+      verdict: "PASS",
+      healthScore: 92,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+
+    const res = await callMcpTool("proofrun_portfolio", {}, { repo });
+    assert.equal(res.minScore, 95);
+    assert.equal(res.gatePassed, false);
+    assert.equal(res.verdict, "FAIL");
+    assert.ok(res.receiptPath, "expected receiptPath from config.receipt");
+    assert.ok(res.sarifPath, "expected sarifPath from config.sarif");
+    const reportJson = JSON.parse(await readFile(res.jsonPath, "utf8"));
+    assert.equal(reportJson.brand, "Soluni");
+    const md = await readFile(res.markdownPath, "utf8");
+    assert.match(md, /브랜드|통과율/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
