@@ -1182,3 +1182,9 @@ test("proofrun_badge reads brand as default label from proofrun.config.json", as
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_ship MCP schema declares strictSecurityProbes", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const shipTool = MCP_TOOLS.find((t) => t.name === "proofrun_ship");
+  assert.ok(shipTool.inputSchema.properties.strictSecurityProbes, "proofrun_ship schema missing strictSecurityProbes");
+});
