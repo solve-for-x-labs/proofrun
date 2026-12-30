@@ -1635,6 +1635,7 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
         <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
         <label for="minScoreSelect" id="minScoreWrap" class="chk" hidden><span data-i18n="minScoreLabel">합격 기준</span> <select id="minScoreSelect" class="tool-select" aria-label="Minimum Health Score"><option value="">100</option><option value="90">90+</option><option value="85">85+</option><option value="80">80+</option><option value="70">70+</option></select></label>
         <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
+        <button type="button" id="shipGateBtn" class="btn-ink" hidden data-i18n="runShipBtn">출시 최종 검증 (Ship Gate)</button>
         <button type="button" id="auditDemoBtn" class="base-pill" hidden data-i18n="tryAuditDemo">1초 샘플 진단 체험</button>
         <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
         <button type="button" id="setupAiBtn" class="base-pill" data-i18n="setupAi">AI 도구 연결</button>
@@ -1679,6 +1680,9 @@ const COPY = {
     tabPortfolio: "포트폴리오",
     compareBtn: "비교",
     runAuditBtn: "진단 실행",
+    runShipBtn: "출시 최종 검증 (Ship Gate)",
+    shipping: "5대 출시 영역 최종 검증 중...",
+    shipTitle: "출시 전 5대 영역 최종 검증",
     runLinksBtn: "링크 검사",
     linksExternalOpt: "외부 링크",
     crawlingLinks: "깨진 링크·에셋 크롤링 중...",
@@ -1772,6 +1776,9 @@ const COPY = {
     tabPortfolio: "Portfolio",
     compareBtn: "Compare",
     runAuditBtn: "Run Audit",
+    runShipBtn: "Run Ship Gate",
+    shipping: "Running 5-pillar Ship Gate...",
+    shipTitle: "Pre-Launch 5-Pillar Ship Gate",
     runLinksBtn: "Crawl Links",
     linksExternalOpt: "External links",
     crawlingLinks: "Crawling links & assets...",
@@ -1860,6 +1867,7 @@ let splitPct = 50;
 let activeTool = "universal";
 let activeCompare = null;
 let activeAudit = null;
+let activeShip = null;
 let activeLinks = null;
 let activeFlow = null;
 let activeMonitor = null;
@@ -2841,7 +2849,10 @@ function applyLang() {
   document.getElementById("langBtn").textContent = lang === "ko" ? "EN" : "한국어";
   refreshBaseline();
   if (activePortfolio) renderPortfolioView();
+  else if (activeShip) renderShipView();
   else if (activeMonitor) renderMonitorView();
+  else if (activeLinks) renderLinksView();
+  else if (activeFlow) renderFlowView();
   else if (activeAudit) renderAuditView();
   else if (activeCompare) renderCompareView();
 }
@@ -3384,12 +3395,267 @@ async function runLinksAction(siteUrl, maxPagesRaw, checkExternal) {
       return;
     }
     activeLinks = data;
+    activeShip = null;
     activeFlow = null;
     activeAudit = null;
     activeCompare = null;
     activeMonitor = null;
     activePortfolio = null;
     renderLinksView();
+  } catch (err) {
+    showError(String(err));
+  } finally {
+    setBusy(false, "");
+  }
+}
+
+function renderShipView() {
+  if (!activeShip) return;
+  const t = COPY[lang];
+  const isKo = lang !== "en";
+  const m = activeShip.manifest || activeShip;
+  const decision = String(activeShip.shipDecision || m.shipDecision || (activeShip.verdict === "PASS" ? "SHIP_READY" : "DO_NOT_SHIP"));
+  const passed = decision === "SHIP_READY";
+  const pillars = Array.isArray(m.pillars) ? m.pillars : (Array.isArray(activeShip.pillars) ? activeShip.pillars : []);
+  const passedCount = pillars.filter((p) => p.status === "PASS").length;
+  const score = activeShip.healthScore ?? m.healthScore ?? 0;
+  const grade = activeShip.grade || m.grade || "F";
+
+  document.getElementById("emptyView").hidden = true;
+  document.getElementById("dockBar").hidden = false;
+  document.getElementById("workspace").hidden = false;
+  document.getElementById("compareControls").hidden = true;
+  document.getElementById("copyPrBtn").hidden = true;
+  document.getElementById("downloadLink").hidden = true;
+  document.getElementById("issuesBar").hidden = true;
+
+  const pill = document.getElementById("statPill");
+  pill.hidden = false;
+  pill.className = "stat-pill" + (passed ? "" : " fail");
+  document.getElementById("statDot").className = "dot" + (passed ? "" : " fail");
+  document.getElementById("statText").textContent = decision.replaceAll("_", " ") + " · " + score + "/100 (" + grade + ")";
+
+  const mount = document.getElementById("stageMount");
+  mount.innerHTML = "";
+
+  const card = document.createElement("section");
+  card.id = "shipResultCard";
+  card.className = "audit-card";
+
+  const head = document.createElement("div");
+  head.className = "audit-head";
+  const left = document.createElement("div");
+  const titleEl = document.createElement("h2");
+  titleEl.style.cssText = "margin:0;font-size:18px;font-weight:800";
+  titleEl.textContent = (isKo ? "출시 전 5대 영역 검증" : "Pre-Launch 5-Pillar Ship Gate") + " — " + decision.replaceAll("_", " ");
+  const metaEl = document.createElement("div");
+  metaEl.style.cssText = "font-size:12.5px;color:var(--ink-3);margin-top:4px;overflow-wrap:anywhere";
+  metaEl.textContent = [
+    m.targetUrl || m.afterOrigin || "",
+    passedCount + "/" + pillars.length + (isKo ? " 영역 통과" : " pillars passed"),
+    (isKo ? "깨진 링크 " : "Broken links ") + (m.brokenLinksCount ?? 0)
+  ].filter(Boolean).join(" · ");
+  left.append(titleEl, metaEl);
+
+  const ring = document.createElement("div");
+  ring.className = "score-ring " + (passed ? "pass" : "fail");
+  ring.textContent = score + "/100 (" + grade + ")";
+  head.append(left, ring);
+  card.appendChild(head);
+
+  const wrap = document.createElement("div");
+  wrap.className = "links-table-wrap";
+  wrap.setAttribute("tabindex", "0");
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", isKo ? "5대 출시 검증 영역" : "5 pre-launch verification pillars");
+  const table = document.createElement("table");
+  table.className = "links-table";
+  table.id = "shipPillarsTable";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const label of (isKo ? ["영역", "판정", "요약"] : ["Pillar", "Status", "Summary"])) {
+    const th = document.createElement("th");
+    th.setAttribute("scope", "col");
+    th.textContent = label;
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr);
+  const tbody = document.createElement("tbody");
+  for (const p of pillars) {
+    const tr = document.createElement("tr");
+    const thName = document.createElement("th");
+    thName.setAttribute("scope", "row");
+    thName.textContent = isKo ? (p.labelKo || p.id) : (p.labelEn || p.id);
+    const tdStatus = document.createElement("td");
+    const stChip = document.createElement("span");
+    stChip.className = "flow-chip";
+    stChip.style.color = p.status === "PASS" ? "var(--pass)" : (p.status === "WARN" ? "var(--warn)" : "var(--fail)");
+    stChip.textContent = p.status || "FAIL";
+    tdStatus.appendChild(stChip);
+    const tdDetail = document.createElement("td");
+    tdDetail.textContent = isKo ? (p.detailKo || p.detailEn || "") : (p.detailEn || p.detailKo || "");
+    tr.append(thName, tdStatus, tdDetail);
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+  wrap.appendChild(table);
+  card.appendChild(wrap);
+
+  const fixText = m.fixPrompt?.[isKo ? "ko" : "en"] || "";
+  if (fixText) {
+    const details = document.createElement("details");
+    details.open = !passed;
+    const summary = document.createElement("summary");
+    summary.style.cssText = "cursor:pointer;font-weight:700;font-size:13px;padding:4px 0";
+    summary.textContent = isKo ? "통합 AI 수정 프롬프트" : "Unified AI Fix Prompt";
+    const pre = document.createElement("pre");
+    pre.style.cssText = "margin:6px 0 0;padding:12px;border-radius:10px;background:var(--stage);border:1px solid var(--line);font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:220px";
+    pre.textContent = fixText;
+    details.append(summary, pre);
+    card.appendChild(details);
+  }
+
+  const shipStatus = document.createElement("span");
+  shipStatus.id = "shipVerifyStatus";
+  shipStatus.style.cssText = "font-size:12px;font-weight:600;color:var(--ink-2)";
+  shipStatus.setAttribute("role", "status");
+  shipStatus.setAttribute("aria-live", "polite");
+
+  const actions = document.createElement("div");
+  actions.className = "prompt-row";
+  if (activeShip.runId) {
+    const rid = encodeURIComponent(activeShip.runId);
+    const htmlLink = document.createElement("a");
+    htmlLink.id = "shipHtmlLink";
+    htmlLink.className = "link-btn btn-accent";
+    htmlLink.href = "/runs/" + rid + "/ship.html";
+    htmlLink.target = "_blank";
+    htmlLink.rel = "noreferrer";
+    htmlLink.textContent = t.openPortfolioHtml;
+    actions.appendChild(htmlLink);
+
+    const certLink = document.createElement("a");
+    certLink.id = "shipCertLink";
+    certLink.className = "link-btn btn-outline";
+    certLink.href = "/runs/" + rid + "/signoff.html?lang=" + encodeURIComponent(lang);
+    certLink.target = "_blank";
+    certLink.rel = "noreferrer";
+    certLink.textContent = t.pdfCert;
+    actions.appendChild(certLink);
+
+    const verifyBtn = document.createElement("button");
+    verifyBtn.type = "button";
+    verifyBtn.id = "shipVerifyBtn";
+    verifyBtn.className = "btn-outline";
+    verifyBtn.textContent = t.verifyReceipt;
+    verifyBtn.addEventListener("click", async () => {
+      try {
+        const verRes = await fetch("/api/verify-receipt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+          body: JSON.stringify({ runId: activeShip.runId })
+        });
+        const ver = await verRes.json();
+        const msg = ver.ok ? t.receiptVerified : (t.receiptInvalid + ": " + (ver.reason || ""));
+        shipStatus.style.color = ver.ok ? "var(--pass)" : "var(--fail)";
+        shipStatus.textContent = msg;
+        showToast(msg);
+      } catch (err) {
+        showError(String(err?.message || err));
+      }
+    });
+    actions.appendChild(verifyBtn);
+  }
+  if (fixText) {
+    const fixBtn = document.createElement("button");
+    fixBtn.type = "button";
+    fixBtn.id = "shipCopyFixBtn";
+    fixBtn.className = "btn-outline";
+    fixBtn.textContent = t.copyFix;
+    fixBtn.addEventListener("click", async () => {
+      const ok = await copyTextSafe(fixText);
+      showToast(ok ? t.fixCopied : t.copyFailed);
+    });
+    actions.appendChild(fixBtn);
+  }
+  if (activeShip.runId) {
+    const rid = encodeURIComponent(activeShip.runId);
+    const issueBtn = createCopyIssueDraftButton("shipIssueBtn", () => ({ runId: activeShip.runId }), shipStatus);
+    const cardLink = document.createElement("a");
+    cardLink.id = "shipCardLink";
+    cardLink.className = "link-btn btn-outline";
+    cardLink.href = "/runs/" + rid + "/export.svg?lang=" + encodeURIComponent(lang);
+    cardLink.target = "_blank";
+    cardLink.rel = "noreferrer";
+    cardLink.textContent = t.openPortfolioCard;
+    const sarifLink = document.createElement("a");
+    sarifLink.id = "shipSarifLink";
+    sarifLink.className = "link-btn btn-outline";
+    sarifLink.href = "/runs/" + rid + "/export.sarif";
+    sarifLink.download = "ship.sarif";
+    sarifLink.textContent = "SARIF";
+    const csvLink = document.createElement("a");
+    csvLink.id = "shipCsvLink";
+    csvLink.className = "link-btn btn-outline";
+    csvLink.href = "/runs/" + rid + "/export.csv";
+    csvLink.download = "ship.csv";
+    csvLink.textContent = "CSV";
+    const jsonLink = document.createElement("a");
+    jsonLink.id = "shipJsonLink";
+    jsonLink.className = "link-btn btn-outline";
+    jsonLink.href = "/runs/" + rid + "/export.json";
+    jsonLink.download = "ship.json";
+    jsonLink.textContent = "JSON";
+    actions.append(issueBtn, cardLink, sarifLink, csvLink, jsonLink);
+  }
+  actions.appendChild(shipStatus);
+  card.appendChild(actions);
+  mount.appendChild(card);
+}
+
+async function runShipAction(siteUrl, routesRaw) {
+  if (!siteUrl) {
+    showError(lang === "ko" ? "URL을 입력하세요" : "Enter a site URL");
+    return;
+  }
+  showError("");
+  setBusy(true, COPY[lang].shipping);
+  try {
+    const routes = routesRaw ? routesRaw.split(",").map((r) => r.trim()).filter(Boolean) : null;
+    const minScoreRaw = document.getElementById("minScoreSelect").value;
+    const throttleVal = document.getElementById("throttleSelect").value;
+    const res = await fetch("/api/ship", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": BOOT.token },
+      body: JSON.stringify({
+        url: siteUrl,
+        routes,
+        sitemap: document.getElementById("sitemapOpt").checked,
+        minScore: minScoreRaw ? Number(minScoreRaw) : null,
+        mobile: document.getElementById("mobileOpt").checked,
+        checkKeyboard: document.getElementById("keyboardOpt").checked,
+        probeSecurity: document.getElementById("probeSecurityOpt").checked,
+        throttle: throttleVal && throttleVal !== "none" ? throttleVal : null,
+        sarif: true,
+        receipt: true,
+        lang
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.error || "Ship gate failed");
+      return;
+    }
+    activeShip = data;
+    activeAudit = null;
+    activeCompare = null;
+    activeLinks = null;
+    activeFlow = null;
+    activeMonitor = null;
+    activePortfolio = null;
+    document.getElementById("dockAfter").value = siteUrl;
+    renderShipView();
+    refreshHistory(activeShip.runId);
   } catch (err) {
     showError(String(err));
   } finally {
@@ -3709,6 +3975,7 @@ async function runAuditAction(siteUrl, routesRaw) {
       return;
     }
     activeAudit = data;
+    activeShip = null;
     activeCompare = null;
     document.getElementById("dockAfter").value = siteUrl;
     renderAuditView();
@@ -3801,6 +4068,7 @@ function selectLaunchTab(nextTab, { focus = false } = {}) {
   document.getElementById("probeSecurityWrap").hidden = isLinks || isPortfolio;
   document.getElementById("throttleWrap").hidden = isLinks || isPortfolio;
   document.getElementById("baselineBtn").hidden = !isCompare;
+  document.getElementById("shipGateBtn").hidden = !isAudit;
   document.getElementById("auditDemoBtn").hidden = !isAudit;
   document.getElementById("exploreWrap").hidden = !isAudit;
   document.getElementById("bothThemesWrap").hidden = !isAudit;
@@ -3883,6 +4151,9 @@ document.getElementById("auditForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runAuditAction(document.getElementById("auditUrlInput").value.trim(), document.getElementById("auditRoutesInput").value.trim());
 });
+document.getElementById("shipGateBtn").addEventListener("click", () => {
+  runShipAction(document.getElementById("auditUrlInput").value.trim(), document.getElementById("auditRoutesInput").value.trim());
+});
 document.getElementById("monitorForm").addEventListener("submit", (e) => {
   e.preventDefault();
   runMonitorAction(document.getElementById("monitorUrlInput").value.trim(), document.getElementById("monitorRetriesSelect").value);
@@ -3922,6 +4193,7 @@ document.getElementById("auditDemoBtn").addEventListener("click", async () => {
       return;
     }
     activeAudit = data;
+    activeShip = null;
     activeCompare = null;
     renderAuditView();
     refreshHistory(activeAudit.runId);
@@ -4000,12 +4272,21 @@ document.getElementById("historySelect").addEventListener("change", async (e) =>
       const res = await fetch("/api/audits/" + encodeURIComponent(runId));
       if (!res.ok) return;
       activeAudit = await res.json();
+      activeShip = null;
       activeCompare = null;
       renderAuditView();
+    } else if (kind === "ship") {
+      const res = await fetch("/api/ships/" + encodeURIComponent(runId));
+      if (!res.ok) return;
+      activeShip = await res.json();
+      activeAudit = null;
+      activeCompare = null;
+      renderShipView();
     } else if (kind === "compare") {
       const res = await fetch("/api/compares/" + encodeURIComponent(runId));
       if (!res.ok) return;
       activeCompare = await res.json();
+      activeShip = null;
       activeAudit = null;
       activeIdx = 0;
       renderCompareView();
@@ -4034,7 +4315,7 @@ async function refreshHistory(selectedRunId) {
     auditHistory = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit");
     if (activeAudit) updateAuditTrendMount();
     const sel = document.getElementById("historySelect");
-    const relevant = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit" || r.kind === "proofrun-visual-compare").slice(0, 12);
+    const relevant = (data.runs || []).filter((r) => r.kind === "proofrun-site-audit" || r.kind === "proofrun-visual-compare" || r.kind === "proofrun-ship-check").slice(0, 12);
     if (relevant.length === 0) {
       sel.hidden = true;
       return;
@@ -4043,11 +4324,13 @@ async function refreshHistory(selectedRunId) {
     sel.innerHTML = "";
     for (const item of relevant) {
       const opt = document.createElement("option");
-      const prefix = item.kind === "proofrun-site-audit" ? "audit" : "compare";
+      const prefix = item.kind === "proofrun-site-audit" ? "audit" : (item.kind === "proofrun-ship-check" ? "ship" : "compare");
       opt.value = prefix + ":" + item.runId;
       const badge = item.kind === "proofrun-site-audit"
         ? (item.healthScore + "/100 " + item.grade)
-        : (item.verdict || "PASS");
+        : (item.kind === "proofrun-ship-check"
+          ? (String(item.shipDecision || item.verdict || "PASS").replaceAll("_", " ") + " " + item.healthScore + "/100")
+          : (item.verdict || "PASS"));
       opt.textContent = "[" + badge + "] " + String(item.name || item.runId).replace(/^https?:\\/\\//, "").slice(0, 28);
       if (selectedRunId && item.runId === selectedRunId) opt.selected = true;
       sel.appendChild(opt);
@@ -4067,8 +4350,18 @@ async function loadLatestCompareIfAny() {
       const det = await fetch("/api/audits/" + encodeURIComponent(latest.runId));
       if (!det.ok) return;
       activeAudit = await det.json();
+      activeShip = null;
       activeCompare = null;
       renderAuditView();
+      return;
+    }
+    if (latest.kind === "proofrun-ship-check") {
+      const det = await fetch("/api/ships/" + encodeURIComponent(latest.runId));
+      if (!det.ok) return;
+      activeShip = await det.json();
+      activeAudit = null;
+      activeCompare = null;
+      renderShipView();
       return;
     }
     const det = await fetch("/api/compares/" + encodeURIComponent(latest.runId));
@@ -4478,6 +4771,27 @@ export async function createUiServer({
           return sendJson(res, 200, payload);
         } catch {
           return sendJson(res, 404, { error: "Site audit not found" });
+        }
+      }
+
+      const apiShipMatch = /^\/api\/ships\/([A-Za-z0-9_-]{4,64})$/.exec(pathname);
+      if (req.method === "GET" && apiShipMatch) {
+        const [, runId] = apiShipMatch;
+        try {
+          const manifest = JSON.parse(await readFile(join(runsDir, runId, "ship.json"), "utf8"));
+          return sendJson(res, 200, {
+            runId,
+            verdict: manifest.verdict,
+            shipDecision: manifest.shipDecision,
+            healthScore: manifest.healthScore,
+            grade: manifest.grade,
+            pillarsPassed: manifest.pillarsPassed,
+            pillarsFailed: manifest.pillarsFailed,
+            pillars: manifest.pillars,
+            manifest
+          });
+        } catch {
+          return sendJson(res, 404, { error: "Ship check not found" });
         }
       }
 
@@ -5279,7 +5593,7 @@ export async function createUiServer({
         }
       }
 
-      const flowArtifactMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/(flow-report\.html|flow-result\.json|links\.html|links\.json|links\.sarif|signoff\.html|signoff\.json)$/.exec(pathname);
+      const flowArtifactMatch = /^\/runs\/([A-Za-z0-9_-]{4,64})\/(flow-report\.html|flow-result\.json|links\.html|links\.json|links\.sarif|ship\.html|ship\.json|ship\.sarif|ship-signoff\.html|ship-signoff\.json|signoff\.html|signoff\.json)$/.exec(pathname);
       if (req.method === "GET" && flowArtifactMatch) {
         const [, runId, fileName] = flowArtifactMatch;
         const targetPath = join(runsDir, runId, fileName);
