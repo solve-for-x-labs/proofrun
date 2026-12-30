@@ -105,9 +105,12 @@ export async function runDoctor({
         typeof loaded.config.maxScoreDrop === "number" ? `maxDrop ${loaded.config.maxScoreDrop}` : null,
         viewportCount > 0 ? (isKo ? `뷰포트 ${viewportCount}개` : `${viewportCount} viewports`) : null,
         webhookFormat ? `webhook:${webhookFormat}` : null,
+        loaded.config.notifyOn ? `notifyOn:${loaded.config.notifyOn}` : null,
         storageStateToken,
         typeof loaded.config.retries === "number" ? `retries:${loaded.config.retries}` : null,
         loaded.config.checkKeyboard ? "checkKeyboard" : null,
+        loaded.config.probeSecurity ? "probeSecurity" : null,
+        loaded.config.throttle ? `throttle:${loaded.config.throttle}` : null,
         loaded.config.baselineTag ? `baselineTag:${loaded.config.baselineTag}` : null,
         loaded.config.sarif ? "sarif" : null,
         loaded.config.receipt ? "receipt" : null
@@ -129,6 +132,9 @@ export async function runDoctor({
             ...(typeof loaded.config.maxScoreDrop === "number" ? { maxScoreDrop: loaded.config.maxScoreDrop } : {}),
             ...(typeof loaded.config.retries === "number" ? { retries: loaded.config.retries } : {}),
             ...(loaded.config.checkKeyboard ? { checkKeyboard: true } : {}),
+            ...(loaded.config.probeSecurity ? { probeSecurity: true } : {}),
+            ...(loaded.config.throttle ? { throttle: loaded.config.throttle } : {}),
+            ...(loaded.config.notifyOn ? { notifyOn: loaded.config.notifyOn } : {}),
             ...(loaded.config.baselineTag ? { baselineTag: loaded.config.baselineTag } : {}),
             ...(loaded.config.sarif ? { sarif: true } : {}),
             ...(loaded.config.receipt ? { receipt: true } : {})
