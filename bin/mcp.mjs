@@ -1088,26 +1088,27 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_flow") {
     const repo = resolve(args.repo ?? defaultRepo);
+    const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
     const input = args.flow ?? (typeof args.flowPath === "string" && args.flowPath.trim() ? resolve(repo, args.flowPath.trim()) : null);
     if (!input) {
       throw new Error("proofrun_flow requires `flowPath` or inline `flow` object");
     }
     const res = await runFlowReplay(input, {
-      baseUrl: args.baseUrl ?? null,
+      baseUrl: args.baseUrl ?? cfg.url ?? cfg.afterUrl ?? null,
       repo,
       outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
-      mobile: args.mobile !== undefined ? Boolean(args.mobile) : true,
-      viewports: args.viewports ?? null,
-      checkKeyboard: Boolean(args.checkKeyboard),
-      probeSecurity: Boolean(args.probeSecurity),
+      mobile: args.mobile !== undefined ? Boolean(args.mobile) : (cfg.mobile ?? true),
+      viewports: args.viewports ?? cfg.viewports ?? null,
+      checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(cfg.checkKeyboard),
+      probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(cfg.probeSecurity),
       baselineFlow: args.baselineFlow ?? null,
       maxDiffRatio: args.maxDiffRatio !== undefined ? Number(args.maxDiffRatio) : 0.01,
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
-      throttle: args.throttle ?? null,
-      receipt: Boolean(args.receipt),
-      brand: args.brand ?? null,
-      client: args.client ?? null,
-      lang: args.lang ?? "en",
+      throttle: args.throttle ?? cfg.throttle ?? null,
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : Boolean(cfg.receipt),
+      brand: args.brand ?? cfg.brand ?? null,
+      client: args.client ?? cfg.client ?? null,
+      lang: args.lang ?? cfg.lang ?? "en",
       launcher: defaults.launcher
     });
     return {
@@ -1126,7 +1127,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   if (name === "proofrun_links") {
     const repo = resolve(args.repo ?? defaultRepo);
     const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
-    const targetUrl = args.url ?? cfg.url ?? null;
+    const targetUrl = args.url ?? cfg.url ?? cfg.afterUrl ?? null;
     if (!targetUrl) {
       throw new Error("proofrun_links requires `url` or `url` in proofrun.config.json");
     }
@@ -1134,8 +1135,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       maxPages: args.maxPages ?? 15,
       maxLinks: args.maxLinks ?? 120,
       checkExternal: Boolean(args.checkExternal),
-      sarif: Boolean(args.sarif),
-      receipt: Boolean(args.receipt),
+      sarif: args.sarif !== undefined ? Boolean(args.sarif) : Boolean(cfg.sarif),
+      receipt: args.receipt !== undefined ? Boolean(args.receipt) : Boolean(cfg.receipt),
       brand: args.brand ?? cfg.brand ?? null,
       client: args.client ?? cfg.client ?? null,
       lang: args.lang ?? cfg.lang ?? "en",
@@ -1161,7 +1162,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
   if (name === "proofrun_launch_readiness") {
     const repo = resolve(args.repo ?? defaultRepo);
     const { config: cfg } = await loadProofRunConfig({ repo }).catch(() => ({ config: {} }));
-    const targetUrl = args.url ?? cfg.url ?? null;
+    const targetUrl = args.url ?? cfg.url ?? cfg.afterUrl ?? null;
     if (!targetUrl) {
       throw new Error("proofrun_launch_readiness requires `url` or `url` in proofrun.config.json");
     }
