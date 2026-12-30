@@ -290,6 +290,10 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 - **질문 및 활용 사례 공유**: [GitHub Discussions](https://github.com/solve-for-x-labs/proofrun/discussions)
 - **오픈소스 기여**: [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [`good first issue`](https://github.com/solve-for-x-labs/proofrun/labels/good%20first%20issue) 이슈에서 첫 PR을 시작해 보세요 (외부 런타임 의존성 0개, 순수 Node 22+ & 웹 표준)
 - **보안 정책**: [SECURITY.md](SECURITY.md) (텔레메트리 0%, 시크릿·쿠키 미저장, 비공개 취약점 제보)
+- **Verified with ProofRun 배지**: `npx @solve-for-x-labs/proofrun badge`로 실시간 `badge.svg`를 생성하거나, 프로젝트 README에 아래 배지를 추가할 수 있습니다:
+  ```markdown
+  [![Verified with ProofRun](https://img.shields.io/badge/verified%20with-ProofRun-047857?style=flat-square)](https://github.com/solve-for-x-labs/proofrun)
+  ```
 - ProofRun이 깨진 화면이나 열린 DB 배포를 막는 데 도움이 되었다면, 더 많은 비개발자와 팀이 찾을 수 있도록 GitHub **Star**를 눌러 응원해 주세요.
 
 ## 요구 사항 & 라이선스

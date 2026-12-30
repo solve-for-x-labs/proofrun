@@ -17,12 +17,21 @@ test("runDoctor passes on Node 22+ and gives friendly Playwright guidance when a
     repo: resolve("."),
     lang: "ko",
     nodeVersion: "22.14.0",
+    browserProbe: async () => ({ name: "Google Chrome", path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" }),
     playwrightProbe: async () => false
   });
   assert.equal(report.status, "PASS");
   assert.equal(report.checks.find((c) => c.id === "node")?.status, "PASS");
+  const coreDetail = report.checks.find((c) => c.id === "core-zero-dep")?.detail ?? "";
+  assert.match(coreDetail, /\bship\b/);
+  assert.match(coreDetail, /\bbatch\b/);
+  assert.match(coreDetail, /\bflow\b/);
+  assert.match(coreDetail, /\blinks\b/);
+  assert.match(coreDetail, /\blaunch-readiness\b/);
   assert.equal(report.checks.find((c) => c.id === "config")?.status, "INFO");
-  assert.equal(report.checks.find((c) => c.id === "playwright")?.status, "INFO");
+  const pwCheck = report.checks.find((c) => c.id === "playwright");
+  assert.equal(pwCheck?.status, "INFO");
+  assert.match(pwCheck?.detail ?? "", /ship\/audit\/compare\/check/);
   const text = formatDoctorReport(report);
   assert.match(text, /ProofRun 환경 점검 \(PASS\)/);
   assert.match(text, /npx playwright install chromium/);

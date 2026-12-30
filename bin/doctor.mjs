@@ -181,8 +181,8 @@ export async function runDoctor({
       id: "core-zero-dep",
       status: nodeOk ? "PASS" : "FAIL",
       detail: isKo
-        ? "설치 없이 바로 실행 가능: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
-        : "Zero-dependency commands ready: init, setup-ai, ui, audit, compare, baseline, check, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
+        ? "설치 없이 바로 실행 가능: ship, init, setup-ai, ui, audit, batch, compare, baseline, check, flow, links, launch-readiness, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff"
+        : "Zero-dependency commands ready: ship, init, setup-ai, ui, audit, batch, compare, baseline, check, flow, links, launch-readiness, monitor, portfolio, badge, card, sarif, verify-receipt, fix-prompt, issue, auth, demo, report, record, status, pixel-check, pixel-diff, mcp, gate, diff",
       remedy: null
     },
     configCheck,
@@ -212,7 +212,13 @@ export async function runDoctor({
       status: playwrightOk ? "PASS" : "INFO",
       detail: playwrightOk
         ? (isKo ? "Playwright 감지됨 — `proofrun check <url>` 및 `journey` 바로 실행 가능" : "Playwright detected — `proofrun check <url>` and `journey` ready")
-        : (isKo ? "Playwright 미설치 (선택 사항) — 웹사이트 URL 자동 캡처(`check`/`journey`)를 쓰려면 아래 1줄만 실행하세요." : "Playwright not installed (optional) — install once to enable live URL capture (`check`/`journey`)."),
+        : (systemBrowser
+            ? (isKo
+                ? "Playwright 미설치 (선택 사항 — `ship/audit/compare/check`는 로컬 Chrome으로 이미 실행 가능; `journey` 또는 헤드리스 CI 폴백 시에만 필요)"
+                : "Playwright not installed (optional — `ship/audit/compare/check` already work zero-install via system Chrome; only needed for `journey` or headless CI fallback)")
+            : (isKo
+                ? "Playwright 미설치 (선택 사항) — 웹사이트 URL 자동 캡처(`ship/audit/compare/check`/`journey`)를 쓰려면 아래 1줄만 실행하세요."
+                : "Playwright not installed (optional) — install once to enable live URL capture (`ship/audit/compare/check`/`journey`).")),
       remedy: playwrightOk ? null : "npm install -D playwright && npx playwright install chromium"
     }
   ];

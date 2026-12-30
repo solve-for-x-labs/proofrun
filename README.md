@@ -290,6 +290,10 @@ const { prompt } = compileFixPrompt(audit.manifest, { targetTool: "lovable", lan
 - **Questions & Show-and-Tell**: Join [GitHub Discussions](https://github.com/solve-for-x-labs/proofrun/discussions)
 - **Contribute**: Read [CONTRIBUTING.md](CONTRIBUTING.md) and explore [`good first issue`](https://github.com/solve-for-x-labs/proofrun/labels/good%20first%20issue) tickets (zero runtime dependencies, pure Node 22+ & Vanilla Web APIs)
 - **Security**: See [SECURITY.md](SECURITY.md) for our fail-closed zero-telemetry architecture and private vulnerability reporting
+- **Verified with ProofRun Badge**: Run `npx @solve-for-x-labs/proofrun badge` to generate your live `badge.svg`, or paste this into your project README:
+  ```markdown
+  [![Verified with ProofRun](https://img.shields.io/badge/verified%20with-ProofRun-047857?style=flat-square)](https://github.com/solve-for-x-labs/proofrun)
+  ```
 - If ProofRun saves you from shipping a broken layout or open database table, consider giving the repo a **Star** so more vibe-coders and teams can discover it.
 
 ## Requirements & License
