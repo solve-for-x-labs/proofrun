@@ -48,19 +48,20 @@ English
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `extension/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | `docs/assets/extension-sidepanel-pins.png` |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/audit-scorecard.png` |
-| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/assets/annotated-defects.png` |
-| Screenshot 4 | 1280×800 | ✅ Ready | `docs/assets/studio-slider.png` |
-| Screenshot 5 | 1280×800 | ✅ Ready | `docs/assets/diff-regions.png` |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | `docs/assets/cws-promo-440x280.png` |
-| Marquee Promo Tile | 1400×560 | ✅ Ready | `docs/assets/cws-marquee-1400x560.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 PNG | ✅ Ready | `docs/assets/extension-sidepanel-pins.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `docs/assets/annotated-defects.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `docs/assets/cws-shot-ship-gate-1280x800.png` |
+| Screenshot 4 | 1280×800 PNG | ✅ Ready | `docs/assets/cws-shot-scorecard-1280x800.png` |
+| Screenshot 5 | 1280×800 PNG | ✅ Ready | `docs/assets/cws-shot-studio-1280x800.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 PNG | ✅ Ready | `docs/assets/cws-promo-440x280.png` |
+| Marquee Promo Tile | 1400×560 PNG | ✅ Ready | `docs/assets/cws-marquee-1400x560.png` |
 
 ### Screenshot Notes
-- Screenshot 1: Side panel open next to a live app showing the 0–100 Health Ring, numbered `#1–#N` defect pins on the page, and categorized findings.
-- Screenshot 2: Annotated defect pins highlighting occluded CTA, low contrast text, and broken `$NaN` copy with the 1-click AI Fix Prompt ready to copy.
-- Screenshot 3: Supabase RLS warning banner and read-only security probe result with copy-paste SQL fix.
-- Screenshot 4: Exported 1200×630 Shareable QA Card and printable SHA-256 Sign-Off Certificate.
+- Screenshot 1 (`extension-sidepanel-pins.png`): Live Side Panel open next to a webpage showing the 0–100 Health Ring, numbered `#1–#3` defect pins on the page, and categorized findings.
+- Screenshot 2 (`annotated-defects.png`): Annotated defect pins highlighting occluded CTA, low contrast text, and broken `$NaN` copy with the 1-click AI Fix Prompt ready to copy.
+- Screenshot 3 (`cws-shot-ship-gate-1280x800.png`): 5-pillar Pre-Launch Ship Gate (`SHIP_READY / DO_NOT_SHIP`) verdict card with broken links, `robots.txt`, social OG card check, and unified AI Fix Prompt.
+- Screenshot 4 (`cws-shot-scorecard-1280x800.png`): Multi-route 0–100 Site Health Scorecard with Supabase RLS SQL remediation and copy-paste fix prompts.
+- Screenshot 5 (`cws-shot-studio-1280x800.png`): Before/After visual diff slider studio and tamper-evident SHA-256 Sign-Off Certificate workflow.
 
 ## Permissions Justification
 
@@ -147,3 +148,13 @@ https://solve-for-x-labs.github.io/proofrun/
 
 ### Rejection History
 None.
+
+## 3-Minute Developer Dashboard Submission Checklist
+1. Open https://chrome.google.com/webstore/devconsole and upload `dist/proofrun-extension-v3.10.0.zip` (generated via `npm run build:extension`).
+2. Paste **Store Listing** fields (Name, Short Description, Detailed Description, Category = `Developer Tools`, Primary Language = `English`) verbatim from the top of this file.
+3. Upload the exact-dimension assets listed in **Graphics & Assets** (all 5 screenshots are verified `1280×800` PNGs; icon `128×128`; promo `440×280`; marquee `1400×560`).
+4. Under **Privacy practices**:
+   - Paste **Single Purpose** and all 5 rows from **Permissions Justification** (`activeTab`, `scripting`, `sidePanel`, `storage`, `optional_host_permissions`).
+   - Confirm **Does the extension collect user data? → No**, check all 3 **Data Use Certification** boxes, and enter Privacy Policy URL `https://solve-for-x-labs.github.io/proofrun/privacy.html`.
+   - Confirm **Remote code → No, I am not using Remote code** (100% bundled local MV3 JS, zero remote eval/CDN scripts).
+5. Submit for review (typically 24–72 hours) and copy the approved Chrome Web Store listing URL into `README.md`, `README.ko.md`, and `proofrun_launch_kit.md` before posting to GeekNews and Show HN.
