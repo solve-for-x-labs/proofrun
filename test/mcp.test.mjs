@@ -1020,3 +1020,33 @@ test("callMcpTool proofrun_portfolio reads brand, minScore, receipt, sarif, and 
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("callMcpTool proofrun_ship declares maxRoutes, reads afterUrl from proofrun.config.json, and returns notification", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const shipTool = MCP_TOOLS.find((t) => t.name === "proofrun_ship");
+  assert.ok(shipTool.inputSchema.properties.maxRoutes, "proofrun_ship schema missing maxRoutes");
+
+  const repo = await makeTempRepo();
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html><head><title>Ship OK</title><meta name=\"description\" content=\"Clean ship page\"></head><body><main><h1>Ship OK</h1><p>Clean layout</p></main></body></html>");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      afterUrl: `http://127.0.0.1:${port}/`,
+      webhookUrl: "https://example.com/webhook",
+      notifyOn: "never"
+    }), "utf8");
+
+    const res = await callMcpTool("proofrun_ship", { maxRoutes: 2 }, { repo });
+    assert.ok(res.shipPath, "expected shipPath");
+    assert.ok(res.notification, "expected notification field in proofrun_ship result");
+    assert.equal(res.notification.skipped, true);
+  } finally {
+    server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});
