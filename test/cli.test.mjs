@@ -1056,6 +1056,15 @@ test("CLI badge, card, sarif, and issue resolve relative positional manifest pat
     const lrRes = await run(process.execPath, ["bin/proofrun.mjs", "launch-readiness", "--repo", dir, "--config", "custom/proofrun.config.json", "--json"]);
     const lrJson = JSON.parse(lrRes.stdout);
     assert.equal(lrJson.origin, "http://127.0.0.1:4321");
+
+    await writeFile(join(dir, "custom", "flow.json"), JSON.stringify({
+      name: "Rel Flow",
+      startUrl: "https://rel.example.com",
+      steps: [{ action: "audit-checkpoint", label: "Check" }]
+    }), "utf8");
+    await run(process.execPath, ["bin/proofrun.mjs", "flow", "custom/flow.json", "--repo", dir, "--export-only", "--export-playwright", "custom/flow.spec.ts"]);
+    const specCode = await readFile(join(dir, "custom", "flow.spec.ts"), "utf8");
+    assert.match(specCode, /Rel Flow/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

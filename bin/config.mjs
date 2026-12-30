@@ -266,7 +266,7 @@ export function validateProofRunConfig(raw) {
 export async function loadProofRunConfig({ repo = process.cwd(), configPath = null } = {}) {
   const absRepo = resolve(repo);
   const explicit = Boolean(configPath);
-  const resolvedPath = configPath ? resolve(configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
+  const resolvedPath = configPath ? resolve(absRepo, configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
 
   if (!(await pathExists(resolvedPath))) {
     if (explicit) {
