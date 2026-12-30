@@ -997,3 +997,34 @@ test("CLI explain and report fall back to .proofrun/check/evidence.json and .pro
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI badge, card, sarif, and issue resolve relative positional manifest paths against --repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-repo-rel-"));
+  try {
+    await mkdir(join(dir, "custom"), { recursive: true });
+    await writeFile(join(dir, "custom", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://rel.example.com",
+      verdict: "PASS",
+      healthScore: 98,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }, null, 2), "utf8");
+
+    const badgeOut = await run(process.execPath, ["bin/proofrun.mjs", "badge", "custom/audit.json", "--repo", dir]);
+    assert.match(badgeOut.stdout, /98\/100/);
+
+    const cardRes = await run(process.execPath, ["bin/proofrun.mjs", "card", "custom/audit.json", "--repo", dir, "--out", join(dir, "custom", "card.svg")]);
+    assert.match(cardRes.stdout, /98\/100 A/);
+
+    const sarifRes = await run(process.execPath, ["bin/proofrun.mjs", "sarif", "custom/audit.json", "--repo", dir, "--json"]);
+    const sarifJson = JSON.parse(sarifRes.stdout);
+    assert.equal(sarifJson.version, "2.1.0");
+
+    const issueRes = await run(process.execPath, ["bin/proofrun.mjs", "issue", "custom/audit.json", "--repo", dir, "--dry-run", "--json"]);
+    const issueJson = JSON.parse(issueRes.stdout);
+    assert.equal(issueJson.dryRun, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

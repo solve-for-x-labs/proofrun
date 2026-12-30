@@ -1158,3 +1158,27 @@ test("proofrun_audit and proofrun_doctor honor lang from args and proofrun.confi
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_badge reads brand as default label from proofrun.config.json", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      brand: "Soluni"
+    }), "utf8");
+    await mkdir(join(repo, ".proofrun", "audit"), { recursive: true });
+    await writeFile(join(repo, ".proofrun", "audit", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://badge.local",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      routes: [{ route: "/", verdict: "PASS", surfaces: [{ id: "desktop", ok: true, issues: [] }] }]
+    }), "utf8");
+
+    const badgeRes = await callMcpTool("proofrun_badge", {}, { repo });
+    const svg = await readFile(badgeRes.outPath, "utf8");
+    assert.match(svg, /Soluni/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

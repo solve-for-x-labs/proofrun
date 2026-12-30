@@ -736,7 +736,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const target = option("--target", "github");
@@ -1159,7 +1159,7 @@ async function main(argv) {
     const { loadProofRunConfig } = await import("./config.mjs");
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const label = argv.includes("--label") ? option("--label", null) : (cfg.brand ?? null);
@@ -1191,7 +1191,7 @@ async function main(argv) {
     const { loadProofRunConfig } = await import("./config.mjs");
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const outPath = argv.includes("--out") ? resolve(option("--out", "")) : null;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
@@ -1223,7 +1223,7 @@ async function main(argv) {
     }
     const repo = resolve(option("--repo", process.cwd()));
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const baseUri = argv.includes("--base-uri") ? option("--base-uri", null) : null;
     if (argv.includes("--json") && !argv.includes("--out")) {
