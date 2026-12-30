@@ -198,7 +198,46 @@ async function listRuns(runsDir) {
       const runDir = join(runsDir, entry.name);
       const cmpPath = join(runDir, "compare.json");
       const auditPath = join(runDir, "audit.json");
+      const shipPath = join(runDir, "ship.json");
+      const linksPath = join(runDir, "links.json");
       const evPath = join(runDir, "evidence.json");
+      try {
+        const ship = JSON.parse(await readFile(shipPath, "utf8"));
+        const info = await stat(shipPath);
+        items.push({
+          runId: entry.name,
+          name: ship.targetUrl ?? ship.afterOrigin ?? entry.name,
+          kind: "proofrun-ship-check",
+          status: ship.status ?? "PASSED",
+          verdict: ship.verdict ?? "PASS",
+          shipDecision: ship.shipDecision ?? (ship.verdict === "PASS" ? "SHIP_READY" : "DO_NOT_SHIP"),
+          healthScore: ship.healthScore ?? 100,
+          grade: ship.grade ?? "A",
+          demoSample: false,
+          stepsCount: Array.isArray(ship.pillars) ? ship.pillars.length : 0,
+          capturedAt: ship.capturedAt ?? info.mtime.toISOString(),
+          mtimeMs: info.mtimeMs
+        });
+        continue;
+      } catch {}
+      try {
+        const links = JSON.parse(await readFile(linksPath, "utf8"));
+        const info = await stat(linksPath);
+        items.push({
+          runId: entry.name,
+          name: links.entryUrl ?? links.entryOrigin ?? entry.name,
+          kind: "proofrun-link-audit",
+          status: links.status ?? "PASSED",
+          verdict: links.verdict ?? "PASS",
+          healthScore: links.healthScore ?? 100,
+          grade: links.grade ?? "A",
+          demoSample: false,
+          stepsCount: Number(links.linksChecked ?? 0),
+          capturedAt: links.capturedAt ?? info.mtime.toISOString(),
+          mtimeMs: info.mtimeMs
+        });
+        continue;
+      } catch {}
       try {
         const cmp = JSON.parse(await readFile(cmpPath, "utf8"));
         const info = await stat(cmpPath);
