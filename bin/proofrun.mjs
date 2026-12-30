@@ -255,7 +255,7 @@ async function main(argv) {
     const fileArg = argv.includes("--file") ? option("--file", null) : null;
     let targets = [...positional];
     if (fileArg) {
-      const fromFile = await parseBatchTargetsFile(resolve(fileArg));
+      const fromFile = await parseBatchTargetsFile(resolve(repo, fileArg));
       targets = [...targets, ...fromFile];
     }
     if (targets.length === 0) {
@@ -526,7 +526,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     const resolvedPath = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_RECEIPT_CANDIDATES, { fallbackToFirst: false });
     if (!resolvedPath) {
       process.stderr.write("Usage: proofrun verify-receipt [<signoff.json>] [--repo <dir>] [--json]\n");
@@ -1068,7 +1068,7 @@ async function main(argv) {
     const assetTag = option("--asset-tag", "proofrun-assets");
     const prNum = argv.includes("--pr") ? option("--pr", null) : null;
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_COMPARE_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const isPortfolio = manifest?.kind === "proofrun-portfolio-rollup";
@@ -1129,7 +1129,7 @@ async function main(argv) {
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const targetTool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
     const input = positional
-      ? resolve(positional)
+      ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_COMPARE_FIRST_CANDIDATES);
     const manifest = JSON.parse(await readFile(input, "utf8"));
     const compiled = buildFixPrompt(manifest, { lang, targetTool });

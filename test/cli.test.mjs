@@ -1024,6 +1024,27 @@ test("CLI badge, card, sarif, and issue resolve relative positional manifest pat
     const issueRes = await run(process.execPath, ["bin/proofrun.mjs", "issue", "custom/audit.json", "--repo", dir, "--dry-run", "--json"]);
     const issueJson = JSON.parse(issueRes.stdout);
     assert.equal(issueJson.dryRun, true);
+
+    const prRes = await run(process.execPath, ["bin/proofrun.mjs", "pr", "custom/audit.json", "--repo", dir, "--lang", "en"]);
+    assert.match(prRes.stdout, /98\/100/);
+
+    const fpRes = await run(process.execPath, ["bin/proofrun.mjs", "fix-prompt", "custom/audit.json", "--repo", dir, "--lang", "en", "--json"]);
+    const fpJson = JSON.parse(fpRes.stdout);
+    assert.equal(fpJson.verdict, "PASS");
+
+    const { buildSignOffReceipt } = await import("../bin/ui.mjs");
+    const receipt = buildSignOffReceipt({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://rel.example.com",
+      verdict: "PASS",
+      healthScore: 98,
+      grade: "A",
+      routes: []
+    });
+    await writeFile(join(dir, "custom", "signoff.json"), JSON.stringify(receipt, null, 2), "utf8");
+    const vrRes = await run(process.execPath, ["bin/proofrun.mjs", "verify-receipt", "custom/signoff.json", "--repo", dir, "--json"]);
+    const vrJson = JSON.parse(vrRes.stdout);
+    assert.equal(vrJson.ok, true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
