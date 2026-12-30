@@ -1649,6 +1649,14 @@ test("proofrun ui POST /api/ship runs runShipCheck with config defaults and expo
     });
     assert.equal(csvRes.status, 200);
     assert.match(await csvRes.text(), /proofrun-ship-check/);
+
+    const runsRes = await (await fetch(`${base}/api/runs`, {
+      headers: { "X-ProofRun-Token": studio.token }
+    })).json();
+    const shipRun = runsRes.runs.find((r) => r.runId === data.runId);
+    assert.ok(shipRun, `Expected ship run ${data.runId} in GET /api/runs`);
+    assert.equal(shipRun.kind, "proofrun-ship-check");
+    assert.equal(shipRun.shipDecision, "SHIP_READY");
   } finally {
     await studio.close();
     await rm(repoDir, { recursive: true, force: true });
