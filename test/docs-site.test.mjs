@@ -39,6 +39,7 @@ test("docs/index.html and viewer/index.html are self-contained OSS pages without
   assert.match(docsHtml, /data-copy="npx @solve-for-x-labs\/proofrun ui"/, "docs/index.html hero copy button must use scoped npx command");
   assert.match(docsHtml, /id="bundlePrintCertBtn"/, "docs/index.html must expose printable PDF certificate download");
   assert.match(docsHtml, /id="tryPortfolioDemoBtn"/, "docs/index.html must expose 1-click Agency Portfolio Demo");
+  assert.match(docsHtml, /id="tryShipDemoBtn"/, "docs/index.html must expose 1-click Ship Gate Demo");
   assert.match(docsHtml, /id="tryReceiptDemoBtn"/, "docs/index.html must expose 1-click SHA-256 Receipt Verifier Demo");
   assert.match(docsHtml, /"keyboard-trap":\s*"blocker"/, "docs/index.html must classify keyboard-trap as blocker");
   assert.match(docsHtml, /"noindex-block":\s*"blocker"/, "docs/index.html must classify noindex-block as blocker");

@@ -424,6 +424,7 @@
             <input id="bundleFileInput" type="file" accept=".json,application/json" class="sr-only">
           </label>
           <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
+          <button type="button" id="tryShipDemoBtn" class="btn-outline" data-i18n="tryShipDemo">출시 최종 검증 체험</button>
           <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo">에이전시 포트폴리오 체험</button>
           <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo">SHA-256 검증 체험</button>
           <button type="button" id="tryFlowDemoBtn" class="btn-outline" data-i18n="tryFlowDemo">Vibe 플로우 체험</button>
@@ -519,6 +520,7 @@ const COPY = {
     pickAfter: "After 선택",
     pickBundle: "PBP v1 열기",
     tryAuditDemo: "깨진 UI 진단 체험",
+    tryShipDemo: "출시 최종 검증 체험",
     tryPortfolioDemo: "에이전시 포트폴리오 체험",
     tryReceiptDemo: "SHA-256 검증 체험",
     tryFlowDemo: "Vibe 플로우 체험",
@@ -567,6 +569,7 @@ const COPY = {
     pickAfter: "Choose After",
     pickBundle: "Open PBP v1",
     tryAuditDemo: "Try Bug Audit Demo",
+    tryShipDemo: "Try Ship Gate",
     tryPortfolioDemo: "Try Agency Portfolio",
     tryReceiptDemo: "Try SHA-256 Verify",
     tryFlowDemo: "Try Vibe Flow",
@@ -2174,6 +2177,61 @@ const DEMO_BROKEN_LINKS = {
   }
 };
 
+const DEMO_SHIP_GATE = {
+  schemaVersion: "1.0",
+  protocol: "pbp/1.0",
+  kind: "proofrun-ship-check",
+  verdict: "FAIL",
+  status: "FAILED",
+  shipDecision: "DO_NOT_SHIP",
+  healthScore: 42,
+  grade: "D",
+  auditScore: 48,
+  linksScore: 70,
+  brokenLinksCount: 2,
+  pagesCrawled: 4,
+  linksChecked: 18,
+  totalIssues: 6,
+  pillarsPassed: 1,
+  pillarsFailed: 3,
+  targetUrl: "https://acme-launch.example.com/",
+  afterOrigin: "https://acme-launch.example.com",
+  capturedAt: "2026-12-30T05:00:00.000Z",
+  fingerprint: { gitHead: "demo-ship-v310", dirty: false },
+  socialPreview: {
+    title: "Acme Pro — Launch Faster",
+    description: "Ship AI-built web apps without broken layouts or open databases.",
+    image: "/og.png",
+    resolvedImage: null,
+    imageStatus: "relative",
+    host: "acme-launch.example.com",
+    ready: false
+  },
+  launchReadiness: {
+    inspected: true,
+    hasRobotsTxt: true,
+    blocksAllCrawlers: true,
+    hasSitemapDirective: false,
+    hasLlmsTxt: true
+  },
+  pillars: [
+    { id: "visual", labelKo: "시각 · 모바일 레이아웃", labelEn: "Visual & Mobile Layout", status: "FAIL", issueCount: 2, detailKo: "가려진 결제 버튼 · $NaN 가격 누출 감지", detailEn: "Occluded Pay CTA & leaked $NaN copy detected" },
+    { id: "wcag", labelKo: "WCAG 접근성 · 웹 바이탈", labelEn: "WCAG Accessibility & Core Web Vitals", status: "FAIL", issueCount: 1, detailKo: "저대비 안내 문구 (1.92:1 < 4.5:1)", detailEn: "Low-contrast hint text (1.92:1 < 4.5:1)" },
+    { id: "security", labelKo: "바이브 보안 · 시크릿 · 헤더", labelEn: "Security, Secrets & Headers", status: "PASS", issueCount: 0, detailKo: "노출 시크릿·RLS·비보안 쿠키 없음 (Headers A)", detailEn: "Zero leaked secrets, RLS exposures, or insecure cookies (Headers A)" },
+    { id: "links", labelKo: "깨진 링크 · 검색 크롤링", labelEn: "Broken Links & Crawlability", status: "FAIL", issueCount: 3, detailKo: "깨진 링크 2건 · robots.txt 전체 차단(Disallow: /)", detailEn: "2 broken link(s) · robots.txt Disallow: /" },
+    { id: "social", labelKo: "소셜 공유 카드 · SEO 메타", labelEn: "Social Share Cards & SEO Meta", status: "WARN", issueCount: 0, detailKo: "OG 이미지 상태: relative (원클릭 <meta> 태그 제공)", detailEn: "og:image relative (1-click <meta> tags ready)" }
+  ],
+  fixPrompt: {
+    ko: "출시 차단 결함 3개 영역을 수정하세요:\n1. /pricing 결제 버튼의 고정 배너 겹침(z-index)과 총액 '$NaN' 폴백을 수정하세요.\n2. public/robots.txt에서 'Disallow: /'를 'Allow: /'로 변경하고 깨진 /pricing-old(404) 링크를 수정하세요.\n3. og:image를 절대 HTTPS URL(https://acme-launch.example.com/og.png)로 교체하세요.",
+    en: "Fix the 3 blocking pre-launch Ship Gate pillars:\n1. Remove sticky banner overlap on the Pay CTA and guard total price against '$NaN'.\n2. Replace 'Disallow: /' with 'Allow: /' in public/robots.txt and fix 2 broken 404 links.\n3. Use an absolute HTTPS URL for meta[property=\"og:image\"]."
+  }
+};
+
+document.getElementById("tryShipDemoBtn").addEventListener("click", async () => {
+  authenticReceiptBackup = null;
+  await renderBundlePanel(DEMO_SHIP_GATE);
+  document.getElementById("bundlePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
 document.getElementById("tryFlowDemoBtn").addEventListener("click", async () => {
   authenticReceiptBackup = null;
   await renderBundlePanel(DEMO_VIBE_FLOW);

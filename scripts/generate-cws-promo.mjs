@@ -214,8 +214,156 @@ export async function generateCwsPromoTiles(outDir = ASSETS_DIR) {
   return outputs;
 }
 
+function framedScreenshotHtml({ badge, title, subtitle, imageDataUri }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1280px;
+    height: 800px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #0b1120 0%, #111c36 60%, #064e3b 100%);
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    padding: 34px 44px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .hdr-left { display: flex; flex-direction: column; gap: 6px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+  h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+  .sub { font-size: 15px; color: #cbd5e1; }
+  .brand-tag {
+    font-size: 14px;
+    font-weight: 700;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 8px 14px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+  .frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  .frame img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="pill">${badge}</span>
+      <h1>${title}</h1>
+      <p class="sub">${subtitle}</p>
+    </div>
+    <div class="brand-tag">ProofRun · 100% Local · MIT</div>
+  </header>
+  <div class="frame">
+    <img src="${imageDataUri}" alt="${title}">
+  </div>
+</body>
+</html>`;
+}
+
+export async function generateCwsScreenshots(outDir = ASSETS_DIR) {
+  await mkdir(outDir, { recursive: true });
+  const resolved = await resolveBrowserLauncher();
+  const chromium = await resolved.launcher();
+  const browser = await chromium.launch({ headless: true });
+
+  const shots = [
+    {
+      source: join(ASSETS_DIR, "ship-gate-report.png"),
+      filename: "cws-shot-ship-gate-1280x800.png",
+      badge: "PRE-LAUNCH SHIP GATE",
+      title: "1-Command SHIP_READY / DO_NOT_SHIP Verdict",
+      subtitle: "Visual & Mobile · WCAG & CWV · Security · Broken Links & robots.txt · Social OG Cards + Unified AI Fix Prompt"
+    },
+    {
+      source: join(ASSETS_DIR, "audit-scorecard.png"),
+      filename: "cws-shot-scorecard-1280x800.png",
+      badge: "0–100 SITE HEALTH SCORECARD",
+      title: "Multi-Route Health Score & Copy-Paste AI Fix Prompts",
+      subtitle: "Catches occluded CTAs, leaked $NaN copy, WCAG contrast gaps & open Supabase RLS with $0 LLM token cost"
+    },
+    {
+      source: join(ASSETS_DIR, "studio-slider.png"),
+      filename: "cws-shot-studio-1280x800.png",
+      badge: "LOCAL & WEB DIFF STUDIO",
+      title: "Before / After Visual Diff Slider & SHA-256 Sign-Off",
+      subtitle: "YIQ anti-aliasing filter, 16x16 diff region clustering & tamper-evident PDF client certificates"
+    }
+  ];
+
+  const outputs = [];
+  try {
+    for (const s of shots) {
+      const srcBytes = await readFile(s.source);
+      const imageDataUri = `data:image/png;base64,${srcBytes.toString("base64")}`;
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await page.goto(`data:text/html;charset=utf-8,${encodeURIComponent(framedScreenshotHtml({ ...s, imageDataUri }))}`);
+      await page.waitForTimeout(150);
+      const outPath = join(outDir, s.filename);
+      await page.screenshot({ path: outPath, fullPage: false });
+      await ctx.close();
+      const bytes = await readFile(outPath);
+      const decoded = decodePng(bytes);
+      if (decoded.width !== 1280 || decoded.height !== 800) {
+        throw new Error(`Expected 1280x800 for ${s.filename}, got ${decoded.width}x${decoded.height}`);
+      }
+      outputs.push({ path: outPath, width: decoded.width, height: decoded.height, bytes: bytes.length });
+    }
+  } finally {
+    await browser.close();
+  }
+  return outputs;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const results = await generateCwsPromoTiles();
+  const results = [
+    ...(await generateCwsPromoTiles()),
+    ...(await generateCwsScreenshots())
+  ];
   for (const r of results) {
     process.stdout.write(`Generated ${r.path} (${r.width}x${r.height}, ${r.bytes} bytes)\n`);
   }

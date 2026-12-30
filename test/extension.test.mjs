@@ -384,6 +384,25 @@ test("buildExtensionZip creates a valid CWS PKZIP archive and CHROMEWEBSTORE.md 
     assert.ok(privacyHtml.includes('<html lang="en">'));
     assert.ok(privacyHtml.includes('rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/privacy.html"'));
     assert.ok(privacyHtml.includes("Zero Data Collection"));
+
+    // Verify exact Chrome Web Store asset dimensions (icon 128x128, 5 screenshots 1280x800, promo 440x280, marquee 1400x560)
+    const { decodePng } = await import("../bin/png-pixel.mjs");
+    const expectedAssets = [
+      ["extension/icons/icon-128.png", 128, 128],
+      ["docs/assets/extension-sidepanel-pins.png", 1280, 800],
+      ["docs/assets/annotated-defects.png", 1280, 800],
+      ["docs/assets/cws-shot-ship-gate-1280x800.png", 1280, 800],
+      ["docs/assets/cws-shot-scorecard-1280x800.png", 1280, 800],
+      ["docs/assets/cws-shot-studio-1280x800.png", 1280, 800],
+      ["docs/assets/cws-promo-440x280.png", 440, 280],
+      ["docs/assets/cws-marquee-1400x560.png", 1400, 560]
+    ];
+    for (const [relPath, w, h] of expectedAssets) {
+      const decoded = decodePng(await readFile(join(ROOT, relPath)));
+      assert.equal(decoded.width, w, `${relPath} width must be ${w} for CWS`);
+      assert.equal(decoded.height, h, `${relPath} height must be ${h} for CWS`);
+      assert.ok(cwsMd.includes(relPath), `CHROMEWEBSTORE.md must reference ${relPath}`);
+    }
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
