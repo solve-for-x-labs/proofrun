@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — ProofRun — 1-Click QA & Vibe Security
 
-> Last Updated: 2026-12-30
+> Last Updated: 2026-12-30 · **Status**: Submitted for Chrome Web Store review (`ID: hlcchbamhicjceialigcnmacgehdgjnb`, Pending URL: `https://chromewebstore.google.com/detail/hlcchbamhicjceialigcnmacgehdgjnb`)
 
 ## Store Listing
 

@@ -8,11 +8,12 @@
 [![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![npm downloads](https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-5319e7?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=solve-for-x-labs)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-ProofRun%20Action-1b64da?style=flat-square&logo=github)](https://github.com/marketplace/actions/proofrun-visual-diff)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome 확장 (MV3)**](extension/) · [**v3.10.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**브라우저에서 바로 체험 (설치 0)**](https://solve-for-x-labs.github.io/proofrun/) · [**GitHub Marketplace 액션**](https://github.com/marketplace/actions/proofrun-visual-diff) · [**Chrome 확장 (MV3)**](extension/) · [**v3.10.0 릴리스**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**English**](README.md) · [**비개발자 가이드**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -134,8 +135,8 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   <img src="docs/assets/diff-regions.png" alt="YIQ 안티앨리어싱 필터가 적용된 ProofRun 다중 구역 차이 히트맵" width="100%">
 </p>
 
-#### 3. GitHub Actions (제로 설치 PR 시각 증거 · `compare` & `audit`)
-`ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 전후 비교([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml))와 사이트 전체 건강 점수 + 결함 핀 주석 감사([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml))를 모두 지원합니다:
+#### 3. GitHub Actions ([GitHub Marketplace 정식 등재](https://github.com/marketplace/actions/proofrun-visual-diff) · 제로 설치 PR 시각 증거)
+`ubuntu-latest` 기본 Chrome을 그대로 사용해 Playwright 400MB 설치나 외부 S3/SaaS 키 없이 PR에 시각 증거를 자동 등록합니다. 출시 최종 검증 게이트([examples/ci/ship-gate.yml](examples/ci/ship-gate.yml)), 전후 비교([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)), 사이트 전체 건강 점수 + 결함 핀 주석 감사([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)) 및 프레임워크 스타터([examples/starters/](examples/starters/README.md))를 모두 지원합니다:
 
 ```yaml
 - uses: solve-for-x-labs/proofrun@v3

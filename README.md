@@ -8,11 +8,12 @@
 [![npm version](https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=1b64da)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![npm downloads](https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857)](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
 [![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-5319e7?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=solve-for-x-labs)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-ProofRun%20Action-1b64da?style=flat-square&logo=github)](https://github.com/marketplace/actions/proofrun-visual-diff)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-047857?style=flat-square)](package.json)
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-1b64da?style=flat-square)](https://nodejs.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-596574?style=flat-square)](LICENSE)
 
-[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**Chrome Extension (MV3)**](extension/) · [**v3.10.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
+[**Try Live in Browser (0 Install)**](https://solve-for-x-labs.github.io/proofrun/) · [**GitHub Marketplace Action**](https://github.com/marketplace/actions/proofrun-visual-diff) · [**Chrome Extension (MV3)**](extension/) · [**v3.10.0 Release**](https://github.com/solve-for-x-labs/proofrun/releases/tag/v3.10.0) · [**한국어 문서**](README.ko.md) · [**Non-Dev Guide**](docs/NON-DEV-GUIDE.md) · [**Discussions**](https://github.com/solve-for-x-labs/proofrun/discussions)
 
 </div>
 
@@ -134,8 +135,8 @@ npx @solve-for-x-labs/proofrun compare http://localhost:3000 \
   <img src="docs/assets/diff-regions.png" alt="ProofRun Diff Regions heatmap with YIQ anti-aliasing filter enabled" width="100%">
 </p>
 
-#### 3. Zero-Install GitHub Actions PR Visual Proof (`compare` & `audit`)
-Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. Supports both Before/After visual diff ([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)) and full-site Health Score + Annotated Defect PNG audits ([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)):
+#### 3. Zero-Install GitHub Actions PR Visual Proof ([GitHub Marketplace](https://github.com/marketplace/actions/proofrun-visual-diff))
+Uses `ubuntu-latest`'s pre-installed Chrome — no Playwright install, no external S3 or SaaS keys. Supports Pre-Launch Ship Gate ([examples/ci/ship-gate.yml](examples/ci/ship-gate.yml)), Before/After visual diff ([examples/ci/visual-diff-pr.yml](examples/ci/visual-diff-pr.yml)), full-site Health Score + Annotated Defect PNG audits ([examples/ci/site-audit-pr.yml](examples/ci/site-audit-pr.yml)), and framework starter configs ([examples/starters/](examples/starters/README.md)):
 
 ```yaml
 - uses: solve-for-x-labs/proofrun@v3
