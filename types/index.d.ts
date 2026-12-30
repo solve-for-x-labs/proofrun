@@ -647,6 +647,8 @@ export function generateCiWorkflowYaml(
 export function classifySecurityHeaders(options?: {
   pageUrl?: string;
   headers?: Record<string, string | string[]> | null;
+  metaCsp?: string;
+  metaReferrerPolicy?: string;
   hasSensitiveForm?: boolean;
   hasAuthCookies?: boolean;
   strict?: boolean;

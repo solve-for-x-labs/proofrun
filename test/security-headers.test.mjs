@@ -33,6 +33,37 @@ test("classifySecurityHeaders & classifyInsecureCookies avoid static GitHub Page
   assert.equal(ghPages.summary.hasHsts, true);
   assert.deepEqual(ghPages.findings, []);
 
+  // 1b) Static GitHub Pages site with HTTP HSTS + <meta> CSP & Referrer-Policy -> Grade B, zero false F
+  const ghPagesMeta = classifySecurityHeaders({
+    pageUrl: "https://solve-for-x-labs.github.io/proofrun/",
+    headers: {
+      "Server": "GitHub.com",
+      "Strict-Transport-Security": "max-age=31556952",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    metaCsp: "default-src 'self'; frame-ancestors 'none'",
+    metaReferrerPolicy: "strict-origin-when-cross-origin",
+    hasSensitiveForm: false,
+    hasAuthCookies: false
+  });
+  assert.equal(ghPagesMeta.summary.inspected, true);
+  assert.equal(ghPagesMeta.summary.grade, "B");
+  assert.equal(ghPagesMeta.summary.hasHsts, true);
+  assert.equal(ghPagesMeta.summary.hasCsp, true);
+  assert.equal(ghPagesMeta.summary.hasReferrerPolicy, true);
+  assert.equal(ghPagesMeta.summary.hasClickjackingDefense, false, "meta CSP frame-ancestors is ignored by browsers and must not satisfy clickjacking defense");
+  assert.ok(ghPagesMeta.summary.present.includes("meta:content-security-policy"));
+  assert.ok(ghPagesMeta.summary.present.includes("meta:referrer-policy"));
+  assert.deepEqual(ghPagesMeta.findings, []);
+
+  // 1c) Weak meta referrer policy (unsafe-url / no-referrer-when-downgrade) must not pass
+  const weakMetaRp = classifySecurityHeaders({
+    pageUrl: "https://solve-for-x-labs.github.io/proofrun/",
+    headers: { "Strict-Transport-Security": "max-age=31556952" },
+    metaReferrerPolicy: "unsafe-url"
+  });
+  assert.equal(weakMetaRp.summary.hasReferrerPolicy, false);
+
   // 2) Public HTTPS SaaS login page missing HSTS, clickjacking defense, and nosniff
   const badSaas = classifySecurityHeaders({
     pageUrl: "https://app.example.com/login",
@@ -142,6 +173,14 @@ test("live Chrome CDP inspects main-document HTTP response headers and session c
       res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Hardened</title></head><body style="margin:0;padding:24px;background:#fff;color:#0f172a;font:16px/1.5 sans-serif"><main><h1>Hardened App</h1><p>All security headers set.</p></main></body></html>`);
       return;
     }
+    if (req.url === "/meta-static") {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Strict-Transport-Security": "max-age=31556952"
+      });
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'"><title>Static Host</title></head><body style="margin:0;padding:24px;background:#fff;color:#0f172a;font:16px/1.5 sans-serif"><main><h1>Static Host</h1><p>Meta CSP and referrer policy enforced.</p></main></body></html>`);
+      return;
+    }
     if (req.url === "/weak") {
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -175,6 +214,22 @@ test("live Chrome CDP inspects main-document HTTP response headers and session c
       assert.equal(s.domAudit.securityHeaders.hasHsts, true, `Expected HSTS preserved on cached ${s.id}`);
       assert.equal(s.domAudit.missingSecurityHeaderCount, 0);
     }
+
+    const metaStatic = await runVisualCompare({
+      beforeUrl: `http://127.0.0.1:${port}/meta-static`,
+      afterUrl: `http://127.0.0.1:${port}/meta-static`,
+      repo: repoDir,
+      outDir: join(repoDir, "meta-static"),
+      mobile: false,
+      waitMs: 50,
+      strictSecurityProbes: false
+    });
+    assert.equal(metaStatic.verdict, "PASS", JSON.stringify(metaStatic.manifest.surfaces.map((s) => s.issues)));
+    assert.equal(metaStatic.manifest.surfaces[0].domAudit.securityHeaders.grade, "B");
+    assert.equal(metaStatic.manifest.surfaces[0].domAudit.securityHeaders.hasCsp, true);
+    assert.equal(metaStatic.manifest.surfaces[0].domAudit.securityHeaders.hasReferrerPolicy, true);
+    assert.ok(metaStatic.manifest.surfaces[0].domAudit.securityHeaders.present.includes("meta:content-security-policy"));
+    assert.ok(metaStatic.manifest.surfaces[0].domAudit.securityHeaders.present.includes("meta:referrer-policy"));
 
     const weak = await runVisualCompare({
       beforeUrl: `http://127.0.0.1:${port}/hardened`,
