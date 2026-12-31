@@ -1372,10 +1372,11 @@ async function runSiteAuditAttempt({
   const beforeOrigin = validBeforeUrl ? new URL(validBeforeUrl).origin : null;
   const resolvedMinScore = normalizeMinScore(minScore);
   const resolvedMaxScoreDrop = normalizeMaxScoreDrop(maxScoreDrop);
+  const absRepo = resolve(repo);
   let resolvedBaselineAudit = null;
   if (baselineAudit) {
     resolvedBaselineAudit = typeof baselineAudit === "string"
-      ? JSON.parse(await readFile(resolve(baselineAudit), "utf8"))
+      ? JSON.parse(await readFile(resolve(absRepo, baselineAudit), "utf8"))
       : baselineAudit;
   }
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
@@ -1394,7 +1395,6 @@ async function runSiteAuditAttempt({
   const launchReadinessCache = new Map();
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
-  const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
   const screensDir = join(absOut, "screens");
