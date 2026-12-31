@@ -118,3 +118,36 @@ test("live Chrome CDP `proofrun auth --headless` captures real Set-Cookie and lo
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("captureStorageState resolves relative outPath against repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-auth-rel-"));
+  try {
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            goto: async () => {},
+            waitForTimeout: async () => {}
+          }),
+          storageState: async () => ({ cookies: [], origins: [] }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await captureStorageState("https://app.example.com/login", {
+      repo: dir,
+      outPath: ".proofrun/custom-auth.json",
+      headless: true,
+      waitForEnter: false,
+      launcher: fakeLauncher
+    });
+
+    assert.equal(res.outPath, join(dir, ".proofrun", "custom-auth.json"));
+    const saved = JSON.parse(await readFile(res.outPath, "utf8"));
+    assert.deepEqual(saved.cookies, []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -103,3 +103,21 @@ test("PreToolUse hook denies git push when stale and skips non-gated Bash comman
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("evaluateClaudeHook resolves relative options.evidence against repo", async () => {
+  const repo = initTempRepo();
+  try {
+    await recordCommand([process.execPath, "-e", "process.exit(0)"], {
+      repo,
+      out: ".proofrun/custom-hook"
+    });
+    const allowed = await evaluateClaudeHook(
+      { hook_event_name: "Stop" },
+      { repo, evidence: ".proofrun/custom-hook/evidence.json" }
+    );
+    assert.equal(allowed.allow, true);
+    assert.equal(allowed.status, "ALLOW");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
