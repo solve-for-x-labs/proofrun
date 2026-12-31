@@ -1483,15 +1483,17 @@ async function main(argv) {
   if (argv[0] === "journey" || argv[0] === "verify") {
     const module = await import("./journey.mjs");
     if (argv[0] === "journey") {
-      const spec = resolve(argv[1] ?? "");
       const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-      const result = await module.runJourney(spec, resolve(option("--out", "proofrun-journey")), resolve(option("--repo", process.cwd())));
-      process.stdout.write(`ProofRun journey ${result.status}: ${resolve(option("--out", "proofrun-journey"))}/replay.html\n`);
+      const repo = resolve(option("--repo", process.cwd()));
+      const spec = resolve(repo, argv[1] ?? "");
+      const out = resolve(repo, option("--out", "proofrun-journey"));
+      const result = await module.runJourney(spec, out, repo);
+      process.stdout.write(`ProofRun journey ${result.status}: ${out}/replay.html\n`);
       return;
     }
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const evidencePath = resolve(argv[1] ?? "");
     const repo = resolve(option("--repo", process.cwd()));
+    const evidencePath = resolve(repo, argv[1] ?? "");
     const parsed = JSON.parse(await readFile(evidencePath, "utf8"));
     const result = (
       parsed.kind === "proofrun-command-record" ||
@@ -1519,8 +1521,9 @@ async function main(argv) {
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     if (positional.length < 2) throw new Error("diff requires <before-evidence.json> <after-evidence.json>");
-    const out = resolve(option("--out", "proofrun-diff"));
-    const report = await module.diffEvidence(resolve(positional[0]), resolve(positional[1]), out, resolve(option("--repo", process.cwd())));
+    const repo = resolve(option("--repo", process.cwd()));
+    const out = resolve(repo, option("--out", "proofrun-diff"));
+    const report = await module.diffEvidence(resolve(repo, positional[0]), resolve(repo, positional[1]), out, repo);
     const { regressions, fixes, visualChanges, steps } = report.summary;
     process.stdout.write(`ProofRun diff ${report.status}: ${steps} steps · ${regressions} regression(s) · ${fixes} fix(es) · ${visualChanges} visual change(s)\n${out}/diff.html\n`);
     if (regressions > 0) process.exitCode = 3;
@@ -1529,7 +1532,8 @@ async function main(argv) {
   if (argv[0] === "gate") {
     const module = await import("./gate.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const report = await module.gateEvidence(resolve(argv[1] ?? ""), resolve(option("--repo", process.cwd())), {
+    const repo = resolve(option("--repo", process.cwd()));
+    const report = await module.gateEvidence(resolve(repo, argv[1] ?? ""), repo, {
       requireFresh: !argv.includes("--no-fresh"),
       requireMedia: !argv.includes("--allow-missing-media"),
       maxNetworkFailures: Number(option("--max-network-failures", 0)),

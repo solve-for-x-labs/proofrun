@@ -1198,3 +1198,50 @@ test("CLI init --ci-path, record --out, and status --evidence resolve relative p
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI verify and gate resolve relative evidence paths against --repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-rel-verify-gate-"));
+  try {
+    await run("git", ["-C", dir, "init"]);
+    await run("git", ["-C", dir, "config", "user.name", "Test"]);
+    await run("git", ["-C", dir, "config", "user.email", "test@example.com"]);
+    await writeFile(join(dir, ".gitignore"), "rel-out/\n");
+    await run("git", ["-C", dir, "add", ".gitignore"]);
+    await run("git", ["-C", dir, "commit", "-m", "init"]);
+
+    await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "record",
+      "--repo",
+      dir,
+      "--out",
+      "rel-out",
+      "--",
+      process.execPath,
+      "-e",
+      "console.log('ok')"
+    ]);
+
+    const verifyRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "verify",
+      "rel-out/evidence.json",
+      "--repo",
+      dir
+    ]);
+    assert.match(verifyRes.stdout, /ProofRun evidence FRESH/);
+
+    const gateRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "gate",
+      "rel-out/evidence.json",
+      "--repo",
+      dir,
+      "--allow-missing-media",
+      "--no-fresh"
+    ]);
+    assert.match(gateRes.stdout, /ProofRun gate ALLOW/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
