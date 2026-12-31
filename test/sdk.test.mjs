@@ -410,3 +410,16 @@ test("SDK exports discoverSignoffReceiptPath and discovers .proofrun signoff rec
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("types/index.d.ts stays synced with ignoreSelectors, maskSelectors, and DoctorReport onboarding fields", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+  assert.match(dts, /ignoreSelectors\?: string\[\];/);
+  assert.match(dts, /export interface DoctorReport[\s\S]*?detected\?:/);
+  assert.match(dts, /export interface DoctorReport[\s\S]*?nextSteps\?: string\[\];/);
+  for (const fnName of ["initProofRunConfig", "runFlowReplay", "runMonitorCheck", "runBatchAudit", "runShipCheck"]) {
+    const block = dts.slice(dts.indexOf(`export function ${fnName}`), dts.indexOf(`export function ${fnName}`) + 1400);
+    assert.match(block, /maskSelectors\?: string\[\];/, `${fnName} missing maskSelectors in types/index.d.ts`);
+    assert.match(block, /ignoreSelectors\?: string\[\];/, `${fnName} missing ignoreSelectors in types/index.d.ts`);
+  }
+});

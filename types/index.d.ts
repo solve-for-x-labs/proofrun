@@ -529,6 +529,7 @@ export interface CompareOptions {
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
   maskSelectors?: string[];
+  ignoreSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
   extraHeaders?: Record<string, string> | string[] | null;
@@ -585,6 +586,7 @@ export interface SiteAuditOptions {
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
   maskSelectors?: string[];
+  ignoreSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
   extraHeaders?: Record<string, string> | string[] | null;
@@ -738,6 +740,7 @@ export interface ProofRunConfig {
   lang?: Lang;
   targetTool?: TargetAiTool;
   maskSelectors?: string[];
+  ignoreSelectors?: string[];
   clickSelectors?: string[];
   flowSteps?: FlowStep[];
   outDir?: string;
@@ -760,6 +763,8 @@ export function initProofRunConfig(options?: {
   storageState?: string | null;
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
+  maskSelectors?: string[];
+  ignoreSelectors?: string[];
   force?: boolean;
 }): Promise<{ configPath: string; framework: string; config: ProofRunConfig }>;
 
@@ -1072,6 +1077,9 @@ export function runFlowReplay(
     baselineFlow?: string | null;
     maxDiffRatio?: number;
     ignoreAntialiasing?: boolean;
+    throttle?: NetworkThrottlePreset | null;
+    maskSelectors?: string[];
+    ignoreSelectors?: string[];
     receipt?: boolean;
     brand?: string | null;
     client?: string | null;
@@ -1191,6 +1199,8 @@ export interface DoctorReport {
   kind: "proofrun-doctor";
   repo: string;
   ok: boolean;
+  detected?: { framework: string; url: string };
+  nextSteps?: string[];
   checks: DoctorCheckItem[];
 }
 
@@ -1258,6 +1268,10 @@ export function runMonitorCheck(options?: {
   repo?: string;
   mobile?: boolean;
   viewports?: string | string[] | null;
+  checkKeyboard?: boolean;
+  probeSecurity?: boolean;
+  maskSelectors?: string[];
+  ignoreSelectors?: string[];
   storageState?: string | Record<string, unknown> | null;
   retries?: number | null;
   lang?: Lang;
@@ -1440,6 +1454,8 @@ export function runBatchAudit(
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
     throttle?: NetworkThrottlePreset | null;
+    maskSelectors?: string[];
+    ignoreSelectors?: string[];
     receipt?: boolean;
     sarif?: boolean;
     webhookUrl?: string | null;
@@ -1514,6 +1530,8 @@ export function runShipCheck(
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
     throttle?: NetworkThrottlePreset | null;
+    maskSelectors?: string[];
+    ignoreSelectors?: string[];
     brand?: string | null;
     client?: string | null;
     targetTool?: TargetTool;
