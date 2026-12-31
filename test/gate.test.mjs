@@ -139,3 +139,26 @@ test("gate blocks a step with no captured media and reports the policy it applie
   assert.equal(relaxed.policy.maxNetworkFailures, 1);
   assert.ok(relaxed.warnings.includes("freshness"));
 });
+
+test("verifyEvidence and gateEvidence resolve relative evidencePath against repo", async () => {
+  const root = await mkdtemp(join(tmpdir(), "proofrun-gate-rel-"));
+  const { repo, head } = await repoAtHead(root);
+  const diffSha = await currentDiffSha(repo, root);
+  await mkdir(join(root, "evidence"), { recursive: true });
+  await writeFile(join(root, "evidence", "shot.png"), png);
+  const relEvidence = join("..", "evidence", "evidence.json");
+  await writeFile(join(root, "evidence", "evidence.json"), JSON.stringify(evidence(head, diffSha, {
+    steps: [{ id: "open", status: "PASSED", screenshot: "shot.png", screenshotSha256: pngHash }]
+  })));
+
+  const { verifyEvidence } = await import("../bin/journey.mjs");
+  const verified = await verifyEvidence(relEvidence, repo);
+  assert.equal(verified.status, "FRESH");
+  const verificationJson = JSON.parse(await readFile(join(root, "evidence", "verification.json"), "utf8"));
+  assert.equal(verificationJson.status, "FRESH");
+
+  const report = await gateEvidence(relEvidence, repo);
+  assert.equal(report.decision, "ALLOW");
+  const gateJson = JSON.parse(await readFile(join(root, "evidence", "gate.json"), "utf8"));
+  assert.equal(gateJson.decision, "ALLOW");
+});

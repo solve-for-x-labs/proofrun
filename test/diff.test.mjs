@@ -130,3 +130,25 @@ test("diff rejects duplicate IDs rather than silently discarding evidence", asyn
   await writeFile(path, JSON.stringify(data));
   await assert.rejects(diffEvidence(path, path, join(root, "out"), root), /Duplicate step IDs/);
 });
+
+test("diffEvidence resolves relative before, after, and outDir paths against repo", async () => {
+  const root = await mkdtemp(join(tmpdir(), "proofrun-diff-rel-"));
+  await mkdir(join(root, "runs", "before"), { recursive: true });
+  await mkdir(join(root, "runs", "after"), { recursive: true });
+  await writeFile(join(root, "runs", "before", "open.png"), png);
+  await writeFile(join(root, "runs", "before", "submit.png"), png);
+  await writeFile(join(root, "runs", "after", "open.png"), png);
+  await writeFile(join(root, "runs", "after", "submit.png"), png);
+  await writeFile(join(root, "runs", "before", "evidence.json"), JSON.stringify(manifest(null, "PASSED", hash)));
+  await writeFile(join(root, "runs", "after", "evidence.json"), JSON.stringify(manifest(null, "PASSED", hash)));
+
+  const report = await diffEvidence(
+    join("runs", "before", "evidence.json"),
+    join("runs", "after", "evidence.json"),
+    join("runs", "out"),
+    root
+  );
+  assert.equal(report.status, "STABLE");
+  const diffJson = JSON.parse(await readFile(join(root, "runs", "out", "diff.json"), "utf8"));
+  assert.equal(diffJson.status, "STABLE");
+});

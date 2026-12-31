@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordCommand, verifyRecordedEvidence } from "../bin/record.mjs";
@@ -71,6 +71,24 @@ test("record marks non-zero exit as FAILED and preserves exit code", async () =>
     assert.equal(manifest.status, "FAILED");
     assert.equal(manifest.steps[0].exitCode, 2);
     assert.match(manifest.steps[0].stderrTail, /boom/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("recordCommand and verifyRecordedEvidence resolve relative paths against repo", async () => {
+  const repo = initTempRepo();
+  try {
+    const { manifestPath } = await recordCommand(
+      [process.execPath, "-e", "process.exit(0)"],
+      { repo, out: ".proofrun/rec" }
+    );
+    assert.equal(manifestPath, join(repo, ".proofrun", "rec", "evidence.json"));
+    assert.equal(existsSync(manifestPath), true);
+
+    const verified = await verifyRecordedEvidence(".proofrun/rec/evidence.json", repo);
+    assert.equal(verified.status, "FRESH");
+    assert.equal(existsSync(join(repo, ".proofrun", "rec", "verification.json")), true);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

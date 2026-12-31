@@ -45,7 +45,7 @@ export async function verifiedMedia(path, manifestPath, expectedHash) {
   } catch { return null; }
 }
 
-export async function gateEvidence(evidencePath, repo, options = {}) {
+export async function gateEvidence(evidencePath, repo = process.cwd(), options = {}) {
   const {
     requireFresh = true,
     requireMedia = true,
@@ -53,11 +53,13 @@ export async function gateEvidence(evidencePath, repo, options = {}) {
     maxConsoleEvents = null
   } = options;
 
-  const evidence = JSON.parse(await readFile(evidencePath, "utf8"));
+  const absRepo = resolve(repo ?? process.cwd());
+  const absEvidence = resolve(absRepo, evidencePath);
+  const evidence = JSON.parse(await readFile(absEvidence, "utf8"));
   const steps = Array.isArray(evidence.steps) ? evidence.steps : [];
   const media = await Promise.all(steps.map(async (step) =>
-    await verifiedMedia(step.screenshot, evidencePath, step.screenshotSha256) ||
-    await verifiedMedia(step.video, evidencePath, step.videoSha256)));
+    await verifiedMedia(step.screenshot, absEvidence, step.screenshotSha256) ||
+    await verifiedMedia(step.video, absEvidence, step.videoSha256)));
   const networkFailures = (evidence.networkFailures ?? []).length;
   const consoleEvents = (evidence.console ?? []).length;
   const checks = [];
@@ -71,7 +73,7 @@ export async function gateEvidence(evidencePath, repo, options = {}) {
 
   let freshness = null;
   if (requireFresh) {
-    try { freshness = await verifyEvidence(evidencePath, repo); }
+    try { freshness = await verifyEvidence(absEvidence, absRepo); }
     catch { freshness = { status: "UNVERIFIABLE" }; }
     checks.push(check(
       "freshness",
@@ -83,7 +85,7 @@ export async function gateEvidence(evidencePath, repo, options = {}) {
     checks.push(check("freshness", "Freshness re-verification was explicitly skipped.", false, "skipped by --no-fresh — this evidence was not re-checked against the repository", "WARN"));
   }
 
-  const binding = await commitResolves(repo, evidence.fingerprint?.gitHead ?? evidence.source?.gitHead ?? null);
+  const binding = await commitResolves(absRepo, evidence.fingerprint?.gitHead ?? evidence.source?.gitHead ?? null);
   checks.push(check(
     "git-binding",
     "Evidence must be bound to a commit that resolves in this repository, otherwise it cannot be re-verified.",
@@ -132,8 +134,8 @@ export async function gateEvidence(evidencePath, repo, options = {}) {
     kind: "proofrun-merge-gate",
     createdAt: new Date().toISOString(),
     decision,
-    evidence: { path: evidencePath, name: evidence.name ?? null, kind: evidence.kind ?? null, status: evidence.status ?? null },
-    repo: resolve(repo),
+    evidence: { path: absEvidence, name: evidence.name ?? null, kind: evidence.kind ?? null, status: evidence.status ?? null },
+    repo: absRepo,
     policy: { requireFresh, requireMedia, maxNetworkFailures, maxConsoleEvents },
     checks,
     blocking: blocking.map((item) => item.id),
@@ -146,6 +148,6 @@ export async function gateEvidence(evidencePath, repo, options = {}) {
       "A local source SHA does not prove the identity of a remote deployed build."
     ]
   };
-  await writeFile(join(dirname(resolve(evidencePath)), "gate.json"), json(report));
+  await writeFile(join(dirname(absEvidence), "gate.json"), json(report));
   return report;
 }

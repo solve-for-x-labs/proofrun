@@ -91,15 +91,19 @@ async function commitRange(repo, beforeHead, afterHead) {
   return { status: "RESOLVED", reason: null, commits, changedFiles: names ? names.split("\n").filter(Boolean) : [] };
 }
 
-export async function diffEvidence(beforePath, afterPath, outDir, repo) {
-  await mkdir(outDir, { recursive: true });
-  const before = JSON.parse(await readFile(beforePath, "utf8"));
-  const after = JSON.parse(await readFile(afterPath, "utf8"));
+export async function diffEvidence(beforePath, afterPath, outDir, repo = process.cwd()) {
+  const absRepo = resolve(repo ?? process.cwd());
+  const absBefore = resolve(absRepo, beforePath);
+  const absAfter = resolve(absRepo, afterPath);
+  const absOut = resolve(absRepo, outDir ?? "proofrun-diff");
+  await mkdir(absOut, { recursive: true });
+  const before = JSON.parse(await readFile(absBefore, "utf8"));
+  const after = JSON.parse(await readFile(absAfter, "utf8"));
   const beforeFp = fingerprintOf(before);
   const afterFp = fingerprintOf(after);
   const beforeSteps = stepsOf(before);
   const afterSteps = stepsOf(after);
-  for (const [list, path] of [[beforeSteps, beforePath], [afterSteps, afterPath]]) {
+  for (const [list, path] of [[beforeSteps, absBefore], [afterSteps, absAfter]]) {
     if (new Set(list.map(s => s.id)).size !== list.length) throw new Error("Duplicate step IDs make evidence comparison ambiguous");
     for (const step of list) {
       const media = await verifiedMedia(step.screenshot, path, step.screenshotSha256);
@@ -107,7 +111,7 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
       step._verifiedBytes = media?.bytes ?? null;
     }
   }
-  const range = await commitRange(repo, beforeFp.gitHead, afterFp.gitHead);
+  const range = await commitRange(absRepo, beforeFp.gitHead, afterFp.gitHead);
 
   const ids = [...new Set([...beforeSteps.map((s) => s.id), ...afterSteps.map((s) => s.id)])];
   const steps = [];
@@ -135,8 +139,8 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
       verdict,
       visual: visualVerdict(b, a),
       pixelDiff,
-      before: b ? { status: b.status, error: b.error, durationMs: b.durationMs, screenshot: await copyMedia(b.screenshot, beforePath, outDir, `before-${index + 1}`, b.screenshotSha256) } : null,
-      after: a ? { status: a.status, error: a.error, durationMs: a.durationMs, screenshot: await copyMedia(a.screenshot, afterPath, outDir, `after-${index + 1}`, a.screenshotSha256) } : null,
+      before: b ? { status: b.status, error: b.error, durationMs: b.durationMs, screenshot: await copyMedia(b.screenshot, absBefore, absOut, `before-${index + 1}`, b.screenshotSha256) } : null,
+      after: a ? { status: a.status, error: a.error, durationMs: a.durationMs, screenshot: await copyMedia(a.screenshot, absAfter, absOut, `after-${index + 1}`, a.screenshotSha256) } : null,
       pageTitle: a?.pageTitle ?? b?.pageTitle ?? null,
       sourceRefs: a?.sourceRefs ?? b?.sourceRefs ?? [],
       suspectCommitFiles: suspectsFor(a ?? b, range.changedFiles)
@@ -157,8 +161,8 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
     kind: "proofrun-journey-diff",
     createdAt: new Date().toISOString(),
     status,
-    before: { name: before.name ?? "before", status: before.status ?? "UNKNOWN", fingerprint: beforeFp, path: beforePath },
-    after: { name: after.name ?? "after", status: after.status ?? "UNKNOWN", fingerprint: afterFp, path: afterPath },
+    before: { name: before.name ?? "before", status: before.status ?? "UNKNOWN", fingerprint: beforeFp, path: absBefore },
+    after: { name: after.name ?? "after", status: after.status ?? "UNKNOWN", fingerprint: afterFp, path: absAfter },
     commitRange: range,
     summary: {
       steps: steps.length,
@@ -176,8 +180,8 @@ export async function diffEvidence(beforePath, afterPath, outDir, repo) {
     ]
   };
 
-  await writeFile(join(outDir, "diff.json"), json(report));
-  await writeFile(join(outDir, "diff.html"), render(report));
+  await writeFile(join(absOut, "diff.json"), json(report));
+  await writeFile(join(absOut, "diff.html"), render(report));
   return report;
 }
 
