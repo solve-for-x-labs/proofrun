@@ -213,6 +213,13 @@ export function validateProofRunConfig(raw) {
     }
     out.maskSelectors = raw.maskSelectors.map((s) => String(s).trim()).filter(Boolean);
   }
+  if (raw.ignoreSelectors !== undefined) {
+    if (!Array.isArray(raw.ignoreSelectors)) {
+      throw new Error("proofrun.config.json: `ignoreSelectors` must be an array of CSS selectors.");
+    }
+    const merged = [...(out.maskSelectors ?? []), ...raw.ignoreSelectors.map((s) => String(s).trim()).filter(Boolean)];
+    out.maskSelectors = [...new Set(merged)];
+  }
   if (raw.clickSelectors !== undefined) {
     if (!Array.isArray(raw.clickSelectors)) {
       throw new Error("proofrun.config.json: `clickSelectors` must be an array of CSS selectors.");

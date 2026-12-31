@@ -1311,3 +1311,73 @@ test("MCP tools resolve relative out, evidence, and baselineAudit paths against 
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("MCP tools and config propagate ignoreSelectors across compare, audit, and ship", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  for (const toolName of ["proofrun_compare", "proofrun_audit", "proofrun_ship"]) {
+    const tool = MCP_TOOLS.find((t) => t.name === toolName);
+    assert.ok(tool.inputSchema.properties.ignoreSelectors, `${toolName} schema missing ignoreSelectors`);
+  }
+
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      beforeUrl: "https://before.example.local",
+      afterUrl: "https://after.example.local",
+      mobile: false,
+      ignoreSelectors: [".live-clock", "#cookie-banner"]
+    }), "utf8");
+
+    const seenMaskCalls = [];
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Masking Test"; },
+              url() { return currentUrl; },
+              async evaluate(_fn, arg) {
+                if (arg && Array.isArray(arg.selectors)) {
+                  seenMaskCalls.push(arg.selectors);
+                }
+                return { broken: 0, overflow: 0 };
+              },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const cmpRes = await callMcpTool("proofrun_compare", {}, { repo, launcher });
+    assert.ok(cmpRes.reportPath);
+    assert.ok(seenMaskCalls.some((s) => s.includes(".live-clock") && s.includes("#cookie-banner")));
+
+    seenMaskCalls.length = 0;
+    const auditRes = await callMcpTool("proofrun_audit", {}, { repo, launcher });
+    assert.ok(auditRes.auditPath);
+    assert.ok(seenMaskCalls.some((s) => s.includes(".live-clock") && s.includes("#cookie-banner")));
+
+    seenMaskCalls.length = 0;
+    const shipRes = await callMcpTool("proofrun_ship", {
+      ignoreSelectors: [".override-banner"]
+    }, {
+      repo,
+      launcher
+    });
+    assert.ok(shipRes.shipPath);
+    assert.ok(seenMaskCalls.some((s) => s.includes(".override-banner")));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
