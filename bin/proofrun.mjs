@@ -772,6 +772,15 @@ async function main(argv) {
     for (const f of report.files) {
       process.stdout.write(`  [${f.action.padEnd(9)}] ${f.relPath}\n`);
     }
+    if (report.detected?.url) {
+      process.stdout.write(`Detected: ${report.detected.framework} (${report.detected.url})\n`);
+    }
+    if (Array.isArray(report.nextSteps) && report.nextSteps.length > 0) {
+      process.stdout.write("Next steps:\n");
+      for (const step of report.nextSteps) {
+        process.stdout.write(`  - ${step}\n`);
+      }
+    }
     return;
   }
   if (argv[0] === "compare") {

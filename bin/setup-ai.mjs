@@ -7,6 +7,7 @@
  */
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { detectProjectDefaults, loadProofRunConfig } from "./config.mjs";
 
 export const SETUP_AI_TARGETS = Object.freeze(["cursor", "claude", "windsurf", "vscode"]);
 
@@ -194,10 +195,24 @@ export async function setupAiIntegrations({
     });
   }
 
+  const detected = await detectProjectDefaults(absRepo);
+  const loaded = await loadProofRunConfig({ repo: absRepo }).catch(() => ({ exists: false, config: {} }));
+  const suggestedUrl = loaded.config?.afterUrl || loaded.config?.url || detected.url;
+  const nextSteps = [
+    `npx @solve-for-x-labs/proofrun ship ${suggestedUrl}`,
+    "npx @solve-for-x-labs/proofrun ui",
+    ...(!loaded.exists ? [`npx @solve-for-x-labs/proofrun init --url ${detected.url}`] : [])
+  ];
+
   return {
     repo: absRepo,
     targets,
     dryRun: Boolean(dryRun),
+    detected: {
+      framework: detected.framework,
+      url: detected.url
+    },
+    nextSteps,
     files
   };
 }
