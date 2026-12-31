@@ -1451,9 +1451,11 @@ async function main(argv) {
   }
   if (argv[0] === "pixel-check") {
     const module = await import("./png-pixel.mjs");
-    const target = argv[1];
-    if (!target || target.startsWith("--")) throw new Error("pixel-check requires <image.png>");
-    const report = await module.analyzePngFile(resolve(target));
+    const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
+    const target = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    if (!target) throw new Error("pixel-check requires <image.png>");
+    const report = await module.analyzePngFile(resolve(repo, target));
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     } else {
@@ -1465,9 +1467,10 @@ async function main(argv) {
   if (argv[0] === "pixel-diff") {
     const module = await import("./png-pixel.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
+    const repo = resolve(option("--repo", process.cwd()));
     const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     if (positional.length < 2) throw new Error("pixel-diff requires <before.png> <after.png>");
-    const report = await module.diffPngFiles(resolve(positional[0]), resolve(positional[1]), {
+    const report = await module.diffPngFiles(resolve(repo, positional[0]), resolve(repo, positional[1]), {
       maxDiffRatio: Number(option("--max-diff-ratio", 0.01)),
       channelTolerance: Number(option("--channel-tolerance", 8)),
       ignoreAntialiasing: argv.includes("--ignore-aa")
@@ -1509,10 +1512,11 @@ async function main(argv) {
   if (argv[0] === "merge") {
     const module = await import("./merge.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const out = resolve(option("--out", "proofrun-admin"));
-    const inputs = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && (index === 0 || all[index - 1] !== "--out"));
+    const repo = resolve(option("--repo", process.cwd()));
+    const out = resolve(repo, option("--out", "proofrun-admin"));
+    const inputs = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
     if (!inputs.length) throw new Error("merge requires at least one evidence.json");
-    const result = await module.mergeEvidence(inputs.map((item) => resolve(item)), out);
+    const result = await module.mergeEvidence(inputs.map((item) => resolve(repo, item)), out);
     process.stdout.write(`ProofRun merge ${result.status}: ${out}/admin.html\n`);
     return;
   }
@@ -1547,8 +1551,10 @@ async function main(argv) {
   if (argv[0] === "assess") {
     const module = await import("./readiness.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const out = resolve(option("--out", "."));
-    const report = await module.assessEvidenceFile(resolve(argv[1] ?? ""), out);
+    const repo = resolve(option("--repo", process.cwd()));
+    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const out = resolve(repo, option("--out", "."));
+    const report = await module.assessEvidenceFile(resolve(repo, positional ?? ""), out, { repo });
     process.stdout.write(`ProofRun readiness ${report.approval}: ${report.totalSteps} steps\n${out}/readiness.json\n`);
     if (report.approval !== "APPROVABLE") process.exitCode = 3;
     return;
