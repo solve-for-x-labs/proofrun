@@ -1135,3 +1135,23 @@ writeFileSync(join(outDir, "ship.html"), "<html></html>");
     await rm(workDir, { recursive: true, force: true });
   }
 });
+
+test("CLI `proofrun baseline` honors baselineCfg.storageState without ReferenceError", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-baseline-cfg-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: "http://127.0.0.1:9",
+      storageState: "missing-auth.json"
+    }), "utf8");
+    let stderr = "";
+    try {
+      await run(process.execPath, ["bin/proofrun.mjs", "baseline", "--repo", dir, "--no-mobile"]);
+    } catch (err) {
+      stderr = String(err.stderr || err.message || "");
+    }
+    assert.doesNotMatch(stderr, /cfg is not defined/);
+    assert.match(stderr, /missing-auth\.json|storageState/i);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
