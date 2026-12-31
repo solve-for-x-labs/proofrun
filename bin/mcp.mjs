@@ -579,7 +579,7 @@ function resolveDefaultManifestPath(repo, preferredFirst = "audit") {
 
 export async function inspectEvidenceStatus(options = {}) {
   const repo = resolve(options.repo ?? process.cwd());
-  const evidencePath = resolve(options.evidence ?? join(repo, ".proofrun", "evidence.json"));
+  const evidencePath = options.evidence ? resolve(repo, String(options.evidence)) : join(repo, ".proofrun", "evidence.json");
   const current = await computeFingerprint(repo);
 
   let evidence;
@@ -631,7 +631,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       throw new Error("proofrun_record requires `command` as a non-empty array of strings");
     }
     const repo = resolve(args.repo ?? defaultRepo);
-    const out = resolve(args.out ?? join(repo, ".proofrun"));
+    const out = args.out ? resolve(repo, String(args.out)) : join(repo, ".proofrun");
     const { manifest, manifestPath } = await recordCommand(args.command, {
       repo,
       out,
@@ -660,7 +660,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
 
   if (name === "proofrun_gate") {
     const repo = resolve(args.repo ?? defaultRepo);
-    const evidencePath = resolve(args.evidence ?? join(repo, ".proofrun", "evidence.json"));
+    const evidencePath = args.evidence ? resolve(repo, String(args.evidence)) : join(repo, ".proofrun", "evidence.json");
     let parsed = null;
     try {
       parsed = JSON.parse(await readFile(evidencePath, "utf8"));
@@ -702,7 +702,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     if (typeof args.path !== "string" || !args.path.trim()) {
       throw new Error("proofrun_pixel_check requires `path`");
     }
-    return analyzePngFile(resolve(defaultRepo, args.path), {
+    const repo = resolve(args.repo ?? defaultRepo);
+    return analyzePngFile(resolve(repo, args.path), {
       blankDominantThreshold: args.blankDominantThreshold,
       blankStdDevThreshold: args.blankStdDevThreshold
     });
@@ -712,7 +713,8 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     if (typeof args.beforePath !== "string" || typeof args.afterPath !== "string") {
       throw new Error("proofrun_pixel_diff requires `beforePath` and `afterPath`");
     }
-    return diffPngFiles(resolve(defaultRepo, args.beforePath), resolve(defaultRepo, args.afterPath), {
+    const repo = resolve(args.repo ?? defaultRepo);
+    return diffPngFiles(resolve(repo, args.beforePath), resolve(repo, args.afterPath), {
       channelTolerance: args.channelTolerance,
       maxDiffRatio: args.maxDiffRatio,
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing)
@@ -818,6 +820,10 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       throw new Error("proofrun_audit requires `afterUrl` (or `afterUrl`/`url` in proofrun.config.json)");
     }
     const effectiveLang = (args.lang ?? config.lang) === "ko" ? "ko" : "en";
+    const rawBaselineAudit = args.baselineAudit ?? config.baselineAudit ?? null;
+    const baselineAudit = typeof rawBaselineAudit === "string" && rawBaselineAudit.trim()
+      ? resolve(repo, rawBaselineAudit.trim())
+      : rawBaselineAudit;
     const result = await runSiteAudit({
       beforeUrl: args.beforeUrl || config.beforeUrl || null,
       afterUrl,
@@ -826,7 +832,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       sitemap: args.sitemap !== undefined ? args.sitemap : (config.sitemap ?? false),
       maxRoutes: typeof args.maxRoutes === "number" ? args.maxRoutes : (config.maxRoutes ?? 5),
       minScore: typeof args.minScore === "number" ? args.minScore : (config.minScore ?? null),
-      baselineAudit: args.baselineAudit ?? config.baselineAudit ?? null,
+      baselineAudit,
       baselineTag: args.baselineTag ?? config.baselineTag ?? null,
       maxScoreDrop: typeof args.maxScoreDrop === "number" ? args.maxScoreDrop : (config.maxScoreDrop ?? null),
       retries: typeof args.retries === "number" ? args.retries : (config.retries ?? 0),
@@ -1118,7 +1124,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       viewports: args.viewports ?? cfg.viewports ?? null,
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(cfg.checkKeyboard),
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(cfg.probeSecurity),
-      baselineFlow: args.baselineFlow ?? null,
+      baselineFlow: typeof args.baselineFlow === "string" && args.baselineFlow.trim() ? resolve(repo, args.baselineFlow.trim()) : null,
       maxDiffRatio: args.maxDiffRatio !== undefined ? Number(args.maxDiffRatio) : 0.01,
       ignoreAntialiasing: Boolean(args.ignoreAntialiasing),
       throttle: args.throttle ?? cfg.throttle ?? null,

@@ -1237,3 +1237,77 @@ test("proofrun_compare declares fullPage, lang, and outDir and honors config.lan
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("MCP tools resolve relative out, evidence, and baselineAudit paths against args.repo", async () => {
+  const repo = await makeTempRepo();
+  try {
+    await writeFile(join(repo, ".gitignore"), "rel-evidence/\n");
+    await exec("git", ["-C", repo, "add", ".gitignore"]);
+    await exec("git", ["-C", repo, "commit", "-m", "ignore rel-evidence"]);
+
+    const rec = await callMcpTool("proofrun_record", {
+      repo,
+      out: "rel-evidence",
+      command: ["node", "-e", "console.log('ok')"]
+    });
+    assert.equal(rec.evidencePath, join(repo, "rel-evidence", "evidence.json"));
+
+    const st = await callMcpTool("proofrun_status", {
+      repo,
+      evidence: "rel-evidence/evidence.json"
+    });
+    assert.equal(st.evidencePath, join(repo, "rel-evidence", "evidence.json"));
+    assert.equal(st.status, "FRESH");
+
+    const gate = await callMcpTool("proofrun_gate", {
+      repo,
+      evidence: "rel-evidence/evidence.json"
+    });
+    assert.equal(gate.evidencePath, join(repo, "rel-evidence", "evidence.json"));
+
+    await mkdir(join(repo, "baselines"), { recursive: true });
+    await writeFile(join(repo, "baselines", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      healthScore: 95,
+      grade: "A",
+      verdict: "PASS",
+      routes: []
+    }), "utf8");
+
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Audit Repo Rel"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const auditRes = await callMcpTool("proofrun_audit", {
+      repo,
+      afterUrl: "https://example.local",
+      mobile: false,
+      baselineAudit: "baselines/audit.json"
+    }, { launcher });
+    assert.equal(typeof auditRes.healthScore, "number");
+    assert.ok(auditRes.auditPath.startsWith(repo));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
