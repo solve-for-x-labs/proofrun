@@ -294,10 +294,26 @@
 
     .studio-bar {
       width: 100%; max-width: 880px;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-      padding-top: 12px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding-top: 14px; border-top: 1px solid var(--line);
     }
     .studio-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .more-demos { position: relative; }
+    .more-demos summary {
+      list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      min-block-size: 32px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--ink-2); font-size: 12.5px; font-weight: 600;
+    }
+    .more-demos summary::-webkit-details-marker { display: none; }
+    .more-demos summary:hover { border-color: var(--line-strong); color: var(--ink); }
+    .more-demos-menu {
+      position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+      min-width: 210px; padding: 6px; border-radius: 10px;
+      background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow-frame);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .more-demos:not([open]) .more-demos-menu { display: none; }
+    .more-demos-menu button { width: 100%; justify-content: flex-start; text-align: left; }
 
     .cmds {
       margin-top: 32px;
@@ -378,21 +394,14 @@
 <main class="shell">
   <section class="hero">
     <div>
-      <h1 data-i18n="heroTitle">AI가 만든 웹앱, 깨진 화면과 열린 DB 없이 배포하세요</h1>
-      <p data-i18n="heroSub">설치 0 · LLM 비용 0원 · 100% 로컬 — 1클릭 Chrome QA, 시각 비교, Supabase RLS·보안 점검, AI 수정 프롬프트까지</p>
+      <h1 data-i18n="heroTitle">만든 웹사이트, 출시 전에 깨진 곳만 짚어줍니다</h1>
+      <p data-i18n="heroSub">서버 전송 없이 내 브라우저에서 바로 검사하고, AI에게 붙여넣을 수정 요청을 1클릭으로 복사합니다</p>
     </div>
     <div class="cmd-pill">
       <code>npx @solve-for-x-labs/proofrun ui</code>
       <button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy">복사</button>
     </div>
   </section>
-
-  <div class="trust-strip" aria-label="ProofRun highlights">
-    <span class="trust-chip"><strong>0</strong> <span data-i18n="trustDeps">런타임 의존성</span></span>
-    <span class="trust-chip"><strong>$0</strong> <span data-i18n="trustLlm">LLM 토큰 비용</span></span>
-    <span class="trust-chip"><strong>100%</strong> <span data-i18n="trustLocal">로컬 · 서버 전송 0</span></span>
-    <span class="trust-chip"><strong>MCP + npm</strong> <span data-i18n="trustRegistry">공식 레지스트리 · Provenance</span></span>
-  </div>
 
   <section class="showcase-wrap">
     <div class="bar">
@@ -414,34 +423,39 @@
       <div class="studio-bar">
         <div class="studio-group">
           <label class="file-btn outline">
-            <span data-i18n="pickBefore">Before 선택</span>
+            <span data-i18n="pickBefore">이전 화면</span>
             <input id="beforeFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
           </label>
           <label class="file-btn outline">
-            <span data-i18n="pickAfter">After 선택</span>
+            <span data-i18n="pickAfter">이후 화면</span>
             <input id="afterFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
           </label>
           <label class="file-btn outline">
-            <span data-i18n="pickBundle">PBP v1 열기</span>
+            <span data-i18n="pickBundle">검사 파일 열기</span>
             <input id="bundleFileInput" type="file" accept=".json,application/json" class="sr-only">
           </label>
-          <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 UI 진단 체험</button>
-          <button type="button" id="tryShipDemoBtn" class="btn-outline" data-i18n="tryShipDemo">출시 최종 검증 체험</button>
-          <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo">에이전시 포트폴리오 체험</button>
-          <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo">SHA-256 검증 체험</button>
-          <button type="button" id="tryFlowDemoBtn" class="btn-outline" data-i18n="tryFlowDemo">Vibe 플로우 체험</button>
-          <button type="button" id="tryLinksDemoBtn" class="btn-outline" data-i18n="tryLinksDemo">깨진 링크 체험</button>
-          <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">샘플 복원</button>
+          <button type="button" id="tryShipDemoBtn" class="btn-outline" data-i18n="tryShipDemo">출시 점검 예시</button>
+          <button type="button" id="tryAuditDemoBtn" class="btn-outline" data-i18n="tryAuditDemo">깨진 화면 예시</button>
+          <details class="more-demos">
+            <summary data-i18n="moreDemos">다른 예시</summary>
+            <div class="more-demos-menu">
+              <button type="button" id="tryPortfolioDemoBtn" class="btn-outline" data-i18n="tryPortfolioDemo" aria-label="에이전시 포트폴리오 예시">에이전시 포트폴리오 예시</button>
+              <button type="button" id="tryReceiptDemoBtn" class="btn-outline" data-i18n="tryReceiptDemo" aria-label="영수증 위변조 검증 예시">영수증 위변조 검증 예시</button>
+              <button type="button" id="tryFlowDemoBtn" class="btn-outline" data-i18n="tryFlowDemo" aria-label="사용자 플로우 예시">사용자 플로우 예시</button>
+              <button type="button" id="tryLinksDemoBtn" class="btn-outline" data-i18n="tryLinksDemo" aria-label="깨진 링크 예시">깨진 링크 예시</button>
+            </div>
+          </details>
+          <button type="button" id="resetSampleBtn" hidden data-i18n="resetSample">기본 화면으로</button>
         </div>
         <div class="studio-group">
           <select id="fixToolSelect" class="tool-select" aria-label="AI Builder">
-            <option value="universal">Universal</option>
+            <option value="universal">공통 형식</option>
             <option value="lovable">Lovable</option>
             <option value="v0">v0</option>
             <option value="cursor">Cursor</option>
             <option value="claude-code">Claude Code</option>
           </select>
-          <button type="button" id="copyFixPromptBtn" class="btn-accent" data-i18n="copyFix">AI 수정 프롬프트 복사</button>
+          <button type="button" id="copyFixPromptBtn" class="btn-accent" data-i18n="copyFix">AI 수정 요청 복사</button>
           <button type="button" id="downloadReceiptBtn" class="btn-outline" data-i18n="saveReceipt">승인 영수증 저장</button>
         </div>
       </div>
@@ -469,11 +483,11 @@
 
   <section class="cmds">
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c1">사이트 0~100 QA 진단</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun audit http://localhost:3000" data-i18n="copy">복사</button></div>
-      <code>npx @solve-for-x-labs/proofrun audit http://localhost:3000</code>
+      <div class="cmd-top"><span data-i18n="c1">1줄 출시 최종 점검</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ship https://your-app.example.com" data-i18n="copy">복사</button></div>
+      <code>npx @solve-for-x-labs/proofrun ship &lt;url&gt;</code>
     </div>
     <div class="cmd-box">
-      <div class="cmd-top"><span data-i18n="c2">Before / After 비교</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
+      <div class="cmd-top"><span data-i18n="c2">전후 화면 비교</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun compare https://prod.app http://localhost:3000" data-i18n="copy">복사</button></div>
       <code>npx @solve-for-x-labs/proofrun compare &lt;before&gt; &lt;after&gt;</code>
     </div>
     <div class="cmd-box">
@@ -505,12 +519,8 @@
 <script>
 const COPY = {
   ko: {
-    heroTitle: "AI가 만든 웹앱, 깨진 화면과 열린 DB 없이 배포하세요",
-    heroSub: "설치 0 · LLM 비용 0원 · 100% 로컬 — 1클릭 Chrome QA, 시각 비교, Supabase RLS·보안 점검, AI 수정 프롬프트까지",
-    trustDeps: "런타임 의존성",
-    trustLlm: "LLM 토큰 비용",
-    trustLocal: "로컬 · 서버 전송 0",
-    trustRegistry: "공식 레지스트리 · Provenance",
+    heroTitle: "만든 웹사이트, 출시 전에 깨진 곳만 짚어줍니다",
+    heroSub: "서버 전송 없이 내 브라우저에서 바로 검사하고, AI에게 붙여넣을 수정 요청을 1클릭으로 복사합니다",
     copy: "복사",
     mSlider: "슬라이더",
     mSide: "나란히",
@@ -519,34 +529,35 @@ const COPY = {
     aaFiltered: "AA 제외",
     regionsLabel: "구역",
     diffStat: "4.8% 변경 · 3개 구역 · 오류 0",
-    pickBefore: "Before 선택",
-    pickAfter: "After 선택",
-    pickBundle: "PBP v1 열기",
-    tryAuditDemo: "깨진 UI 진단 체험",
-    tryShipDemo: "출시 최종 검증 체험",
-    tryPortfolioDemo: "에이전시 포트폴리오 체험",
-    tryReceiptDemo: "SHA-256 검증 체험",
-    tryFlowDemo: "Vibe 플로우 체험",
-    tryLinksDemo: "깨진 링크 체험",
+    pickBefore: "이전 화면",
+    pickAfter: "이후 화면",
+    pickBundle: "검사 파일 열기",
+    moreDemos: "다른 예시",
+    tryAuditDemo: "깨진 화면 예시",
+    tryShipDemo: "출시 점검 예시",
+    tryPortfolioDemo: "에이전시 포트폴리오 예시",
+    tryReceiptDemo: "영수증 위변조 검증 예시",
+    tryFlowDemo: "사용자 플로우 예시",
+    tryLinksDemo: "깨진 링크 예시",
     copyPlaywright: "Playwright .spec.ts 복사",
     simulateTamper: "점수 +1 위변조 테스트",
     restoreAuthentic: "원본 영수증 복원",
-    resetSample: "샘플 복원",
-    copyFix: "AI 수정 프롬프트 복사",
+    resetSample: "기본 화면으로",
+    copyFix: "AI 수정 요청 복사",
     saveShareCard: "공유 카드 PNG 저장",
     shareCardSaved: "공유 QA 카드 PNG 저장됨",
     printCert: "PDF 인증서 저장",
     certSaved: "인쇄용 검수 인증서 HTML 저장됨",
     receiptVerified: "SHA-256 위변조 검증 통과",
-    receiptTampered: "SHA-256 불일치 (위변조 의심)",
+    receiptTampered: "SHA-256 불일치 · 위변조 의심",
     saveReceipt: "승인 영수증 저장",
     unchanged: "변경 없음",
     changed: "변경",
     top: "상단",
     middle: "중단",
     bottom: "하단",
-    c1: "사이트 0~100 QA 진단",
-    c2: "Before / After 비교",
+    c1: "1줄 출시 최종 점검",
+    c2: "전후 화면 비교",
     c3: "PR 코멘트 등록",
     closeBtn: "닫기",
     copied: "복사됨",
@@ -554,12 +565,8 @@ const COPY = {
     receiptSaved: "승인 영수증 저장됨"
   },
   en: {
-    heroTitle: "Don't ship broken AI apps — verify with 1-click proof",
-    heroSub: "0 install · $0 LLM cost · 100% local — live visual diff, WCAG & CWV, Supabase RLS & security checks, and 1-click AI fix prompts",
-    trustDeps: "Runtime deps",
-    trustLlm: "LLM token cost",
-    trustLocal: "Local · 0 telemetry",
-    trustRegistry: "Official MCP · npm Provenance",
+    heroTitle: "Catch broken layouts and leaked keys before anyone sees them",
+    heroSub: "100% local in your browser with zero uploads — pin visual defects and copy plain-language fixes for your AI builder",
     copy: "Copy",
     mSlider: "Slider",
     mSide: "Side by side",
@@ -568,33 +575,34 @@ const COPY = {
     aaFiltered: "AA filtered",
     regionsLabel: "regions",
     diffStat: "4.8% changed · 3 regions · 0 errors",
-    pickBefore: "Choose Before",
-    pickAfter: "Choose After",
-    pickBundle: "Open PBP v1",
-    tryAuditDemo: "Try Bug Audit Demo",
-    tryShipDemo: "Try Ship Gate",
-    tryPortfolioDemo: "Try Agency Portfolio",
-    tryReceiptDemo: "Try SHA-256 Verify",
-    tryFlowDemo: "Try Vibe Flow",
-    tryLinksDemo: "Try Broken Links",
+    pickBefore: "Before image",
+    pickAfter: "After image",
+    pickBundle: "Open report",
+    moreDemos: "More examples",
+    tryAuditDemo: "Broken UI example",
+    tryShipDemo: "Ship check example",
+    tryPortfolioDemo: "Agency portfolio example",
+    tryReceiptDemo: "Receipt check example",
+    tryFlowDemo: "User flow example",
+    tryLinksDemo: "Broken links example",
     copyPlaywright: "Copy Playwright .spec.ts",
     simulateTamper: "Simulate +1 Score Tamper",
     restoreAuthentic: "Restore Authentic Receipt",
-    resetSample: "Reset sample",
-    copyFix: "Copy AI Fix Prompt",
+    resetSample: "Reset",
+    copyFix: "Copy AI Fix Request",
     saveShareCard: "Save Share Card PNG",
     shareCardSaved: "Shareable QA card PNG saved",
     printCert: "Save PDF Certificate",
     certSaved: "Printable sign-off certificate HTML saved",
     receiptVerified: "SHA-256 VERIFIED",
-    receiptTampered: "SHA-256 MISMATCH (TAMPERED)",
+    receiptTampered: "SHA-256 MISMATCH · TAMPERED",
     saveReceipt: "Save Sign-Off Receipt",
     unchanged: "No visual change",
     changed: "changed",
     top: "top",
     middle: "middle",
     bottom: "bottom",
-    c1: "Site 0–100 QA Audit",
+    c1: "1-Command Ship Gate",
     c2: "Before / After Diff",
     c3: "Post to GitHub PR",
     closeBtn: "Close",
