@@ -114,7 +114,7 @@ export async function recordCommand(commandArgs, options = {}) {
     throw new Error("record requires a command after `--` (e.g. `proofrun record -- npm test`)");
   }
   const repo = resolve(options.repo ?? process.cwd());
-  const outDir = resolve(options.out ?? join(repo, ".proofrun"));
+  const outDir = options.out ? resolve(repo, options.out) : join(repo, ".proofrun");
   const name = options.name ?? commandArgs.join(" ");
   const timeoutMs = options.timeoutMs ?? 300_000;
 
@@ -165,10 +165,11 @@ export async function recordCommand(commandArgs, options = {}) {
   return { manifest, manifestPath };
 }
 
-export async function verifyRecordedEvidence(evidencePath, repo) {
-  const absEvidence = resolve(evidencePath);
+export async function verifyRecordedEvidence(evidencePath, repo = process.cwd()) {
+  const absRepo = resolve(repo ?? process.cwd());
+  const absEvidence = resolve(absRepo, evidencePath);
   const evidence = JSON.parse(await readFile(absEvidence, "utf8"));
-  const current = await computeFingerprint(repo);
+  const current = await computeFingerprint(absRepo);
   const expected = evidence.fingerprint ?? {};
   const fresh =
     Boolean(expected.gitHead) &&
