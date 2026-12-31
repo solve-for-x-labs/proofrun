@@ -545,6 +545,10 @@ test("generateSarifFromFile, generateBadgeFromFile, and generateCardFromFile res
     const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
     const portSig = dts.slice(dts.indexOf("export function generatePortfolioFromPaths"), dts.indexOf("export function generatePortfolioFromPaths") + 280);
     assert.match(portSig, /repo\?: string/);
+    const cfgIface = dts.slice(dts.indexOf("export interface ProofRunConfig"), dts.indexOf("export function detectProjectDefaults"));
+    assert.match(cfgIface, /strictSecurityProbes\?: boolean/);
+    const initSig = dts.slice(dts.indexOf("export function initProofRunConfig"), dts.indexOf("export interface WatchCycle"));
+    assert.match(initSig, /strictSecurityProbes\?: boolean/);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
