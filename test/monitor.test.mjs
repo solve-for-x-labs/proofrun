@@ -424,3 +424,55 @@ test("runMonitorCheck propagates ignoreSelectors from config and options", async
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("proofrun_monitor MCP schema and handler forward maskSelectors and ignoreSelectors", async () => {
+  const { MCP_TOOLS, callMcpTool } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const monitorTool = MCP_TOOLS.find((t) => t.name === "proofrun_monitor");
+  assert.ok(monitorTool.inputSchema.properties.maskSelectors, "proofrun_monitor schema missing maskSelectors");
+  assert.ok(monitorTool.inputSchema.properties.ignoreSelectors, "proofrun_monitor schema missing ignoreSelectors");
+
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-mcp-monitor-mask-"));
+  try {
+    const seenMaskCalls = [];
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "MCP Monitor Mask"; },
+              url() { return currentUrl; },
+              async evaluate(_fn, arg) {
+                if (arg && Array.isArray(arg.selectors)) {
+                  seenMaskCalls.push(arg.selectors);
+                }
+                return { broken: 0, overflow: 0 };
+              },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_monitor", {
+      repo: dir,
+      afterUrl: "https://monitor.example.local",
+      mobile: false,
+      ignoreSelectors: [".sla-clock"]
+    }, { launcher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".sla-clock")));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

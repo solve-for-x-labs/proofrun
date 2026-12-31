@@ -607,9 +607,15 @@ async function main(argv) {
   if (argv[0] === "monitor") {
     const { runMonitorCheck } = await import("./monitor.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--min-score", "--max-score-drop", "--retries", "--brand", "--client", "--viewports", "--storage-state", "--webhook", "--notify-on", "--lang"]);
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--min-score", "--max-score-drop", "--retries", "--brand", "--client", "--viewports", "--mask", "--ignore", "--storage-state", "--webhook", "--notify-on", "--lang"]);
     let targetUrl = null;
+    const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
+      if ((argv[i] === "--mask" || argv[i] === "--ignore") && argv[i + 1]) {
+        cliMasks.push(argv[i + 1]);
+        i += 1;
+        continue;
+      }
       if (valueFlags.has(argv[i])) {
         i += 1;
         continue;
@@ -659,6 +665,7 @@ async function main(argv) {
       brand,
       client,
       viewports,
+      ...(cliMasks.length > 0 ? { maskSelectors: cliMasks } : {}),
       storageState,
       mobile,
       checkKeyboard,
