@@ -102,16 +102,21 @@ export async function runDoctor({
           storageStateError = ssErr.message;
         }
       }
+      const maskSelectors = Array.isArray(loaded.config.maskSelectors) ? loaded.config.maskSelectors : [];
+      const ignoreSelectors = Array.isArray(loaded.config.ignoreSelectors) ? loaded.config.ignoreSelectors : [];
       const gateTokens = [
         typeof loaded.config.minScore === "number" ? `minScore ${loaded.config.minScore}` : null,
         typeof loaded.config.maxScoreDrop === "number" ? `maxDrop ${loaded.config.maxScoreDrop}` : null,
         viewportCount > 0 ? (isKo ? `뷰포트 ${viewportCount}개` : `${viewportCount} viewports`) : null,
+        maskSelectors.length > 0 ? `mask:${maskSelectors.length}` : null,
+        ignoreSelectors.length > 0 ? `ignore:${ignoreSelectors.length}` : null,
         webhookFormat ? `webhook:${webhookFormat}` : null,
         loaded.config.notifyOn ? `notifyOn:${loaded.config.notifyOn}` : null,
         storageStateToken,
         typeof loaded.config.retries === "number" ? `retries:${loaded.config.retries}` : null,
         loaded.config.checkKeyboard ? "checkKeyboard" : null,
         loaded.config.probeSecurity ? "probeSecurity" : null,
+        loaded.config.strictSecurityProbes ? "strictSecurityProbes" : null,
         loaded.config.throttle ? `throttle:${loaded.config.throttle}` : null,
         loaded.config.baselineTag ? `baselineTag:${loaded.config.baselineTag}` : null,
         loaded.config.sarif ? "sarif" : null,
@@ -132,9 +137,12 @@ export async function runDoctor({
           gates: {
             ...(typeof loaded.config.minScore === "number" ? { minScore: loaded.config.minScore } : {}),
             ...(typeof loaded.config.maxScoreDrop === "number" ? { maxScoreDrop: loaded.config.maxScoreDrop } : {}),
+            ...(maskSelectors.length > 0 ? { maskSelectors } : {}),
+            ...(ignoreSelectors.length > 0 ? { ignoreSelectors } : {}),
             ...(typeof loaded.config.retries === "number" ? { retries: loaded.config.retries } : {}),
             ...(loaded.config.checkKeyboard ? { checkKeyboard: true } : {}),
             ...(loaded.config.probeSecurity ? { probeSecurity: true } : {}),
+            ...(loaded.config.strictSecurityProbes ? { strictSecurityProbes: true } : {}),
             ...(loaded.config.throttle ? { throttle: loaded.config.throttle } : {}),
             ...(loaded.config.notifyOn ? { notifyOn: loaded.config.notifyOn } : {}),
             ...(loaded.config.baselineTag ? { baselineTag: loaded.config.baselineTag } : {}),
