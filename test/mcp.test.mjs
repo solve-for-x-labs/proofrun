@@ -1429,6 +1429,17 @@ test("MCP tools propagate strictSecurityProbes from proofrun.config.json", async
     const auditJson = JSON.parse(await readFile(join(repo, ".proofrun", "ship", "audit", "audit.json"), "utf8"));
     assert.equal(auditJson.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
     assert.ok(shipRes.shipPath);
+
+    const directAuditRes = await callMcpTool("proofrun_audit", {}, { repo, launcher });
+    const directAuditJson = JSON.parse(await readFile(directAuditRes.auditPath, "utf8"));
+    assert.equal(directAuditJson.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
+
+    const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+    const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 91, method: "tools/list" });
+    for (const toolName of ["proofrun_compare", "proofrun_audit", "proofrun_flow"]) {
+      const tool = listResp.result.tools.find((t) => t.name === toolName);
+      assert.ok(tool?.inputSchema?.properties?.strictSecurityProbes, `${toolName} should declare strictSecurityProbes`);
+    }
   } finally {
     server.close();
     await rm(repo, { recursive: true, force: true });

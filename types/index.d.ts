@@ -734,6 +734,7 @@ export interface ProofRunConfig {
   freezeAnimations?: boolean;
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
+  strictSecurityProbes?: boolean;
   ignoreAntialiasing?: boolean;
   maxDiffRatio?: number;
   colorScheme?: ColorScheme;
@@ -763,6 +764,7 @@ export function initProofRunConfig(options?: {
   storageState?: string | null;
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
+  strictSecurityProbes?: boolean;
   maskSelectors?: string[];
   ignoreSelectors?: string[];
   force?: boolean;
@@ -1270,6 +1272,7 @@ export function runMonitorCheck(options?: {
   viewports?: string | string[] | null;
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
+  strictSecurityProbes?: boolean;
   maskSelectors?: string[];
   ignoreSelectors?: string[];
   storageState?: string | Record<string, unknown> | null;

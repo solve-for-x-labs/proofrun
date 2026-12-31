@@ -421,6 +421,7 @@ async function main(argv) {
       storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
+      strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
       baselineFlow: argv.includes("--baseline-flow") ? resolve(repo, option("--baseline-flow", "")) : null,
       maxDiffRatio: argv.includes("--max-diff-ratio") ? Number(option("--max-diff-ratio", "0.01")) : (cfg.maxDiffRatio ?? 0.01),
       ignoreAntialiasing: argv.includes("--ignore-antialiasing") ? true : Boolean(cfg.ignoreAntialiasing),
