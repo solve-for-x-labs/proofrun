@@ -673,6 +673,8 @@ export async function runFlowReplay(flowInput, {
   maxDiffRatio = 0.01,
   ignoreAntialiasing = false,
   throttle = null,
+  maskSelectors = [],
+  ignoreSelectors = [],
   receipt = false,
   brand = null,
   client = null,
@@ -704,6 +706,10 @@ export async function runFlowReplay(flowInput, {
 
   const resolvedColorScheme = normalizeColorScheme(colorScheme);
   const resolvedThrottle = normalizeThrottlePreset(throttle);
+  const resolvedMaskSelectors = [...new Set([
+    ...(Array.isArray(maskSelectors) ? maskSelectors : []),
+    ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])
+  ].map((s) => String(s).trim()).filter(Boolean))];
   const resolvedExtraHeaders = normalizeExtraHeaders(extraHeaders ?? headers);
   const resolvedCookies = normalizeCookies(cookies);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
@@ -847,6 +853,42 @@ export async function runFlowReplay(flowInput, {
             const shotRel = `screens/${s.id}-step-${i + 1}.png`;
             const shotAbs = join(absOut, shotRel);
             try {
+              if (resolvedMaskSelectors.length > 0 && typeof page.evaluate === "function") {
+                await page.evaluate(async ({ selectors }) => {
+                  for (const old of document.querySelectorAll("[data-proofrun-mask='true']")) {
+                    old.remove();
+                  }
+                  const root = document.body || document.documentElement;
+                  for (const selector of selectors) {
+                    let nodes = [];
+                    try {
+                      nodes = [...document.querySelectorAll(selector)];
+                    } catch {
+                      continue;
+                    }
+                    for (const el of nodes) {
+                      const rect = el.getBoundingClientRect();
+                      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+                      const left = Math.floor(rect.left + window.scrollX);
+                      const top = Math.floor(rect.top + window.scrollY);
+                      const width = Math.ceil(rect.right + window.scrollX) - left;
+                      const height = Math.ceil(rect.bottom + window.scrollY) - top;
+                      const box = document.createElement("div");
+                      box.setAttribute("data-proofrun-mask", "true");
+                      box.style.position = "absolute";
+                      box.style.left = `${left}px`;
+                      box.style.top = `${top}px`;
+                      box.style.width = `${width}px`;
+                      box.style.height = `${height}px`;
+                      box.style.background = "#e5e8eb";
+                      box.style.pointerEvents = "none";
+                      box.style.zIndex = "2147483647";
+                      root.appendChild(box);
+                    }
+                  }
+                  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+                }, { selectors: resolvedMaskSelectors }).catch(() => {});
+              }
               await page.screenshot({ path: shotAbs, fullPage: false });
               const pngBytes = await readFile(shotAbs);
               const px = analyzePngPixels(pngBytes);

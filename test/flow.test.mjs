@@ -227,3 +227,59 @@ test("live Chrome CDP replays resilient semantic flow even after full Tailwind/D
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_flow MCP schema, runFlowReplay, and CLI proofrun flow support maskSelectors/ignoreSelectors", async () => {
+  const { MCP_TOOLS } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const flowTool = MCP_TOOLS.find((t) => t.name === "proofrun_flow");
+  assert.ok(flowTool.inputSchema.properties.maskSelectors, "proofrun_flow schema missing maskSelectors");
+  assert.ok(flowTool.inputSchema.properties.ignoreSelectors, "proofrun_flow schema missing ignoreSelectors");
+
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-flow-mask-"));
+  try {
+    const seenMaskCalls = [];
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Flow Mask"; },
+              url() { return currentUrl; },
+              async evaluate(_fn, arg) {
+                if (arg && Array.isArray(arg.selectors)) {
+                  seenMaskCalls.push(arg.selectors);
+                }
+                return { broken: 0, overflow: 0 };
+              },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_flow", {
+      repo,
+      mobile: false,
+      ignoreSelectors: [".flow-clock"],
+      flow: {
+        name: "Mask Flow",
+        startUrl: "https://flow.example.local",
+        steps: [{ action: "audit-checkpoint", label: "Check" }]
+      }
+    }, { launcher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".flow-clock")), "expected ignoreSelectors in proofrun_flow");
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
