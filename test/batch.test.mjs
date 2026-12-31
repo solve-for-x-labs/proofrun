@@ -205,3 +205,55 @@ test("live Chrome CDP runBatchAudit, CLI proofrun batch, MCP proofrun_batch, and
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("runBatchAudit and proofrun_batch MCP propagate maskSelectors and ignoreSelectors", async () => {
+  const { MCP_TOOLS, callMcpTool } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const batchTool = MCP_TOOLS.find((t) => t.name === "proofrun_batch");
+  assert.ok(batchTool.inputSchema.properties.maskSelectors, "proofrun_batch schema missing maskSelectors");
+  assert.ok(batchTool.inputSchema.properties.ignoreSelectors, "proofrun_batch schema missing ignoreSelectors");
+
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-batch-mask-"));
+  try {
+    const seenMaskCalls = [];
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Batch Mask"; },
+              url() { return currentUrl; },
+              async evaluate(_fn, arg) {
+                if (arg && Array.isArray(arg.selectors)) {
+                  seenMaskCalls.push(arg.selectors);
+                }
+                return { broken: 0, overflow: 0 };
+              },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_batch", {
+      repo: repoDir,
+      urls: ["https://site-a.example.local"],
+      mobile: false,
+      ignoreSelectors: [".intercom-launcher", ".live-ticker"]
+    }, { launcher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".intercom-launcher") && s.includes(".live-ticker")));
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

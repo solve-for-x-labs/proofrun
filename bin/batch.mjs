@@ -171,6 +171,8 @@ export async function runBatchAudit(targetsInput, {
   probeSecurity = false,
   strictSecurityProbes = false,
   throttle = null,
+  maskSelectors = [],
+  ignoreSelectors = [],
   receipt = false,
   sarif = false,
   webhookUrl = null,
@@ -186,6 +188,11 @@ export async function runBatchAudit(targetsInput, {
   const absOut = outDir ? resolve(outDir) : join(absRepo, ".proofrun", "batch");
   const sitesDir = join(absOut, "sites");
   await mkdir(sitesDir, { recursive: true });
+
+  const mergedMaskSelectors = [...new Set([
+    ...(Array.isArray(maskSelectors) ? maskSelectors : []),
+    ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])
+  ].map((s) => String(s).trim()).filter(Boolean))];
 
   const auditPaths = [];
   const sites = [];
@@ -219,6 +226,7 @@ export async function runBatchAudit(targetsInput, {
         probeSecurity,
         strictSecurityProbes,
         throttle,
+        maskSelectors: mergedMaskSelectors,
         minScore,
         receipt,
         sarif,
