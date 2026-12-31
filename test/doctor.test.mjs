@@ -224,3 +224,31 @@ test("runDoctor surfaces probeSecurity, throttle, and notifyOn in gates and deta
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runDoctor and setupAiIntegrations detect framework dev-port and surface ship/ui next steps", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-onboard-"));
+  try {
+    await writeFile(join(dir, "package.json"), JSON.stringify({
+      name: "vite-app",
+      dependencies: { vite: "^6.0.0" }
+    }), "utf8");
+
+    const doctorReport = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    assert.equal(doctorReport.detected?.framework, "vite");
+    assert.equal(doctorReport.detected?.url, "http://localhost:5173");
+    assert.ok(Array.isArray(doctorReport.nextSteps) && doctorReport.nextSteps.some((s) => /proofrun ship http:\/\/localhost:5173/.test(s)));
+    assert.ok(doctorReport.nextSteps.some((s) => /proofrun ui/.test(s)));
+    const formatted = formatDoctorReport(doctorReport);
+    assert.match(formatted, /proofrun ship http:\/\/localhost:5173/);
+    assert.match(formatted, /proofrun ui/);
+
+    const { setupAiIntegrations } = await import("../bin/setup-ai.mjs");
+    const setupReport = await setupAiIntegrations({ repo: dir, target: "cursor", dryRun: true });
+    assert.equal(setupReport.detected?.framework, "vite");
+    assert.equal(setupReport.detected?.url, "http://localhost:5173");
+    assert.ok(Array.isArray(setupReport.nextSteps) && setupReport.nextSteps.some((s) => /proofrun ship http:\/\/localhost:5173/.test(s)));
+    assert.ok(setupReport.nextSteps.some((s) => /proofrun ui/.test(s)));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

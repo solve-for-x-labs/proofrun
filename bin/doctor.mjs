@@ -77,9 +77,11 @@ export async function runDoctor({
   const detected = await detectProjectDefaults(absRepo);
   let configCheck;
   let loadedConfig = {};
+  let hasConfigFile = false;
   try {
     const loaded = await loadProofRunConfig({ repo: absRepo, configPath });
     loadedConfig = loaded.config;
+    hasConfigFile = loaded.exists;
     if (loaded.exists) {
       const cfgUrl = loaded.config.afterUrl || loaded.config.url || null;
       const routesCount = Array.isArray(loaded.config.routes) && loaded.config.routes.length > 0
@@ -262,11 +264,23 @@ export async function runDoctor({
     ? "FAIL"
     : (checks.some((c) => c.status === "WARN") ? "WARN" : "PASS");
 
+  const suggestedUrl = targetUrl || loadedConfig.afterUrl || loadedConfig.url || detected.url;
+  const nextSteps = [
+    `npx @solve-for-x-labs/proofrun ship ${suggestedUrl}`,
+    "npx @solve-for-x-labs/proofrun ui",
+    ...(!hasConfigFile ? [`npx @solve-for-x-labs/proofrun init --url ${detected.url}`] : [])
+  ];
+
   return {
     schemaVersion: "0.1",
     kind: "proofrun-doctor",
     status: overall,
     lang: isKo ? "ko" : "en",
+    detected: {
+      framework: detected.framework,
+      url: detected.url
+    },
+    nextSteps,
     checks
   };
 }
@@ -281,6 +295,13 @@ export function formatDoctorReport(report) {
     const icon = c.status === "PASS" ? "✓" : c.status === "FAIL" ? "✗" : c.status === "WARN" ? "!" : "i";
     lines.push(`  [${icon}] ${c.id.padEnd(14)} ${c.detail}`);
     if (c.remedy) lines.push(`      -> ${c.remedy}`);
+  }
+  if (Array.isArray(report.nextSteps) && report.nextSteps.length > 0) {
+    lines.push("");
+    lines.push(isKo ? "다음 단계:" : "Next steps:");
+    for (const step of report.nextSteps) {
+      lines.push(`  - ${step}`);
+    }
   }
   lines.push("");
   return lines.join("\n");
