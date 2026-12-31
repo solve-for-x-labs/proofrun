@@ -296,6 +296,8 @@ export async function runShipCheck(targetUrl, {
   probeSecurity = false,
   strictSecurityProbes = false,
   throttle = null,
+  maskSelectors = [],
+  ignoreSelectors = [],
   brand = null,
   client = null,
   targetTool = "universal",
@@ -316,6 +318,11 @@ export async function runShipCheck(targetUrl, {
   const absOut = outDir ? resolve(outDir) : join(absRepo, ".proofrun", "ship");
   await mkdir(absOut, { recursive: true });
 
+  const mergedMaskSelectors = [...new Set([
+    ...(Array.isArray(maskSelectors) ? maskSelectors : []),
+    ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])
+  ].map((s) => String(s).trim()).filter(Boolean))];
+
   const [auditResult, linksResult] = await Promise.all([
     runSiteAudit({
       afterUrl: validUrl,
@@ -334,6 +341,7 @@ export async function runShipCheck(targetUrl, {
       probeSecurity,
       strictSecurityProbes,
       throttle,
+      maskSelectors: mergedMaskSelectors,
       storageState,
       lang,
       timeoutMs,

@@ -133,6 +133,7 @@ export const MCP_TOOLS = Object.freeze([
         viewports: { description: "Optional responsive viewport matrix (comma-separated string like 'mobile:375x812,tablet:768x1024,1440x900' or array)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (shorthand strings like 'fill:#email=a@b.com', 'click:#go', 'wait:100', 'assert-text:#msg=OK' or step objects)" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
@@ -159,6 +160,7 @@ export const MCP_TOOLS = Object.freeze([
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Optional max allowed differing pixel ratio" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
+        ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before DOM audit and screenshot" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before DOM audit and capture" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
@@ -208,6 +210,7 @@ export const MCP_TOOLS = Object.freeze([
         viewports: { description: "Optional responsive viewport matrix (comma-separated string like 'mobile:375x812,tablet:768x1024,1440x900' or array)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations before capture" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
+        ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capture" },
         flowSteps: { type: "array", description: "Optional declarative E2E steps (fill, click, wait, assert-text) executed before capture" },
         headers: { description: "Optional extra HTTP headers as key/value object or 'Name: Value' string array (values redacted from output artifacts)" },
@@ -543,6 +546,8 @@ export const MCP_TOOLS = Object.freeze([
         probeSecurity: { type: "boolean" },
         strictSecurityProbes: { type: "boolean" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"] },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
+        ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         storageState: { type: "string" },
         webhookUrl: { type: "string" },
         notifyOn: { type: "string", enum: ["fail", "always", "never"] },
@@ -621,6 +626,14 @@ export async function inspectEvidenceStatus(options = {}) {
     changedFiles,
     summary: evidence.summary ?? null
   };
+}
+
+function resolveSelectorList(args = {}, config = {}) {
+  const hasExplicit = Array.isArray(args.maskSelectors) || Array.isArray(args.ignoreSelectors);
+  const raw = hasExplicit
+    ? [...(Array.isArray(args.maskSelectors) ? args.maskSelectors : []), ...(Array.isArray(args.ignoreSelectors) ? args.ignoreSelectors : [])]
+    : [...(Array.isArray(config.maskSelectors) ? config.maskSelectors : []), ...(Array.isArray(config.ignoreSelectors) ? config.ignoreSelectors : [])];
+  return [...new Set(raw.map((s) => String(s).trim()).filter(Boolean))];
 }
 
 export async function callMcpTool(name, args = {}, defaults = {}) {
@@ -736,7 +749,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       viewports: args.viewports ?? config.viewports ?? null,
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      maskSelectors: resolveSelectorList(args, config),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
@@ -778,7 +791,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(config.probeSecurity),
       throttle: args.throttle ?? config.throttle ?? null,
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      maskSelectors: resolveSelectorList(args, config),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
@@ -850,7 +863,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(config.checkKeyboard),
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(config.probeSecurity),
       throttle: args.throttle ?? config.throttle ?? null,
-      maskSelectors: Array.isArray(args.maskSelectors) ? args.maskSelectors : (config.maskSelectors ?? []),
+      maskSelectors: resolveSelectorList(args, config),
       clickSelectors: Array.isArray(args.clickSelectors) ? args.clickSelectors : (config.clickSelectors ?? []),
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
@@ -1341,6 +1354,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       probeSecurity: args.probeSecurity !== undefined ? Boolean(args.probeSecurity) : Boolean(cfg.probeSecurity),
       strictSecurityProbes: Boolean(args.strictSecurityProbes),
       throttle: args.throttle ?? cfg.throttle ?? null,
+      maskSelectors: resolveSelectorList(args, cfg),
       brand: args.brand ?? cfg.brand ?? null,
       client: args.client ?? cfg.client ?? null,
       targetTool: args.targetTool ?? cfg.targetTool ?? "universal",
