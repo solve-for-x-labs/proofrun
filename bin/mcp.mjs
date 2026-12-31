@@ -395,6 +395,8 @@ export const MCP_TOOLS = Object.freeze([
         maxDiffRatio: { type: "number", minimum: 0, maximum: 1, description: "Max allowed visual diff ratio per checkpoint (default 0.01)" },
         ignoreAntialiasing: { type: "boolean", description: "Ignore sub-pixel anti-aliasing differences when diffing against baselineFlow" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP" },
+        maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
+        ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         receipt: { type: "boolean" },
         brand: { type: "string" },
         client: { type: "string" },

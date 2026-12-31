@@ -374,16 +374,21 @@ async function main(argv) {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--throttle", "--brand", "--client", "--lang", "--color-scheme"]);
+    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--throttle", "--mask", "--ignore", "--brand", "--client", "--lang", "--color-scheme"]);
     let flowFile = null;
+    const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
+      if ((argv[i] === "--mask" || argv[i] === "--ignore") && argv[i + 1]) {
+        cliMasks.push(argv[i + 1]);
+        i += 1;
+        continue;
+      }
       if (valueFlags.has(argv[i])) {
         i += 1;
         continue;
       }
-      if (!argv[i].startsWith("--")) {
+      if (!argv[i].startsWith("--") && !flowFile) {
         flowFile = argv[i];
-        break;
       }
     }
     if (!flowFile) {
