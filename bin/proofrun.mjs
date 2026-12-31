@@ -211,7 +211,7 @@ async function main(argv) {
       viewports: argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null),
       checkKeyboard: argv.includes("--no-keyboard") ? false : true,
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
-      strictSecurityProbes: argv.includes("--strict"),
+      strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
@@ -289,6 +289,7 @@ async function main(argv) {
       viewports: argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null),
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
+      strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
@@ -527,6 +528,7 @@ async function main(argv) {
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : null;
     const checkKeyboard = argv.includes("--check-keyboard");
     const probeSecurity = argv.includes("--probe-security");
+    const strictSecurityProbes = argv.includes("--strict");
     const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : null;
     const maskSelectors = [];
@@ -541,7 +543,7 @@ async function main(argv) {
     const ciMode = argv.includes("--ci-mode") ? option("--ci-mode", "audit") : "audit";
     const flowFile = argv.includes("--flow-file") ? option("--flow-file", null) : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, throttle, maskSelectors, ci, ciPath, ciMode, flowFile, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, strictSecurityProbes, baselineTag, throttle, maskSelectors, ci, ciPath, ciMode, flowFile, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       (created.workflowPath ? `GitHub Actions workflow written: ${created.workflowPath}\n` : "") +
@@ -862,6 +864,7 @@ async function main(argv) {
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
+    const strictSecurityProbes = argv.includes("--strict") ? true : (cfg.strictSecurityProbes ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
@@ -889,6 +892,7 @@ async function main(argv) {
       freezeAnimations,
       checkKeyboard,
       probeSecurity,
+      strictSecurityProbes,
       maskSelectors,
       clickSelectors,
       flowSteps,
@@ -1007,6 +1011,7 @@ async function main(argv) {
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (cfg.freezeAnimations ?? false);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
+    const strictSecurityProbes = argv.includes("--strict") ? true : (cfg.strictSecurityProbes ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
@@ -1055,6 +1060,7 @@ async function main(argv) {
       freezeAnimations,
       checkKeyboard,
       probeSecurity,
+      strictSecurityProbes,
       maskSelectors,
       clickSelectors,
       flowSteps,

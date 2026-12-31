@@ -1320,3 +1320,22 @@ test("CLI pixel-check, pixel-diff, assess, and merge resolve relative paths agai
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI init --strict persists strictSecurityProbes in proofrun.config.json", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-strict-"));
+  try {
+    await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "init",
+      "--repo",
+      dir,
+      "--url",
+      "http://127.0.0.1:3000",
+      "--strict"
+    ]);
+    const cfg = JSON.parse(await readFile(join(dir, "proofrun.config.json"), "utf8"));
+    assert.equal(cfg.strictSecurityProbes, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

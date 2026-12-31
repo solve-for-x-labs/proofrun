@@ -1381,3 +1381,56 @@ test("MCP tools and config propagate ignoreSelectors across compare, audit, and 
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("MCP tools propagate strictSecurityProbes from proofrun.config.json", async () => {
+  const { createServer } = await import("node:http");
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-mcp-strict-"));
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end("<!doctype html><html><head><title>Strict</title></head><body><main><h1>OK</h1></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      version: 1,
+      url: `http://127.0.0.1:${port}/`,
+      routes: ["/"],
+      strictSecurityProbes: true
+    }), "utf8");
+
+    const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return `http://127.0.0.1:${port}/`; },
+            async title() { return "Strict"; },
+            async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async evaluate() {
+              return { title: "Strict", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280, consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [], brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 2, hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [], unlabeledInputs: [], focusableCount: 0, links: [], forms: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }] };
+            },
+            async screenshot({ path }) {
+              const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const shipRes = await callMcpTool("proofrun_ship", {}, { repo, launcher });
+    const auditJson = JSON.parse(await readFile(join(repo, ".proofrun", "ship", "audit", "audit.json"), "utf8"));
+    assert.equal(auditJson.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
+    assert.ok(shipRes.shipPath);
+  } finally {
+    server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});
