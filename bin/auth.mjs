@@ -46,7 +46,7 @@ export async function captureStorageState(rawUrl, {
 } = {}) {
   const targetUrl = validateAuthUrl(rawUrl);
   const absRepo = resolve(repo);
-  const absOut = resolve(outPath ?? join(absRepo, ".proofrun", "auth.json"));
+  const absOut = outPath ? resolve(absRepo, outPath) : join(absRepo, ".proofrun", "auth.json");
   const isKo = lang !== "en";
 
   const resolved = await resolveBrowserLauncher({ launcher });

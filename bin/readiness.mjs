@@ -64,11 +64,13 @@ export async function assessEvidenceWithPixels(evidence, baseDir, options = {}) 
   return { schemaVersion: "0.1", kind: "proofrun-evidence-readiness", approval, totalSteps: assessed.length, counts, steps: assessed };
 }
 
-export async function assessEvidenceFile(inputPath, outDir = dirname(resolve(inputPath)), options = {}) {
-  const absInput = resolve(inputPath);
+export async function assessEvidenceFile(inputPath, outDir = null, options = {}) {
+  const absRepo = resolve(options.repo ?? process.cwd());
+  const absInput = resolve(absRepo, inputPath);
+  const absOut = outDir ? resolve(absRepo, outDir) : dirname(absInput);
   const evidence = JSON.parse(await readFile(absInput, "utf8"));
   const report = await assessEvidenceWithPixels(evidence, dirname(absInput), options);
-  await mkdir(resolve(outDir), { recursive: true });
-  await writeFile(join(resolve(outDir), "readiness.json"), JSON.stringify(report, null, 2) + "\n");
+  await mkdir(absOut, { recursive: true });
+  await writeFile(join(absOut, "readiness.json"), JSON.stringify(report, null, 2) + "\n");
   return report;
 }

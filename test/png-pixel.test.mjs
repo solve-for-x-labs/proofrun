@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { analyzePngPixels, decodePng, diffPngBuffers, encodePngRgba, renderDiffHeatmapPng } from "../bin/png-pixel.mjs";
@@ -282,6 +282,23 @@ test("readiness assessEvidenceFile overrides verified-real when local PNG is act
     assert.equal(report.steps[1].state, "LIVE_BLANK");
     assert.equal(report.steps[1].approval, "BLOCK");
     assert.equal(report.steps[1].pixelCheck.isBlank, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("assessEvidenceFile resolves relative inputPath and outDir against options.repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-readiness-rel-"));
+  try {
+    await writeFile(join(dir, "real.png"), encodePngRgba(40, 30, uiMockRgba(40, 30)));
+    await writeFile(join(dir, "evidence.json"), JSON.stringify({
+      steps: [{ id: "real-page", capture: "verified-real", screenshot: "real.png" }]
+    }));
+
+    const report = await assessEvidenceFile("evidence.json", "out-readiness", { repo: dir });
+    assert.equal(report.approval, "APPROVABLE");
+    const saved = JSON.parse(await readFile(join(dir, "out-readiness", "readiness.json"), "utf8"));
+    assert.equal(saved.approval, "APPROVABLE");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

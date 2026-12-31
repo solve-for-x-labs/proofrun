@@ -20,7 +20,7 @@ export function isGatedBashCommand(command) {
 export async function evaluateClaudeHook(payload, options = {}) {
   const event = payload?.hook_event_name ?? options.event ?? "Stop";
   const repo = resolve(options.repo ?? payload?.cwd ?? process.cwd());
-  const evidencePath = resolve(options.evidence ?? join(repo, ".proofrun", "evidence.json"));
+  const evidencePath = options.evidence ? resolve(repo, options.evidence) : join(repo, ".proofrun", "evidence.json");
 
   // Prevent infinite retry loops when Claude Code already re-entered Stop once.
   if (event === "Stop" && payload?.stop_hook_active === true && !options.strictStop) {
