@@ -423,3 +423,62 @@ test("types/index.d.ts stays synced with ignoreSelectors, maskSelectors, and Doc
     assert.match(block, /ignoreSelectors\?: string\[\];/, `${fnName} missing ignoreSelectors in types/index.d.ts`);
   }
 });
+
+test("SDK runners resolve relative outDir against repo rather than process.cwd()", async () => {
+  const { runMonitorCheck, runBatchAudit, runShipCheck } = await import("../bin/sdk.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-sdk-outdir-"));
+  try {
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "SDK OutDir"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const mon = await runMonitorCheck({
+      repo,
+      outDir: "rel-mon",
+      afterUrl: "https://sdk.example.local",
+      mobile: false,
+      launcher
+    });
+    assert.equal(mon.monitorPath, join(repo, "rel-mon", "monitor.json"));
+
+    const batch = await runBatchAudit(["https://sdk.example.local"], {
+      repo,
+      outDir: "rel-batch",
+      mobile: false,
+      launcher
+    });
+    assert.equal(batch.batchPath, join(repo, "rel-batch", "batch.json"));
+
+    const ship = await runShipCheck("https://sdk.example.local", {
+      repo,
+      outDir: "rel-ship",
+      mobile: false,
+      launcher
+    });
+    assert.equal(ship.shipPath, join(repo, "rel-ship", "ship.json"));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

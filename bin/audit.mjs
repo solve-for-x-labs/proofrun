@@ -1396,7 +1396,7 @@ async function runSiteAuditAttempt({
   const cleanBrand = String(brand ?? "").trim().slice(0, 40) || null;
   const cleanClient = String(client ?? "").trim().slice(0, 40) || null;
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "audit"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "audit");
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
 

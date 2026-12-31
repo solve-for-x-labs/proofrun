@@ -2549,7 +2549,7 @@ export async function captureVisualBaseline(rawUrl, {
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "baseline"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "baseline");
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
 
@@ -3159,7 +3159,7 @@ export async function runVisualCompare({
   const resolvedFreeze = Boolean(freezeAnimations);
   const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "compare"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "compare");
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });
 
