@@ -372,3 +372,55 @@ test("runMonitorCheck forwards checkKeyboard and catches Tab focus traps in SLA 
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test("runMonitorCheck propagates ignoreSelectors from config and options", async () => {
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-mask-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: "https://monitor.example.local",
+      mobile: false,
+      ignoreSelectors: [".clock-widget"]
+    }), "utf8");
+
+    const seenMaskCalls = [];
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Monitor Mask"; },
+              url() { return currentUrl; },
+              async evaluate(_fn, arg) {
+                if (arg && Array.isArray(arg.selectors)) {
+                  seenMaskCalls.push(arg.selectors);
+                }
+                return { broken: 0, overflow: 0 };
+              },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await runMonitorCheck({ repo: dir, launcher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".clock-widget")), "expected config ignoreSelectors in monitor");
+
+    seenMaskCalls.length = 0;
+    await runMonitorCheck({ repo: dir, ignoreSelectors: [".banner-override"], launcher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".banner-override")), "expected explicit ignoreSelectors in monitor");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

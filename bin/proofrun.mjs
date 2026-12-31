@@ -170,7 +170,14 @@ async function main(argv) {
     const { runShipCheck } = await import("./ship.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--storage-state", "--webhook", "--notify-on", "--brand", "--client", "--tool", "--lang", "--timeout"]);
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--mask", "--ignore", "--storage-state", "--webhook", "--notify-on", "--brand", "--client", "--tool", "--lang", "--timeout"]);
+    const cliMasks = [];
+    for (let i = 1; i < argv.length; i += 1) {
+      if ((argv[i] === "--mask" || argv[i] === "--ignore") && argv[i + 1]) {
+        cliMasks.push(argv[i + 1]);
+        i += 1;
+      }
+    }
     let targetUrl = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -206,6 +213,7 @@ async function main(argv) {
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
       strictSecurityProbes: argv.includes("--strict"),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
+      maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
       targetTool: argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal"),

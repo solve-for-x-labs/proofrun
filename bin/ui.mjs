@@ -4704,6 +4704,9 @@ export async function createUiServer({
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
             storageState: body.storageState ?? projectCfg.storageState ?? null,
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
             launcher,
             fetchImpl
           });
@@ -5237,6 +5240,9 @@ export async function createUiServer({
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             strictSecurityProbes: Boolean(body.strictSecurityProbes ?? body.strict),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,
             targetTool: body.targetTool ?? body.tool ?? projectCfg.targetTool ?? "universal",
