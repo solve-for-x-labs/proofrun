@@ -825,7 +825,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -856,7 +856,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
-    const cliMasks = collectAll("--mask");
+    const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
     const cliSteps = collectAll("--step");
     const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
@@ -936,7 +936,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     let cliSitemap = null;
     for (let i = 1; i < argv.length; i += 1) {
@@ -1001,7 +1001,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
-    const cliMasks = collectAll("--mask");
+    const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
     const cliSteps = collectAll("--step");
     const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
@@ -1542,7 +1542,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
   const baselinePositional = [];
   for (let i = 1; i < argv.length; i += 1) {
     if (baselineValueFlags.has(argv[i])) {
@@ -1578,7 +1578,8 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (baselineCfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (baselineCfg.fullPage ?? false);
     const freezeAnimations = argv.includes("--freeze-animations") ? true : (baselineCfg.freezeAnimations ?? false);
-    const cliMasks = collectAll("--mask");
+    const checkKeyboard = argv.includes("--check-keyboard") ? true : (baselineCfg.checkKeyboard ?? false);
+    const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
     const cliSteps = collectAll("--step");
     const maskSelectors = cliMasks.length > 0 ? cliMasks : (baselineCfg.maskSelectors ?? []);
@@ -1586,7 +1587,7 @@ async function main(argv) {
     const flowSteps = cliSteps.length > 0 ? cliSteps : (baselineCfg.flowSteps ?? []);
     const extraHeaders = collectAll("--header");
     const cookies = collectAll("--cookie");
-    const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
+    const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (baselineCfg.storageState ?? null);
     const colorScheme = argv.includes("--color-scheme") ? option("--color-scheme", null) : (baselineCfg.colorScheme ?? null);
     const result = await module.captureVisualBaseline(baselineTarget, {
       repo,
