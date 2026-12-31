@@ -5343,6 +5343,8 @@ export async function createUiServer({
             checkKeyboard: body.checkKeyboard,
             probeSecurity: body.probeSecurity,
             viewports: body.viewports,
+            ...(Array.isArray(body.maskSelectors) ? { maskSelectors: body.maskSelectors } : {}),
+            ...(Array.isArray(body.ignoreSelectors) ? { ignoreSelectors: body.ignoreSelectors } : {}),
             storageState: body.storageState,
             receipt: body.receipt,
             sarif: body.sarif,
