@@ -373,6 +373,8 @@ export async function initProofRunConfig({
   probeSecurity = false,
   baselineTag = null,
   throttle = null,
+  maskSelectors = [],
+  ignoreSelectors = [],
   ci = false,
   ciPath = null,
   ciMode = "audit",
@@ -380,7 +382,7 @@ export async function initProofRunConfig({
   force = false
 } = {}) {
   const absRepo = resolve(repo);
-  const targetPath = configPath ? resolve(configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
+  const targetPath = configPath ? resolve(absRepo, configPath) : join(absRepo, DEFAULT_CONFIG_FILENAME);
   if (!force && (await pathExists(targetPath))) {
     throw new Error(`Config already exists at ${targetPath}. Pass --force to overwrite.`);
   }
@@ -393,6 +395,11 @@ export async function initProofRunConfig({
       ? routes.split(",").map((r) => r.trim()).filter(Boolean)
       : ["/"]);
 
+  const resolvedMaskSelectors = [...new Set([
+    ...(Array.isArray(maskSelectors) ? maskSelectors : []),
+    ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])
+  ].map((s) => String(s).trim()).filter(Boolean))];
+
   const payload = {
     url: resolvedUrl,
     ...(beforeUrl ? { beforeUrl } : {}),
@@ -401,7 +408,7 @@ export async function initProofRunConfig({
     mobile: true,
     freezeAnimations: true,
     ignoreAntialiasing: true,
-    maskSelectors: [],
+    maskSelectors: resolvedMaskSelectors,
     flowSteps: [],
     lang: lang === "ko" ? "ko" : "en",
     targetTool,
@@ -422,6 +429,7 @@ export async function initProofRunConfig({
   };
 
   const normalized = validateProofRunConfig(payload);
+  await mkdir(dirname(targetPath), { recursive: true });
   await writeFile(targetPath, JSON.stringify(normalized, null, 2) + "\n", "utf8");
 
   let workflowPath = null;

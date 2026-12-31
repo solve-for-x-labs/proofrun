@@ -347,3 +347,27 @@ test("initProofRunConfig and CLI `proofrun init` persist --retries", async () =>
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("initProofRunConfig and CLI `proofrun init` persist --mask/--ignore and resolve relative --config against --repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-mask-"));
+  try {
+    await exec("node", [
+      CLI,
+      "init",
+      "--repo",
+      dir,
+      "--config",
+      "custom/proofrun.config.json",
+      "--url",
+      "https://mask.local",
+      "--mask",
+      ".live-clock",
+      "--ignore",
+      "#cookie-banner"
+    ]);
+    const saved = JSON.parse(await readFile(join(dir, "custom", "proofrun.config.json"), "utf8"));
+    assert.deepEqual(saved.maskSelectors, [".live-clock", "#cookie-banner"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

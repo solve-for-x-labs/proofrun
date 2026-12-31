@@ -529,16 +529,23 @@ async function main(argv) {
     const probeSecurity = argv.includes("--probe-security");
     const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : null;
+    const maskSelectors = [];
+    for (let i = 1; i < argv.length; i += 1) {
+      if ((argv[i] === "--mask" || argv[i] === "--ignore") && argv[i + 1]) {
+        maskSelectors.push(argv[i + 1]);
+        i += 1;
+      }
+    }
     const ci = argv.includes("--ci");
     const ciPath = argv.includes("--ci-path") ? option("--ci-path", null) : null;
     const ciMode = argv.includes("--ci-mode") ? option("--ci-mode", "audit") : "audit";
     const flowFile = argv.includes("--flow-file") ? option("--flow-file", null) : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, throttle, ci, ciPath, ciMode, flowFile, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, baselineTag, throttle, maskSelectors, ci, ciPath, ciMode, flowFile, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       (created.workflowPath ? `GitHub Actions workflow written: ${created.workflowPath}\n` : "") +
-      `Next: run \`proofrun audit\` or \`proofrun ui\` to verify ${created.config.url}\n`
+      `Next: run \`proofrun ship\`, \`proofrun audit\`, or \`proofrun ui\` to verify ${created.config.url}\n`
     );
     return;
   }
