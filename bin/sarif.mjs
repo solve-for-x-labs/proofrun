@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -643,11 +643,13 @@ export function buildSarifReport(manifest, { toolVersion = VERSION, baseUri = nu
   };
 }
 
-export async function generateSarifFromFile(inputPath, { outPath = null, baseUri = null } = {}) {
-  const absInput = resolve(inputPath);
+export async function generateSarifFromFile(inputPath, { repo = null, outPath = null, baseUri = null } = {}) {
+  const absRepo = repo ? resolve(repo) : null;
+  const absInput = absRepo ? resolve(absRepo, String(inputPath)) : resolve(inputPath);
   const manifest = JSON.parse(await readFile(absInput, "utf8"));
   const sarif = buildSarifReport(manifest, { baseUri });
-  const resolvedOut = outPath ? resolve(outPath) : join(dirname(absInput), "results.sarif");
+  const resolvedOut = outPath ? (absRepo ? resolve(absRepo, String(outPath)) : resolve(outPath)) : join(dirname(absInput), "results.sarif");
+  await mkdir(dirname(resolvedOut), { recursive: true });
   await writeFile(resolvedOut, JSON.stringify(sarif, null, 2) + "\n", "utf8");
   return {
     sarif,

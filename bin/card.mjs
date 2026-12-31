@@ -3,8 +3,8 @@
  * Turns any ProofRun audit.json or compare.json bundle into an editorial, OG/Slack/X/Notion-ready
  * summary card with a 0-100 SVG ring gauge, severity breakdown, top findings, and Git provenance.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 const BLOCKER_KINDS = new Set(["blank", "step-error", "leaked-secret", "supabase-rls-open", "exposed-env", "exposed-git", "insecure-form", "cta-occluded", "broken-copy", "hydration-mismatch", "network", "overflow", "console"]);
 const MAJOR_KINDS = new Set(["cls-shift", "lcp-slow", "ttfb-slow", "mixed-content", "csp-violation", "diff-threshold", "low-contrast", "unlabeled-control", "dead-link", "text-clipped", "broken-image", "keyboard-trap", "noindex-block", "exposed-sourcemap", "insecure-cookie"]);
@@ -565,19 +565,22 @@ export function renderShareableQaCardSvg(manifest, {
 }
 
 export async function generateCardFromFile(manifestPath, {
+  repo = null,
   outPath = null,
   lang = "ko",
   theme = "light",
   brand = null,
   client = null
 } = {}) {
-  const absIn = resolve(manifestPath);
+  const absRepo = repo ? resolve(repo) : null;
+  const absIn = absRepo ? resolve(absRepo, String(manifestPath)) : resolve(manifestPath);
   const manifest = JSON.parse(await readFile(absIn, "utf8"));
   const metrics = extractCardMetrics(manifest, { lang });
   const svg = renderShareableQaCardSvg(manifest, { lang, theme, brand, client });
   let writtenPath = null;
   if (outPath) {
-    writtenPath = resolve(outPath);
+    writtenPath = absRepo ? resolve(absRepo, String(outPath)) : resolve(outPath);
+    await mkdir(dirname(writtenPath), { recursive: true });
     await writeFile(writtenPath, svg, "utf8");
   }
   return { svg, outPath: writtenPath, metrics };

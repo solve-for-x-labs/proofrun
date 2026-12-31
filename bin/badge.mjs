@@ -140,16 +140,18 @@ export function renderProofBadgeSvg(manifest, {
 }
 
 export async function generateBadgeFromFile(manifestPath, {
+  repo = null,
   outPath = null,
   label = null,
   style = "flat"
 } = {}) {
-  const absInput = resolve(manifestPath);
+  const absRepo = repo ? resolve(repo) : null;
+  const absInput = absRepo ? resolve(absRepo, String(manifestPath)) : resolve(manifestPath);
   const manifest = JSON.parse(await readFile(absInput, "utf8"));
   const svg = renderProofBadgeSvg(manifest, { label, style });
   let savedPath = null;
   if (outPath) {
-    savedPath = resolve(outPath);
+    savedPath = absRepo ? resolve(absRepo, String(outPath)) : resolve(outPath);
     await mkdir(dirname(savedPath), { recursive: true });
     await writeFile(savedPath, svg, "utf8");
   }

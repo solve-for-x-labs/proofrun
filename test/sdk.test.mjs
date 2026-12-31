@@ -516,3 +516,36 @@ test("generatePortfolioFromPaths and generateShareableReport resolve relative pa
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("generateSarifFromFile, generateBadgeFromFile, and generateCardFromFile resolve relative paths against repo", async () => {
+  const { mkdir, readFile } = await import("node:fs/promises");
+  const { generateSarifFromFile, generateBadgeFromFile, generateCardFromFile } = await import("../bin/sdk.mjs");
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-sbc-rel-"));
+  try {
+    await mkdir(join(repo, "bundles"), { recursive: true });
+    await writeFile(join(repo, "bundles", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://rel.example.local",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      totalIssues: 0,
+      routes: []
+    }), "utf8");
+
+    const sarifRes = await generateSarifFromFile("bundles/audit.json", { repo, outPath: "out/results.sarif" });
+    assert.equal(sarifRes.outPath, join(repo, "out", "results.sarif"));
+
+    const badgeRes = await generateBadgeFromFile("bundles/audit.json", { repo, outPath: "out/badge.svg" });
+    assert.equal(badgeRes.outPath, join(repo, "out", "badge.svg"));
+
+    const cardRes = await generateCardFromFile("bundles/audit.json", { repo, outPath: "out/qa-card.svg" });
+    assert.equal(cardRes.outPath, join(repo, "out", "qa-card.svg"));
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const portSig = dts.slice(dts.indexOf("export function generatePortfolioFromPaths"), dts.indexOf("export function generatePortfolioFromPaths") + 280);
+    assert.match(portSig, /repo\?: string/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
