@@ -283,3 +283,54 @@ test("proofrun_flow MCP schema, runFlowReplay, and CLI proofrun flow support mas
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("runFlowReplay resolves relative flowInput, outDir, and exportPlaywrightPath against repo", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-flow-rel-"));
+  try {
+    await mkdir(join(repo, "flows"), { recursive: true });
+    await writeFile(join(repo, "flows", "check.json"), JSON.stringify({
+      name: "Repo Relative Flow",
+      startUrl: "https://flow.example.local",
+      steps: [{ action: "audit-checkpoint", label: "Check" }]
+    }), "utf8");
+
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            let currentUrl = "";
+            return {
+              on() {},
+              async goto(url) { currentUrl = url; return { status: () => 200 }; },
+              async waitForTimeout() {},
+              async title() { return "Rel Flow"; },
+              url() { return currentUrl; },
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) {
+                const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runFlowReplay("flows/check.json", {
+      repo,
+      outDir: "rel-flow-out",
+      exportPlaywrightPath: "rel-flow.spec.ts",
+      mobile: false,
+      launcher
+    });
+    assert.equal(res.resultPath, join(repo, "rel-flow-out", "flow-result.json"));
+    assert.equal(res.playwrightPath, join(repo, "rel-flow.spec.ts"));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
