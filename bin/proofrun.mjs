@@ -1385,7 +1385,7 @@ async function main(argv) {
     const input = positional
       ? resolve(baseDir, positional)
       : await resolveDefaultManifestPath(baseDir, DEFAULT_REPORT_CANDIDATES);
-    const out = argv.includes("--out") ? resolve(option("--out", ".")) : undefined;
+    const out = argv.includes("--out") ? resolve(baseDir, option("--out", ".")) : undefined;
     const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
     const embedImages = !argv.includes("--no-embed");
     const result = await module.generateShareableReport(input, { outDir: out, repo, lang, embedImages });
@@ -1400,7 +1400,7 @@ async function main(argv) {
     const commandArgs = sep >= 0 ? argv.slice(sep + 1) : [];
     const option = (name, fallback) => { const index = flagArgs.indexOf(name); return index >= 0 ? flagArgs[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const out = resolve(option("--out", join(repo, ".proofrun")));
+    const out = flagArgs.includes("--out") ? resolve(repo, option("--out", ".proofrun")) : join(repo, ".proofrun");
     const name = option("--name", undefined);
     const { manifest, manifestPath } = await module.recordCommand(commandArgs, { repo, out, name });
     process.stdout.write(`ProofRun record ${manifest.status}: ${manifestPath}\n`);
@@ -1416,10 +1416,11 @@ async function main(argv) {
     const raw = Buffer.concat(chunks).toString("utf8").trim();
     const payload = raw ? JSON.parse(raw) : {};
     const event = payload.hook_event_name ?? option("--event", "Stop");
+    const hookRepo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
     const verdict = await module.evaluateClaudeHook(payload, {
       event,
-      repo: argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined,
-      evidence: argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined,
+      repo: hookRepo,
+      evidence: argv.includes("--evidence") ? resolve(hookRepo ?? process.cwd(), option("--evidence", "")) : undefined,
       requireCleanTree: argv.includes("--require-clean-tree")
     });
     const response = module.formatClaudeHookResponse(event, verdict);
@@ -1437,7 +1438,7 @@ async function main(argv) {
     const module = await import("./mcp.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const evidence = argv.includes("--evidence") ? resolve(option("--evidence", "")) : undefined;
+    const evidence = argv.includes("--evidence") ? resolve(repo, option("--evidence", "")) : undefined;
     const report = await module.inspectEvidenceStatus({ repo, evidence });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");

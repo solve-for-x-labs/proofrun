@@ -434,7 +434,7 @@ export async function initProofRunConfig({
 
   let workflowPath = null;
   if (ci) {
-    workflowPath = ciPath ? resolve(ciPath) : join(absRepo, ".github", "workflows", "proofrun.yml");
+    workflowPath = ciPath ? resolve(absRepo, ciPath) : join(absRepo, ".github", "workflows", "proofrun.yml");
     if (!force && (await pathExists(workflowPath))) {
       throw new Error(`Workflow already exists at ${workflowPath}. Pass --force to overwrite.`);
     }
