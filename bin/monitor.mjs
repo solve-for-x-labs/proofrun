@@ -234,6 +234,8 @@ export async function runMonitorCheck({
   viewports = undefined,
   checkKeyboard = undefined,
   probeSecurity = undefined,
+  maskSelectors = undefined,
+  ignoreSelectors = undefined,
   storageState = undefined,
   lang = undefined,
   retries = undefined,
@@ -274,6 +276,11 @@ export async function runMonitorCheck({
   const effectiveLang = lang ?? cfg.lang ?? "en";
   const effectiveRetries = Math.max(0, Math.min(5, Math.floor(Number(retries ?? cfg.retries ?? 0) || 0)));
   const effectiveRetryDelayMs = Math.max(0, Number(retryDelayMs) || 0);
+  const hasExplicitMasks = Array.isArray(maskSelectors) || Array.isArray(ignoreSelectors);
+  const effectiveMaskSelectors = [...new Set((hasExplicitMasks
+    ? [...(Array.isArray(maskSelectors) ? maskSelectors : []), ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])]
+    : (Array.isArray(cfg.maskSelectors) ? cfg.maskSelectors : [])
+  ).map((s) => String(s).trim()).filter(Boolean))];
 
   let auditRes = null;
   let lastError = null;
@@ -302,6 +309,7 @@ export async function runMonitorCheck({
         viewports: viewports ?? cfg.viewports ?? null,
         checkKeyboard: checkKeyboard !== undefined ? Boolean(checkKeyboard) : Boolean(cfg.checkKeyboard),
         probeSecurity: probeSecurity !== undefined ? Boolean(probeSecurity) : Boolean(cfg.probeSecurity),
+        maskSelectors: effectiveMaskSelectors,
         storageState: storageState !== undefined ? storageState : (cfg.storageState ?? null),
         lang: effectiveLang,
         launcher,
