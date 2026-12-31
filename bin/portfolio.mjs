@@ -266,6 +266,7 @@ export async function discoverPortfolioManifestPaths(repo = process.cwd()) {
 }
 
 export async function generatePortfolioFromPaths(inputPaths, {
+  repo = process.cwd(),
   outDir = null,
   brand = null,
   title = null,
@@ -277,9 +278,10 @@ export async function generatePortfolioFromPaths(inputPaths, {
   notifyOn = "fail",
   fetchImpl = globalThis.fetch
 } = {}) {
+  const absRepo = resolve(repo);
   const entries = [];
   for (const raw of inputPaths ?? []) {
-    const abs = resolve(raw);
+    const abs = resolve(absRepo, String(raw));
     const info = await stat(abs);
     let auditPath = abs;
     if (info.isDirectory()) {
@@ -322,7 +324,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
   let receiptPath = null;
   let receiptHtmlPath = null;
   if (outDir) {
-    const absOut = resolve(outDir);
+    const absOut = resolve(absRepo, String(outDir));
     await mkdir(absOut, { recursive: true });
     jsonPath = join(absOut, "portfolio.json");
     htmlPath = join(absOut, "portfolio.html");

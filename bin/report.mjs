@@ -1055,9 +1055,10 @@ applyLang();
 }
 
 export async function generateShareableReport(inputPath, { outDir, repo, lang = "ko", embedImages = true, uiHook = null, writeFiles = true } = {}) {
-  const absInput = resolve(inputPath);
+  const absRepo = repo ? resolve(repo) : null;
+  const absInput = absRepo ? resolve(absRepo, String(inputPath)) : resolve(inputPath);
   const baseDir = dirname(absInput);
-  const targetOut = resolve(outDir ?? baseDir);
+  const targetOut = outDir ? (absRepo ? resolve(absRepo, String(outDir)) : resolve(outDir)) : baseDir;
   const evidence = JSON.parse(await readFile(absInput, "utf8"));
 
   const rawSteps = Array.isArray(evidence.steps) ? evidence.steps : [];

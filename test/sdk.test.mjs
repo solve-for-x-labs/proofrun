@@ -482,3 +482,37 @@ test("SDK runners resolve relative outDir against repo rather than process.cwd()
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("generatePortfolioFromPaths and generateShareableReport resolve relative paths against repo", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const { generatePortfolioFromPaths } = await import("../bin/portfolio.mjs");
+  const { generateShareableReport } = await import("../bin/report.mjs");
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-portfolio-report-rel-"));
+  try {
+    await mkdir(join(repo, "bundles"), { recursive: true });
+    await writeFile(join(repo, "bundles", "audit.json"), JSON.stringify({
+      kind: "proofrun-site-audit",
+      afterOrigin: "https://rel.example.local",
+      verdict: "PASS",
+      healthScore: 100,
+      grade: "A",
+      totalIssues: 0,
+      routes: []
+    }), "utf8");
+
+    const portRes = await generatePortfolioFromPaths(["bundles/audit.json"], {
+      repo,
+      outDir: "rel-portfolio"
+    });
+    assert.equal(portRes.jsonPath, join(repo, "rel-portfolio", "portfolio.json"));
+
+    const repRes = await generateShareableReport("bundles/audit.json", {
+      repo,
+      outDir: "rel-report",
+      writeFiles: true
+    });
+    assert.equal(repRes.htmlPath, join(repo, "rel-report", "report.html"));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
