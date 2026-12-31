@@ -252,3 +252,25 @@ test("runDoctor and setupAiIntegrations detect framework dev-port and surface sh
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runDoctor surfaces maskSelectors, ignoreSelectors, and strictSecurityProbes in gates and detail", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-doctor-noise-gates-"));
+  try {
+    await initProofRunConfig({
+      repo: dir,
+      url: "https://agency.example.com/",
+      maskSelectors: [".timestamp", "[data-live-clock]"],
+      ignoreSelectors: [".cookie-banner"],
+      strictSecurityProbes: true
+    });
+    const report = await runDoctor({ repo: dir, lang: "en", playwrightProbe: async () => false });
+    const cfg = report.checks.find((c) => c.id === "config");
+    assert.equal(cfg?.status, "PASS");
+    assert.deepEqual(cfg?.gates?.maskSelectors, [".timestamp", "[data-live-clock]", ".cookie-banner"]);
+    assert.equal(cfg?.gates?.strictSecurityProbes, true);
+    assert.match(cfg?.detail ?? "", /mask:3/);
+    assert.match(cfg?.detail ?? "", /strictSecurityProbes/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
