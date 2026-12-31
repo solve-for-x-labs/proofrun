@@ -251,7 +251,7 @@ export async function runMonitorCheck({
     throw new Error("proofrun monitor requires a URL (pass `<url>` or set `url` in proofrun.config.json).");
   }
 
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "monitor"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "monitor");
   const historyPath = join(absOut, "history.json");
   const monitorPath = join(absOut, "monitor.json");
   const htmlPath = join(absOut, "monitor.html");

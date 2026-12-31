@@ -315,7 +315,7 @@ export async function runShipCheck(targetUrl, {
 } = {}) {
   const validUrl = validateCheckUrl(targetUrl);
   const absRepo = resolve(repo);
-  const absOut = outDir ? resolve(outDir) : join(absRepo, ".proofrun", "ship");
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "ship");
   await mkdir(absOut, { recursive: true });
 
   const mergedMaskSelectors = [...new Set([

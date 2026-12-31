@@ -331,7 +331,7 @@ export async function runLinkAudit(rawEntryUrl, {
   const pageCap = Math.max(1, Math.min(50, Number(maxPages) || 15));
   const linkCap = Math.max(1, Math.min(200, Number(maxLinks) || 120));
   const absRepo = resolve(repo);
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "links"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "links");
   await mkdir(absOut, { recursive: true });
 
   const relOut = relative(absRepo, absOut).replaceAll("\\", "/");

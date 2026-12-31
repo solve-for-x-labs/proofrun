@@ -185,7 +185,7 @@ export async function runBatchAudit(targetsInput, {
 } = {}) {
   const targets = parseBatchTargets(targetsInput);
   const absRepo = resolve(repo);
-  const absOut = outDir ? resolve(outDir) : join(absRepo, ".proofrun", "batch");
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "batch");
   const sitesDir = join(absOut, "sites");
   await mkdir(sitesDir, { recursive: true });
 

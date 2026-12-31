@@ -260,7 +260,7 @@ export async function runUrlCheck(rawUrl, {
   const url = validateCheckUrl(rawUrl);
   const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "check"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "check");
   const screensDir = join(absOut, "screens");
   const videoDir = join(absOut, "video");
   await mkdir(screensDir, { recursive: true });
