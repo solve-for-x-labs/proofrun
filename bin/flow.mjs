@@ -686,8 +686,9 @@ export async function runFlowReplay(flowInput, {
   env = process.env,
   fetchImpl = globalThis.fetch
 } = {}) {
+  const absRepo = resolve(repo);
   const flowObj = typeof flowInput === "string"
-    ? JSON.parse(await readFile(resolve(flowInput), "utf8"))
+    ? JSON.parse(await readFile(resolve(absRepo, flowInput), "utf8"))
     : flowInput;
   const flow = validateProofRunFlow(flowObj);
   const startUrl = baseUrl ? validateCheckUrl(baseUrl) : flow.startUrl;
@@ -695,8 +696,7 @@ export async function runFlowReplay(flowInput, {
     throw new Error("Flow replay requires `startUrl` inside the flow JSON or `--url <base-url>`.");
   }
 
-  const absRepo = resolve(repo);
-  const absOut = resolve(outDir ?? join(absRepo, ".proofrun", "flow"));
+  const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "flow");
   const absBaselineFlow = baselineFlow ? resolve(absRepo, String(baselineFlow)) : null;
   const resolvedMaxDiffRatio = Number.isFinite(Number(maxDiffRatio))
     ? Math.max(0, Math.min(1, Number(maxDiffRatio)))
@@ -1094,7 +1094,7 @@ export async function runFlowReplay(flowInput, {
 
   const resultPath = join(absOut, "flow-result.json");
   const reportPath = join(absOut, "flow-report.html");
-  const playwrightOutPath = exportPlaywrightPath ? resolve(exportPlaywrightPath) : join(absOut, "flow.spec.ts");
+  const playwrightOutPath = exportPlaywrightPath ? resolve(absRepo, String(exportPlaywrightPath)) : join(absOut, "flow.spec.ts");
 
   await writeFile(resultPath, json(manifest), "utf8");
   await writeFile(reportPath, renderFlowReportHtml({ ...manifest, surfaces: surfaceResults }, { lang, playwrightCode }), "utf8");

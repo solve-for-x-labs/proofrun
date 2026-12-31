@@ -167,7 +167,7 @@ export async function runDoctor({
     configCheck = {
       id: "config",
       status: "FAIL",
-      configPath: configPath ? resolve(configPath) : resolve(absRepo, DEFAULT_CONFIG_FILENAME),
+      configPath: configPath ? resolve(absRepo, configPath) : resolve(absRepo, DEFAULT_CONFIG_FILENAME),
       framework: detected.framework,
       detail: isKo
         ? `${DEFAULT_CONFIG_FILENAME} 형식 오류: ${err.message}`
