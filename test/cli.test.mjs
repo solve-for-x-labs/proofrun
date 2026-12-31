@@ -1155,3 +1155,46 @@ test("CLI `proofrun baseline` honors baselineCfg.storageState without ReferenceE
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI init --ci-path, record --out, and status --evidence resolve relative paths against --repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-rel-cli-"));
+  try {
+    await run(process.execPath, ["bin/proofrun.mjs", "init", "--repo", dir, "--url", "https://rel.local", "--ci", "--ci-path", "custom/proofrun.yml"]);
+    const yml = await readFile(join(dir, "custom", "proofrun.yml"), "utf8");
+    assert.match(yml, /solve-for-x-labs\/proofrun/);
+
+    await run("git", ["-C", dir, "init"]);
+    await run("git", ["-C", dir, "config", "user.name", "Test"]);
+    await run("git", ["-C", dir, "config", "user.email", "test@example.com"]);
+    await writeFile(join(dir, ".gitignore"), "rel-out/\n");
+    await run("git", ["-C", dir, "add", ".gitignore", "proofrun.config.json", "custom/proofrun.yml"]);
+    await run("git", ["-C", dir, "commit", "-m", "init"]);
+
+    await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "record",
+      "--repo",
+      dir,
+      "--out",
+      "rel-out",
+      "--",
+      process.execPath,
+      "-e",
+      "console.log('recorded')"
+    ]);
+    const stRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "status",
+      "--repo",
+      dir,
+      "--evidence",
+      "rel-out/evidence.json",
+      "--json"
+    ]);
+    const st = JSON.parse(stRes.stdout);
+    assert.equal(st.evidencePath, join(dir, "rel-out", "evidence.json"));
+    assert.equal(st.status, "FRESH");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
