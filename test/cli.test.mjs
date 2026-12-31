@@ -1069,3 +1069,69 @@ test("CLI badge, card, sarif, and issue resolve relative positional manifest pat
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("GitHub Composite Action shell step forwards mask selectors for mode=ship and mode=batch", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  const runScript = extractActionRunScript(actionYaml);
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-mask-test-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+
+    const callsLog = join(workDir, "calls.jsonl");
+    const ghOutput = join(workDir, "github-output.txt");
+    const ghSummary = join(workDir, "github-summary.md");
+    await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
+
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+appendFileSync(process.env.CALLS_LOG, JSON.stringify(argv) + "\\n");
+const outDir = argv[argv.indexOf("--out") + 1];
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "ship.json"), JSON.stringify({
+  kind: "proofrun-ship-check",
+  verdict: "PASS",
+  shipDecision: "SHIP",
+  healthScore: 100,
+  grade: "A",
+  pillarsPassed: 5,
+  pillarsFailed: 0
+}));
+writeFileSync(join(outDir, "ship.html"), "<html></html>");
+`,
+      "utf8"
+    );
+
+    await run("bash", ["-c", runScript], {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        CALLS_LOG: callsLog,
+        GITHUB_ACTION_PATH: fakeActionDir,
+        INPUT_MODE: "ship",
+        INPUT_AFTER_URL: "https://example.com",
+        INPUT_MASK: ".live-clock\n#cookie-banner",
+        GITHUB_OUTPUT: ghOutput,
+        GITHUB_STEP_SUMMARY: ghSummary
+      }
+    });
+
+    const calls = (await readFile(callsLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    const shipCall = calls.find((c) => c[0] === "ship");
+    assert.ok(shipCall, "expected ship invocation");
+    const masks = [];
+    for (let i = 0; i < shipCall.length; i += 1) {
+      if (shipCall[i] === "--mask" && shipCall[i + 1]) masks.push(shipCall[i + 1]);
+    }
+    assert.deepEqual(masks, [".live-clock", "#cookie-banner"]);
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});

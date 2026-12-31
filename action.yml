@@ -614,15 +614,6 @@ runs:
         if [[ -n "${INPUT_COLOR_SCHEME:-}" ]]; then
           cmd_args+=(--color-scheme "$INPUT_COLOR_SCHEME")
         fi
-        if [[ -n "${INPUT_MASK:-}" ]]; then
-          while IFS= read -r selector || [[ -n "$selector" ]]; do
-            selector="${selector#"${selector%%[![:space:]]*}"}"
-            selector="${selector%"${selector##*[![:space:]]}"}"
-            if [[ -n "$selector" ]]; then
-              cmd_args+=(--mask "$selector")
-            fi
-          done <<< "$INPUT_MASK"
-        fi
         if [[ -n "${INPUT_CLICK:-}" ]]; then
           while IFS= read -r selector || [[ -n "$selector" ]]; do
             selector="${selector#"${selector%%[![:space:]]*}"}"
@@ -662,6 +653,16 @@ runs:
         if [[ -n "${INPUT_STORAGE_STATE:-}" ]]; then
           cmd_args+=(--storage-state "$INPUT_STORAGE_STATE")
         fi
+        fi
+
+        if [[ "$mode" != "links" && "$mode" != "launch-readiness" && -n "${INPUT_MASK:-}" ]]; then
+          while IFS= read -r selector || [[ -n "$selector" ]]; do
+            selector="${selector#"${selector%%[![:space:]]*}"}"
+            selector="${selector%"${selector##*[![:space:]]}"}"
+            if [[ -n "$selector" ]]; then
+              cmd_args+=(--mask "$selector")
+            fi
+          done <<< "$INPUT_MASK"
         fi
 
         set +e
