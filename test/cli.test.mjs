@@ -1245,3 +1245,78 @@ test("CLI verify and gate resolve relative evidence paths against --repo", async
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI pixel-check, pixel-diff, assess, and merge resolve relative paths against --repo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-cli-repo-extra-"));
+  try {
+    const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+    const rgba = new Uint8Array(8 * 8 * 4);
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        const i = (y * 8 + x) * 4;
+        rgba[i] = (x + y) % 2 === 0 ? 255 : 20;
+        rgba[i + 1] = 80;
+        rgba[i + 2] = 160;
+        rgba[i + 3] = 255;
+      }
+    }
+    const png = encodePngRgba(8, 8, rgba);
+    await mkdir(join(dir, "shots"), { recursive: true });
+    await writeFile(join(dir, "shots", "a.png"), png);
+    await writeFile(join(dir, "shots", "b.png"), png);
+    await writeFile(join(dir, "shots", "evidence.json"), JSON.stringify({
+      name: "demo",
+      status: "PASSED",
+      steps: [{ id: "home", capture: "verified-real", screenshot: "a.png", status: "PASSED" }]
+    }));
+
+    const checkRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "pixel-check",
+      "--repo",
+      dir,
+      "shots/a.png",
+      "--json"
+    ]);
+    assert.equal(JSON.parse(checkRes.stdout).width, 8);
+
+    const diffRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "pixel-diff",
+      "--repo",
+      dir,
+      "shots/a.png",
+      "shots/b.png",
+      "--json"
+    ]);
+    assert.equal(JSON.parse(diffRes.stdout).diffPixels, 0);
+
+    const assessRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "assess",
+      "--repo",
+      dir,
+      "shots/evidence.json",
+      "--out",
+      "out-assess"
+    ]);
+    assert.match(assessRes.stdout, /ProofRun readiness APPROVABLE/);
+    const readiness = JSON.parse(await readFile(join(dir, "out-assess", "readiness.json"), "utf8"));
+    assert.equal(readiness.approval, "APPROVABLE");
+
+    const mergeRes = await run(process.execPath, [
+      "bin/proofrun.mjs",
+      "merge",
+      "--repo",
+      dir,
+      "shots/evidence.json",
+      "--out",
+      "out-merge"
+    ]);
+    assert.match(mergeRes.stdout, /ProofRun merge READY/);
+    const merged = JSON.parse(await readFile(join(dir, "out-merge", "evidence-bundle.json"), "utf8"));
+    assert.equal(merged.surfaces.length, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
