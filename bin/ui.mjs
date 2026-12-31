@@ -5385,6 +5385,9 @@ export async function createUiServer({
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : true,
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
             webhookUrl: body.webhookUrl ?? projectCfg.webhookUrl ?? projectCfg.webhook ?? null,

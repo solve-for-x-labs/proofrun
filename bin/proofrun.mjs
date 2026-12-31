@@ -247,9 +247,15 @@ async function main(argv) {
     const { parseBatchTargetsFile, runBatchAudit } = await import("./batch.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--file", "--repo", "--out", "--brand", "--title", "--min-score", "--viewports", "--throttle", "--webhook", "--notify-on", "--tool", "--lang", "--timeout"]);
+    const valueFlags = new Set(["--file", "--repo", "--out", "--brand", "--title", "--min-score", "--viewports", "--throttle", "--mask", "--ignore", "--webhook", "--notify-on", "--tool", "--lang", "--timeout"]);
     const positional = [];
+    const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
+      if ((argv[i] === "--mask" || argv[i] === "--ignore") && argv[i + 1]) {
+        cliMasks.push(argv[i + 1]);
+        i += 1;
+        continue;
+      }
       if (valueFlags.has(argv[i])) {
         i += 1;
         continue;
@@ -284,6 +290,7 @@ async function main(argv) {
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
+      maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),
       webhookUrl: argv.includes("--webhook") ? option("--webhook", null) : (cfg.webhookUrl ?? cfg.webhook ?? null),
@@ -412,6 +419,7 @@ async function main(argv) {
       maxDiffRatio: argv.includes("--max-diff-ratio") ? Number(option("--max-diff-ratio", "0.01")) : (cfg.maxDiffRatio ?? 0.01),
       ignoreAntialiasing: argv.includes("--ignore-antialiasing") ? true : Boolean(cfg.ignoreAntialiasing),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
+      maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
