@@ -1390,10 +1390,11 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard);
+    const strictSecurityProbes = argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes);
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
-    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, throttle, maskSelectors, lang });
+    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, strictSecurityProbes, throttle, maskSelectors, lang });
     process.stdout.write(`ProofRun check ${result.verdict}: ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;

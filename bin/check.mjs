@@ -36,7 +36,7 @@ async function defaultPlaywrightLauncher() {
   }
 }
 
-async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false, throttle = null, maskSelectors = [] }) {
+async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false, strictSecurityProbes = false, throttle = null, maskSelectors = [] }) {
   const started = Date.now();
   const contextOptions = { viewport };
   if (videoDir) contextOptions.recordVideo = { dir: videoDir, size: viewport };
@@ -178,7 +178,8 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
         leakedSecrets = classifyClientSecrets(Array.isArray(domStats.clientSecretInputs) ? domStats.clientSecretInputs : []);
         insecureForms = classifyInsecureForms({
           pageUrl: finalUrl || url,
-          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : []
+          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : [],
+          strict: Boolean(strictSecurityProbes)
         });
         if (leakedSecrets.length > 0 && status === "PASSED") {
           status = "FAILED";
@@ -305,6 +306,7 @@ export async function runUrlCheck(rawUrl, {
   waitMs = 300,
   storageState = null,
   checkKeyboard = false,
+  strictSecurityProbes = false,
   throttle = null,
   maskSelectors = [],
   ignoreSelectors = [],
@@ -363,6 +365,7 @@ export async function runUrlCheck(rawUrl, {
         waitMs,
         storageState: loadedStorageState,
         checkKeyboard: Boolean(checkKeyboard),
+        strictSecurityProbes: Boolean(strictSecurityProbes),
         throttle: resolvedThrottle,
         maskSelectors: resolvedMaskSelectors
       });

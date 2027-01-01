@@ -304,6 +304,7 @@ export const MCP_TOOLS = Object.freeze([
         timeoutMs: { type: "number", minimum: 1000, description: "Optional navigation timeout in milliseconds" },
         storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
+        strictSecurityProbes: { type: "boolean", description: "Enforce strict insecure HTTP form checks on HTTP targets (default false)" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
         ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" }
@@ -1038,6 +1039,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       timeoutMs: typeof args.timeoutMs === "number" ? args.timeoutMs : 30000,
       storageState: args.storageState ?? cfg.storageState ?? null,
       checkKeyboard: args.checkKeyboard !== undefined ? Boolean(args.checkKeyboard) : Boolean(cfg.checkKeyboard),
+      strictSecurityProbes: args.strictSecurityProbes !== undefined ? Boolean(args.strictSecurityProbes) : Boolean(cfg.strictSecurityProbes),
       throttle: args.throttle ?? cfg.throttle ?? null,
       maskSelectors: resolveSelectorList(args, cfg),
       launcher: defaults.launcher

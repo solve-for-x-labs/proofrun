@@ -565,3 +565,56 @@ test("runUrlCheck and proofrun_check propagate maskSelectors and ignoreSelectors
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck and proofrun_check inherit strictSecurityProbes for HTTP insecure forms", async () => {
+  const { callMcpTool, handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-strict-"));
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      version: 1,
+      url: "http://127.0.0.1:3000/",
+      strictSecurityProbes: true
+    }), "utf8");
+
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return "http://127.0.0.1:3000/"; },
+            async title() { return "App"; },
+            async goto() { return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async evaluate() {
+              return {
+                broken: 0,
+                overflow: 0,
+                clientSecretInputs: [],
+                insecureFormCandidates: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }]
+              };
+            },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await callMcpTool("proofrun_check", { repo: dir, mobile: false, waitMs: 0 }, { launcher: fakeLauncher });
+    assert.equal(res.verdict, "FAIL");
+    assert.equal(res.counts.insecureForms, 1);
+
+    const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 95, method: "tools/list" });
+    const checkTool = listResp.result.tools.find((t) => t.name === "proofrun_check");
+    assert.ok(checkTool?.inputSchema?.properties?.strictSecurityProbes);
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const checkSig = dts.slice(dts.indexOf("export function checkUrl"), dts.indexOf("export function checkUrl") + 600);
+    assert.match(checkSig, /strictSecurityProbes\?: boolean/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
