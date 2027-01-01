@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { resolveBrowserLauncher } from "./cdp.mjs";
-import { applyStorageState, classifyClientSecrets, classifyInsecureForms, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
+import { applyStorageState, classifyClientSecrets, classifyInsecureForms, isBenignNetworkNoise, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -46,9 +46,19 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
 
   const consoleEvents = [];
   const networkFailures = [];
-  page.on("console", (msg) => consoleEvents.push({ type: msg.type(), text: msg.text() }));
+  page.on("console", (msg) => {
+    const type = String(msg.type?.() ?? "").toLowerCase();
+    const text = String(msg.text?.() ?? "");
+    if (type === "error" && /ERR_BLOCKED_BY_CLIENT/i.test(text)) return;
+    consoleEvents.push({ type: msg.type(), text });
+  });
   page.on("pageerror", (err) => consoleEvents.push({ type: "pageerror", text: err?.message ?? String(err) }));
-  page.on("requestfailed", (req) => networkFailures.push({ url: req.url(), error: req.failure()?.errorText ?? "requestfailed" }));
+  page.on("requestfailed", (req) => {
+    const reqUrl = req.url();
+    const errorText = req.failure()?.errorText ?? "requestfailed";
+    if (isBenignNetworkNoise({ pageUrl: url, requestUrl: reqUrl, errorText })) return;
+    networkFailures.push({ url: reqUrl, error: errorText });
+  });
   page.on("response", (res) => {
     if (res.status() >= 400) {
       networkFailures.push({ url: res.url(), error: `HTTP ${res.status()}` });
