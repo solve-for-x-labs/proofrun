@@ -4575,11 +4575,27 @@ export async function createUiServer({
 
       if (req.method === "POST" && pathname === "/api/baseline") {
         const body = await readJsonBody(req);
+        let projectCfg = {};
         try {
-          const saved = await captureVisualBaseline(body.url, {
+          projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
+        } catch {}
+        try {
+          const targetUrl = body.url || projectCfg.beforeUrl || projectCfg.afterUrl || projectCfg.url;
+          const saved = await captureVisualBaseline(targetUrl, {
             repo: absRepo,
             outDir: baselineDir,
-            mobile: body.mobile !== false,
+            mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile !== undefined ? projectCfg.mobile : true),
+            viewports: body.viewports ?? projectCfg.viewports ?? null,
+            freezeAnimations: body.freezeAnimations !== undefined ? Boolean(body.freezeAnimations) : Boolean(projectCfg.freezeAnimations),
+            checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            colorScheme: body.colorScheme ?? projectCfg.colorScheme ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
+            clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
+            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
             launcher
           });
           return sendJson(res, 200, { ok: true, url: saved.manifest.url, capturedAt: saved.manifest.capturedAt });
