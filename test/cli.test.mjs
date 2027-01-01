@@ -1524,3 +1524,44 @@ test("CLI launch-readiness inherits strictSecurityProbes from proofrun.config.js
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("CLI baseline does not misparse --viewports or --storage-state values as positional URLs", async (t) => {
+  const { findSystemBrowser } = await import("../bin/cdp.mjs");
+  if (!(await findSystemBrowser())) {
+    t.skip("No system Chrome/Edge found for live CLI baseline valueFlags test");
+    return;
+  }
+
+  const { createServer } = await import("node:http");
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html lang='en'><head><title>Baseline Flags</title></head><body style='margin:0;background:#fff;color:#111'><main style='padding:40px;background:#ecfdf5;min-height:360px'><h1>Baseline Flags</h1></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const targetUrl = `http://127.0.0.1:${port}/`;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-baseline-flags-"));
+
+  try {
+    await writeFile(join(repoDir, "auth.json"), JSON.stringify({ cookies: [], origins: [] }), "utf8");
+    await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "baseline",
+      "--viewports",
+      "desktop:1280x800,tablet:768x1024",
+      "--storage-state",
+      "auth.json",
+      "--repo",
+      repoDir,
+      "--out",
+      join(repoDir, "baseline-out"),
+      targetUrl
+    ]);
+    const saved = JSON.parse(await readFile(join(repoDir, "baseline-out", "baseline.json"), "utf8"));
+    assert.equal(saved.url, targetUrl);
+    assert.deepEqual(saved.surfaces.map((s) => s.id), ["desktop", "tablet"]);
+  } finally {
+    await new Promise((r) => server.close(r));
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
