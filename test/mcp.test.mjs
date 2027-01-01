@@ -1607,3 +1607,68 @@ test("proofrun_baseline inherits beforeUrl, storageState, checkKeyboard, and out
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_check and proofrun_flow MCP schemas declare retries/storageState/colorScheme and inherit colorScheme", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 95, method: "tools/list" });
+  const checkTool = listResp.result.tools.find((t) => t.name === "proofrun_check");
+  const flowTool = listResp.result.tools.find((t) => t.name === "proofrun_flow");
+
+  assert.ok(checkTool?.inputSchema?.properties?.retries, "proofrun_check schema missing retries");
+  assert.equal(checkTool.inputSchema.properties.retries.type, "integer");
+
+  assert.ok(flowTool?.inputSchema?.properties?.retries, "proofrun_flow schema missing retries");
+  assert.equal(flowTool.inputSchema.properties.retries.type, "integer");
+  assert.ok(flowTool?.inputSchema?.properties?.storageState, "proofrun_flow schema missing storageState");
+  assert.ok(flowTool?.inputSchema?.properties?.colorScheme, "proofrun_flow schema missing colorScheme");
+  assert.deepEqual(flowTool.inputSchema.properties.colorScheme.enum, ["light", "dark"]);
+
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-mcp-flow-schema-"));
+  const emulatedSchemes = [];
+  const launcher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          on() {},
+          async emulateMedia({ colorScheme }) { emulatedSchemes.push(colorScheme); },
+          async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+          async waitForTimeout() {},
+          async title() { return "Flow Dark"; },
+          url() { return "https://flow-cfg.example.local/"; },
+          async evaluate() { return { broken: 0, overflow: 0, title: "Flow Dark", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280, consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [], brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 10, hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [], unlabeledInputs: [], focusableCount: 0, links: [], forms: [] }; },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: "https://flow-cfg.example.local/",
+      colorScheme: "dark",
+      mobile: false,
+      receipt: false
+    }), "utf8");
+    const flowRes = await callMcpTool("proofrun_flow", {
+      flow: {
+        name: "cfg-color-scheme",
+        startUrl: "https://flow-cfg.example.local/",
+        steps: [{ action: "audit-checkpoint", label: "Home" }]
+      }
+    }, { repo, launcher });
+    assert.equal(flowRes.verdict, "PASS");
+    assert.deepEqual(emulatedSchemes, ["dark"]);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
