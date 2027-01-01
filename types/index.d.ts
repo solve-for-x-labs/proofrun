@@ -1223,6 +1223,8 @@ export function checkUrl(
     storageState?: string | Record<string, unknown> | null;
     checkKeyboard?: boolean;
     throttle?: ThrottlePreset | null;
+    maskSelectors?: string[];
+    ignoreSelectors?: string[];
     launcher?: unknown;
   }
 ): Promise<{

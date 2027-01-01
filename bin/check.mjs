@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
 import { normalizeThrottlePreset, resolveBrowserLauncher } from "./cdp.mjs";
-import { applyStorageState, classifyClientSecrets, classifyInsecureForms, isBenignNetworkNoise, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
+import { applyStorageState, classifyClientSecrets, classifyInsecureForms, isBenignNetworkNoise, loadStorageState, normalizeMaskSelectors, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
 
@@ -36,7 +36,7 @@ async function defaultPlaywrightLauncher() {
   }
 }
 
-async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false, throttle = null }) {
+async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false, throttle = null, maskSelectors = [] }) {
   const started = Date.now();
   const contextOptions = { viewport };
   if (videoDir) contextOptions.recordVideo = { dir: videoDir, size: viewport };
@@ -202,6 +202,42 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
     error = caught?.message ?? String(caught);
   }
 
+  if (maskSelectors.length > 0 && typeof page.evaluate === "function") {
+    await page.evaluate(async ({ selectors }) => {
+      document.querySelectorAll("[data-proofrun-mask]").forEach((el) => el.remove());
+      const root = document.body || document.documentElement;
+      if (!root) return;
+      for (const selector of selectors) {
+        let nodes = [];
+        try {
+          nodes = [...document.querySelectorAll(selector)];
+        } catch {
+          nodes = [];
+        }
+        for (const el of nodes) {
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+          const left = Math.floor(rect.left + window.scrollX);
+          const top = Math.floor(rect.top + window.scrollY);
+          const width = Math.ceil(rect.right + window.scrollX) - left;
+          const height = Math.ceil(rect.bottom + window.scrollY) - top;
+          const box = document.createElement("div");
+          box.setAttribute("data-proofrun-mask", "true");
+          box.style.position = "absolute";
+          box.style.left = `${left}px`;
+          box.style.top = `${top}px`;
+          box.style.width = `${width}px`;
+          box.style.height = `${height}px`;
+          box.style.background = "#e5e8eb";
+          box.style.pointerEvents = "none";
+          box.style.zIndex = "2147483647";
+          root.appendChild(box);
+        }
+      }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, { selectors: maskSelectors }).catch(() => {});
+  }
+
   const filename = `${id}.png`;
   const screenshotPath = join(screensDir, filename);
   await page.screenshot({ path: screenshotPath, fullPage: true });
@@ -270,10 +306,16 @@ export async function runUrlCheck(rawUrl, {
   storageState = null,
   checkKeyboard = false,
   throttle = null,
+  maskSelectors = [],
+  ignoreSelectors = [],
   launcher = null
 } = {}) {
   const url = validateCheckUrl(rawUrl);
   const resolvedThrottle = normalizeThrottlePreset(throttle);
+  const resolvedMaskSelectors = normalizeMaskSelectors([
+    ...(Array.isArray(maskSelectors) ? maskSelectors : []),
+    ...(Array.isArray(ignoreSelectors) ? ignoreSelectors : [])
+  ]);
   const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "check");
@@ -321,7 +363,8 @@ export async function runUrlCheck(rawUrl, {
         waitMs,
         storageState: loadedStorageState,
         checkKeyboard: Boolean(checkKeyboard),
-        throttle: resolvedThrottle
+        throttle: resolvedThrottle,
+        maskSelectors: resolvedMaskSelectors
       });
       steps.push(captured.step);
       consoleEvents.push(...captured.consoleEvents);
