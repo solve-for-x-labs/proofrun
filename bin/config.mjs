@@ -297,11 +297,15 @@ export async function loadProofRunConfig({ repo = process.cwd(), configPath = nu
 }
 
 export function generateCiWorkflowYaml(config = {}, { framework = "generic", mode = "audit", flowFile = null } = {}) {
-  const resolvedMode = ["audit", "compare", "flow"].includes(mode) ? mode : "audit";
+  const resolvedMode = ["audit", "ship", "compare", "flow"].includes(mode) ? mode : "audit";
+  const yamlScalar = (v) => `'${String(v).replace(/'/g, "''")}'`;
   const url = String(config.url || "http://localhost:3000").trim();
   const routes = Array.isArray(config.routes) && config.routes.length > 0 ? config.routes.join(",") : "/";
   const minScore = typeof config.minScore === "number" ? config.minScore : 85;
   const throttle = config.throttle && config.throttle !== "none" ? config.throttle : null;
+  const viewportsVal = typeof config.viewports === "string" && config.viewports.trim() ? config.viewports.trim() : null;
+  const maskList = Array.isArray(config.maskSelectors) && config.maskSelectors.length > 0 ? config.maskSelectors.join(",") : null;
+  const hasRoutes = resolvedMode === "audit" || resolvedMode === "ship";
   const devCmdHint = framework === "nextjs"
     ? "npm run build && npm run start"
     : (framework === "vite" || framework === "astro" || framework === "sveltekit"
@@ -313,15 +317,21 @@ export function generateCiWorkflowYaml(config = {}, { framework = "generic", mod
     resolvedMode === "flow"
       ? `          flow-file: ${flowFile || "./checkout.flow.json"}`
       : null,
-    `          after-url: \${{ vars.PROOFRUN_PREVIEW_URL || '${url}' }}`,
-    resolvedMode === "audit" ? `          routes: '${routes}'` : null,
-    resolvedMode === "audit" ? `          min-score: '${minScore}'` : null,
+    `          after-url: \${{ vars.PROOFRUN_PREVIEW_URL || ${yamlScalar(url)} }}`,
+    hasRoutes ? `          routes: ${yamlScalar(routes)}` : null,
+    hasRoutes ? `          min-score: '${minScore}'` : null,
+    config.brand ? `          brand: ${yamlScalar(config.brand)}` : null,
+    config.client ? `          client: ${yamlScalar(config.client)}` : null,
+    viewportsVal ? `          viewports: ${yamlScalar(viewportsVal)}` : null,
+    typeof config.retries === "number" && config.retries > 0 ? `          retries: '${config.retries}'` : null,
+    config.storageState ? `          storage-state: ${yamlScalar(config.storageState)}` : null,
+    maskList ? `          mask: ${yamlScalar(maskList)}` : null,
     config.checkKeyboard ? "          check-keyboard: 'true'" : null,
     config.probeSecurity ? "          probe-security: 'true'" : null,
     config.strictSecurityProbes ? "          strict-security-probes: 'true'" : null,
-    config.sarif !== false && resolvedMode === "audit" ? "          sarif: 'true'" : null,
+    config.sarif !== false && hasRoutes ? "          sarif: 'true'" : null,
     config.receipt ? "          receipt: 'true'" : null,
-    throttle ? `          throttle: '${throttle}'` : null,
+    throttle ? `          throttle: ${yamlScalar(throttle)}` : null,
     "          comment-pr: 'true'"
   ].filter(Boolean);
 
