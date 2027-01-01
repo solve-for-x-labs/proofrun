@@ -2166,3 +2166,79 @@ test("proofrun ui /api/compare, /api/audit, /api/check, and /api/monitor inherit
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("proofrun ui POST /api/baseline inherits url, viewports, storageState, throttle, and maskSelectors from proofrun.config.json", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-baseline-cfg-"));
+  await writeFile(join(repoDir, "auth.json"), JSON.stringify({
+    cookies: [{ name: "session", value: "secret-baseline-cookie", domain: "baseline-ui.example.local", path: "/" }],
+    origins: []
+  }), "utf8");
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    beforeUrl: "https://baseline-ui.example.local/",
+    viewports: "desktop:1280x800,tablet:768x1024",
+    storageState: "auth.json",
+    throttle: "fast-3g",
+    maskSelectors: [".clock"],
+    mobile: false
+  }), "utf8");
+
+  const seenCookies = [];
+  const seenThrottles = [];
+  const seenMasks = [];
+  const launcher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        async addCookies(cookies) { seenCookies.push(...cookies); },
+        async addInitScript() {},
+        newPage: async () => ({
+          on() {},
+          async setNetworkThrottle(preset) { seenThrottles.push(preset); },
+          async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+          async waitForTimeout() {},
+          async title() { return "Baseline"; },
+          url() { return "https://baseline-ui.example.local/"; },
+          async evaluate(_fn, arg) {
+            if (arg && Array.isArray(arg.selectors)) seenMasks.push(arg.selectors);
+            return { broken: 0, overflow: 0 };
+          },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher,
+    playwrightProbe: async () => true
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${studio.port}/api/baseline`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.url, "https://baseline-ui.example.local/");
+    assert.ok(seenCookies.some((c) => c.name === "session"), "Expected /api/baseline to inherit storageState");
+    assert.ok(seenMasks.some((m) => m.includes(".clock")), "Expected /api/baseline to inherit maskSelectors");
+    const savedBaseline = JSON.parse(await readFile(join(repoDir, ".proofrun", "baseline", "baseline.json"), "utf8"));
+    assert.deepEqual(savedBaseline.surfaces.map((s) => s.id), ["desktop", "tablet"]);
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
