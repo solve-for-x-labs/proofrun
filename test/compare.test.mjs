@@ -1420,3 +1420,70 @@ test("isBenignNetworkNoise and captureSurface filter ERR_BLOCKED_BY_CLIENT and t
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runVisualCompare passes strictSecurityProbes to classifyInsecureForms on HTTP URLs", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-strict-form-compare-"));
+  try {
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return "http://127.0.0.1:3000/"; },
+            async title() { return "Demo"; },
+            async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async evaluate() {
+              return {
+                title: "Demo",
+                lang: "en",
+                overflowX: 0,
+                scrollWidth: 1280,
+                innerWidth: 1280,
+                consoleErrors: [],
+                pageErrors: [],
+                failedRequests: [],
+                emptyControls: [],
+                brokenImages: [],
+                leakedTokens: [],
+                occludedElements: [],
+                textLength: 4,
+                hasH1: true,
+                h1Count: 1,
+                headingOrderIssues: [],
+                landmarkIssues: [],
+                unlabeledInputs: [],
+                focusableCount: 0,
+                links: [],
+                insecureFormCandidates: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }]
+              };
+            },
+            async screenshot({ path }) {
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const cmp = await runVisualCompare({
+      beforeUrl: "http://127.0.0.1:3000/",
+      afterUrl: "http://127.0.0.1:3000/",
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      strictSecurityProbes: true,
+      launcher
+    });
+    const desktop = cmp.manifest.surfaces.find((s) => s.id === "desktop");
+    assert.equal(desktop?.domAudit?.insecureForms?.length, 1);
+    assert.equal(desktop?.domAudit?.insecureForms?.[0]?.reason, "insecure-http-form-action");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

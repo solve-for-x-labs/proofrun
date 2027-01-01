@@ -2315,7 +2315,8 @@ export async function capturePageSurface(browser, {
         const leakedSecrets = classifyClientSecrets(secretInputs);
         const insecureForms = classifyInsecureForms({
           pageUrl: finalUrl,
-          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : []
+          forms: Array.isArray(domStats.insecureFormCandidates) ? domStats.insecureFormCandidates : [],
+          strict: Boolean(strictSecurityProbes)
         });
         const supabaseConfig = detectSupabaseClientConfig(secretInputs);
         let securityProbes = [];
