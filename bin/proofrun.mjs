@@ -662,6 +662,8 @@ async function main(argv) {
     const mobile = argv.includes("--no-mobile") ? false : undefined;
     const checkKeyboard = argv.includes("--check-keyboard") ? true : undefined;
     const probeSecurity = argv.includes("--probe-security") ? true : undefined;
+    const strictSecurityProbes = argv.includes("--strict") ? true : undefined;
+    const throttle = argv.includes("--throttle") ? option("--throttle", null) : undefined;
     const receipt = argv.includes("--receipt") ? true : undefined;
     const sarif = argv.includes("--sarif") ? true : undefined;
     const webhookUrl = argv.includes("--webhook") ? option("--webhook", null) : undefined;
@@ -685,6 +687,8 @@ async function main(argv) {
       mobile,
       checkKeyboard,
       probeSecurity,
+      strictSecurityProbes,
+      throttle,
       receipt,
       sarif,
       webhookUrl,
