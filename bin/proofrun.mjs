@@ -626,7 +626,7 @@ async function main(argv) {
   if (argv[0] === "monitor") {
     const { runMonitorCheck } = await import("./monitor.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--min-score", "--max-score-drop", "--retries", "--brand", "--client", "--viewports", "--mask", "--ignore", "--storage-state", "--webhook", "--notify-on", "--lang"]);
+    const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--min-score", "--max-score-drop", "--retries", "--brand", "--client", "--viewports", "--mask", "--ignore", "--storage-state", "--throttle", "--webhook", "--notify-on", "--lang"]);
     let targetUrl = null;
     const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
@@ -843,7 +843,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--baseline", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--storage-state", "--throttle", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -956,7 +956,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--retries", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--retries", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--storage-state", "--throttle", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     let cliSitemap = null;
     for (let i = 1; i < argv.length; i += 1) {
