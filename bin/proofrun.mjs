@@ -1589,7 +1589,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] !== "baseline") throw new Error("Unknown command. Run `proofrun --help`.");
-  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme"]);
+  const baselineValueFlags = new Set(["--repo", "--out", "--config", "--format", "--include", "--exclude", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--storage-state", "--viewports", "--color-scheme"]);
   const baselinePositional = [];
   for (let i = 1; i < argv.length; i += 1) {
     if (baselineValueFlags.has(argv[i])) {
