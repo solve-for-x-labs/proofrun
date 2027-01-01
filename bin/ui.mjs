@@ -5238,8 +5238,9 @@ export async function createUiServer({
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : true,
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
-            strictSecurityProbes: Boolean(body.strictSecurityProbes ?? body.strict),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            retries: body.retries ?? projectCfg.retries ?? 0,
             maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
               ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
               : (projectCfg.maskSelectors ?? []),
@@ -5302,7 +5303,9 @@ export async function createUiServer({
             storageState: body.storageState ?? projectCfg.storageState ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            retries: body.retries ?? projectCfg.retries ?? 0,
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,
@@ -5386,7 +5389,9 @@ export async function createUiServer({
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
+            retries: body.retries ?? projectCfg.retries ?? 0,
             maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
               ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
               : (projectCfg.maskSelectors ?? []),

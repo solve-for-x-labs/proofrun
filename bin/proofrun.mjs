@@ -377,7 +377,7 @@ async function main(argv) {
     const { exportFlowToPlaywright, runFlowReplay } = await import("./flow.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--throttle", "--mask", "--ignore", "--brand", "--client", "--lang", "--color-scheme"]);
+    const valueFlags = new Set(["--url", "--out", "--repo", "--export-playwright", "--viewports", "--storage-state", "--baseline-flow", "--max-diff-ratio", "--throttle", "--retries", "--mask", "--ignore", "--brand", "--client", "--lang", "--color-scheme"]);
     let flowFile = null;
     const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
@@ -955,7 +955,7 @@ async function main(argv) {
       }
       return values;
     };
-    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
+    const valueFlags = new Set(["--repo", "--out", "--config", "--routes", "--max-routes", "--min-score", "--fail-under", "--baseline-audit", "--baseline-tag", "--max-score-drop", "--retries", "--brand", "--client", "--webhook", "--notify-on", "--max-explore", "--themes", "--max-diff", "--lang", "--mask", "--ignore", "--click", "--step", "--header", "--cookie", "--color-scheme", "--viewports", "--watch-dir", "--debounce"]);
     const positional = [];
     let cliSitemap = null;
     for (let i = 1; i < argv.length; i += 1) {
