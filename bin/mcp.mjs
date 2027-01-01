@@ -447,6 +447,7 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         url: { type: "string", description: "Target http(s) URL or origin (defaults to proofrun.config.json url)" },
         strict: { type: "boolean", description: "Inspect localhost/127.0.0.1 URLs instead of skipping (default false)" },
+        strictSecurityProbes: { type: "boolean", description: "Alias for strict (inherits proofrun.config.json strictSecurityProbes)" },
         timeoutMs: { type: "integer", minimum: 100, maximum: 10000, description: "Per-request timeout in ms (default 3000)" },
         repo: { type: "string" }
       }
@@ -1236,7 +1237,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     }
     return inspectLaunchReadiness({
       pageUrl: targetUrl,
-      strict: Boolean(args.strict),
+      strict: args.strict !== undefined ? Boolean(args.strict) : (args.strictSecurityProbes !== undefined ? Boolean(args.strictSecurityProbes) : Boolean(cfg.strictSecurityProbes)),
       timeoutMs: args.timeoutMs ?? 3000
     });
   }
