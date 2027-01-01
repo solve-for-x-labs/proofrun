@@ -391,3 +391,53 @@ test("runFlowReplay filters ERR_BLOCKED_BY_CLIENT and third-party tracker noise 
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("runFlowReplay passes strictSecurityProbes to classifyInsecureForms on HTTP URLs", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-strict-form-flow-"));
+  try {
+    const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return "http://127.0.0.1:3000/"; },
+            async title() { return "Flow"; },
+            async goto() { return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async evaluate(fn) {
+              if (String(fn).trim() === "() => window.location.href") return "http://127.0.0.1:3000/";
+              return {
+                broken: 0,
+                overflow: 0,
+                insecureFormCandidates: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }]
+              };
+            },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runFlowReplay({
+      name: "strict-form-flow",
+      startUrl: "http://127.0.0.1:3000/",
+      steps: [
+        { id: "open", action: "navigate", url: "/" },
+        { id: "audit", action: "audit-checkpoint" }
+      ]
+    }, {
+      repo,
+      mobile: false,
+      strictSecurityProbes: true,
+      launcher
+    });
+    const auditStep = res.manifest.surfaces[0].steps[1];
+    assert.ok((auditStep.issues ?? []).some((i) => i.kind === "insecure-form"));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

@@ -493,7 +493,7 @@ async function runCheckpointDomAudit(page, { pageUrl, checkKeyboard = false, pro
       raw: `leaked-secret: ${leakedSecrets[0].provider} in ${leakedSecrets[0].source} (${leakedSecrets[0].masked})`
     });
   }
-  const insecureForms = classifyInsecureForms({ pageUrl, forms: stats.insecureFormCandidates });
+  const insecureForms = classifyInsecureForms({ pageUrl, forms: stats.insecureFormCandidates, strict: Boolean(strictSecurityProbes) });
   if (insecureForms.length > 0) {
     issues.push({
       kind: "insecure-form",
