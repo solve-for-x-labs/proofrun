@@ -1222,6 +1222,7 @@ export function checkUrl(
     waitMs?: number;
     storageState?: string | Record<string, unknown> | null;
     checkKeyboard?: boolean;
+    strictSecurityProbes?: boolean;
     throttle?: ThrottlePreset | null;
     maskSelectors?: string[];
     ignoreSelectors?: string[];
