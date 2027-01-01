@@ -1221,6 +1221,8 @@ export function checkUrl(
     timeoutMs?: number;
     waitMs?: number;
     storageState?: string | Record<string, unknown> | null;
+    checkKeyboard?: boolean;
+    throttle?: ThrottlePreset | null;
     launcher?: unknown;
   }
 ): Promise<{

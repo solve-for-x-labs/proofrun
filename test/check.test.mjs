@@ -465,3 +465,50 @@ test("runUrlCheck filters ERR_BLOCKED_BY_CLIENT and third-party tracker noise wh
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck and proofrun_check inherit throttle from proofrun.config.json and declare it in types/MCP", async () => {
+  const { callMcpTool, handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-throttle-"));
+  const seenThrottles = [];
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      version: 1,
+      url: "https://app.example.com/",
+      throttle: "slow-3g"
+    }), "utf8");
+
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async setNetworkThrottle(preset) { seenThrottles.push(preset); },
+            url() { return "https://app.example.com/"; },
+            async title() { return "App"; },
+            async goto() { return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async evaluate() { return { broken: 0, overflow: 0, clientSecretInputs: [], insecureFormCandidates: [] }; },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_check", { repo: dir, mobile: false, waitMs: 0 }, { launcher: fakeLauncher });
+    assert.deepEqual(seenThrottles, ["slow-3g"]);
+
+    const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 93, method: "tools/list" });
+    const checkTool = listResp.result.tools.find((t) => t.name === "proofrun_check");
+    assert.ok(checkTool?.inputSchema?.properties?.throttle);
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const checkSig = dts.slice(dts.indexOf("export function checkUrl"), dts.indexOf("export function checkUrl") + 450);
+    assert.match(checkSig, /throttle\?: ThrottlePreset \| null/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

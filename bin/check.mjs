@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { analyzePngPixels } from "./png-pixel.mjs";
-import { resolveBrowserLauncher } from "./cdp.mjs";
+import { normalizeThrottlePreset, resolveBrowserLauncher } from "./cdp.mjs";
 import { applyStorageState, classifyClientSecrets, classifyInsecureForms, isBenignNetworkNoise, loadStorageState, normalizeViewportSurfaces, runKeyboardFocusAudit } from "./compare.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { generateShareableReport } from "./report.mjs";
@@ -36,13 +36,17 @@ async function defaultPlaywrightLauncher() {
   }
 }
 
-async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false }) {
+async function captureSurface(browser, { id, label, url, viewport, screensDir, videoDir, timeoutMs, waitMs, storageState = null, checkKeyboard = false, throttle = null }) {
   const started = Date.now();
   const contextOptions = { viewport };
   if (videoDir) contextOptions.recordVideo = { dir: videoDir, size: viewport };
   const context = await browser.newContext(contextOptions);
   await applyStorageState(context, storageState, url);
   const page = await context.newPage();
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
+  if (resolvedThrottle !== "none" && typeof page.setNetworkThrottle === "function") {
+    await page.setNetworkThrottle(resolvedThrottle);
+  }
 
   const consoleEvents = [];
   const networkFailures = [];
@@ -265,9 +269,11 @@ export async function runUrlCheck(rawUrl, {
   waitMs = 300,
   storageState = null,
   checkKeyboard = false,
+  throttle = null,
   launcher = null
 } = {}) {
   const url = validateCheckUrl(rawUrl);
+  const resolvedThrottle = normalizeThrottlePreset(throttle);
   const absRepo = resolve(repo);
   const loadedStorageState = storageState ? await loadStorageState(storageState, { repo: absRepo }) : null;
   const absOut = outDir ? resolve(absRepo, String(outDir)) : join(absRepo, ".proofrun", "check");
@@ -314,7 +320,8 @@ export async function runUrlCheck(rawUrl, {
         timeoutMs,
         waitMs,
         storageState: loadedStorageState,
-        checkKeyboard: Boolean(checkKeyboard)
+        checkKeyboard: Boolean(checkKeyboard),
+        throttle: resolvedThrottle
       });
       steps.push(captured.step);
       consoleEvents.push(...captured.consoleEvents);
