@@ -456,6 +456,9 @@ runs:
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
+          if [[ -n "${INPUT_RETRIES:-}" ]]; then
+            cmd_args+=(--retries "$INPUT_RETRIES")
+          fi
           if [[ "${INPUT_SARIF:-false}" == "true" ]]; then
             cmd_args+=(--sarif)
           fi

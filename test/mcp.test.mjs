@@ -1445,3 +1445,74 @@ test("MCP tools propagate strictSecurityProbes from proofrun.config.json", async
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_ship MCP schema declares retries and inherits retries from proofrun.config.json", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const { createServer } = await import("node:http");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 92, method: "tools/list" });
+  const shipTool = listResp.result.tools.find((t) => t.name === "proofrun_ship");
+  assert.ok(shipTool?.inputSchema?.properties?.retries, "proofrun_ship schema missing retries");
+  assert.equal(shipTool.inputSchema.properties.retries.type, "integer");
+
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-mcp-ship-retries-"));
+  const server = createServer((req, res) => {
+    const urlPath = (req.url || "/").split("?")[0];
+    if (urlPath === "/robots.txt" || urlPath === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("Allow: /\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html lang='en'><head><title>App</title></head><body><main><h1>App</h1></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: `http://127.0.0.1:${port}/`,
+      retries: 2,
+      mobile: false,
+      receipt: false
+    }), "utf8");
+    let launchCalls = 0;
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async goto() {
+              launchCalls += 1;
+              if (launchCalls === 1) throw new Error("transient network reset");
+              return { status: () => 200, headers: () => ({ "content-type": "text/html" }) };
+            },
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async title() { return "App"; },
+            url() { return `http://127.0.0.1:${port}/`; },
+            async evaluate() {
+              return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] };
+            },
+            async screenshot({ path }) {
+              const raw = Buffer.alloc(64 * 64 * 4, 240);
+              for (let i = 0; i < 64 * 16 * 4; i += 4) {
+                raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+              }
+              const png = encodePngRgba(64, 64, raw);
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+    await callMcpTool("proofrun_ship", {}, { repo, launcher });
+    const auditJson = JSON.parse(await readFile(join(repo, ".proofrun", "ship", "audit", "audit.json"), "utf8"));
+    assert.equal(auditJson.flakyRecovered, true);
+    assert.equal(auditJson.attempts, 2);
+  } finally {
+    server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});

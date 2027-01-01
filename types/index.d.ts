@@ -1083,6 +1083,7 @@ export function runFlowReplay(
     maxDiffRatio?: number;
     ignoreAntialiasing?: boolean;
     throttle?: NetworkThrottlePreset | null;
+    retries?: number;
     maskSelectors?: string[];
     ignoreSelectors?: string[];
     receipt?: boolean;
@@ -1466,6 +1467,7 @@ export function runBatchAudit(
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
     throttle?: NetworkThrottlePreset | null;
+    retries?: number;
     maskSelectors?: string[];
     ignoreSelectors?: string[];
     receipt?: boolean;
@@ -1542,6 +1544,7 @@ export function runShipCheck(
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
     throttle?: NetworkThrottlePreset | null;
+    retries?: number;
     maskSelectors?: string[];
     ignoreSelectors?: string[];
     brand?: string | null;

@@ -290,3 +290,103 @@ test("live Chrome CDP runShipCheck, CLI proofrun ship, MCP proofrun_ship, action
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("runShipCheck, CLI proofrun ship --retries, and action.yml mode=ship forward retries", async (t) => {
+  if (!(await findSystemBrowser())) {
+    t.skip("No system Chrome/Edge found for live CDP ship retries test");
+    return;
+  }
+
+  let browserRootHits = 0;
+  const secureHtmlHeaders = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "default-src 'self' 'unsafe-inline'"
+  };
+  const server = createServer((req, res) => {
+    const urlPath = (req.url || "/").split("?")[0];
+    if (urlPath === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml\n");
+      return;
+    }
+    if (urlPath === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("# App\n> Summary\n");
+      return;
+    }
+    if (urlPath === "/") {
+      const ua = String(req.headers["user-agent"] || "");
+      if (/Chrome|Chromium/i.test(ua)) {
+        browserRootHits += 1;
+        if (browserRootHits === 1) {
+          res.writeHead(500, { "Content-Type": "text/plain" });
+          res.end("transient upstream error");
+          return;
+        }
+      }
+      res.writeHead(200, secureHtmlHeaders);
+      res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Retry Ready App</title><meta name="description" content="Clean app"><meta property="og:title" content="Retry Ready"><meta property="og:description" content="Clean app"><meta property="og:image" content="https://example.com/og.png"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://example.com/"></head><body style="margin:0;background:#ffffff;color:#111827;font-family:sans-serif"><main style="padding:48px;background:#ecfdf5;min-height:420px"><h1>Retry Ready</h1><p>Recovered cleanly.</p><a href="/about" style="display:inline-block;padding:8px 14px;color:#1d4ed8">About</a></main></body></html>`);
+      return;
+    }
+    res.writeHead(200, secureHtmlHeaders);
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>About</title><meta name="description" content="About page."></head><body style="margin:0;background:#fff;color:#111"><main style="padding:40px;background:#f8fafc;min-height:360px"><h1>About</h1></main></body></html>`);
+  });
+
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const targetUrl = `http://127.0.0.1:${port}/`;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ship-retries-"));
+
+  try {
+    const res = await runShipCheck(targetUrl, {
+      repo: repoDir,
+      outDir: join(repoDir, ".proofrun", "ship"),
+      routes: ["/"],
+      retries: 1,
+      minScore: 80,
+      mobile: false,
+      receipt: false,
+      lang: "en"
+    });
+    assert.equal(res.shipDecision, "SHIP_READY");
+    const auditManifest = JSON.parse(await readFile(join(repoDir, ".proofrun", "ship", "audit", "audit.json"), "utf8"));
+    assert.equal(auditManifest.flakyRecovered, true);
+    assert.ok(auditManifest.attempts >= 2);
+
+    browserRootHits = 0;
+    const cliOutDir = join(repoDir, ".proofrun", "ship-cli");
+    await execFileAsync(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "ship",
+      targetUrl,
+      "--repo",
+      repoDir,
+      "--out",
+      cliOutDir,
+      "--routes",
+      "/",
+      "--retries",
+      "2",
+      "--no-mobile",
+      "--no-receipt",
+      "--lang",
+      "en",
+      "--json"
+    ]);
+    const cliAuditManifest = JSON.parse(await readFile(join(cliOutDir, "audit", "audit.json"), "utf8"));
+    assert.equal(cliAuditManifest.flakyRecovered, true);
+    assert.ok(cliAuditManifest.attempts >= 2);
+
+    const actionYml = await readFile(resolve("action.yml"), "utf8");
+    const shipBlockMatch = actionYml.match(/elif \[\[ "\$mode" == "ship" \]\]; then([\s\S]*?)elif \[\[ "\$mode" == "batch" \]\]; then/);
+    assert.ok(shipBlockMatch, "Expected mode == ship block in action.yml");
+    assert.match(shipBlockMatch[1], /--retries "\$INPUT_RETRIES"/);
+  } finally {
+    await new Promise((r) => server.close(r));
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
