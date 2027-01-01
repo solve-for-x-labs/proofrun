@@ -1352,3 +1352,71 @@ test("live Chrome CDP --check-keyboard detects Tab focus traps and emits keyboar
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("isBenignNetworkNoise and captureSurface filter ERR_BLOCKED_BY_CLIENT and third-party tracker noise without hiding real failures", async () => {
+  const { isBenignNetworkNoise } = await import("../bin/compare.mjs");
+  assert.equal(isBenignNetworkNoise({ pageUrl: "https://app.example.com/", requestUrl: "https://www.google-analytics.com/g/collect", errorText: "net::ERR_BLOCKED_BY_CLIENT" }), true);
+  assert.equal(isBenignNetworkNoise({ pageUrl: "https://app.example.com/", requestUrl: "https://www.googletagmanager.com/gtag/js?id=G-1", errorText: "net::ERR_ABORTED" }), true);
+  assert.equal(isBenignNetworkNoise({ pageUrl: "https://app.example.com/", requestUrl: "https://app.example.com/api/orders", errorText: "net::ERR_ABORTED" }), false);
+  assert.equal(isBenignNetworkNoise({ pageUrl: "https://app.example.com/", requestUrl: "https://api.example.com/v1/user", errorText: "net::ERR_CONNECTION_REFUSED" }), false);
+
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-tracker-noise-"));
+  try {
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            const listeners = new Map();
+            return {
+              on(event, fn) {
+                if (!listeners.has(event)) listeners.set(event, []);
+                listeners.get(event).push(fn);
+              },
+              url() { return "https://app.example.com/"; },
+              async title() { return "Demo"; },
+              async goto() {
+                for (const fn of listeners.get("requestfailed") ?? []) {
+                  fn({ url: () => "https://www.google-analytics.com/g/collect", failure: () => ({ errorText: "net::ERR_BLOCKED_BY_CLIENT" }) });
+                  fn({ url: () => "https://www.googletagmanager.com/gtag/js?id=G-123", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
+                  fn({ url: () => "https://app.example.com/api/checkout", failure: () => ({ errorText: "net::ERR_FAILED" }) });
+                }
+                for (const fn of listeners.get("console") ?? []) {
+                  fn({ type: () => "error", text: () => "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT" });
+                }
+                return { status: () => 200, headers: () => ({ "content-type": "text/html" }) };
+              },
+              async waitForLoadState() {},
+              async waitForTimeout() {},
+              async evaluate() {
+                return { title: "Demo", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280, consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [], brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 4, hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [], unlabeledInputs: [], focusableCount: 0, links: [], forms: [] };
+              },
+              async screenshot({ path }) {
+                await writeFile(path, png);
+                return png;
+              }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const cmp = await runVisualCompare({
+      beforeUrl: "https://app.example.com/",
+      afterUrl: "https://app.example.com/",
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      launcher
+    });
+    const desktop = cmp.manifest.surfaces.find((s) => s.id === "desktop");
+    assert.deepEqual(desktop?.consoleErrors ?? [], []);
+    assert.deepEqual(desktop?.networkFailures ?? [], [
+      { url: "https://app.example.com/api/checkout", error: "net::ERR_FAILED" }
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
