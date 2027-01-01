@@ -1397,3 +1397,86 @@ writeFileSync(join(outDir, "ship.html"), "<html></html>");
     await rm(workDir, { recursive: true, force: true });
   }
 });
+
+test("CLI monitor, audit, and baseline do not misparse --throttle or --storage-state values as positional URLs", async (t) => {
+  const { findSystemBrowser } = await import("../bin/cdp.mjs");
+  if (!(await findSystemBrowser())) {
+    t.skip("No system Chrome/Edge found for live CLI valueFlags test");
+    return;
+  }
+
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    const urlPath = (req.url || "/").split("?")[0];
+    if (urlPath === "/robots.txt" || urlPath === "/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nAllow: /\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html lang='en'><head><title>Flags Parity</title></head><body style='margin:0;background:#fff;color:#111'><main style='padding:40px;background:#ecfdf5;min-height:360px'><h1>Flags Parity</h1></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const targetUrl = `http://127.0.0.1:${port}/`;
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-value-flags-"));
+
+  try {
+    const authPath = join(repoDir, "auth.json");
+    await writeFile(authPath, JSON.stringify({ cookies: [], origins: [] }), "utf8");
+
+    await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "audit",
+      "--throttle",
+      "fast-3g",
+      "--storage-state",
+      "auth.json",
+      "--no-mobile",
+      "--repo",
+      repoDir,
+      "--out",
+      join(repoDir, "audit-out"),
+      targetUrl
+    ]);
+    const auditManifest = JSON.parse(await readFile(join(repoDir, "audit-out", "audit.json"), "utf8"));
+    assert.equal(auditManifest.verdict, "PASS");
+
+    const monitorOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "monitor",
+      "--throttle",
+      "fast-3g",
+      "--no-mobile",
+      "--repo",
+      repoDir,
+      "--out",
+      join(repoDir, "monitor-out"),
+      "--json",
+      targetUrl
+    ]);
+    const monitorReport = JSON.parse(monitorOut.stdout);
+    assert.equal(monitorReport.verdict, "PASS");
+
+    await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "compare",
+      "--throttle",
+      "fast-3g",
+      "--storage-state",
+      "auth.json",
+      "--no-mobile",
+      "--repo",
+      repoDir,
+      "--out",
+      join(repoDir, "compare-out"),
+      targetUrl,
+      targetUrl
+    ]);
+    const compareRaw = await readFile(join(repoDir, "compare-out", "compare.json"), "utf8");
+    assert.match(compareRaw, /127\.0\.0\.1/);
+  } finally {
+    await new Promise((r) => server.close(r));
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
