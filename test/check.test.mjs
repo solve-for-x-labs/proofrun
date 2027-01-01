@@ -410,3 +410,58 @@ test("runUrlCheck fails closed on insecure HTTP forms on HTTPS pages", async () 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck filters ERR_BLOCKED_BY_CLIENT and third-party tracker noise while keeping real failures", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-noise-"));
+  try {
+    const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            const listeners = new Map();
+            return {
+              on(event, fn) {
+                if (!listeners.has(event)) listeners.set(event, []);
+                listeners.get(event).push(fn);
+              },
+              url() { return "https://app.example.com/"; },
+              async title() { return "App"; },
+              async goto() {
+                for (const fn of listeners.get("requestfailed") ?? []) {
+                  fn({ url: () => "https://www.google-analytics.com/g/collect", failure: () => ({ errorText: "net::ERR_BLOCKED_BY_CLIENT" }) });
+                  fn({ url: () => "https://www.googletagmanager.com/gtag/js?id=G-1", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
+                  fn({ url: () => "https://app.example.com/api/checkout", failure: () => ({ errorText: "net::ERR_FAILED" }) });
+                }
+                for (const fn of listeners.get("console") ?? []) {
+                  fn({ type: () => "error", text: () => "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT" });
+                }
+                return { status: () => 200 };
+              },
+              async waitForTimeout() {},
+              async evaluate() { return { broken: 0, overflow: 0, clientSecretInputs: [], insecureFormCandidates: [] }; },
+              async screenshot({ path }) { await writeFile(path, png); return png; }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runUrlCheck("https://app.example.com/", {
+      repo: dir,
+      outDir: join(dir, "out"),
+      mobile: false,
+      waitMs: 0,
+      launcher: fakeLauncher
+    });
+    assert.deepEqual(res.manifest.console ?? [], []);
+    assert.deepEqual(res.manifest.networkFailures ?? [], [
+      { url: "https://app.example.com/api/checkout", error: "net::ERR_FAILED" }
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

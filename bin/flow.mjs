@@ -17,6 +17,7 @@ import {
   classifyClientSecrets,
   classifyInsecureForms,
   findBrokenCopyTokens,
+  isBenignNetworkNoise,
   isHydrationMismatchMessage,
   loadStorageState,
   normalizeColorScheme,
@@ -752,12 +753,18 @@ export async function runFlowReplay(flowInput, {
       page.on("console", (msg) => {
         const type = String(msg.type?.() ?? "").toLowerCase();
         const text = String(msg.text?.() ?? "");
+        if (type === "error" && /ERR_BLOCKED_BY_CLIENT/i.test(text)) return;
         if (type === "error" || ((type === "warning" || type === "warn") && isHydrationMismatchMessage(text))) {
           consoleErrors.push({ type, text });
         }
       });
       page.on("pageerror", (err) => consoleErrors.push({ type: "pageerror", text: err?.message ?? String(err) }));
-      page.on("requestfailed", (req) => networkFailures.push({ url: req.url(), error: req.failure()?.errorText ?? "requestfailed" }));
+      page.on("requestfailed", (req) => {
+        const reqUrl = req.url();
+        const errorText = req.failure()?.errorText ?? "requestfailed";
+        if (isBenignNetworkNoise({ pageUrl: startUrl, requestUrl: reqUrl, errorText })) return;
+        networkFailures.push({ url: reqUrl, error: errorText });
+      });
       page.on("response", (res) => { if (res.status() >= 400) networkFailures.push({ url: res.url(), error: `HTTP ${res.status()}` }); });
 
       const stepReports = [];

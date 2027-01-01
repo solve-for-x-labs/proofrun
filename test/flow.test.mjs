@@ -334,3 +334,60 @@ test("runFlowReplay resolves relative flowInput, outDir, and exportPlaywrightPat
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("runFlowReplay filters ERR_BLOCKED_BY_CLIENT and third-party tracker noise while keeping real failures", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-flow-noise-"));
+  try {
+    const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => {
+            const listeners = new Map();
+            return {
+              on(event, fn) {
+                if (!listeners.has(event)) listeners.set(event, []);
+                listeners.get(event).push(fn);
+              },
+              url() { return "https://app.example.com/"; },
+              async title() { return "App"; },
+              async goto() {
+                for (const fn of listeners.get("requestfailed") ?? []) {
+                  fn({ url: () => "https://www.google-analytics.com/g/collect", failure: () => ({ errorText: "net::ERR_BLOCKED_BY_CLIENT" }) });
+                  fn({ url: () => "https://www.googletagmanager.com/gtag/js?id=G-1", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
+                  fn({ url: () => "https://app.example.com/api/checkout", failure: () => ({ errorText: "net::ERR_FAILED" }) });
+                }
+                for (const fn of listeners.get("console") ?? []) {
+                  fn({ type: () => "error", text: () => "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT" });
+                }
+                return { status: () => 200 };
+              },
+              async waitForTimeout() {},
+              async evaluate() { return { broken: 0, overflow: 0 }; },
+              async screenshot({ path }) { await writeFile(path, png); return png; }
+            };
+          },
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const res = await runFlowReplay({
+      name: "noise-check",
+      startUrl: "https://app.example.com/",
+      steps: [{ id: "open", action: "navigate", url: "/" }]
+    }, {
+      repo,
+      mobile: false,
+      launcher
+    });
+    const surface = res.manifest.surfaces[0];
+    const netAndConsole = (surface.issues ?? []).filter((i) => i.kind === "network" || i.kind === "console");
+    assert.ok(netAndConsole.length >= 1);
+    assert.ok(netAndConsole.every((i) => i.kind === "network" && i.raw === "net::ERR_FAILED https://app.example.com/api/checkout"));
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
