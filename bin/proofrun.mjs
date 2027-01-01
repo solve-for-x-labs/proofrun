@@ -341,7 +341,7 @@ async function main(argv) {
     const res = await inspectLaunchReadiness({
       pageUrl: resolvedUrl,
       timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
-      strict: argv.includes("--strict")
+      strict: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes)
     });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res, null, 2) + "\n");
@@ -478,7 +478,7 @@ async function main(argv) {
     const res = await inspectLaunchReadiness({
       pageUrl: resolvedUrl,
       timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
-      strict: argv.includes("--strict")
+      strict: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes)
     });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res, null, 2) + "\n");

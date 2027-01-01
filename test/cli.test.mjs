@@ -1480,3 +1480,47 @@ test("CLI monitor, audit, and baseline do not misparse --throttle or --storage-s
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("CLI launch-readiness inherits strictSecurityProbes from proofrun.config.json", async () => {
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nDisallow: /\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("# App\n");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-lr-strict-"));
+  try {
+    await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+      url: `http://127.0.0.1:${port}/`,
+      strictSecurityProbes: true
+    }), "utf8");
+    let exitCode = 0;
+    let stdout = "";
+    try {
+      const res = await run(process.execPath, [
+        resolve("bin/proofrun.mjs"),
+        "launch-readiness",
+        "--repo",
+        repoDir,
+        "--json"
+      ]);
+      stdout = res.stdout;
+    } catch (err) {
+      exitCode = err.code;
+      stdout = err.stdout || "";
+    }
+    assert.equal(exitCode, 3);
+    const parsed = JSON.parse(stdout);
+    assert.equal(parsed.inspected, true);
+    assert.equal(parsed.blocksAllCrawlers, true);
+  } finally {
+    await new Promise((r) => server.close(r));
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});

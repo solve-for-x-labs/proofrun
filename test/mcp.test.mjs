@@ -1516,3 +1516,36 @@ test("proofrun_ship MCP schema declares retries and inherits retries from proofr
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_launch_readiness inherits strictSecurityProbes from proofrun.config.json", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const { createServer } = await import("node:http");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 93, method: "tools/list" });
+  const lrTool = listResp.result.tools.find((t) => t.name === "proofrun_launch_readiness");
+  assert.ok(lrTool?.inputSchema?.properties?.strictSecurityProbes, "proofrun_launch_readiness missing strictSecurityProbes");
+
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-mcp-lr-strict-"));
+  const server = createServer((req, res) => {
+    if (req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("User-agent: *\nDisallow: /\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("# App\n");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  try {
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      url: `http://127.0.0.1:${port}/`,
+      strictSecurityProbes: true
+    }), "utf8");
+    const res = await callMcpTool("proofrun_launch_readiness", {}, { repo });
+    assert.equal(res.inspected, true);
+    assert.equal(res.blocksAllCrawlers, true);
+  } finally {
+    server.close();
+    await rm(repo, { recursive: true, force: true });
+  }
+});
