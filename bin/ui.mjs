@@ -4610,6 +4610,7 @@ export async function createUiServer({
             freezeAnimations: body.freezeAnimations !== undefined ? Boolean(body.freezeAnimations) : Boolean(projectCfg.freezeAnimations),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             ignoreAntialiasing: body.ignoreAntialiasing !== undefined ? Boolean(body.ignoreAntialiasing) : Boolean(projectCfg.ignoreAntialiasing),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
@@ -4696,6 +4697,7 @@ export async function createUiServer({
             ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
             colorScheme: body.colorScheme ?? null,
@@ -5025,6 +5027,11 @@ export async function createUiServer({
             viewports: body.viewports ?? projectCfg.viewports ?? null,
             storageState: body.storageState ?? projectCfg.storageState ?? null,
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
+            throttle: body.throttle ?? projectCfg.throttle ?? null,
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
             lang: runLang,
             launcher
           });
@@ -5345,6 +5352,8 @@ export async function createUiServer({
             mobile: body.mobile,
             checkKeyboard: body.checkKeyboard,
             probeSecurity: body.probeSecurity,
+            strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : undefined),
+            throttle: body.throttle,
             viewports: body.viewports,
             ...(Array.isArray(body.maskSelectors) ? { maskSelectors: body.maskSelectors } : {}),
             ...(Array.isArray(body.ignoreSelectors) ? { ignoreSelectors: body.ignoreSelectors } : {}),
