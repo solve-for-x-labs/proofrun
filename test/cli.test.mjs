@@ -1339,3 +1339,61 @@ test("CLI init --strict persists strictSecurityProbes in proofrun.config.json", 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("GitHub Composite Action and generateCiWorkflowYaml support strict-security-probes", async () => {
+  const actionYaml = await readFile("action.yml", "utf8");
+  assert.match(actionYaml, /^\s+strict-security-probes:/m);
+  const runScript = extractActionRunScript(actionYaml);
+
+  const { generateCiWorkflowYaml } = await import("../bin/config.mjs");
+  const workflowYaml = generateCiWorkflowYaml({ url: "https://example.com", strictSecurityProbes: true });
+  assert.match(workflowYaml, /strict-security-probes:\s*'true'/);
+
+  const workDir = await mkdtemp(join(tmpdir(), "proofrun-action-strict-"));
+  try {
+    const fakeActionDir = join(workDir, "action");
+    const fakeBinDir = join(fakeActionDir, "bin");
+    const repoDir = join(workDir, "repo");
+    await mkdir(fakeBinDir, { recursive: true });
+    await mkdir(repoDir, { recursive: true });
+
+    const callsLog = join(workDir, "calls.jsonl");
+    const ghOutput = join(workDir, "github-output.txt");
+    const ghSummary = join(workDir, "github-summary.md");
+    await writeFile(ghOutput, "", "utf8");
+    await writeFile(ghSummary, "", "utf8");
+    await writeFile(
+      join(fakeBinDir, "proofrun.mjs"),
+      `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+appendFileSync(process.env.CALLS_LOG, JSON.stringify(argv) + "\\n");
+const outDir = argv[argv.indexOf("--out") + 1];
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "ship.json"), JSON.stringify({ kind: "proofrun-ship-check", verdict: "PASS", shipDecision: "SHIP", healthScore: 100, grade: "A", pillarsPassed: 5, pillarsFailed: 0 }));
+writeFileSync(join(outDir, "ship.html"), "<html></html>");
+`,
+      "utf8"
+    );
+
+    await run("bash", ["-c", runScript], {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        CALLS_LOG: callsLog,
+        GITHUB_ACTION_PATH: fakeActionDir,
+        INPUT_MODE: "ship",
+        INPUT_AFTER_URL: "https://example.com",
+        INPUT_STRICT_SECURITY_PROBES: "true",
+        INPUT_POST_COMMENT: "false",
+        GITHUB_OUTPUT: ghOutput,
+        GITHUB_STEP_SUMMARY: ghSummary
+      }
+    });
+
+    const recorded = (await readFile(callsLog, "utf8")).trim().split("\n").map((l) => JSON.parse(l));
+    assert.ok(recorded[0].includes("--strict"), "expected --strict flag when strict-security-probes is true");
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});
