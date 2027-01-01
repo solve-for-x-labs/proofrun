@@ -516,6 +516,9 @@ runs:
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
+          if [[ -n "${INPUT_RETRIES:-}" ]]; then
+            cmd_args+=(--retries "$INPUT_RETRIES")
+          fi
         elif [[ "$mode" == "launch-readiness" ]]; then
           if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
             echo "ProofRun mode=launch-readiness requires 'after-url' input." >&2
