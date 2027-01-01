@@ -1468,6 +1468,7 @@ export function runBatchAudit(
     strictSecurityProbes?: boolean;
     throttle?: NetworkThrottlePreset | null;
     retries?: number;
+    storageState?: string | Record<string, unknown> | null;
     maskSelectors?: string[];
     ignoreSelectors?: string[];
     receipt?: boolean;

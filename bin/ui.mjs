@@ -5392,6 +5392,7 @@ export async function createUiServer({
             strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             throttle: body.throttle ?? projectCfg.throttle ?? null,
             retries: body.retries ?? projectCfg.retries ?? 0,
+            storageState: body.storageState ?? projectCfg.storageState ?? null,
             maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
               ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
               : (projectCfg.maskSelectors ?? []),

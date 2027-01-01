@@ -519,6 +519,9 @@ runs:
           if [[ -n "${INPUT_RETRIES:-}" ]]; then
             cmd_args+=(--retries "$INPUT_RETRIES")
           fi
+          if [[ -n "${INPUT_STORAGE_STATE:-}" ]]; then
+            cmd_args+=(--storage-state "$INPUT_STORAGE_STATE")
+          fi
         elif [[ "$mode" == "launch-readiness" ]]; then
           if [[ -z "${INPUT_AFTER_URL:-}" ]]; then
             echo "ProofRun mode=launch-readiness requires 'after-url' input." >&2
