@@ -1358,7 +1358,17 @@ async function main(argv) {
     const module = await import("./check.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--lang", "--viewports", "--storage-state", "--throttle"]);
+    const valueFlags = new Set(["--repo", "--out", "--lang", "--viewports", "--storage-state", "--throttle", "--mask", "--ignore"]);
+    const collectAll = (flag) => {
+      const out = [];
+      for (let i = 1; i < argv.length; i += 1) {
+        if (argv[i] === flag && argv[i + 1]) {
+          out.push(argv[i + 1]);
+          i += 1;
+        }
+      }
+      return out;
+    };
     let targetUrl = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -1381,7 +1391,9 @@ async function main(argv) {
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard);
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
-    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, throttle, lang });
+    const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
+    const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
+    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, throttle, maskSelectors, lang });
     process.stdout.write(`ProofRun check ${result.verdict}: ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;

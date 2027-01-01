@@ -512,3 +512,56 @@ test("runUrlCheck and proofrun_check inherit throttle from proofrun.config.json 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runUrlCheck and proofrun_check propagate maskSelectors and ignoreSelectors from config and options", async () => {
+  const { callMcpTool, handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-check-mask-"));
+  const seenMaskCalls = [];
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      version: 1,
+      url: "https://app.example.com/",
+      ignoreSelectors: [".live-clock", "#cookie-banner"]
+    }), "utf8");
+
+    const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+    const fakeLauncher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return "https://app.example.com/"; },
+            async title() { return "App"; },
+            async goto() { return { status: () => 200 }; },
+            async waitForTimeout() {},
+            async evaluate(_fn, arg) {
+              if (arg && Array.isArray(arg.selectors)) {
+                seenMaskCalls.push(arg.selectors);
+              }
+              return { broken: 0, overflow: 0, clientSecretInputs: [], insecureFormCandidates: [] };
+            },
+            async screenshot({ path }) { await writeFile(path, png); return png; }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    await callMcpTool("proofrun_check", { repo: dir, mobile: false, waitMs: 0 }, { launcher: fakeLauncher });
+    assert.ok(seenMaskCalls.some((s) => s.includes(".live-clock") && s.includes("#cookie-banner")));
+
+    const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 94, method: "tools/list" });
+    const checkTool = listResp.result.tools.find((t) => t.name === "proofrun_check");
+    assert.ok(checkTool?.inputSchema?.properties?.maskSelectors);
+    assert.ok(checkTool?.inputSchema?.properties?.ignoreSelectors);
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const checkSig = dts.slice(dts.indexOf("export function checkUrl"), dts.indexOf("export function checkUrl") + 550);
+    assert.match(checkSig, /maskSelectors\?: string\[\]/);
+    assert.match(checkSig, /ignoreSelectors\?: string\[\]/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
