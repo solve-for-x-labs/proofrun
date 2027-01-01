@@ -371,3 +371,56 @@ test("initProofRunConfig and CLI `proofrun init` persist --mask/--ignore and res
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("generateCiWorkflowYaml and initProofRunConfig --ci-mode ship emit ship mode and agency/reliability inputs", async () => {
+  const { generateCiWorkflowYaml } = await import("../bin/config.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-ci-ship-"));
+  try {
+    const yaml = generateCiWorkflowYaml({
+      url: "https://app.soluni.dev",
+      routes: ["/", "/pricing"],
+      minScore: 92,
+      brand: "Soluni",
+      client: "Acme Corp",
+      viewports: "desktop:1280x800,mobile:390x844",
+      retries: 2,
+      storageState: ".auth/staging.json",
+      maskSelectors: [".live-clock", "#cookie-banner"],
+      checkKeyboard: true,
+      probeSecurity: true,
+      strictSecurityProbes: true,
+      sarif: true,
+      receipt: true,
+      throttle: "fast-3g"
+    }, { mode: "ship" });
+
+    assert.match(yaml, /mode: ship/);
+    assert.match(yaml, /routes: '\/,\/pricing'/);
+    assert.match(yaml, /min-score: '92'/);
+    assert.match(yaml, /brand: 'Soluni'/);
+    assert.match(yaml, /client: 'Acme Corp'/);
+    assert.match(yaml, /viewports: 'desktop:1280x800,mobile:390x844'/);
+    assert.match(yaml, /retries: '2'/);
+    assert.match(yaml, /storage-state: '\.auth\/staging\.json'/);
+    assert.match(yaml, /mask: '\.live-clock,#cookie-banner'/);
+    assert.match(yaml, /sarif: 'true'/);
+    assert.match(yaml, /receipt: 'true'/);
+    assert.match(yaml, /strict-security-probes: 'true'/);
+    assert.match(yaml, /throttle: 'fast-3g'/);
+
+    const created = await initProofRunConfig({
+      repo: dir,
+      url: "https://app.soluni.dev",
+      brand: "Soluni",
+      retries: 2,
+      ci: true,
+      ciMode: "ship"
+    });
+    const ciContent = await readFile(created.workflowPath, "utf8");
+    assert.match(ciContent, /mode: ship/);
+    assert.match(ciContent, /brand: 'Soluni'/);
+    assert.match(ciContent, /retries: '2'/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

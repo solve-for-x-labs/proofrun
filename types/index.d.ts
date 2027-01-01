@@ -646,7 +646,7 @@ export const NETWORK_THROTTLE_PRESETS: Readonly<Record<NetworkThrottlePreset, { 
 export function normalizeThrottlePreset(input?: string | null | false): NetworkThrottlePreset;
 export function generateCiWorkflowYaml(
   config?: Record<string, unknown>,
-  options?: { framework?: string; mode?: "audit" | "compare" | "flow"; flowFile?: string | null }
+  options?: { framework?: string; mode?: "audit" | "ship" | "compare" | "flow"; flowFile?: string | null }
 ): string;
 export function classifySecurityHeaders(options?: {
   pageUrl?: string;
