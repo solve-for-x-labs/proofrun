@@ -257,3 +257,141 @@ test("runBatchAudit and proofrun_batch MCP propagate maskSelectors and ignoreSel
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("runBatchAudit, proofrun_batch MCP, CLI proofrun batch --retries, and action.yml mode=batch forward retries", async () => {
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-batch-retries-"));
+  const makeRetryLauncher = () => {
+    let calls = 0;
+    return async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async goto() {
+              calls += 1;
+              if (calls === 1) throw new Error("transient network reset");
+              return {
+                status: () => 200,
+                headers: () => ({
+                  "content-type": "text/html",
+                  "strict-transport-security": "max-age=63072000",
+                  "x-frame-options": "DENY",
+                  "x-content-type-options": "nosniff",
+                  "referrer-policy": "strict-origin-when-cross-origin",
+                  "content-security-policy": "default-src 'self'"
+                })
+              };
+            },
+            async waitForTimeout() {},
+            async title() { return "Batch Retry"; },
+            url() { return "https://retry-batch.local/"; },
+            async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+            async screenshot({ path }) {
+              const raw = Buffer.alloc(64 * 64 * 4, 240);
+              for (let i = 0; i < 64 * 16 * 4; i += 4) {
+                raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+              }
+              const png = encodePngRgba(64, 64, raw);
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+  };
+
+  const okFetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({
+      "content-type": "text/html; charset=utf-8",
+      "strict-transport-security": "max-age=63072000",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "content-security-policy": "default-src 'self'"
+    }),
+    text: async () => "User-agent: *\nAllow: /\n"
+  });
+
+  try {
+    const directRes = await runBatchAudit(["https://retry-batch.local/"], {
+      repo: repoDir,
+      outDir: join(repoDir, "direct"),
+      mobile: false,
+      retries: 1,
+      lang: "en",
+      launcher: makeRetryLauncher(),
+      fetchImpl: okFetch
+    });
+    assert.equal(directRes.verdict, "PASS");
+    const directSiteAudit = JSON.parse(await readFile(directRes.sites[0].auditPath, "utf8"));
+    assert.equal(directSiteAudit.flakyRecovered, true);
+    assert.equal(directSiteAudit.attempts, 2);
+
+    await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+      retries: 2,
+      mobile: false
+    }), "utf8");
+    const mcpRes = await callMcpTool("proofrun_batch", {
+      repo: repoDir,
+      outDir: "mcp-out",
+      urls: ["https://retry-batch.local/"]
+    }, { launcher: makeRetryLauncher(), fetchImpl: okFetch });
+    assert.equal(mcpRes.verdict, "PASS");
+    const mcpSiteAudit = JSON.parse(await readFile(mcpRes.sites[0].auditPath, "utf8"));
+    assert.equal(mcpSiteAudit.flakyRecovered, true);
+    assert.equal(mcpSiteAudit.attempts, 2);
+
+    if (await findSystemBrowser()) {
+      let hits = 0;
+      const server = createServer((_req, res) => {
+        hits += 1;
+        if (hits === 1) {
+          res.writeHead(500, { "Content-Type": "text/plain" });
+          res.end("transient error");
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end("<!doctype html><html lang='en'><head><title>Batch CLI Retry</title></head><body style='margin:0;background:#fff;color:#111'><main style='padding:40px;background:#ecfdf5;min-height:360px'><h1>Batch CLI Retry</h1></main></body></html>");
+      });
+      await new Promise((r) => server.listen(0, "127.0.0.1", r));
+      const { port } = server.address();
+      try {
+        const cliOut = join(repoDir, "cli-out");
+        const { stdout } = await execFileAsync(process.execPath, [
+          resolve("bin/proofrun.mjs"),
+          "batch",
+          "--retries",
+          "1",
+          "--no-mobile",
+          "--repo",
+          repoDir,
+          "--out",
+          cliOut,
+          "--json",
+          `http://127.0.0.1:${port}/`
+        ]);
+        const cliManifest = JSON.parse(stdout);
+        assert.equal(cliManifest.siteCount, 1);
+        assert.equal(cliManifest.verdict, "PASS");
+        const cliSiteAudit = JSON.parse(await readFile(cliManifest.sites[0].auditPath, "utf8"));
+        assert.equal(cliSiteAudit.flakyRecovered, true);
+        assert.equal(cliSiteAudit.attempts, 2);
+      } finally {
+        await new Promise((r) => server.close(r));
+      }
+    }
+
+    const actionYml = await readFile(resolve("action.yml"), "utf8");
+    const batchBlockMatch = actionYml.match(/elif \[\[ "\$mode" == "batch" \]\]; then([\s\S]*?)elif \[\[ "\$mode" == "launch-readiness" \]\]; then/);
+    assert.ok(batchBlockMatch, "Expected mode == batch block in action.yml");
+    assert.match(batchBlockMatch[1], /--retries "\$INPUT_RETRIES"/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
