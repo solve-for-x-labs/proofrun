@@ -1937,7 +1937,7 @@ test("proofrun ui POST /api/ship and /api/batch inherit retries and strictSecuri
               unlabeledInputs: [],
               focusableCount: 0,
               links: [],
-              forms: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }]
+              forms: []
             };
           },
           async screenshot({ path }) {
@@ -2004,6 +2004,165 @@ test("proofrun ui POST /api/ship and /api/batch inherit retries and strictSecuri
     assert.equal(batchAudit.attempts, 2);
   } finally {
     await studioBatch.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("proofrun ui /api/compare, /api/audit, /api/check, and /api/monitor inherit strictSecurityProbes and throttle", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-strict-throttle-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "http://strict-ui.example.local/",
+    beforeUrl: "http://strict-ui.example.local/",
+    afterUrl: "http://strict-ui.example.local/",
+    routes: ["/"],
+    strictSecurityProbes: true,
+    throttle: "fast-3g",
+    maskSelectors: [".ad-banner"],
+    mobile: false,
+    receipt: false
+  }), "utf8");
+
+  const cdpCalls = [];
+  const seenMasks = [];
+  const makeStrictLauncher = () => async () => ({
+    launch: async () => ({
+      newContext: async () => {
+        const ctx = {
+          async newCDPSession() {
+            return {
+              async send(method, params) {
+                cdpCalls.push({ method, params });
+                return {};
+              },
+              async detach() {}
+            };
+          },
+          newPage: async () => ({
+            context: () => ctx,
+            async setNetworkThrottle(preset) {
+              cdpCalls.push({ method: "setNetworkThrottle", params: { preset } });
+            },
+            on() {},
+          async goto() {
+            return {
+              status: () => 200,
+              headers: () => ({
+                "content-type": "text/html",
+                "strict-transport-security": "max-age=63072000",
+                "x-frame-options": "DENY",
+                "x-content-type-options": "nosniff",
+                "referrer-policy": "strict-origin-when-cross-origin",
+                "content-security-policy": "default-src 'self'"
+              })
+            };
+          },
+          async waitForTimeout() {},
+          async title() { return "Strict UI"; },
+          url() { return "http://strict-ui.example.local/"; },
+          async evaluate(_fn, arg) {
+            if (arg && Array.isArray(arg.selectors)) {
+              seenMasks.push(arg.selectors);
+            }
+            return {
+              title: "Strict UI",
+              lang: "en",
+              overflowX: 0,
+              scrollWidth: 1280,
+              innerWidth: 1280,
+              consoleErrors: [],
+              pageErrors: [],
+              failedRequests: [],
+              emptyControls: [],
+              brokenImages: [],
+              leakedTokens: [],
+              occludedElements: [],
+              textLength: 20,
+              hasH1: true,
+              h1Count: 1,
+              headingOrderIssues: [],
+              landmarkIssues: [],
+              unlabeledInputs: [],
+              focusableCount: 0,
+              links: [],
+              forms: [],
+              insecureFormCandidates: [{ selector: "form#pay", action: "http://legacy.example.com/pay", hasSensitiveField: true }]
+            };
+          },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+          }),
+          async close() {}
+        };
+        return ctx;
+      },
+      async close() {}
+    })
+  });
+
+  const okFetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ "content-type": "text/plain" }),
+    text: async () => "User-agent: *\nAllow: /\n"
+  });
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher: makeStrictLauncher(),
+    playwrightProbe: async () => true,
+    fetchImpl: okFetch
+  });
+
+  try {
+    const base = `http://127.0.0.1:${studio.port}`;
+
+    const cmpRes = await (await fetch(`${base}/api/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    })).json();
+    assert.equal(cmpRes.report.surfaces[0].domAudit.launchReadiness.inspected, true);
+
+    const audRes = await (await fetch(`${base}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    })).json();
+    const audJson = JSON.parse(await readFile(audRes.auditPath, "utf8"));
+    assert.equal(audJson.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
+
+    cdpCalls.length = 0;
+    seenMasks.length = 0;
+    const chkRes = await (await fetch(`${base}/api/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    })).json();
+    assert.ok(chkRes.runId);
+    assert.ok(cdpCalls.some((c) => c.method === "setNetworkThrottle" && c.params?.preset === "fast-3g"), "Expected /api/check to inherit config.throttle");
+    assert.ok(seenMasks.some((m) => m.includes(".ad-banner")), "Expected /api/check to inherit config.maskSelectors");
+    assert.equal(chkRes.verdict, "FAIL");
+    assert.equal(chkRes.counts.insecureForms, 1);
+
+    cdpCalls.length = 0;
+    const monRes = await (await fetch(`${base}/api/monitor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    })).json();
+    assert.ok(cdpCalls.some((c) => c.method === "setNetworkThrottle" && c.params?.preset === "fast-3g"), "Expected /api/monitor to inherit config.throttle");
+    const monAudit = JSON.parse(await readFile(monRes.auditPath, "utf8"));
+    assert.equal(monAudit.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
+  } finally {
+    await studio.close();
     await rm(repoDir, { recursive: true, force: true });
   }
 });
