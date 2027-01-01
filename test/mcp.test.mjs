@@ -1549,3 +1549,61 @@ test("proofrun_launch_readiness inherits strictSecurityProbes from proofrun.conf
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_baseline inherits beforeUrl, storageState, checkKeyboard, and outDir from proofrun.config.json and args", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 94, method: "tools/list" });
+  const baseTool = listResp.result.tools.find((t) => t.name === "proofrun_baseline");
+  assert.ok(baseTool?.inputSchema?.properties?.outDir, "proofrun_baseline missing outDir");
+  assert.ok(baseTool?.inputSchema?.properties?.checkKeyboard, "proofrun_baseline missing checkKeyboard");
+
+  const repo = await mkdtemp(join(tmpdir(), "proofrun-mcp-baseline-cfg-"));
+  const seenCookies = [];
+  const launcher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        async addCookies(cookies) { seenCookies.push(...cookies); },
+        async addInitScript() {},
+        newPage: async () => ({
+          on() {},
+          async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+          async waitForTimeout() {},
+          async title() { return "Baseline MCP"; },
+          url() { return "https://before-cfg.example.local/"; },
+          async evaluate() { return { broken: 0, overflow: 0 }; },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  try {
+    await writeFile(join(repo, "auth.json"), JSON.stringify({
+      cookies: [{ name: "session", value: "mcp-baseline-secret", domain: "before-cfg.example.local", path: "/" }],
+      origins: []
+    }), "utf8");
+    await writeFile(join(repo, "proofrun.config.json"), JSON.stringify({
+      beforeUrl: "https://before-cfg.example.local/",
+      storageState: "auth.json",
+      mobile: false
+    }), "utf8");
+
+    const res = await callMcpTool("proofrun_baseline", { outDir: "custom-baseline" }, { repo, launcher });
+    assert.equal(res.ok, true);
+    assert.equal(res.url, "https://before-cfg.example.local/");
+    assert.ok(seenCookies.some((c) => c.name === "session"), "Expected addCookies from config.storageState");
+    assert.match(res.baselinePath, /custom-baseline\/baseline\.json$/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});

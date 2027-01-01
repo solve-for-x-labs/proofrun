@@ -128,10 +128,12 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         url: { type: "string", description: "Target http:// or https:// URL (defaults to url in proofrun.config.json if present)" },
         repo: { type: "string", description: "Target Git repository path (defaults to server repo/cwd)" },
+        outDir: { type: "string", description: "Optional output directory (defaults to .proofrun/baseline)" },
         configPath: { type: "string", description: "Optional path to proofrun.config.json" },
         mobile: { type: "boolean", description: "Also capture mobile viewport (default true)" },
         viewports: { description: "Optional responsive viewport matrix (comma-separated string like 'mobile:375x812,tablet:768x1024,1440x900' or array)" },
         freezeAnimations: { type: "boolean", description: "Pause CSS/Web animations and transitions before screenshot (default false)" },
+        checkKeyboard: { type: "boolean", description: "Run keyboard Tab-trap check (default false)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask with neutral blocks before screenshot" },
         ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" },
         clickSelectors: { type: "array", items: { type: "string" }, description: "Optional CSS selectors to click before capturing interactive UI state" },
@@ -758,12 +760,13 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
     const { config } = await loadProofRunConfig({ repo, configPath: args.configPath ?? null });
     const url = typeof args.url === "string" && args.url.trim()
       ? args.url.trim()
-      : (config.url || config.afterUrl || "");
+      : (config.beforeUrl || config.url || config.afterUrl || "");
     if (!url) {
       throw new Error("proofrun_baseline requires `url` (or `url` in proofrun.config.json)");
     }
     const saved = await captureVisualBaseline(url, {
       repo,
+      outDir: args.outDir ? resolve(repo, String(args.outDir)) : null,
       mobile: args.mobile !== undefined ? Boolean(args.mobile) : (config.mobile !== undefined ? config.mobile : true),
       viewports: args.viewports ?? config.viewports ?? null,
       freezeAnimations: args.freezeAnimations !== undefined ? Boolean(args.freezeAnimations) : Boolean(config.freezeAnimations),
@@ -773,7 +776,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       flowSteps: Array.isArray(args.flowSteps) ? args.flowSteps : (config.flowSteps ?? []),
       extraHeaders: args.headers ?? args.extraHeaders ?? null,
       cookies: Array.isArray(args.cookies) ? args.cookies : [],
-      storageState: args.storageState ?? null,
+      storageState: args.storageState ?? config.storageState ?? null,
       colorScheme: args.colorScheme ?? config.colorScheme ?? null,
       launcher: defaults.launcher ?? null
     });
