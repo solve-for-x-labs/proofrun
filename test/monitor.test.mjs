@@ -476,3 +476,69 @@ test("proofrun_monitor MCP schema and handler forward maskSelectors and ignoreSe
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runMonitorCheck and proofrun_monitor inherit strictSecurityProbes and throttle from proofrun.config.json", async () => {
+  const { createServer } = await import("node:http");
+  const { callMcpTool, handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-monitor-strict-"));
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end("<!doctype html><html><head><title>Monitor</title></head><body><main><h1>OK</h1></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const seenThrottles = [];
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      version: 1,
+      url: `http://127.0.0.1:${port}/`,
+      routes: ["/"],
+      strictSecurityProbes: true,
+      throttle: "4g"
+    }), "utf8");
+
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            async setNetworkThrottle(preset) { seenThrottles.push(preset); },
+            async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async title() { return "Monitor"; },
+            url() { return `http://127.0.0.1:${port}/`; },
+            async evaluate() {
+              return { title: "Monitor", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280, consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [], brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 2, hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [], unlabeledInputs: [], focusableCount: 0, links: [], forms: [] };
+            },
+            async screenshot({ path }) {
+              const png = encodePngRgba(24, 16, Buffer.alloc(24 * 16 * 4, 255));
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const monRes = await callMcpTool("proofrun_monitor", { repo: dir, mobile: false }, { launcher });
+    assert.ok(seenThrottles.includes("4g"), "expected 4g throttle from config");
+    const auditJson = JSON.parse(await readFile(monRes.latest.auditPath, "utf8"));
+    assert.equal(auditJson.routes[0].surfaces[0].domAudit.launchReadiness.inspected, true);
+
+    const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 92, method: "tools/list" });
+    const monTool = listResp.result.tools.find((t) => t.name === "proofrun_monitor");
+    assert.ok(monTool?.inputSchema?.properties?.strictSecurityProbes);
+    assert.ok(monTool?.inputSchema?.properties?.throttle);
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const monSig = dts.slice(dts.indexOf("export function runMonitorCheck"), dts.indexOf("export function runMonitorCheck") + 800);
+    assert.match(monSig, /strictSecurityProbes\?: boolean/);
+    assert.match(monSig, /throttle\?: ThrottlePreset \| null/);
+  } finally {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
