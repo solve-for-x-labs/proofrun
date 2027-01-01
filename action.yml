@@ -146,6 +146,10 @@ inputs:
     description: "Run opt-in read-only Vibe-Coding security probes (Supabase RLS open tables, /.env, /.git/HEAD, production *.js.map)."
     required: false
     default: "false"
+  strict-security-probes:
+    description: "Fail the run when any opt-in security probe finds an issue (--strict)."
+    required: false
+    default: "false"
   throttle:
     description: "Optional Chrome CDP network throttling preset: none, 4g, fast-3g, slow-3g, or offline."
     required: false
@@ -321,6 +325,7 @@ runs:
         INPUT_IGNORE_AA: ${{ inputs.ignore-aa }}
         INPUT_CHECK_KEYBOARD: ${{ inputs.check-keyboard }}
         INPUT_PROBE_SECURITY: ${{ inputs.probe-security }}
+        INPUT_STRICT_SECURITY_PROBES: ${{ inputs.strict-security-probes }}
         INPUT_THROTTLE: ${{ inputs.throttle }}
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
@@ -445,6 +450,9 @@ runs:
           if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
             cmd_args+=(--probe-security)
           fi
+          if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
+            cmd_args+=(--strict)
+          fi
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
@@ -499,6 +507,9 @@ runs:
           if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
             cmd_args+=(--probe-security)
           fi
+          if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
+            cmd_args+=(--strict)
+          fi
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
@@ -509,7 +520,7 @@ runs:
           fi
           mkdir -p "$out_dir"
           cmd_args+=("$INPUT_AFTER_URL" --repo "$repo_dir" --lang "${INPUT_LANG:-en}" --json)
-          if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
+          if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" || "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
             cmd_args+=(--strict)
           fi
         elif [[ -n "${INPUT_BEFORE_URL:-}" ]]; then
@@ -607,6 +618,9 @@ runs:
         fi
         if [[ "${INPUT_PROBE_SECURITY:-false}" == "true" ]]; then
           cmd_args+=(--probe-security)
+        fi
+        if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
+          cmd_args+=(--strict)
         fi
         if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
           cmd_args+=(--throttle "$INPUT_THROTTLE")

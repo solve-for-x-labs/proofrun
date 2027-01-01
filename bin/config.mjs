@@ -318,6 +318,7 @@ export function generateCiWorkflowYaml(config = {}, { framework = "generic", mod
     resolvedMode === "audit" ? `          min-score: '${minScore}'` : null,
     config.checkKeyboard ? "          check-keyboard: 'true'" : null,
     config.probeSecurity ? "          probe-security: 'true'" : null,
+    config.strictSecurityProbes ? "          strict-security-probes: 'true'" : null,
     config.sarif !== false && resolvedMode === "audit" ? "          sarif: 'true'" : null,
     config.receipt ? "          receipt: 'true'" : null,
     throttle ? `          throttle: '${throttle}'` : null,
