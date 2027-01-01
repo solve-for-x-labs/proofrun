@@ -1358,7 +1358,7 @@ async function main(argv) {
     const module = await import("./check.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--repo", "--out", "--lang", "--viewports", "--storage-state"]);
+    const valueFlags = new Set(["--repo", "--out", "--lang", "--viewports", "--storage-state", "--throttle"]);
     let targetUrl = null;
     for (let i = 1; i < argv.length; i += 1) {
       if (valueFlags.has(argv[i])) {
@@ -1380,7 +1380,8 @@ async function main(argv) {
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard);
-    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, lang });
+    const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
+    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, throttle, lang });
     process.stdout.write(`ProofRun check ${result.verdict}: ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;
