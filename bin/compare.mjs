@@ -112,6 +112,23 @@ export function isCspViolationMessage(text) {
   return CSP_VIOLATION_RE.test(String(text ?? ""));
 }
 
+const THIRD_PARTY_TRACKER_HOST_RE =
+  /(?:^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|analytics\.google\.com|segment\.io|segment\.com|mixpanel\.com|posthog\.com|plausible\.io|hotjar\.com|clarity\.ms|sentry\.io|connect\.facebook\.net|analytics\.tiktok\.com)$/i;
+
+export function isBenignNetworkNoise({ pageUrl = "", requestUrl = "", errorText = "" } = {}) {
+  const err = String(errorText ?? "");
+  if (/ERR_BLOCKED_BY_CLIENT/i.test(err)) return true;
+  if (!/ERR_ABORTED/i.test(err)) return false;
+  try {
+    const req = new URL(String(requestUrl || ""));
+    const page = pageUrl ? new URL(String(pageUrl)) : null;
+    if (page && req.origin === page.origin) return false;
+    return THIRD_PARTY_TRACKER_HOST_RE.test(req.hostname);
+  } catch {
+    return false;
+  }
+}
+
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)(?:[?#]|$)/i;
 const SCRIPT_EXT_RE = /\.(?:m?js|cjs)(?:[?#]|$)/i;
 
@@ -1207,6 +1224,7 @@ export async function capturePageSurface(browser, {
   page.on("console", (msg) => {
     const type = String(msg.type?.() ?? "").toLowerCase();
     const text = String(msg.text?.() ?? "");
+    if (type === "error" && /ERR_BLOCKED_BY_CLIENT/i.test(text)) return;
     if (type === "error" || ((type === "warning" || type === "warn") && isHydrationMismatchMessage(text))) {
       consoleErrors.push({ type, text });
     }
@@ -1215,7 +1233,10 @@ export async function capturePageSurface(browser, {
     consoleErrors.push({ type: "pageerror", text: err?.message ?? String(err) });
   });
   page.on("requestfailed", (req) => {
-    networkFailures.push({ url: req.url(), error: req.failure()?.errorText ?? "requestfailed" });
+    const reqUrl = req.url();
+    const errorText = req.failure()?.errorText ?? "requestfailed";
+    if (isBenignNetworkNoise({ pageUrl: url, requestUrl: reqUrl, errorText })) return;
+    networkFailures.push({ url: reqUrl, error: errorText });
   });
   page.on("response", (res) => {
     if (res.status() >= 400) {
