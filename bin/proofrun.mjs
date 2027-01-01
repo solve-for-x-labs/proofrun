@@ -248,7 +248,7 @@ async function main(argv) {
     const { parseBatchTargetsFile, runBatchAudit } = await import("./batch.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const valueFlags = new Set(["--file", "--repo", "--out", "--brand", "--title", "--min-score", "--viewports", "--throttle", "--retries", "--mask", "--ignore", "--webhook", "--notify-on", "--tool", "--lang", "--timeout"]);
+    const valueFlags = new Set(["--file", "--repo", "--out", "--brand", "--title", "--min-score", "--viewports", "--throttle", "--retries", "--storage-state", "--mask", "--ignore", "--webhook", "--notify-on", "--tool", "--lang", "--timeout"]);
     const positional = [];
     const cliMasks = [];
     for (let i = 1; i < argv.length; i += 1) {
@@ -293,6 +293,7 @@ async function main(argv) {
       strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       retries: argv.includes("--retries") ? Number(option("--retries", "0")) : (cfg.retries ?? 0),
+      storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
       maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       sarif: argv.includes("--sarif") ? true : Boolean(cfg.sarif),

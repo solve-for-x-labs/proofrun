@@ -395,3 +395,121 @@ test("runBatchAudit, proofrun_batch MCP, CLI proofrun batch --retries, and actio
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("runBatchAudit, proofrun_batch MCP, CLI proofrun batch --storage-state, Studio /api/batch, and action.yml forward storageState", async () => {
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const batchTool = MCP_TOOLS.find((t) => t.name === "proofrun_batch");
+  assert.ok(batchTool?.inputSchema?.properties?.storageState, "proofrun_batch schema missing storageState");
+
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-batch-storage-state-"));
+  const stateFile = join(repoDir, "auth.json");
+  await writeFile(stateFile, JSON.stringify({
+    cookies: [{ name: "session", value: "top-secret-token-value", domain: "auth.example.local", path: "/" }],
+    origins: [{ origin: "https://auth.example.local", localStorage: [{ name: "jwt", value: "jwt-secret-value" }] }]
+  }), "utf8");
+
+  const seenCookies = [];
+  const makeAuthLauncher = () => async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        async addCookies(cookies) {
+          seenCookies.push(...cookies);
+        },
+        async addInitScript() {},
+        newPage: async () => ({
+          on() {},
+          async goto() {
+            return {
+              status: () => 200,
+              headers: () => ({
+                "content-type": "text/html",
+                "strict-transport-security": "max-age=63072000",
+                "x-frame-options": "DENY",
+                "x-content-type-options": "nosniff",
+                "referrer-policy": "strict-origin-when-cross-origin",
+                "content-security-policy": "default-src 'self'"
+              })
+            };
+          },
+          async waitForTimeout() {},
+          async title() { return "Auth Batch"; },
+          url() { return "https://auth.example.local/"; },
+          async evaluate() { return { broken: 0, overflow: 0, clippedElements: [], occludedCtas: [] }; },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  const okFetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ "content-type": "text/plain" }),
+    text: async () => "User-agent: *\nAllow: /\n"
+  });
+
+  try {
+    const directRes = await runBatchAudit(["https://auth.example.local/"], {
+      repo: repoDir,
+      outDir: join(repoDir, "direct"),
+      mobile: false,
+      storageState: "auth.json",
+      launcher: makeAuthLauncher(),
+      fetchImpl: okFetch
+    });
+    assert.equal(directRes.verdict, "PASS");
+    assert.ok(seenCookies.some((c) => c.name === "session"), "Expected addCookies from storageState in runBatchAudit");
+    const directAuditRaw = await readFile(directRes.sites[0].auditPath, "utf8");
+    assert.ok(!directAuditRaw.includes("top-secret-token-value"), "storageState cookie secret leaked in audit.json");
+
+    seenCookies.length = 0;
+    await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+      storageState: "auth.json",
+      mobile: false
+    }), "utf8");
+    const mcpRes = await callMcpTool("proofrun_batch", {
+      repo: repoDir,
+      outDir: "mcp-out",
+      urls: ["https://auth.example.local/"]
+    }, { launcher: makeAuthLauncher(), fetchImpl: okFetch });
+    assert.equal(mcpRes.verdict, "PASS");
+    assert.ok(seenCookies.some((c) => c.name === "session"), "Expected addCookies from config.storageState in proofrun_batch");
+
+    seenCookies.length = 0;
+    const studio = await createUiServer({
+      repo: repoDir,
+      port: 0,
+      launcher: makeAuthLauncher(),
+      playwrightProbe: async () => true,
+      fetchImpl: okFetch
+    });
+    try {
+      const uiRes = await (await fetch(`http://127.0.0.1:${studio.port}/api/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+        body: JSON.stringify({ urls: ["https://auth.example.local/"], outDir: "ui-out" })
+      })).json();
+      assert.equal(uiRes.verdict, "PASS");
+      assert.ok(seenCookies.some((c) => c.name === "session"), "Expected addCookies from config.storageState in POST /api/batch");
+    } finally {
+      await studio.close();
+    }
+
+    const actionYml = await readFile(resolve("action.yml"), "utf8");
+    const batchBlockMatch = actionYml.match(/elif \[\[ "\$mode" == "batch" \]\]; then([\s\S]*?)elif \[\[ "\$mode" == "launch-readiness" \]\]; then/);
+    assert.ok(batchBlockMatch, "Expected mode == batch block in action.yml");
+    assert.match(batchBlockMatch[1], /--storage-state "\$INPUT_STORAGE_STATE"/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
