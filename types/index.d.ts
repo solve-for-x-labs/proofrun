@@ -528,6 +528,7 @@ export interface CompareOptions {
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
+  strictSlop?: boolean;
   throttle?: ThrottlePreset | null;
   maskSelectors?: string[];
   ignoreSelectors?: string[];
@@ -586,6 +587,7 @@ export interface SiteAuditOptions {
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
+  strictSlop?: boolean;
   throttle?: ThrottlePreset | null;
   maskSelectors?: string[];
   ignoreSelectors?: string[];
@@ -767,6 +769,7 @@ export function initProofRunConfig(options?: {
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
+  strictSlop?: boolean;
   throttle?: ThrottlePreset | null;
   maskSelectors?: string[];
   ignoreSelectors?: string[];
@@ -1282,6 +1285,7 @@ export function runMonitorCheck(options?: {
   checkKeyboard?: boolean;
   probeSecurity?: boolean;
   strictSecurityProbes?: boolean;
+  strictSlop?: boolean;
   throttle?: ThrottlePreset | null;
   maskSelectors?: string[];
   ignoreSelectors?: string[];

@@ -542,3 +542,71 @@ test("runMonitorCheck and proofrun_monitor inherit strictSecurityProbes and thro
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("runMonitorCheck, proofrun_monitor MCP, and types/index.d.ts support strictSlop from args and proofrun.config.json", async () => {
+  const { createServer } = await import("node:http");
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const { callMcpTool } = await import("../bin/mcp.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-mon-strict-slop-"));
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end("<!doctype html><html lang='en'><head><title>Mon Slop</title></head><body><main><h1>Mon Slop</h1><button>Export (Beta)</button></main></body></html>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+
+  try {
+    await writeFile(join(dir, "proofrun.config.json"), JSON.stringify({
+      url: `http://127.0.0.1:${port}/`,
+      strictSlop: true,
+      mobile: false,
+      receipt: false
+    }), "utf8");
+
+    const launcher = async () => ({
+      launch: async () => ({
+        newContext: async () => ({
+          newPage: async () => ({
+            on() {},
+            url() { return `http://127.0.0.1:${port}/`; },
+            async title() { return "Mon Slop"; },
+            async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async evaluate() {
+              return {
+                title: "Mon Slop", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280,
+                consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [],
+                brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 20,
+                hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [],
+                unlabeledInputs: [], focusableCount: 1, links: [], forms: [],
+                slopSignals: { uiLabels: [{ selector: "button", text: "Export (Beta)" }] }
+              };
+            },
+            async screenshot({ path }) {
+              const raw = Buffer.alloc(24 * 16 * 4, 240);
+              for (let i = 0; i < 24 * 4 * 4; i += 4) {
+                raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+              }
+              const png = encodePngRgba(24, 16, raw);
+              await writeFile(path, png);
+              return png;
+            }
+          }),
+          async close() {}
+        }),
+        async close() {}
+      })
+    });
+
+    const monRes = await callMcpTool("proofrun_monitor", { repo: dir, mobile: false }, { launcher });
+    assert.equal(monRes.latest.verdict, "FAIL", "Expected strictSlop=true in config to fail monitor run on slop findings");
+
+    const dts = await readFile(new URL("../types/index.d.ts", import.meta.url), "utf8");
+    const monSig = dts.slice(dts.indexOf("export function runMonitorCheck"), dts.indexOf("export function runMonitorCheck") + 900);
+    assert.match(monSig, /strictSlop\?: boolean/);
+  } finally {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
