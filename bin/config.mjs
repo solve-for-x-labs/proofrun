@@ -330,6 +330,7 @@ export function generateCiWorkflowYaml(config = {}, { framework = "generic", mod
     config.checkKeyboard ? "          check-keyboard: 'true'" : null,
     config.probeSecurity ? "          probe-security: 'true'" : null,
     config.strictSecurityProbes ? "          strict-security-probes: 'true'" : null,
+    config.strictSlop ? "          strict-slop: 'true'" : null,
     config.sarif !== false && hasRoutes ? "          sarif: 'true'" : null,
     config.receipt ? "          receipt: 'true'" : null,
     throttle ? `          throttle: ${yamlScalar(throttle)}` : null,
