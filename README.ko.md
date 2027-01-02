@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb"><img alt="Chrome Web Store" src="https://img.shields.io/badge/Chrome%20Web%20Store-무료%20설치-1d4ed8?style=flat-square&logo=googlechrome&logoColor=white"></a>
+  <a href="https://github.com/solve-for-x-labs/proofrun/actions/workflows/test.yml"><img alt="CI" src="https://github.com/solve-for-x-labs/proofrun/actions/workflows/test.yml/badge.svg"></a>
   <a href="https://www.npmjs.com/package/@solve-for-x-labs/proofrun"><img alt="npm version" src="https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857"></a>
   <a href="https://www.npmjs.com/package/@solve-for-x-labs/proofrun"><img alt="npm downloads" src="https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=0f172a"></a>
   <a href="https://github.com/marketplace/actions/proofrun-visual-diff"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/GitHub%20Marketplace-Action-0f172a?style=flat-square&logo=github"></a>
@@ -33,6 +34,10 @@
 
 ## 빠른 시작
 
+<p align="center">
+  <img src="./docs/assets/demo-loop.gif" alt="ProofRun v4 12초 데모: 깨진 화면과 AI 군더더기를 번호 핀으로 감지하고 1클릭 수정 요청 복사 후 100/100 배포 통과" width="100%">
+</p>
+
 ### 1. 비개발자 · 기획자 — Chrome에서 클릭 1번
 무료 [**ProofRun Chrome 확장 프로그램**](https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb)을 설치하거나 [**무설치 웹 스튜디오**](https://solve-for-x-labs.github.io/proofrun/)를 여세요. Lovable·v0·Bolt·로컬·운영 페이지에서 아이콘을 클릭하면 깨진 레이아웃·저대비 글자·노출된 키·AI 군더더기를 번호 핀으로 짚어주고 바로 붙여넣을 AI 수정 요청을 만들어 줍니다.
 
@@ -45,6 +50,7 @@ npx @solve-for-x-labs/proofrun ship https://your-app.example.com
 ### 3. AI 코딩 에이전트 — 토큰 절약형 `SKILL.md` 원클릭 설치
 무거운 MCP 도구 스키마를 매 턴 불러오는 대신, 간결한 CLI + `SKILL.md` 조합이 빠르고 토큰 효율적입니다:
 ```bash
+npx skills add solve-for-x-labs/proofrun                   # skills.sh CLI로 원클릭 설치
 npx @solve-for-x-labs/proofrun install --skills            # .agents/skills/proofrun/SKILL.md
 npx @solve-for-x-labs/proofrun install --skills=claude     # Claude Code (.claude/skills)
 npx @solve-for-x-labs/proofrun install --skills=cursor     # Cursor (.cursor/skills)
@@ -96,6 +102,7 @@ npx @solve-for-x-labs/proofrun ui
     mode: ship
     after-url: http://127.0.0.1:3000
     min-score: "90"
+    strict-slop: "true"
     post-comment: "true"
 ```
 
@@ -120,5 +127,5 @@ npx @solve-for-x-labs/proofrun ui
 ## 문서 및 프라이버시
 
 - **100% 로컬 동작**: 이미 설치된 Chrome/Brave/Edge/Arc에 CDP로 직접 연결합니다. 스크린샷·HTML·쿠키·텔레메트리 어느 것도 외부 서버로 전송하지 않습니다 ([개인정보처리방침](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
-- **문서**: [비개발자 가이드](docs/NON-DEV-GUIDE.md) · [에이전시 QA 플레이북](docs/AGENCY-QA-PLAYBOOK.md) · [오픈 프로토콜 스키마](docs/SCHEMA.md) · [변경 이력](CHANGELOG.md)
+- **문서**: [비개발자 가이드](docs/NON-DEV-GUIDE.md) · [에이전시 QA 플레이북](docs/AGENCY-QA-PLAYBOOK.md) · [엔지니어링 가이드 (`AGENTS.md`)](AGENTS.md) · [`llms.txt`](llms.txt) · [변경 이력](CHANGELOG.md)
 - **라이선스**: [MIT](LICENSE)

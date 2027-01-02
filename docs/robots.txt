@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://solve-for-x-labs.github.io/proofrun/sitemap.xml

@@ -150,6 +150,10 @@ inputs:
     description: "Fail the run when any opt-in security probe finds an issue (--strict)."
     required: false
     default: "false"
+  strict-slop:
+    description: "Fail the run (DO_NOT_SHIP) when AI slop or UI clutter findings are detected (--strict-slop)."
+    required: false
+    default: "false"
   throttle:
     description: "Optional Chrome CDP network throttling preset: none, 4g, fast-3g, slow-3g, or offline."
     required: false
@@ -326,6 +330,7 @@ runs:
         INPUT_CHECK_KEYBOARD: ${{ inputs.check-keyboard }}
         INPUT_PROBE_SECURITY: ${{ inputs.probe-security }}
         INPUT_STRICT_SECURITY_PROBES: ${{ inputs.strict-security-probes }}
+        INPUT_STRICT_SLOP: ${{ inputs.strict-slop }}
         INPUT_THROTTLE: ${{ inputs.throttle }}
         INPUT_MASK: ${{ inputs.mask }}
         INPUT_CLICK: ${{ inputs.click }}
@@ -453,6 +458,9 @@ runs:
           if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
             cmd_args+=(--strict)
           fi
+          if [[ "${INPUT_STRICT_SLOP:-false}" == "true" ]]; then
+            cmd_args+=(--strict-slop)
+          fi
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
           fi
@@ -512,6 +520,9 @@ runs:
           fi
           if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
             cmd_args+=(--strict)
+          fi
+          if [[ "${INPUT_STRICT_SLOP:-false}" == "true" ]]; then
+            cmd_args+=(--strict-slop)
           fi
           if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
             cmd_args+=(--throttle "$INPUT_THROTTLE")
@@ -630,6 +641,9 @@ runs:
         fi
         if [[ "${INPUT_STRICT_SECURITY_PROBES:-false}" == "true" ]]; then
           cmd_args+=(--strict)
+        fi
+        if [[ "${INPUT_STRICT_SLOP:-false}" == "true" ]]; then
+          cmd_args+=(--strict-slop)
         fi
         if [[ -n "${INPUT_THROTTLE:-}" && "${INPUT_THROTTLE:-none}" != "none" ]]; then
           cmd_args+=(--throttle "$INPUT_THROTTLE")

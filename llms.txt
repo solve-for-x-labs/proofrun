@@ -1,0 +1,31 @@
+# ProofRun
+
+> Less clutter. Zero broken launches.
+> Zero-install visual QA, vibe-coding security, deterministic AI slop detection, and 1-click AI fix prompts — 0 runtime dependencies, 0MB browser download, $0 LLM cost, 100% local.
+
+## Quick Commands
+
+- Pre-launch 6-pillar check: `npx @solve-for-x-labs/proofrun ship <url> --strict-slop --json`
+- Install concise coding-agent skill: `npx @solve-for-x-labs/proofrun install --skills` or `npx skills add solve-for-x-labs/proofrun`
+- Launch Local Visual Studio: `npx @solve-for-x-labs/proofrun ui`
+- Live fix loop on file save: `npx @solve-for-x-labs/proofrun audit <url> --watch`
+- Git-bound test evidence: `npx @solve-for-x-labs/proofrun record -- npm test`
+
+## Key Links
+
+- [Chrome Web Store Extension](https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb): 1-click live tab QA with numbered `#1–#N` defect pins and AI fix prompts.
+- [0-Install Web Studio](https://solve-for-x-labs.github.io/proofrun/): Browser-only Before/After diff slider, report viewer, and SHA-256 receipt verifier.
+- [GitHub Repository](https://github.com/solve-for-x-labs/proofrun): MIT source code, CLI, SDK, and 23-tool MCP server.
+- [GitHub Marketplace Action](https://github.com/marketplace/actions/proofrun-visual-diff): Zero-Playwright-install PR visual and pre-launch checks (`uses: solve-for-x-labs/proofrun@v4`).
+- [npm Package](https://www.npmjs.com/package/@solve-for-x-labs/proofrun): `@solve-for-x-labs/proofrun` (Node.js 22+).
+- [Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html): 100% local execution, zero telemetry.
+
+## Documentation
+
+- [README (English)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.md)
+- [README (Korean)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.ko.md)
+- [Agent Skill (`SKILL.md`)](https://github.com/solve-for-x-labs/proofrun/blob/main/skills/proofrun/SKILL.md)
+- [Engineering Guide (`AGENTS.md`)](https://github.com/solve-for-x-labs/proofrun/blob/main/AGENTS.md)
+- [Non-Developer Guide](https://github.com/solve-for-x-labs/proofrun/blob/main/docs/NON-DEV-GUIDE.md)
+- [Agency QA Playbook](https://github.com/solve-for-x-labs/proofrun/blob/main/docs/AGENCY-QA-PLAYBOOK.md)
+- [Open Proof Bundle Schema](https://github.com/solve-for-x-labs/proofrun/blob/main/docs/SCHEMA.md)
