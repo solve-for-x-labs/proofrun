@@ -113,17 +113,22 @@ async function resolveDefaultManifestPath(repo, candidates, { fallbackToFirst = 
   return fallbackToFirst ? join(repo, ...candidates[0]) : null;
 }
 
-function findPositionalArg(argv, valueFlags) {
+function findPositionalArgs(argv, valueFlags) {
+  const positional = [];
   for (let i = 1; i < argv.length; i += 1) {
     if (valueFlags.has(argv[i])) {
       i += 1;
       continue;
     }
     if (!argv[i].startsWith("--")) {
-      return argv[i];
+      positional.push(argv[i]);
     }
   }
-  return null;
+  return positional;
+}
+
+function findPositionalArg(argv, valueFlags) {
+  return findPositionalArgs(argv, valueFlags)[0] ?? null;
 }
 
 async function main(argv) {
@@ -602,7 +607,7 @@ async function main(argv) {
   if (argv[0] === "verify-receipt") {
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo"]));
     const resolvedPath = positional
       ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_RECEIPT_CANDIDATES, { fallbackToFirst: false });
@@ -1529,7 +1534,7 @@ async function main(argv) {
     const module = await import("./png-pixel.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const target = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const target = findPositionalArg(argv, new Set(["--repo"]));
     if (!target) throw new Error("pixel-check requires <image.png>");
     const report = await module.analyzePngFile(resolve(repo, target));
     if (argv.includes("--json")) {
@@ -1544,7 +1549,7 @@ async function main(argv) {
     const module = await import("./png-pixel.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArgs(argv, new Set(["--repo", "--max-diff-ratio", "--channel-tolerance"]));
     if (positional.length < 2) throw new Error("pixel-diff requires <before.png> <after.png>");
     const report = await module.diffPngFiles(resolve(repo, positional[0]), resolve(repo, positional[1]), {
       maxDiffRatio: Number(option("--max-diff-ratio", 0.01)),
@@ -1590,7 +1595,7 @@ async function main(argv) {
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
     const out = resolve(repo, option("--out", "proofrun-admin"));
-    const inputs = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const inputs = findPositionalArgs(argv, new Set(["--repo", "--out"]));
     if (!inputs.length) throw new Error("merge requires at least one evidence.json");
     const result = await module.mergeEvidence(inputs.map((item) => resolve(repo, item)), out);
     process.stdout.write(`ProofRun merge ${result.status}: ${out}/admin.html\n`);
@@ -1599,7 +1604,7 @@ async function main(argv) {
   if (argv[0] === "diff") {
     const module = await import("./diff.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).filter((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArgs(argv, new Set(["--repo", "--out"]));
     if (positional.length < 2) throw new Error("diff requires <before-evidence.json> <after-evidence.json>");
     const repo = resolve(option("--repo", process.cwd()));
     const out = resolve(repo, option("--out", "proofrun-diff"));
@@ -1628,7 +1633,7 @@ async function main(argv) {
     const module = await import("./readiness.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo", "--out"]));
     const out = resolve(repo, option("--out", "."));
     const report = await module.assessEvidenceFile(resolve(repo, positional ?? ""), out, { repo });
     process.stdout.write(`ProofRun readiness ${report.approval}: ${report.totalSteps} steps\n${out}/readiness.json\n`);

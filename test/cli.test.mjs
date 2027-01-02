@@ -1633,3 +1633,67 @@ test("CLI fix-prompt, explain, pr, and report resolve positional manifest after 
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("CLI verify-receipt, pixel-check, and pixel-diff resolve positional args after boolean flags", async () => {
+  const { encodePngRgba } = await import("../bin/png-pixel.mjs");
+  const { buildSignOffReceipt } = await import("../bin/ui.mjs");
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-remaining-bool-"));
+  const customDir = join(repoDir, "custom");
+  await mkdir(customDir, { recursive: true });
+
+  const signoffPath = join(customDir, "signoff.json");
+  const receipt = buildSignOffReceipt({
+    kind: "proofrun-site-audit",
+    verdict: "PASS",
+    healthScore: 98,
+    grade: "A",
+    afterOrigin: "https://example.com",
+    routes: []
+  });
+  await writeFile(signoffPath, JSON.stringify(receipt, null, 2), "utf8");
+
+  const imgA = join(customDir, "a.png");
+  const imgB = join(customDir, "b.png");
+  const raw = Buffer.alloc(16 * 16 * 4, 240);
+  for (let i = 0; i < 16 * 4 * 4; i += 4) {
+    raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+  }
+  const png = encodePngRgba(16, 16, raw);
+  await writeFile(imgA, png);
+  await writeFile(imgB, png);
+
+  try {
+    const receiptOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "verify-receipt",
+      "--repo",
+      repoDir,
+      "--json",
+      "custom/signoff.json"
+    ]);
+    assert.equal(JSON.parse(receiptOut.stdout).ok, true);
+
+    const checkOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "pixel-check",
+      "--repo",
+      repoDir,
+      "--json",
+      "custom/a.png"
+    ]);
+    assert.equal(JSON.parse(checkOut.stdout).width, 16);
+
+    const diffOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "pixel-diff",
+      "--repo",
+      repoDir,
+      "--ignore-aa",
+      "custom/a.png",
+      "custom/b.png"
+    ]);
+    assert.match(diffOut.stdout, /ProofRun pixel-diff IDENTICAL/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
