@@ -1578,7 +1578,7 @@ function renderStudioHtml({ token, repoPath, initialLang = null }) {
 <main id="mainCanvas" style="flex:1 1 auto;display:flex;flex-direction:column;min-height:0">
 <section id="emptyView" class="empty-view">
   <div class="empty-box">
-    <h1 id="heroHeading" data-i18n="title">군더더기는 덜어내고, 깨짐 없이 배포하세요</h1>
+    <h1 id="heroHeading" data-i18n="title">Proof, not vibes.</h1>
     <p class="hero-sub" data-i18n="heroSub">주소 하나만 입력하면 내 브라우저에서 바로 검사하고 AI 수정 요청을 만듭니다.</p>
     <div class="launch-switch">
       <div class="segmented" role="tablist" id="launchTabs" aria-label="Studio mode">
@@ -1690,7 +1690,7 @@ function renderStudioHtml({ token, repoPath, initialLang = null }) {
 const BOOT = ${boot};
 const COPY = {
   ko: {
-    title: "군더더기는 덜어내고, 깨짐 없이 배포하세요",
+    title: "감이 아니라 증거로 배포하세요.",
     heroSub: "주소 하나만 입력하면 내 브라우저에서 바로 검사하고 AI 수정 요청을 만듭니다.",
     moreOptions: "세부 옵션",
     auditTitle: "사이트 자동 QA 진단",
@@ -1788,7 +1788,7 @@ const COPY = {
     after: "After"
   },
   en: {
-    title: "Less clutter. Zero broken launches.",
+    title: "Proof, not vibes.",
     heroSub: "Enter any URL to inspect visual breaks and UI clutter locally, then copy a 1-click AI fix request.",
     moreOptions: "More Options",
     auditTitle: "Automated Site QA Audit",

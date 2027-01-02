@@ -12,8 +12,8 @@ const SETTINGS_KEY = "proofrun_ext_settings";
 
 const COPY = {
   en: {
-    emptyTitle: "Less clutter. Zero broken launches.",
-    emptyDesc: "Check any live webpage locally for visual breaks, accessibility gaps, leaked keys, and AI clutter with numbered pins.",
+    emptyTitle: "Proof, not vibes.",
+    emptyDesc: "Don't let AI ship blind. Audit any live tab locally for visual breaks, WCAG gaps, leaked keys, and AI clutter with numbered pins.",
     auditCurrentBtn: "Audit Current Page",
     restrictedTitle: "Cannot Audit This Page",
     sevBlocker: "Blockers",
@@ -93,8 +93,8 @@ const COPY = {
     tabLabels: { all: "All", security: "Security", visual: "Visual", focus: "Focus", wcag: "WCAG", seo: "SEO" }
   },
   ko: {
-    emptyTitle: "군더더기는 덜어내고, 깨짐 없이 배포하세요",
-    emptyDesc: "열려 있는 웹페이지를 내 브라우저에서 바로 점검하고, 깨진 화면과 보안·AI 군더더기를 번호 핀과 AI 수정 프롬프트로 잡아줍니다.",
+    emptyTitle: "감이 아니라 증거로 배포하세요.",
+    emptyDesc: "AI가 눈 감고 배포하게 두지 마세요. 열려 있는 탭에서 깨진 화면·명암비·유출 키·AI 군더더기를 번호 핀과 AI 수정 요청으로 잡아줍니다.",
     auditCurrentBtn: "현재 페이지 진단",
     restrictedTitle: "진단할 수 없는 페이지",
     sevBlocker: "차단",

@@ -1,6 +1,6 @@
 # AGENTS.md — ProofRun Engineering Guide
 
-> **"Less clutter. Zero broken launches."**
+> **"Proof, not vibes. — Don't let AI ship blind."**
 
 This file defines architecture boundaries, verification commands, and UI simplicity rules for anyone working inside `solve-for-x-labs/proofrun`.
 
@@ -20,7 +20,8 @@ This file defines architecture boundaries, verification commands, and UI simplic
 
 ## Repository Map
 
-- `bin/proofrun.mjs` — CLI entrypoint (`ship`, `install --skills`, `ui`, `audit`, `compare`, `links`, `flow`, `batch`, `monitor`, `portfolio`, `mcp`, `record`, `doctor`).
+- `bin/proofrun.mjs` — CLI entrypoint (`guard`, `ship`, `install --skills`, `ui`, `audit`, `compare`, `links`, `flow`, `batch`, `monitor`, `portfolio`, `mcp`, `record`, `doctor`).
+- `bin/guard.mjs` & `bin/hook.mjs` — Git-bound Browser Truth Gate (`proofrun guard [--git-hook]`, Claude Code `Stop` / `PreToolUse` hooks validating fresh `.proofrun/ship/ship.json` or `.proofrun/evidence.json` before `git push` / `vercel --prod` / `wrangler deploy`).
 - `bin/ship.mjs` — 6-pillar Pre-Launch Ship Gate (`visual`, `wcag`, `security`, `links`, `social`, `focus`) and adaptive `light-dark()` `ship.html`.
 - `bin/slop-audit.mjs` — Deterministic `$0` AI Slop / UI Focus detector (`classifySlopFindings`, `buildSlopFixInstructions`, `lintStaticHtmlSimplicity`).
 - `bin/install-skills.mjs` & `skills/proofrun/SKILL.md` — Token-efficient skill installer (`proofrun install --skills` and `npx skills add solve-for-x-labs/proofrun`).

@@ -29,7 +29,7 @@ test("all 4 ProofRun UI surfaces have zero fake PayFlow wireframes and zero pare
   }
 
   assert.ok(docsHtml.includes(CWS_LIVE_URL), "docs/index.html must link to live Chrome Web Store listing");
-  assert.match(docsHtml, /군더더기는 덜어내고|Less clutter\. Zero broken launches\./);
+  assert.match(docsHtml, /감이 아니라 증거로 배포하세요\.|Proof, not vibes\./);
 
   // Rendered ship.html in both ko and en must pass zero-parenthesis simplicity lint
   const built = buildShipPillars({

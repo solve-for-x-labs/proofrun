@@ -12,12 +12,12 @@
       if (s === "dark") document.querySelector('meta[name="color-scheme"]').content = "dark";
     } catch (e) {}
   </script>
-  <title>ProofRun — Less clutter. Zero broken launches.</title>
+  <title>ProofRun — Proof, not vibes.</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b64da'/%3E%3Cpath d='M9 16.5 14 21.5 23.5 11' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
-  <meta name="description" content="Less clutter. Zero broken launches. 1-click visual QA, vibe security, AI slop checks, and 1-click AI fix prompts — 0 install, 0 dependencies, $0 LLM cost.">
+  <meta name="description" content="Proof, not vibes. Don't let AI ship blind. 1-click local visual QA, WCAG 2.1 AA, RLS security, and UI focus gate — 0 dependencies, $0 LLM cost.">
   <link rel="canonical" href="https://solve-for-x-labs.github.io/proofrun/">
-  <meta property="og:title" content="ProofRun v4 — Less clutter. Zero broken launches.">
-  <meta property="og:description" content="1-click visual QA, vibe security, AI slop checks, and 1-click AI fix prompts — 0 install, 0 runtime deps, $0 LLM cost, 100% local.">
+  <meta property="og:title" content="ProofRun — Proof, not vibes. Don't let AI ship blind.">
+  <meta property="og:description" content="Deterministic local Chrome QA, WCAG 2.1 AA, RLS security, and UI focus gate that stops AI from shipping blind — 0 deps, $0 LLM cost.">
   <meta property="og:image" content="https://solve-for-x-labs.github.io/proofrun/assets/social-og-1280x640.png">
   <meta name="twitter:card" content="summary_large_image">
   <style>
@@ -433,8 +433,8 @@
 <main class="shell">
   <section class="hero">
     <div>
-      <h1 data-i18n="heroTitle">Less clutter. Zero broken launches.</h1>
-      <p data-i18n="heroSub">Spot broken layouts and UI clutter locally in your browser, then copy a 1-click AI fix request.</p>
+      <h1 data-i18n="heroTitle">Proof, not vibes.</h1>
+      <p data-i18n="heroSub">Don't let AI ship blind. Catch broken layouts, security leaks, and UI clutter locally, then copy a 1-click AI fix.</p>
     </div>
     <div class="studio-group">
       <button type="button" id="openFocusCheckBtn" class="btn-accent" data-i18n="openFocusCheck">Check Your HTML Locally</button>
@@ -553,8 +553,8 @@
         <code>npx @solve-for-x-labs/proofrun ship --strict-slop</code>
       </div>
       <div class="cmd-box">
-        <div class="cmd-top"><span data-i18n="c2">Install Agent Skill</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun install --skills" data-i18n="copy" aria-label="Copy skill install command">Copy</button></div>
-        <code>npx @solve-for-x-labs/proofrun install --skills</code>
+        <div class="cmd-top"><span data-i18n="c2">Block Blind AI Pushes</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun guard" data-i18n="copy" aria-label="Copy guard command">Copy</button></div>
+        <code>npx @solve-for-x-labs/proofrun guard</code>
       </div>
       <div class="cmd-box">
         <div class="cmd-top"><span data-i18n="c3">Open Local Visual Studio</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy" aria-label="Copy local studio command">Copy</button></div>
@@ -564,7 +564,7 @@
   </details>
 
   <footer>
-    <span>ProofRun v4.1 · MIT</span>
+    <span>ProofRun v4.2 · Proof, not vibes. · MIT</span>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <a href="https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb" target="_blank" rel="noreferrer">Chrome Web Store</a>
       <a href="./privacy.html">Privacy</a>
@@ -593,8 +593,8 @@ const COPY = {
     focusCheckSub: "페이지 HTML이나 UI 문구를 붙여넣으면 서버 전송 없이 더미 문구·누수 구문·소괄호 라벨·배지 과밀·복붙 카드를 1초 만에 찾아줍니다.",
     focusLoadSample: "문제 예시 불러오기",
     focusRunCheck: "집중도 점검 실행",
-    heroTitle: "군더더기는 덜어내고, 깨짐 없이 배포하세요.",
-    heroSub: "내 브라우저에서 깨진 화면과 AI 군더더기만 짚어주고, 수정 요청을 1클릭으로 복사합니다.",
+    heroTitle: "감이 아니라 증거로 배포하세요.",
+    heroSub: "AI가 눈 감고 배포하게 두지 마세요. 내 브라우저에서 깨진 화면·보안·군더더기를 잡아내고 1클릭 AI 수정 요청을 복사합니다.",
     cliToggle: "개발자 · AI 코딩 에이전트 명령어 보기",
     copy: "복사",
     mSlider: "슬라이더",
@@ -632,7 +632,7 @@ const COPY = {
     middle: "중단",
     bottom: "하단",
     c1: "1줄 출시 최종 점검",
-    c2: "에이전트 스킬 설치",
+    c2: "눈 감은 AI 배포 차단",
     c3: "로컬 시각 스튜디오 열기",
     closeBtn: "닫기",
     copied: "복사됨",
@@ -646,8 +646,8 @@ const COPY = {
     focusCheckSub: "Paste any page HTML or UI copy to catch placeholders, raw syntax leaks, parenthetical labels, badge soup, and duplicate cards locally.",
     focusLoadSample: "Load Broken Sample",
     focusRunCheck: "Run Check",
-    heroTitle: "Less clutter. Zero broken launches.",
-    heroSub: "Spot broken layouts and UI clutter locally in your browser, then copy a 1-click AI fix request.",
+    heroTitle: "Proof, not vibes.",
+    heroSub: "Don't let AI ship blind. Catch broken layouts, security leaks, and UI clutter locally, then copy a 1-click AI fix.",
     cliToggle: "Developer & AI Agent Commands",
     copy: "Copy",
     mSlider: "Slider",
@@ -685,7 +685,7 @@ const COPY = {
     middle: "middle",
     bottom: "bottom",
     c1: "1-Command Ship Check",
-    c2: "Install Agent Skill",
+    c2: "Block Blind AI Pushes",
     c3: "Open Local Visual Studio",
     closeBtn: "Close",
     copied: "Copied",

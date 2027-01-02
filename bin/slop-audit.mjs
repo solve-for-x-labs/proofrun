@@ -1,7 +1,7 @@
 /**
  * Zero-dependency deterministic AI Slop & UI Focus Auditor (`bin/slop-audit.mjs`).
  *
- * Philosophy: "Less clutter. Zero broken launches."
+ * Philosophy: "Proof, not vibes. — Don't let AI ship blind."
  * High-precision, zero-LLM-cost checks for the 5 most common AI-generated UI clutter
  * and placeholder mistakes, plus static HTML simplicity linting for CI gates.
  */

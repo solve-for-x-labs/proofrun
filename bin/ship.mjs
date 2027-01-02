@@ -18,6 +18,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { runLinkAudit } from "./links.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
+import { computeFingerprint } from "./record.mjs";
 import { buildSarifReport } from "./sarif.mjs";
 import { buildSlopFixInstructions } from "./slop-audit.mjs";
 
@@ -341,7 +342,7 @@ export function renderShipReportHtml(manifest, { lang = "en" } = {}) {
   <header>
     <div>
       <div class="brand">${escapeHtml(brand)}${client ? ` · ${escapeHtml(client)}` : ""}</div>
-      <h1>${isKo ? "군더더기는 덜어내고, 깨짐 없이 배포하세요" : "Less clutter. Zero broken launches."}</h1>
+      <h1>${isKo ? "감이 아니라 증거로 배포하세요." : "Proof, not vibes."}</h1>
       <div class="sub">${escapeHtml(manifest.targetUrl)} · ${escapeHtml(String(manifest.capturedAt || "").slice(0, 19).replace("T", " "))} UTC</div>
     </div>
     <span class="decision">${escapeHtml(decisionText)} · ${manifest.healthScore}/100 · ${escapeHtml(manifest.grade)}</span>
@@ -368,7 +369,7 @@ export function renderShipReportHtml(manifest, { lang = "en" } = {}) {
   ${ogSnippet ? `<details><summary>${isKo ? "공유 카드 메타 태그 보기" : "View Social Share Meta Tags"}</summary><pre>${escapeHtml(ogSnippet)}</pre></details>` : ""}
 
   <footer>
-    <span>${isKo ? "ProofRun · 핵심만 남기고, 깨짐 없이 배포하세요" : "ProofRun · Less clutter. Zero broken launches."}</span>
+    <span>${isKo ? "ProofRun · 감이 아니라 증거로 배포하세요." : "ProofRun · Proof, not vibes."}</span>
     <span>${isKo ? "100% 로컬 검증 · 외부 전송 0" : "100% Local Verification · Zero Telemetry"}</span>
   </footer>
 </main>
@@ -514,6 +515,7 @@ export async function runShipCheck(targetUrl, {
   const combinedFixEn = [auditPromptEn, linksPromptEn, slopPromptEn].filter(Boolean).join("\n\n---\n\n") || null;
 
   const totalIssues = Number(auditResult.manifest?.totalIssues ?? 0) + Number(linksResult.brokenCount ?? 0);
+  const shipFingerprint = await computeFingerprint(absRepo).catch(() => (auditResult.manifest?.fingerprint || { gitHead: "unknown", dirty: false }));
   const body = {
     schemaVersion: "1.0",
     protocol: "pbp/1.0",
@@ -541,7 +543,7 @@ export async function runShipCheck(targetUrl, {
     launchReadiness,
     securityHeaders,
     capturedAt: new Date().toISOString(),
-    fingerprint: auditResult.manifest?.fingerprint || { gitHead: "unknown", dirty: false },
+    fingerprint: shipFingerprint,
     fixPrompt: combinedFixKo || combinedFixEn ? { ko: combinedFixKo || "", en: combinedFixEn || "" } : null,
     artifacts: {
       auditPath: auditResult.auditPath,
