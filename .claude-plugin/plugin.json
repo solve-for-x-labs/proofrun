@@ -1,7 +1,7 @@
 {
   "name": "proofrun",
-  "version": "3.10.0",
-  "description": "Deterministic Git-bound verification evidence gate for Claude Code.",
+  "version": "4.0.0",
+  "description": "Less clutter. Zero broken launches. Deterministic visual QA, AI slop checks, and Git-bound proof for coding agents.",
   "license": "MIT",
   "repository": "https://github.com/solve-for-x-labs/proofrun",
   "hooks": "./hooks/hooks.json",

@@ -1,11 +1,11 @@
 {
   "name": "@solve-for-x-labs/proofrun",
-  "version": "3.10.0",
+  "version": "4.0.0",
   "mcpName": "io.github.solve-for-x-labs/proofrun",
   "publishConfig": {
     "access": "public"
   },
-  "description": "Zero-install Before/After visual diff, WCAG accessibility audit, 0-100 site health scorecard, and 1-click AI fix prompts for non-developers, vibe-coders, and AI coding agents",
+  "description": "Less clutter. Zero broken launches. 1-click visual QA, vibe security, AI slop checks & deterministic AI fix prompts — 0 install, $0 LLM cost.",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "bin": {
