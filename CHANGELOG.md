@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.0.1
+
+- **Agent-Native & Self-Dogfooding Completeness (`PR #319`)**:
+  - Adds root `AGENTS.md`, root `llms.txt`, and live GitHub Pages `docs/llms.txt`, `docs/robots.txt`, and `docs/sitemap.xml`.
+  - Updates `docs/index.html` Open Graph metadata to the `v4` slogan and `social-og-1280x640.png` card.
+  - Embeds a 12-second real-Chrome animated demo (`docs/assets/demo-loop.gif`), CI status badge, and `npx skills add solve-for-x-labs/proofrun` across `README.md` and `README.ko.md`.
+- **GitHub Action `strict-slop` Input & Repo Governance (`PR #318`, `#319`)**:
+  - Adds `strict-slop` input (`INPUT_STRICT_SLOP`) to `action.yml` forwarding `--strict-slop` across `ship`, `audit`, `batch`, and `compare`.
+  - Adds `.github/dependabot.yml` and `.github/release.yml`, refreshes `docs/NON-DEV-GUIDE.md`, `CONTRIBUTING.md`, and CLI `--help` to `v4`, removes obsolete prototype `docs/WAVE-0.md` / `WAVE-1.md`, and completes `/api/audit` + `/api/compare` config inheritance in `bin/ui.mjs`.
+
 ## 4.0.0
 
 **"Less clutter. Zero broken launches."**
