@@ -5405,6 +5405,7 @@ export async function createUiServer({
             checkKeyboard: body.checkKeyboard,
             probeSecurity: body.probeSecurity,
             strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : undefined),
+            ...(body.strictSlop !== undefined ? { strictSlop: Boolean(body.strictSlop) } : {}),
             throttle: body.throttle,
             viewports: body.viewports,
             ...(Array.isArray(body.maskSelectors) ? { maskSelectors: body.maskSelectors } : {}),

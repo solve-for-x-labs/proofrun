@@ -759,6 +759,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard") ? true : undefined;
     const probeSecurity = argv.includes("--probe-security") ? true : undefined;
     const strictSecurityProbes = argv.includes("--strict") ? true : undefined;
+    const strictSlop = argv.includes("--strict-slop") ? true : undefined;
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : undefined;
     const receipt = argv.includes("--receipt") ? true : undefined;
     const sarif = argv.includes("--sarif") ? true : undefined;
@@ -784,6 +785,7 @@ async function main(argv) {
       checkKeyboard,
       probeSecurity,
       strictSecurityProbes,
+      strictSlop,
       throttle,
       receipt,
       sarif,

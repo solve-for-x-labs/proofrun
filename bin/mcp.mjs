@@ -1135,6 +1135,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       checkKeyboard: args.checkKeyboard,
       probeSecurity: args.probeSecurity,
       strictSecurityProbes: args.strictSecurityProbes,
+      strictSlop: args.strictSlop,
       throttle: args.throttle,
       viewports: args.viewports,
       ...(Array.isArray(args.maskSelectors) ? { maskSelectors: args.maskSelectors } : {}),
