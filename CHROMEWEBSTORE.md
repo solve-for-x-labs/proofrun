@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — ProofRun — 1-Click QA & Vibe Security
 
-> Last Updated: 2026-12-30 · **Status**: Submitted for Chrome Web Store review (`ID: hlcchbamhicjceialigcnmacgehdgjnb`, Pending URL: `https://chromewebstore.google.com/detail/hlcchbamhicjceialigcnmacgehdgjnb`)
+> Last Updated: 2027-01-02 · **Status**: Live on Chrome Web Store (`ID: hlcchbamhicjceialigcnmacgehdgjnb`, Live URL: `https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb`) · **Package**: `v4.0.0` (`dist/proofrun-extension-v4.0.0.zip`)
 
 ## Store Listing
 
@@ -8,7 +8,7 @@
 ProofRun — 1-Click QA & Vibe Security
 
 **Short Description** [REQUIRED]
-1-click visual, WCAG, SEO & Supabase security QA for any live page with numbered defect pins and copy-paste AI fix prompts.
+Less clutter. Zero broken launches. 1-click visual, WCAG, AI slop & security QA with numbered pins and AI fix prompts.
 
 **Detailed Description** [REQUIRED]
 Catch broken layouts, unreadable text, missing accessibility labels, leaked keys, and open database tables on any live webpage in one click — then copy a ready-to-paste fix prompt for Lovable, v0, Cursor, or Claude Code.

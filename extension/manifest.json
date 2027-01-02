@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "ProofRun — 1-Click QA & Vibe Security",
   "short_name": "ProofRun",
-  "version": "3.10.0",
-  "description": "1-click visual, WCAG, SEO & Supabase security QA for any live page with numbered defect pins and copy-paste AI fix prompts.",
+  "version": "4.0.0",
+  "description": "Less clutter. Zero broken launches. 1-click visual, WCAG, AI slop & security QA with numbered pins and AI fix prompts.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

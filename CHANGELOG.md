@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.0.0
+
+**"Less clutter. Zero broken launches."**
+
+- **Deterministic AI Slop & UI Focus Auditor (`bin/slop-audit.mjs`, `PR #313`)**:
+  - Adds 5 zero-LLM-cost, high-precision clutter detectors (`slop-placeholder-copy`, `slop-raw-syntax-leak`, `slop-parenthetical-ui`, `slop-pill-clutter`, `slop-duplicate-cards`) plus `lintStaticHtmlSimplicity()`.
+  - Promotes `proofrun ship` to **6 pre-launch pillars** with the new **Focus & Clean UI** pillar (advisory `WARN` + AI fix prompt by default; hard `DO_NOT_SHIP` exit `3` under `--strict-slop` / `strictSlop: true`).
+  - Wires `strictSlop` across CLI, MCP (`proofrun_ship`, `proofrun_audit`, `proofrun_compare`, `proofrun_batch`), SDK (`@solve-for-x-labs/proofrun/slop-audit`), and TypeScript declarations.
+- **Token-Efficient Agent Skill Installer (`bin/install-skills.mjs`, `skills/proofrun/SKILL.md`, `PR #314`)**:
+  - Adds `proofrun install --skills[=agents|claude|cursor|windsurf|all] [--global] [--dry-run] [--json]` for non-destructive installation of ProofRun's concise `SKILL.md` workflow (`ship --strict-slop`, `audit --watch`, `record`).
+- **4-Surface Non-Developer UX Overhaul & Zero-Parenthesis CI Gate (`PR #315`)**:
+  - Replaces fake `PayFlow` SVG wireframes in `docs/index.html` and `viewer/index.html` with real Chrome-rendered screenshots (`docs/assets/demo-before.png`, `demo-after.png`, `demo-diff.png`), links directly to the live Chrome Web Store listing, and collapses secondary demos and CLI blocks behind `<details>` disclosures.
+  - Simplifies Local Studio (`bin/ui.mjs`), adaptive `light-dark()` `ship.html` (`bin/ship.mjs`), and the Chrome Extension MV3 Side Panel (`extension/sidepanel/`) to remove parenthetical UI clutter and technical chip walls by default, plus adds live AI slop detection to `extension/content/audit-overlay.js`.
+  - Locks simplicity permanently via `test/ui-simplicity.test.mjs` (`100/100 Grade A` & `100/100 Focus`).
+- **Streamlined 124-Line README & Visual Rebrand (`PR #316`)**:
+  - Ships light/dark `<picture>` README banners, visual stack comparison graphic, `1280×640` GitHub Social Preview OG card, and concise bilingual docs linking the live Chrome Web Store extension, npm package, GitHub Marketplace Action, and `SKILL.md` installer.
+- **Config, CLI, Studio & MCP Parity Hardening (`PR #251`–`#312`)**:
+  - Honors static-host `<meta http-equiv="Content-Security-Policy">` & `<meta name="referrer">` tags, unifies `retries`, `strictSecurityProbes`, `colorScheme`, `throttle`, `storageState`, `viewports`, and `maskSelectors` inheritance across CLI, MCP schemas, GitHub Action, and Local Studio APIs.
+
 ## 3.10.0
 
 - **Local Studio 1-Click Pre-Launch Ship Gate UI, API & History Hydration (`bin/ui.mjs`, `PR #241`–`#244`)**:
