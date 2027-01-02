@@ -1672,3 +1672,15 @@ test("proofrun_check and proofrun_flow MCP schemas declare retries/storageState/
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+test("proofrun_batch and proofrun_ship MCP schemas declare colorScheme", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 96, method: "tools/list" });
+  const batchTool = listResp.result.tools.find((t) => t.name === "proofrun_batch");
+  const shipTool = listResp.result.tools.find((t) => t.name === "proofrun_ship");
+
+  assert.ok(batchTool?.inputSchema?.properties?.colorScheme, "proofrun_batch schema missing colorScheme");
+  assert.deepEqual(batchTool.inputSchema.properties.colorScheme.enum, ["light", "dark"]);
+  assert.ok(shipTool?.inputSchema?.properties?.colorScheme, "proofrun_ship schema missing colorScheme");
+  assert.deepEqual(shipTool.inputSchema.properties.colorScheme.enum, ["light", "dark"]);
+});
