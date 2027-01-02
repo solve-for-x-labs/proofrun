@@ -41,7 +41,7 @@ export async function captureStorageState(rawUrl, {
   waitMs = 300,
   inputStream = process.stdin,
   outputStream = process.stderr,
-  lang = "ko",
+  lang = "en",
   launcher = null
 } = {}) {
   const targetUrl = validateAuthUrl(rawUrl);

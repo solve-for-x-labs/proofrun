@@ -14,7 +14,7 @@ This file defines architecture boundaries, verification commands, and UI simplic
    - Hide technical metrics and secondary exports behind `<details>` disclosures by default.
    - Keep `test/ui-simplicity.test.mjs` (`100/100 Focus`) and `test/docs-site.test.mjs` (`100/100 Grade A` Desktop/Mobile Light/Dark) passing.
 4. **Public Contract Sync**:
-   - Keep `package.json`, `server.json`, `extension/manifest.json`, `.claude-plugin/plugin.json`, and `CHROMEWEBSTORE.md` versions synced on release.
+   - Keep `package.json`, `server.json`, `extension/manifest.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `CHROMEWEBSTORE.md` versions synced on release.
    - Keep `server.json` description `<= 100` chars (Official MCP Registry limit) and `extension/manifest.json` description `<= 132` chars (Chrome Web Store limit).
    - Keep CLI flags, `bin/mcp.mjs` (`additionalProperties: false` schemas), `action.yml`, `bin/sdk.mjs`, and `types/index.d.ts` in parity.
 

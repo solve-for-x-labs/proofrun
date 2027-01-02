@@ -118,10 +118,13 @@ test("CLI `proofrun portfolio` rolls up audit directories and writes portfolio.h
     assert.match(cardSvg, /Soluni/);
     assert.match(badgeSvg, /94\/100 A/);
     assert.match(badgeSvg, /Soluni/);
-    assert.match(md, /\| 클라이언트 \/ 대상 \| 판정 \| 건강 점수 \| 이슈 \| 승인 영수증 \|/);
+    assert.match(md, /\| Client \/ Target \| Verdict \| Health Score \| Issues \| Receipt \|/);
     assert.match(md, /Client A/);
     assert.match(md, /VERIFIED/);
     assert.equal(jsonOut.projectCount, 2);
+
+    const prKo = await exec("node", [CLI, "pr", join(outDir, "portfolio.json"), "--lang", "ko"]);
+    assert.match(prKo.stdout, /\| 클라이언트 \/ 대상 \| 판정 \| 건강 점수 \| 이슈 \| 승인 영수증 \|/);
 
     const prRes = await exec("node", [CLI, "pr", join(outDir, "portfolio.json"), "--lang", "en"]);
     assert.match(prRes.stdout, /<!-- proofrun-pr-comment -->/);

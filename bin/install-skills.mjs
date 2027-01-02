@@ -28,6 +28,15 @@ async function readIfExists(filePath) {
   }
 }
 
+const TARGET_ALIASES = Object.freeze({
+  "claude-code": "claude",
+  opencode: "agents",
+  cline: "agents",
+  copilot: "agents",
+  "github-copilot": "agents",
+  universal: "agents"
+});
+
 export function normalizeSkillTargets(target = "agents") {
   if (target === undefined || target === null || target === "" || target === true) {
     return ["agents"];
@@ -39,9 +48,9 @@ export function normalizeSkillTargets(target = "agents") {
 
   const unique = [];
   for (const token of tokens) {
-    const mapped = token === "claude-code" ? "claude" : token;
+    const mapped = TARGET_ALIASES[token] || token;
     if (!SKILL_TARGETS.includes(mapped)) {
-      throw new Error(`Unknown skill target "${token}". Expected one of: ${SKILL_TARGETS.join(", ")}, all.`);
+      throw new Error(`Unknown skill target "${token}". Expected one of: ${SKILL_TARGETS.join(", ")}, opencode, cline, copilot, all.`);
     }
     if (!unique.includes(mapped)) unique.push(mapped);
   }

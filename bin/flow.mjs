@@ -447,7 +447,7 @@ async function runCheckpointDomAudit(page, { pageUrl, checkKeyboard = false, pro
         clientSecretInputs.push({ source: `inline-script[${scIdx++}]`, text: s.textContent.slice(0, 65536) });
       }
     }
-    if (bodyText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/i.test(bodyText)) {
+    if (bodyText && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/i.test(bodyText)) {
       clientSecretInputs.push({ source: "dom-text", text: bodyText.slice(0, 65536) });
     }
     const insecureFormCandidates = [...document.querySelectorAll("form[action]")].filter((f) => /^http:\/\//i.test(String(f.getAttribute("action") || "").trim())).map((f) => ({
@@ -565,7 +565,7 @@ function escapeHtml(value) {
   })[ch]);
 }
 
-export function renderFlowReportHtml(manifest, { lang = "ko", playwrightCode = "" } = {}) {
+export function renderFlowReportHtml(manifest, { lang = "en", playwrightCode = "" } = {}) {
   const isKo = lang !== "en";
   const brand = manifest?.branding?.brand || "ProofRun";
   const client = manifest?.branding?.client || "";
@@ -679,7 +679,7 @@ export async function runFlowReplay(flowInput, {
   receipt = false,
   brand = null,
   client = null,
-  lang = "ko",
+  lang = "en",
   stepTimeoutMs = 4500,
   exportPlaywrightPath = null,
   launcher = null,

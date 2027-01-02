@@ -232,7 +232,7 @@ export function classifySlopFindings(signals = {}, { pillThreshold = 7 } = {}) {
 /**
  * Generates deterministic, selector-grounded AI fix instructions for detected UI clutter.
  */
-export function buildSlopFixInstructions(findings = [], { lang = "ko" } = {}) {
+export function buildSlopFixInstructions(findings = [], { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const lines = [];
   for (const f of Array.isArray(findings) ? findings.slice(0, 8) : []) {

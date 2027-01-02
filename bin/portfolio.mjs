@@ -30,7 +30,7 @@ function gradeFromScore(score) {
 export function buildPortfolioReport(entries, {
   brand = null,
   title = null,
-  lang = "ko",
+  lang = "en",
   generatedAt = null,
   minScore = null
 } = {}) {
@@ -124,7 +124,7 @@ export function buildPortfolioReport(entries, {
   };
 }
 
-export function renderPortfolioHtml(report, { lang = "ko" } = {}) {
+export function renderPortfolioHtml(report, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const safeTitle = escapeHtml(report.title || `${report.brand} QA Portfolio`);
   const safeBrand = escapeHtml(report.brand || "ProofRun");
@@ -217,7 +217,7 @@ export function renderPortfolioHtml(report, { lang = "ko" } = {}) {
 `;
 }
 
-export function renderPortfolioMarkdown(report, { lang = "ko" } = {}) {
+export function renderPortfolioMarkdown(report, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const title = report?.title || `${report?.brand || "ProofRun"} QA Portfolio`;
   const lines = [
@@ -270,7 +270,7 @@ export async function generatePortfolioFromPaths(inputPaths, {
   outDir = null,
   brand = null,
   title = null,
-  lang = "ko",
+  lang = "en",
   minScore = null,
   receipt = false,
   sarif = false,

@@ -514,7 +514,7 @@ export function maskLeakedSecret(token) {
   if (!s) return "****";
   if (/^-----BEGIN\b/i.test(s)) return "[PEM-PRIVATE-KEY]";
   if (s.length <= 10) return `${s.slice(0, 2)}****`;
-  const prefixMatch = /^(sk_live_|rk_live_|sk-ant-api03-|sk-proj-|sk-svcacct-|github_pat_|ghp_|xox[baprs]-|AKIA|eyJ)/.exec(s);
+  const prefixMatch = /^(sk_live_|rk_live_|sb_secret_|sk-ant-api03-|sk-proj-|sk-svcacct-|github_pat_|ghp_|xox[baprs]-|AKIA|eyJ)/.exec(s);
   const prefix = prefixMatch ? prefixMatch[0] : s.slice(0, 4);
   return `${prefix}****${s.slice(-4)}`;
 }
@@ -542,6 +542,7 @@ function decodeJwtPayloadSafe(jwt) {
 
 const CLIENT_SECRET_RULES = [
   { provider: "stripe-live-secret", re: /\b[sr]k_live_[0-9A-Za-z]{16,}\b/g },
+  { provider: "supabase-secret-key", re: /\bsb_secret_[0-9A-Za-z_-]{16,}\b/g },
   { provider: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/g },
   { provider: "github-pat", re: /\b(?:ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{30,})\b/g },
   { provider: "anthropic-api-key", re: /\bsk-ant-api03-[0-9A-Za-z_-]{20,}\b/g },
@@ -2071,7 +2072,7 @@ export async function capturePageSurface(browser, {
               if (timer) clearTimeout(timer);
               if (res && res.ok) {
                 const bundleText = await res.text();
-                if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
+                if (bundleText && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
                   clientSecretInputs.push({ source: `script:${ext.path}`, text: bundleText.slice(0, 524288) });
                 }
               }
@@ -2079,13 +2080,13 @@ export async function capturePageSurface(browser, {
           }
           for (const metaEl of document.querySelectorAll("meta[content]")) {
             const c = String(metaEl.getAttribute("content") || "");
-            if (c.length >= 20 && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(c)) {
+            if (c.length >= 20 && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(c)) {
               const name = metaEl.getAttribute("name") || metaEl.getAttribute("property") || "meta";
               clientSecretInputs.push({ source: `meta[${name}]`, text: c.slice(0, 4096) });
             }
           }
           const bodySnippet = String(document.body?.innerText || "");
-          if (bodySnippet && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(bodySnippet)) {
+          if (bodySnippet && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|xox[baprs]-|eyJ|PRIVATE KEY)/.test(bodySnippet)) {
             clientSecretInputs.push({ source: "dom-text", text: bodySnippet.slice(0, 65536) });
           }
         } catch {}
@@ -3176,7 +3177,7 @@ function formatDiffRegionCell(surface, isKo) {
 
 export const PR_COMMENT_MARKER = "<!-- proofrun-pr-comment -->";
 
-export function buildPrCommentMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
+export function buildPrCommentMarkdown(manifest, { lang = "en", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const statusTag = manifest.verdict === "PASS"
     ? (isKo ? "PASS" : "PASS")
@@ -3284,7 +3285,7 @@ export async function runVisualCompare({
   maxDiffRatio = null,
   channelTolerance = 10,
   ignoreAntialiasing = false,
-  lang = "ko",
+  lang = "en",
   timeoutMs = 20_000,
   waitMs = 250,
   freezeAnimations = false,
@@ -3768,7 +3769,7 @@ export async function postPrComment({
   attach = false,
   manifest = null,
   comparePath = null,
-  lang = "ko",
+  lang = "en",
   assetTag = "proofrun-assets",
   sticky = true,
   runGh = null

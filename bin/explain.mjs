@@ -949,7 +949,7 @@ export function explainEvidenceModel({
   return findings;
 }
 
-export function formatExplanationsText(findings, { lang = "ko" } = {}) {
+export function formatExplanationsText(findings, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   if (!findings.length) {
     return isKo

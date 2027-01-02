@@ -95,7 +95,7 @@ async function captureSurface(browser, { id, label, url, viewport, screensDir, v
         const imgs = [...document.querySelectorAll("img")];
         const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0).length;
         const overflow = Math.max(0, Math.round((document.documentElement?.scrollWidth ?? 0) - window.innerWidth));
-        const secretPattern = /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/;
+        const secretPattern = /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/;
         const clientSecretInputs = [];
         try {
           let scIdx = 0;
@@ -301,7 +301,7 @@ export async function runUrlCheck(rawUrl, {
   repo = process.cwd(),
   mobile = true,
   viewports = null,
-  lang = "ko",
+  lang = "en",
   timeoutMs = 20_000,
   waitMs = 300,
   storageState = null,

@@ -77,7 +77,7 @@ function escapeMonitorHtml(value) {
   })[ch]);
 }
 
-export function renderMonitorHtml(ledger, { lang = "ko" } = {}) {
+export function renderMonitorHtml(ledger, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const sla = ledger?.sla || {};
   const brand = String(ledger?.branding?.brand || "ProofRun").trim() || "ProofRun";
@@ -166,7 +166,7 @@ export function renderMonitorHtml(ledger, { lang = "ko" } = {}) {
 `;
 }
 
-export function renderMonitorMarkdown(ledger, { lang = "ko" } = {}) {
+export function renderMonitorMarkdown(ledger, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const sla = ledger?.sla || {};
   const latest = ledger?.latest || {};

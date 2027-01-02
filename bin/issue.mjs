@@ -21,7 +21,7 @@ function normalizeTarget(raw) {
 
 export function buildIssuePayload(manifest, {
   target = "github",
-  lang = "ko",
+  lang = "en",
   tool = "universal",
   title = null,
   labels = []
@@ -86,7 +86,7 @@ export async function createIssueFromManifest(manifest, {
   apiKey = null,
   title = null,
   labels = [],
-  lang = "ko",
+  lang = "en",
   tool = "universal",
   dryRun = false,
   fetchImpl = globalThis.fetch,

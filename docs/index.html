@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -315,6 +315,21 @@
     .more-demos:not([open]) .more-demos-menu { display: none; }
     .more-demos-menu button { width: 100%; justify-content: flex-start; text-align: left; }
 
+    .focus-textarea {
+      width: 100%;
+      field-sizing: content;
+      height: auto;
+      min-block-size: 4lh;
+      max-block-size: 11lh;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      color: var(--ink);
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      resize: vertical;
+    }
+    .focus-textarea:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
     .cmds-disclosure {
       margin-top: 28px;
       border: 1px solid var(--line);
@@ -418,12 +433,11 @@
 <main class="shell">
   <section class="hero">
     <div>
-      <h1 data-i18n="heroTitle">군더더기는 덜어내고, 깨짐 없이 배포하세요.</h1>
-      <p data-i18n="heroSub">내 브라우저에서 깨진 화면과 AI 군더더기만 짚어주고, 수정 요청을 1클릭으로 복사합니다.</p>
+      <h1 data-i18n="heroTitle">Less clutter. Zero broken launches.</h1>
+      <p data-i18n="heroSub">Spot broken layouts and UI clutter locally in your browser, then copy a 1-click AI fix request.</p>
     </div>
-    <div class="cmd-pill">
-      <code>npx @solve-for-x-labs/proofrun ui</code>
-      <button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy">복사</button>
+    <div class="studio-group">
+      <button type="button" id="openFocusCheckBtn" class="btn-accent" data-i18n="openFocusCheck">Check Your HTML Locally</button>
     </div>
   </section>
 
@@ -503,28 +517,54 @@
       </div>
       <div id="bundleIssues" class="bundle-issues"></div>
     </section>
+
+    <section id="focusCheckPanel" class="bundle-panel" hidden>
+      <div class="bundle-head">
+        <div>
+          <strong data-i18n="focusCheckTitle">Instant Browser Focus Check</strong>
+          <div style="font-size:12.5px;color:var(--ink-3)" data-i18n="focusCheckSub">Paste any page HTML or UI copy to catch placeholders, raw syntax leaks, parenthetical labels, badge soup, and duplicate cards locally.</div>
+        </div>
+        <div class="studio-group">
+          <button type="button" id="focusSampleBtn" class="btn-outline" data-i18n="focusLoadSample">Load Broken Sample</button>
+          <button type="button" id="focusRunBtn" class="btn-accent" data-i18n="focusRunCheck">Run Check</button>
+          <button type="button" id="focusCloseBtn" class="btn-outline" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+      <label for="focusHtmlInput" class="sr-only">Paste HTML or UI copy to check locally</label>
+      <textarea id="focusHtmlInput" class="focus-textarea" placeholder="Paste your HTML snippet or landing page copy here..."></textarea>
+      <div id="focusResultWrap" hidden>
+        <div class="bundle-head" style="margin-bottom:8px">
+          <div class="bundle-head-left">
+            <strong id="focusScoreHeadline">Focus 100/100</strong>
+            <div id="focusScorePills" class="bundle-pills"></div>
+          </div>
+          <button type="button" id="focusCopyFixBtn" class="btn-accent" data-i18n="copyFix">Copy AI Fix Request</button>
+        </div>
+        <div id="focusFindingsList" class="bundle-issues"></div>
+      </div>
+    </section>
   </section>
 
   <details class="cmds-disclosure">
-    <summary data-i18n="cliToggle">개발자 · AI 코딩 에이전트 명령어 보기</summary>
+    <summary data-i18n="cliToggle">Developer &amp; AI Agent Commands</summary>
     <section class="cmds">
       <div class="cmd-box">
-        <div class="cmd-top"><span data-i18n="c1">1줄 출시 최종 점검</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ship https://your-app.example.com --strict-slop" data-i18n="copy" aria-label="출시 최종 점검 명령어 복사">복사</button></div>
-        <code>npx @solve-for-x-labs/proofrun ship &lt;url&gt; --strict-slop</code>
+        <div class="cmd-top"><span data-i18n="c1">1-Command Ship Check</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ship https://your-app.example.com --strict-slop" data-i18n="copy" aria-label="Copy ship check command">Copy</button></div>
+        <code>npx @solve-for-x-labs/proofrun ship --strict-slop</code>
       </div>
       <div class="cmd-box">
-        <div class="cmd-top"><span data-i18n="c2">에이전트 스킬 설치</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun install --skills" data-i18n="copy" aria-label="에이전트 스킬 설치 명령어 복사">복사</button></div>
+        <div class="cmd-top"><span data-i18n="c2">Install Agent Skill</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun install --skills" data-i18n="copy" aria-label="Copy skill install command">Copy</button></div>
         <code>npx @solve-for-x-labs/proofrun install --skills</code>
       </div>
       <div class="cmd-box">
-        <div class="cmd-top"><span data-i18n="c3">PR 시각 증거 첨부</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun pr --post --attach" data-i18n="copy" aria-label="PR 시각 증거 첨부 명령어 복사">복사</button></div>
-        <code>npx @solve-for-x-labs/proofrun pr --post --attach</code>
+        <div class="cmd-top"><span data-i18n="c3">Open Local Visual Studio</span><button type="button" class="copy-btn" data-copy="npx @solve-for-x-labs/proofrun ui" data-i18n="copy" aria-label="Copy local studio command">Copy</button></div>
+        <code>npx @solve-for-x-labs/proofrun ui</code>
       </div>
     </section>
   </details>
 
   <footer>
-    <span>ProofRun v4.0 · MIT</span>
+    <span>ProofRun v4.1 · MIT</span>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <a href="https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb" target="_blank" rel="noreferrer">Chrome Web Store</a>
       <a href="./privacy.html">Privacy</a>
@@ -548,6 +588,11 @@
 const COPY = {
   ko: {
     installCws: "Chrome 확장",
+    openFocusCheck: "내 HTML 바로 점검",
+    focusCheckTitle: "브라우저 로컬 즉시 집중도 점검",
+    focusCheckSub: "페이지 HTML이나 UI 문구를 붙여넣으면 서버 전송 없이 더미 문구·누수 구문·소괄호 라벨·배지 과밀·복붙 카드를 1초 만에 찾아줍니다.",
+    focusLoadSample: "문제 예시 불러오기",
+    focusRunCheck: "집중도 점검 실행",
     heroTitle: "군더더기는 덜어내고, 깨짐 없이 배포하세요.",
     heroSub: "내 브라우저에서 깨진 화면과 AI 군더더기만 짚어주고, 수정 요청을 1클릭으로 복사합니다.",
     cliToggle: "개발자 · AI 코딩 에이전트 명령어 보기",
@@ -588,7 +633,7 @@ const COPY = {
     bottom: "하단",
     c1: "1줄 출시 최종 점검",
     c2: "에이전트 스킬 설치",
-    c3: "PR 시각 증거 첨부",
+    c3: "로컬 시각 스튜디오 열기",
     closeBtn: "닫기",
     copied: "복사됨",
     copyFailed: "복사 실패",
@@ -596,6 +641,11 @@ const COPY = {
   },
   en: {
     installCws: "Add to Chrome",
+    openFocusCheck: "Check Your HTML Locally",
+    focusCheckTitle: "Instant Browser Focus Check",
+    focusCheckSub: "Paste any page HTML or UI copy to catch placeholders, raw syntax leaks, parenthetical labels, badge soup, and duplicate cards locally.",
+    focusLoadSample: "Load Broken Sample",
+    focusRunCheck: "Run Check",
     heroTitle: "Less clutter. Zero broken launches.",
     heroSub: "Spot broken layouts and UI clutter locally in your browser, then copy a 1-click AI fix request.",
     cliToggle: "Developer & AI Agent Commands",
@@ -636,7 +686,7 @@ const COPY = {
     bottom: "bottom",
     c1: "1-Command Ship Check",
     c2: "Install Agent Skill",
-    c3: "Attach Visual Proof to PR",
+    c3: "Open Local Visual Studio",
     closeBtn: "Close",
     copied: "Copied",
     copyFailed: "Copy failed",
@@ -678,7 +728,13 @@ let authenticReceiptBackup = null;
 let customBefore = null;
 let customAfter = null;
 let ignoreAntialiasing = false;
-let lang = "ko";
+let lang = (() => {
+  try {
+    const saved = localStorage.getItem("proofrun-lang");
+    if (saved === "ko" || saved === "en") return saved;
+  } catch {}
+  return (typeof navigator !== "undefined" && /^ko\b/i.test(String(navigator.language || ""))) ? "ko" : "en";
+})();
 let mode = "slider";
 let splitPct = 52;
 
@@ -2454,8 +2510,241 @@ document.querySelectorAll("[data-mode]").forEach((b) => {
 });
 document.getElementById("langBtn").addEventListener("click", () => {
   lang = lang === "ko" ? "en" : "ko";
+  try { localStorage.setItem("proofrun-lang", lang); } catch {}
   applyLang();
   if (loadedBundle) renderBundlePanel(loadedBundle);
+  if (!document.getElementById("focusCheckPanel").hidden && lastFocusReport) renderFocusCheckResults(lastFocusReport);
+});
+
+let lastFocusReport = null;
+const BROKEN_FOCUS_SAMPLE = `<header>
+  <span class="badge">AI-Powered</span><span class="badge">Fast</span><span class="badge">24/7</span>
+  <span class="badge">Secure</span><span class="badge">Cloud</span><span class="badge">Smart</span><span class="badge">New</span>
+</header>
+<main>
+  <h1>Welcome to Acme Corp</h1>
+  <p>Lorem ipsum dolor sit amet — launch **supercharged** workflows for {{customer_name}}.</p>
+  <button>Upgrade Plan (Monthly Billing)</button>
+  <section class="grid">
+    <div class="card">Fast analytics dashboard for modern teams to scale daily workflows effortlessly.</div>
+    <div class="card">Fast analytics dashboard for modern teams to scale daily workflows effortlessly.</div>
+    <div class="card">Fast analytics dashboard for modern teams to scale daily workflows effortlessly.</div>
+  </section>
+</main>`;
+
+function analyzeFocusHtmlClient(rawInput) {
+  const raw = String(rawInput || "");
+  const doc = new DOMParser().parseFromString(raw.includes("<") ? raw : `<main><p>${raw.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</p></main>`, "text/html");
+  doc.querySelectorAll("script,style,noscript,template").forEach((n) => n.remove());
+  const findings = [];
+  const seen = new Set();
+  const add = (item) => {
+    const k = `${item.kind}|${item.token}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    findings.push(item);
+  };
+  const bodyText = String(doc.body?.textContent || "").replace(/\s+/g, " ").trim();
+  const placeholderRules = [
+    { token: "Lorem ipsum", re: /\blorem\s+ipsum\b/i },
+    { token: "Acme Corp", re: /\bacme\s+(?:corp|inc|co|labs?)\b/i },
+    { token: "John Doe", re: /\b(?:john|jane)\s+doe\b/i },
+    { token: "TODO", re: /\b(?:TODO|FIXME|TBD)\s*[:\-]\s*\S/ },
+    { token: "placeholder", re: /\[\s*(?:insert|replace|todo|placeholder|your\s+[a-z0-9\s]{2,24})\s*\]/i }
+  ];
+  for (const r of placeholderRules) {
+    if (r.re.test(bodyText)) {
+      add({
+        kind: "slop-placeholder-copy",
+        severity: "major",
+        penalty: 6,
+        token: r.token,
+        titleKo: `더미 문구 "${r.token}" 노출`,
+        titleEn: `Placeholder copy "${r.token}" left visible`,
+        fixKo: `화면에 남아 있는 "${r.token}" 문구를 실제 제품 문구로 교체하세요.`,
+        fixEn: `Replace "${r.token}" with real production copy.`
+      });
+    }
+  }
+  const syntaxRules = [
+    { token: "**markdown**", re: /\*\*[^*\n]{2,60}\*\*/ },
+    { token: "{{template}}", re: /\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/ },
+    { token: "${expr}", re: /\$\{\s*[a-zA-Z_$][a-zA-Z0-9_$.()[\]]{0,40}\s*\}/ }
+  ];
+  for (const r of syntaxRules) {
+    const m = bodyText.match(r.re);
+    if (m) {
+      add({
+        kind: "slop-raw-syntax-leak",
+        severity: "major",
+        penalty: 8,
+        token: m[0].slice(0, 32),
+        titleKo: `미렌더링 구문 "${m[0].slice(0, 32)}" 노출`,
+        titleEn: `Unrendered syntax "${m[0].slice(0, 32)}" leaked`,
+        fixKo: `그대로 노출된 "${m[0].slice(0, 32)}" 구문이 정상 렌더링되도록 수정하세요.`,
+        fixEn: `Fix unrendered markup "${m[0].slice(0, 32)}" so raw syntax never appears.`
+      });
+    }
+  }
+  const parenRe = /\(([^()]{2,42})\)/g;
+  const harmlessParen = /^(?:[0-9+\-,./%×x\s]+|c|r|tm|sm|en|ko|ja|zh)$/i;
+  for (const el of doc.querySelectorAll("button,a,h1,h2,h3,summary,label,[role='tab'],[role='button']")) {
+    const txt = String(el.textContent || "").replace(/\s+/g, " ").trim();
+    if (!txt || txt.length > 96) continue;
+    parenRe.lastIndex = 0;
+    let pm;
+    while ((pm = parenRe.exec(txt)) !== null) {
+      const inner = pm[1].trim();
+      if (!inner || harmlessParen.test(inner) || !/[A-Za-z가-힣]{2}/.test(inner)) continue;
+      add({
+        kind: "slop-parenthetical-ui",
+        severity: "minor",
+        penalty: 4,
+        token: pm[0],
+        titleKo: `UI 라벨 소괄호 군더더기 · "${txt.slice(0, 44)}"`,
+        titleEn: `Parenthetical UI label clutter · "${txt.slice(0, 44)}"`,
+        fixKo: `"${txt.slice(0, 48)}"에서 소괄호 설명을 빼고 짧은 한 문구로 정리하세요.`,
+        fixEn: `Simplify "${txt.slice(0, 48)}" into a concise plain label without parentheses.`
+      });
+      break;
+    }
+  }
+  const badgeNodes = [...doc.querySelectorAll("[class*='badge'],[class*='pill'],[class*='chip'],[class*='tag']")];
+  if (badgeNodes.length >= 7) {
+    add({
+      kind: "slop-pill-clutter",
+      severity: "minor",
+      penalty: 4,
+      token: `${badgeNodes.length} badges`,
+      titleKo: `배지·칩 과밀 ${badgeNodes.length}개`,
+      titleEn: `${badgeNodes.length} badges or chips crowded together`,
+      fixKo: "장식 배지·칩을 핵심 2~3개만 남기고 나머지는 제거하거나 접기 영역으로 옮기세요.",
+      fixEn: "Trim decorative badges and chips down to 2-3 high-signal indicators."
+    });
+  }
+  for (const parent of doc.querySelectorAll("section,main,div,ul")) {
+    const kids = [...parent.children];
+    if (kids.length < 3) continue;
+    const freq = new Map();
+    for (const k of kids) {
+      const t = String(k.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (t.length < 24 || t.length > 360) continue;
+      freq.set(t, (freq.get(t) || 0) + 1);
+    }
+    const maxDup = Math.max(0, ...freq.values());
+    if (maxDup >= 3) {
+      add({
+        kind: "slop-duplicate-cards",
+        severity: "minor",
+        penalty: 4,
+        token: `${maxDup}x duplicate`,
+        titleKo: `동일한 복붙 카드 ${maxDup}개 반복`,
+        titleEn: `${maxDup} identical copy-pasted cards repeated`,
+        fixKo: "반복된 복붙 카드를 실제 고유 콘텐츠로 채우거나 불필요한 항목을 삭제하세요.",
+        fixEn: "Replace duplicated boilerplate cards with unique real product content."
+      });
+      break;
+    }
+  }
+  let score = 100;
+  for (const f of findings) score -= f.penalty;
+  score = Math.max(0, Math.min(100, score));
+  return { focusScore: score, findings };
+}
+
+function renderFocusCheckResults(report) {
+  lastFocusReport = report;
+  const wrap = document.getElementById("focusResultWrap");
+  const head = document.getElementById("focusScoreHeadline");
+  const pills = document.getElementById("focusScorePills");
+  const list = document.getElementById("focusFindingsList");
+  const isKo = lang === "ko";
+  wrap.hidden = false;
+  head.textContent = isKo
+    ? `집중도 ${report.focusScore}/100 · 감지 ${report.findings.length}건`
+    : `Focus ${report.focusScore}/100 · ${report.findings.length} findings`;
+  pills.innerHTML = "";
+  const badge = document.createElement("span");
+  badge.className = `sev-badge ${report.findings.length === 0 ? "pass" : "major"}`;
+  badge.textContent = report.findings.length === 0
+    ? (isKo ? "통과" : "CLEAN")
+    : (isKo ? "정리 권장" : "NEEDS CLEANUP");
+  pills.appendChild(badge);
+  list.innerHTML = "";
+  if (report.findings.length === 0) {
+    const row = document.createElement("div");
+    row.className = "issue-row";
+    row.style.borderLeftColor = "var(--pass)";
+    row.textContent = isKo
+      ? "더미 문구·누수 구문·소괄호 라벨·배지 과밀·복붙 카드가 감지되지 않았습니다."
+      : "Zero placeholders, raw syntax leaks, parenthetical labels, badge soup, or duplicate cards detected.";
+    list.appendChild(row);
+    return;
+  }
+  for (const f of report.findings) {
+    const row = document.createElement("div");
+    row.className = `issue-row ${f.severity === "major" ? "major" : "minor"}`;
+    const top = document.createElement("div");
+    top.className = "issue-top";
+    const sb = document.createElement("span");
+    sb.className = `sev-badge ${f.severity === "major" ? "major" : "minor"}`;
+    sb.textContent = f.severity.toUpperCase();
+    const title = document.createElement("strong");
+    title.textContent = isKo ? f.titleKo : f.titleEn;
+    top.append(sb, title);
+    const fix = document.createElement("div");
+    fix.style.fontSize = "12.5px";
+    fix.style.color = "var(--ink-2)";
+    fix.textContent = isKo ? f.fixKo : f.fixEn;
+    row.append(top, fix);
+    list.appendChild(row);
+  }
+}
+
+document.getElementById("openFocusCheckBtn").addEventListener("click", () => {
+  const panel = document.getElementById("focusCheckPanel");
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  document.getElementById("focusHtmlInput").focus();
+});
+document.getElementById("focusCloseBtn").addEventListener("click", () => {
+  document.getElementById("focusCheckPanel").hidden = true;
+});
+document.getElementById("focusSampleBtn").addEventListener("click", () => {
+  const input = document.getElementById("focusHtmlInput");
+  input.value = BROKEN_FOCUS_SAMPLE;
+  renderFocusCheckResults(analyzeFocusHtmlClient(input.value));
+});
+document.getElementById("focusRunBtn").addEventListener("click", () => {
+  const val = document.getElementById("focusHtmlInput").value.trim();
+  if (!val) {
+    showToast(lang === "ko" ? "HTML이나 문구를 먼저 붙여넣어 주세요" : "Paste HTML or UI copy first");
+    return;
+  }
+  renderFocusCheckResults(analyzeFocusHtmlClient(val));
+});
+document.getElementById("focusHtmlInput").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+    ev.preventDefault();
+    if (ev.isComposing || ev.keyCode === 229) return;
+    document.getElementById("focusRunBtn").click();
+  }
+});
+document.getElementById("focusCopyFixBtn").addEventListener("click", async () => {
+  if (!lastFocusReport) return;
+  const tool = document.getElementById("fixToolSelect").value || "universal";
+  const isKo = lang === "ko";
+  const header = isKo
+    ? `[ProofRun 화면 집중도 개선 요청 · ${tool}] Focus ${lastFocusReport.focusScore}/100`
+    : `[ProofRun UI Focus Cleanup · ${tool}] Focus ${lastFocusReport.focusScore}/100`;
+  const lines = [
+    header,
+    ...(lastFocusReport.findings.length === 0
+      ? [isKo ? "수정할 군더더기가 없습니다." : "No UI clutter detected."]
+      : lastFocusReport.findings.map((f, i) => `${i + 1}. ${isKo ? f.fixKo : f.fixEn}`))
+  ];
+  const ok = await copyTextSafe(lines.join("\n"));
+  showToast(ok ? COPY[lang].copied : COPY[lang].copyFailed);
 });
 document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {

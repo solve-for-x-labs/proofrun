@@ -106,7 +106,7 @@ function escapeCertHtml(value) {
 /**
  * Render a print/PDF-ready executive Sign-Off Certificate HTML for a PBP v1 receipt.
  */
-export function renderSignOffCertificateHtml(receipt, { lang = "ko" } = {}) {
+export function renderSignOffCertificateHtml(receipt, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const verdict = String(receipt?.verdict || "FAIL").toUpperCase();
   const passed = verdict === "PASS";

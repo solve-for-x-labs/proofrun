@@ -24,6 +24,8 @@
 
 - [README (English)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.md)
 - [README (Korean)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.ko.md)
+- [README (Japanese)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.ja.md)
+- [README (Simplified Chinese)](https://github.com/solve-for-x-labs/proofrun/blob/main/README.zh-CN.md)
 - [Agent Skill (`SKILL.md`)](https://github.com/solve-for-x-labs/proofrun/blob/main/skills/proofrun/SKILL.md)
 - [Engineering Guide (`AGENTS.md`)](https://github.com/solve-for-x-labs/proofrun/blob/main/AGENTS.md)
 - [Non-Developer Guide](https://github.com/solve-for-x-labs/proofrun/blob/main/docs/NON-DEV-GUIDE.md)

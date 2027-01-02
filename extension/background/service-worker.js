@@ -754,6 +754,39 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) chrome.runtime.o
     return true;
   }
 
+  if (message.type === "START_ELEMENT_PICKER" || message.type === "STOP_ELEMENT_PICKER") {
+    (async () => {
+      try {
+        const stored = await chrome.storage.session.get(SESSION_KEY);
+        const tabId = message.tabId || stored?.[SESSION_KEY]?.tabId;
+        if (!tabId) {
+          sendResponse({ ok: false, error: "Click the ProofRun toolbar icon once on the target tab first." });
+          return;
+        }
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["content/audit-overlay.js"] });
+        const res = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: (start) => start
+            ? globalThis.__PROOFRUN_AUDIT__?.startElementPicker()
+            : globalThis.__PROOFRUN_AUDIT__?.stopElementPicker(),
+          args: [message.type === "START_ELEMENT_PICKER"]
+        });
+        sendResponse({ ok: true, ...(res?.[0]?.result || {}) });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "ELEMENT_PICKED" || message.type === "PICKER_CANCELLED") {
+    try {
+      chrome.runtime.sendMessage(message).catch(() => {});
+    } catch {}
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (message.type === "SAVE_FLOW_STATE") {
     (async () => {
       try {

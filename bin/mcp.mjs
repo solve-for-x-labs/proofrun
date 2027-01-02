@@ -1275,7 +1275,7 @@ export async function callMcpTool(name, args = {}, defaults = {}) {
       : join(dirname(manifestPath), "qa-card.svg");
     const res = await generateCardFromFile(manifestPath, {
       outPath,
-      lang: args.lang ?? cfg.lang ?? "ko",
+      lang: args.lang ?? cfg.lang ?? "en",
       theme: args.theme ?? "light",
       brand: args.brand ?? cfg.brand ?? null,
       client: args.client ?? cfg.client ?? null

@@ -41,7 +41,7 @@ async function probeTargetUrl(url, timeoutMs = 2500) {
 
 export async function runDoctor({
   repo = process.cwd(),
-  lang = "ko",
+  lang = "en",
   configPath = null,
   checkUrl = false,
   targetUrl = null,

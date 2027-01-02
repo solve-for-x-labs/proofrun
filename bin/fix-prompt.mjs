@@ -367,7 +367,7 @@ function buildShipFixPrompt(manifest, { isKo, toolId }) {
   };
 }
 
-export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
+export function buildFixPrompt(manifest, { lang = "en", targetTool = "universal" } = {}) {
   const isKo = lang !== "en";
   const toolId = normalizeTargetTool(targetTool);
   const toolMeta = VALID_TOOLS.get(toolId);
