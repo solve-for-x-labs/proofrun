@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Proof, not vibes. Don't let AI ship blind. Zero-dependency local Chrome QA, WCAG 2.1 AA, RLS security, UI focus checks, and Git-bound proof hooks for coding agents.",
-    "version": "4.1.0"
+    "version": "4.2.0"
   },
   "plugins": [
     {
       "name": "proofrun",
       "source": "./",
       "description": "Proof, not vibes. Blocks blind AI pushes and deploys until real Chrome 6-pillar QA passes for your exact Git diff.",
-      "version": "4.1.0",
+      "version": "4.2.0",
       "license": "MIT",
       "repository": "https://github.com/solve-for-x-labs/proofrun",
       "keywords": [

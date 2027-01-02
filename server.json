@@ -3,7 +3,7 @@
   "name": "io.github.solve-for-x-labs/proofrun",
   "title": "ProofRun",
   "description": "Proof, not vibes. Don't let AI ship blind. 0-dep local Chrome QA, WCAG, RLS security & focus gate.",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "websiteUrl": "https://solve-for-x-labs.github.io/proofrun/",
   "repository": {
     "url": "https://github.com/solve-for-x-labs/proofrun",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@solve-for-x-labs/proofrun",
-      "version": "4.1.0",
+      "version": "4.2.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

@@ -1,6 +1,6 @@
 {
   "name": "proofrun",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "Proof, not vibes. Don't let AI ship blind. 0-dep local Chrome QA, WCAG, RLS security, UI focus & Git-bound proof gate.",
   "license": "MIT",
   "repository": "https://github.com/solve-for-x-labs/proofrun",
