@@ -1,0 +1,21 @@
+# ProofRun
+
+> Less clutter. Zero broken launches.
+> Zero-install visual QA, vibe-coding security, deterministic AI slop detection, and 1-click AI fix prompts — 0 runtime dependencies, 0MB browser download, $0 LLM cost, 100% local.
+
+## Quick Commands
+
+- Pre-launch 6-pillar check: `npx @solve-for-x-labs/proofrun ship <url> --strict-slop --json`
+- Install concise coding-agent skill: `npx @solve-for-x-labs/proofrun install --skills` or `npx skills add solve-for-x-labs/proofrun`
+- Launch Local Visual Studio: `npx @solve-for-x-labs/proofrun ui`
+- Live fix loop on file save: `npx @solve-for-x-labs/proofrun audit <url> --watch`
+
+## Official Surfaces
+
+- [0-Install Web Studio](https://solve-for-x-labs.github.io/proofrun/)
+- [Chrome Web Store Extension](https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb)
+- [Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)
+- [GitHub Repository (MIT)](https://github.com/solve-for-x-labs/proofrun)
+- [GitHub Marketplace Action](https://github.com/marketplace/actions/proofrun-visual-diff)
+- [npm Package](https://www.npmjs.com/package/@solve-for-x-labs/proofrun)
+- [Agent Skill (`SKILL.md`)](https://github.com/solve-for-x-labs/proofrun/blob/main/skills/proofrun/SKILL.md)

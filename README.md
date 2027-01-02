@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb"><img alt="Chrome Web Store" src="https://img.shields.io/badge/Chrome%20Web%20Store-Install%20Free-1d4ed8?style=flat-square&logo=googlechrome&logoColor=white"></a>
+  <a href="https://github.com/solve-for-x-labs/proofrun/actions/workflows/test.yml"><img alt="CI" src="https://github.com/solve-for-x-labs/proofrun/actions/workflows/test.yml/badge.svg"></a>
   <a href="https://www.npmjs.com/package/@solve-for-x-labs/proofrun"><img alt="npm version" src="https://img.shields.io/npm/v/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=047857"></a>
   <a href="https://www.npmjs.com/package/@solve-for-x-labs/proofrun"><img alt="npm downloads" src="https://img.shields.io/npm/dm/%40solve-for-x-labs%2Fproofrun?style=flat-square&color=0f172a"></a>
   <a href="https://github.com/marketplace/actions/proofrun-visual-diff"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/GitHub%20Marketplace-Action-0f172a?style=flat-square&logo=github"></a>
@@ -33,6 +34,10 @@
 
 ## Quick Start
 
+<p align="center">
+  <img src="./docs/assets/demo-loop.gif" alt="ProofRun v4 12-second loop: spot broken layouts and AI slop with numbered pins, copy 1-click AI fix request, and ship 100/100" width="100%">
+</p>
+
 ### 1. Non-Developers — 1 Click in Chrome
 Install the free [**ProofRun Chrome Extension**](https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb) or open the [**0-Install Web Studio**](https://solve-for-x-labs.github.io/proofrun/). Click the toolbar icon on any Lovable, v0, Bolt, localhost, or production tab to pin broken layouts, contrast issues, leaked keys, and AI clutter — then copy a 1-click AI fix prompt.
 
@@ -45,6 +50,7 @@ Add `--strict-slop` to fail (`DO_NOT_SHIP`, exit `3`) whenever placeholder copy,
 ### 3. Coding Agents — Token-Efficient `SKILL.md` (Recommended over Heavy MCP)
 Modern coding agents work faster with a concise CLI skill than loading dozens of MCP tool schemas into every turn:
 ```bash
+npx skills add solve-for-x-labs/proofrun                   # Install via skills.sh CLI
 npx @solve-for-x-labs/proofrun install --skills            # .agents/skills/proofrun/SKILL.md
 npx @solve-for-x-labs/proofrun install --skills=claude     # Claude Code (.claude/skills)
 npx @solve-for-x-labs/proofrun install --skills=cursor     # Cursor (.cursor/skills)
@@ -96,6 +102,7 @@ Add ProofRun to any pull request via the [GitHub Marketplace Action](https://git
     mode: ship
     after-url: http://127.0.0.1:3000
     min-score: "90"
+    strict-slop: "true"
     post-comment: "true"
 ```
 
@@ -120,5 +127,5 @@ Ready-to-use starters: [Next.js](examples/starters/nextjs-app-router/), [Lovable
 ## Documentation & Privacy
 
 - **100% Local & Private**: ProofRun talks directly to your installed Chrome/Brave/Edge/Arc via CDP. Zero screenshots, HTML, cookies, or telemetry are ever uploaded ([Privacy Policy](https://solve-for-x-labs.github.io/proofrun/privacy.html)).
-- **Guides**: [Non-Dev Guide](docs/NON-DEV-GUIDE.md) · [Agency QA Playbook](docs/AGENCY-QA-PLAYBOOK.md) · [Open Proof Bundle Schema](docs/SCHEMA.md) · [Changelog](CHANGELOG.md)
+- **Guides**: [Non-Dev Guide](docs/NON-DEV-GUIDE.md) · [Agency QA Playbook](docs/AGENCY-QA-PLAYBOOK.md) · [Engineering Guide (`AGENTS.md`)](AGENTS.md) · [`llms.txt`](llms.txt) · [Changelog](CHANGELOG.md)
 - **License**: [MIT](LICENSE)

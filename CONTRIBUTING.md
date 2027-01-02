@@ -1,6 +1,8 @@
 # Contributing to ProofRun
 
-Thank you for helping make **ProofRun** the fastest, zero-install visual, accessibility, Core Web Vitals, and vibe-coding security QA tool for everyone.
+Thank you for helping make **ProofRun** (*"Less clutter. Zero broken launches."*) the fastest zero-install visual QA, vibe-security, and AI slop detection tool for everyone.
+
+> Working with an AI coding agent? Start by reading [AGENTS.md](AGENTS.md) for architecture invariants and verification commands.
 
 ---
 
@@ -8,8 +10,8 @@ Thank you for helping make **ProofRun** the fastest, zero-install visual, access
 
 1. **Zero Runtime Dependencies**: ProofRun runs directly on **Node.js 22+** using native `WebSocket`, `node:crypto`, `node:zlib`, `node:http`, and `node:test`. Do not add runtime packages to `dependencies` in `package.json`.
 2. **Fail-Closed Privacy & Security**: Never persist raw API keys, auth headers, session cookie values, `.env` contents, or Supabase table row data into artifacts, HTML reports, SARIF files, or fix prompts.
-3. **Deterministic & Verifiable**: Every new check or feature should include focused unit and/or live Chrome CDP tests (`test/*.test.mjs`) and preserve `100/100 Grade A` self-dogfooding on `docs/index.html`, `viewer/index.html`, and Local Studio (`bin/ui.mjs`).
-4. **Non-Developer First UX**: Findings should translate into plain English/Korean explanations (`bin/explain.mjs`) and copy-paste AI Fix Prompts (`bin/fix-prompt.mjs`), not cryptic linter codes alone.
+3. **Deterministic & Verifiable**: Every new check or feature should include focused unit and/or live Chrome CDP tests (`test/*.test.mjs`) and preserve `100/100 Grade A` and `100/100 Focus` self-dogfooding (`test/docs-site.test.mjs`, `test/ui-simplicity.test.mjs`, `test/oss-completeness.test.mjs`).
+4. **Non-Developer First UX**: Keep interfaces minimal with zero fake SVG wireframes and zero parenthetical UI labels `(...)`. Findings should translate into plain English/Korean explanations (`bin/explain.mjs`) and copy-paste AI Fix Prompts (`bin/fix-prompt.mjs`).
 
 ---
 
@@ -64,6 +66,6 @@ npm run build:extension
 - [ ] Zero new runtime dependencies in `package.json`.
 - [ ] Added or updated tests in `test/*.test.mjs` and verified `npm test` passes locally.
 - [ ] `git diff --check` is clean with no stray temporary files or secrets.
-- [ ] If touching UI (`bin/ui.mjs`, `docs/index.html`, `extension/`), verified both Light/Dark and Desktop/Mobile (`test/docs-site.test.mjs` / `test/extension.test.mjs`).
+- [ ] If touching UI (`bin/ui.mjs`, `docs/index.html`, `bin/ship.mjs`, `extension/`), verified zero parenthetical labels, zero fake wireframes, and Light/Dark + Desktop/Mobile (`test/ui-simplicity.test.mjs`, `test/docs-site.test.mjs`, `test/extension.test.mjs`).
 
 Looking for a place to start? Check issues labeled [`good first issue`](https://github.com/solve-for-x-labs/proofrun/labels/good%20first%20issue) or start a thread in [GitHub Discussions](https://github.com/solve-for-x-labs/proofrun/discussions)!
