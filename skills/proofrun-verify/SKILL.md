@@ -1,26 +1,30 @@
 ---
 name: proofrun-verify
-description: Record fresh, Git-bound verification evidence before concluding work or pushing changes.
+description: Verify live UI changes (layout, security, AI slop) and record fresh Git-bound proof before concluding work or pushing changes.
 ---
 
 # ProofRun Verification Workflow
 
 Before finishing a task or running `git push` / `gh pr create`:
 
-1. Run your real test or verification suite through ProofRun so the result is bound to the exact current Git HEAD, tracked diff, and untracked files:
+1. For frontend or web app changes, run the 6-pillar pre-launch check against the running URL (add `--strict-slop` to block UI clutter and placeholder copy):
 
    ```bash
-   proofrun record -- npm test
+   npx @solve-for-x-labs/proofrun ship http://localhost:3000 --strict-slop --json
    ```
 
-   Replace `npm test` with the repository's real check command (`pytest`, `npx playwright test`, etc.). This writes `.proofrun/evidence.json`.
+   Fix every issue listed in `.proofrun/ship/fix-prompt.txt` until `shipDecision` is `SHIP_READY`.
 
-2. If you edit any file after running `proofrun record`, the recorded evidence immediately becomes `STALE_REVERIFY_REQUIRED`. Re-run `proofrun record -- <cmd>` after your final edit.
-
-3. Check freshness manually at any time:
+2. Record your real test or verification suite bound to the exact current Git HEAD, tracked diff, and untracked files:
 
    ```bash
-   proofrun verify .proofrun/evidence.json --repo .
+   npx @solve-for-x-labs/proofrun record -- npm test
    ```
 
-Do not claim verification passed unless the latest `.proofrun/evidence.json` has `status: "PASSED"` and `proofrun verify` reports `FRESH`.
+   Replace `npm test` with the repository's real check command (`pytest`, `cargo test`, etc.). This writes `.proofrun/evidence.json`.
+
+3. If you edit any file after running `proofrun record`, the recorded evidence immediately becomes `STALE_REVERIFY_REQUIRED`. Re-run after your final edit and check freshness via:
+
+   ```bash
+   npx @solve-for-x-labs/proofrun verify .proofrun/evidence.json --repo .
+   ```

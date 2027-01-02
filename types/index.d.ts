@@ -1511,6 +1511,27 @@ export interface ShipCheckResult {
   linksResult: Record<string, unknown>;
 }
 
+export type SkillTarget = "agents" | "claude" | "cursor" | "windsurf";
+
+export const SKILL_TARGETS: readonly SkillTarget[];
+
+export function normalizeSkillTargets(target?: SkillTarget | "all" | string | string[]): SkillTarget[];
+
+export function installProofRunSkills(options?: {
+  repo?: string;
+  target?: SkillTarget | "all" | string | string[];
+  global?: boolean;
+  homeDir?: string | null;
+  dryRun?: boolean;
+}): Promise<{
+  skill: "proofrun";
+  scope: "local" | "global";
+  baseDir: string;
+  targets: SkillTarget[];
+  dryRun: boolean;
+  files: Array<{ target: SkillTarget; path: string; relPath: string; action: "create" | "update" | "unchanged" }>;
+}>;
+
 export interface SlopFinding {
   kind:
     | "slop-placeholder-copy"
