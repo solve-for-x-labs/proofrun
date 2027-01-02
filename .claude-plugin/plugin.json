@@ -1,6 +1,6 @@
 {
   "name": "proofrun",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "description": "Less clutter. Zero broken launches. Deterministic visual QA, AI slop checks, and Git-bound proof for coding agents.",
   "license": "MIT",
   "repository": "https://github.com/solve-for-x-labs/proofrun",
