@@ -2780,7 +2780,8 @@ export async function captureVisualBaseline(rawUrl, {
   return { manifest, baselinePath, outDir: absOut };
 }
 
-export function collectSurfaceIssues(after, { strictSlop = false } = {}) {
+export function collectSurfaceIssues(after, options = {}) {
+  const strictSlop = Boolean(options?.strictSlop);
   const issues = [];
   if (after.pixelCheck?.isBlank) {
     issues.push({

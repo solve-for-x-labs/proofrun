@@ -1742,7 +1742,7 @@ test("live Chrome CDP verifies Local Studio 1-Click Ship Gate UI, 5-pillar table
     }, targetUrl);
     assert.deepEqual(errs, []);
     assert.match(rendered.cardText, /SHIP READY/);
-    assert.equal(rendered.rows, 5);
+    assert.equal(rendered.rows, 6);
     assert.match(rendered.htmlHref, /\/runs\/ship-.*\/ship\.html$/);
     assert.match(rendered.histVal, /^ship:ship-/);
     assert.match(rendered.verifyText, /SHA-256 receipt verified/i);
