@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.2.0
+
+**"Proof, not vibes. — Don't let AI ship blind."**
+
+- **Git-Bound Browser Truth Gate (`proofrun guard`, `PR #331`)**:
+  - Adds 1-command `npx @solve-for-x-labs/proofrun guard [--git-hook]` (`bin/guard.mjs`) to non-destructively wire Claude Code `Stop` + `PreToolUse(Bash)` guard hooks, install concise `SKILL.md`, and optionally install an idempotent `.git/hooks/pre-push` hook.
+  - Wires live Chrome `.proofrun/ship/ship.json` (plus `audit.json` / `compare.json` / `evidence.json`, most recently modified wins) with `.proofrun/`-ignored Git diff fingerprints into `bin/hook.mjs` (`evaluateClaudeHook`) and `bin/mcp.mjs` (`inspectEvidenceStatus`).
+  - Extends `isGatedBashCommand` to gate cloud deploy commands (`vercel --prod`, `vercel deploy`, `wrangler deploy`, `netlify deploy`, `fly deploy`) alongside `git push`, `gh pr create/merge`, and `npm/pnpm publish`.
+- **Reproducible Real-Chrome & Pixel Benchmarks (`scripts/bench-templates.mjs`, `docs/BENCHMARKS.md`)**:
+  - Adds 1-command 5-archetype real-Chrome Ship Gate benchmark proving **5/5 accuracy (0% false positives on clean control)** at **`2.25s` median** wall time and **`50.82ms` mobile / `135.21ms` desktop** pure-Node YIQ pixel diff (`$0` LLM cost, `0` runtime deps).
+- **Full-Surface `"Proof, not vibes."` Brand & Visual Overhaul**:
+  - Refreshes real-Chrome `banner-light.png`, `banner-dark.png`, `social-og-1280x640.png`, and `187KB` 12-second `demo-loop.gif`.
+  - Unifies `"Proof, not vibes. — Don't let AI ship blind."` across EN / KO / JA / ZH-CN READMEs, Web Studio (`docs/index.html`), Chrome Extension Side Panel & manifest, Local Studio (`bin/ui.mjs`), Ship HTML report (`bin/ship.mjs`), CLI, `SKILL.md`, `AGENTS.md`, and `llms.txt`.
+
 ## 4.1.0
 
 **"Global Launch Edition — English-First, True 0-Deps, Pick & Fix Element."**
