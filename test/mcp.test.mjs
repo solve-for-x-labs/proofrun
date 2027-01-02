@@ -1687,3 +1687,14 @@ test("proofrun_batch and proofrun_ship MCP schemas declare colorScheme", async (
   assert.ok(shipTool?.inputSchema?.properties?.colorScheme, "proofrun_ship schema missing colorScheme");
   assert.deepEqual(shipTool.inputSchema.properties.colorScheme.enum, ["light", "dark"]);
 });
+
+test("proofrun_check MCP schema declares colorScheme and strictSlop", async () => {
+  const { handleJsonRpcMessage } = await import("../bin/mcp.mjs");
+  const listResp = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 97, method: "tools/list" });
+  const checkTool = listResp.result.tools.find((t) => t.name === "proofrun_check");
+
+  assert.ok(checkTool?.inputSchema?.properties?.colorScheme, "proofrun_check schema missing colorScheme");
+  assert.deepEqual(checkTool.inputSchema.properties.colorScheme.enum, ["light", "dark"]);
+  assert.ok(checkTool?.inputSchema?.properties?.strictSlop, "proofrun_check schema missing strictSlop");
+  assert.equal(checkTool.inputSchema.properties.strictSlop.type, "boolean");
+});

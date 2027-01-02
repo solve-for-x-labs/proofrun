@@ -316,7 +316,9 @@ export const MCP_TOOLS = Object.freeze([
         storageState: { type: "string", description: "Optional path to Playwright-compatible storageState JSON (cookies + localStorage; values redacted)" },
         checkKeyboard: { type: "boolean", description: "Run live Tab keyboard focus-order and focus-trap audit via Chrome CDP (default false)" },
         strictSecurityProbes: { type: "boolean", description: "Enforce strict insecure HTTP form checks on HTTP targets (default false)" },
+        strictSlop: { type: "boolean", description: "Fail check when AI slop or UI clutter findings are detected (default false)" },
         throttle: { type: "string", enum: ["none", "4g", "fast-3g", "slow-3g", "offline"], description: "Emulate network throttling via Chrome CDP (e.g. fast-3g, slow-3g, 4g)" },
+        colorScheme: { type: "string", enum: ["light", "dark"], description: "Emulate prefers-color-scheme via Chrome CDP" },
         retries: { type: "integer", minimum: 0, maximum: 5, description: "Auto-retry attempts on transient failure (0-5, default 0)" },
         maskSelectors: { type: "array", items: { type: "string" }, description: "CSS selectors to mask before screenshot" },
         ignoreSelectors: { type: "array", items: { type: "string" }, description: "Alias for maskSelectors: CSS selectors to ignore/mask before screenshot" }
