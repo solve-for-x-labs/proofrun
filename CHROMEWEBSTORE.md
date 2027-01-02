@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — ProofRun — 1-Click QA & Vibe Security
 
-> Last Updated: 2027-01-02 · **Status**: Live on Chrome Web Store (`ID: hlcchbamhicjceialigcnmacgehdgjnb`, Live URL: `https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb`) · **Package**: `v4.0.1` (`dist/proofrun-extension-v4.0.1.zip`)
+> Last Updated: 2027-01-02 · **Status**: Live on Chrome Web Store (`ID: hlcchbamhicjceialigcnmacgehdgjnb`, Live URL: `https://chromewebstore.google.com/detail/proofrun-%E2%80%94-1-click-qa-vib/hlcchbamhicjceialigcnmacgehdgjnb`) · **Package**: `v4.1.0` (`dist/proofrun-extension-v4.1.0.zip`)
 
 ## Store Listing
 

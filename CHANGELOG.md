@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.1.0
+
+**"Global Launch Edition — English-First, True 0-Deps, Pick & Fix Element."**
+
+- **Global English-First + Browser Auto-Detect (`PR #329`)**:
+  - Switches default CLI, report, and PR comment language across all modules to `en` (preserving `--lang ko` and `proofrun.config.json`).
+  - Adds `navigator.language` auto-detection (`ko` for Korean browsers, `en` globally) across `docs/index.html`, `viewer/index.html`, `bin/ui.mjs`, and `extension/sidepanel/sidepanel.js`.
+- **True Zero Dependencies & 5.2× Slimmer npm Package**:
+  - Removes `optionalDependencies.playwright` from `package.json` and excludes `docs/` marketing assets from the published CLI tarball (`3,197KB -> 611KB`).
+- **Chrome Extension v4.1 — Focus Tab, Pick & Fix Element & Error Capture**:
+  - Ports all 5 deterministic AI Slop / UI Focus rules, `Focus Score`, `sb_secret_` secret detection, and plain-language titles into `extension/content/audit-overlay.js` and `extension/sidepanel/`.
+  - Adds interactive **Pick Element** mode capturing CSS selector, bounding box, computed styles, React component hint, and passive JS/HTTP 4xx–5xx errors into a 1-click AI fix prompt.
+- **3-Second CLI, Agent Ecosystem & Global 4-Language READMEs**:
+  - `proofrun ship` auto-detects running local dev servers (`3000/5173/4321/8080/4173/8000`); zero-arg `proofrun` prints a concise quickstart card.
+  - Adds `.claude-plugin/marketplace.json`, subpath `llms.txt`/`robots.txt` fallback in `bin/launch-readiness.mjs`, `sb_secret_` detection across CLI/extension, and `opencode`/`cline`/`copilot` aliases in `bin/install-skills.mjs`.
+  - Adds browser-local **Instant Focus Check** in `docs/index.html`, refreshes `docs/assets/extension-sidepanel-pins.png` (`1280x800`) and `docs/assets/pr-comment-preview.png`, and adds `README.ja.md` and `README.zh-CN.md` alongside VS Code/Cursor 1-click MCP install buttons and competitive benchmarks.
+
 ## 4.0.1
 
 - **Agent-Native & Self-Dogfooding Completeness (`PR #319`)**:
