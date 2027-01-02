@@ -4633,13 +4633,13 @@ export async function createUiServer({
 
       if (req.method === "POST" && pathname === "/api/compare") {
         const body = await readJsonBody(req);
-        const runLang = body.lang === "en" ? "en" : "ko";
         const runId = makeRunId("diff");
         const outDir = join(runsDir, runId);
         let projectCfg = {};
         try {
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
+        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
         try {
           const result = await runVisualCompare({
             beforeUrl: body.beforeUrl || projectCfg.beforeUrl || null,
@@ -4658,7 +4658,9 @@ export async function createUiServer({
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
             colorScheme: body.colorScheme ?? projectCfg.colorScheme ?? null,
-            maskSelectors: Array.isArray(body.maskSelectors) ? body.maskSelectors : (projectCfg.maskSelectors ?? []),
+            maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
+              ? [...(Array.isArray(body.maskSelectors) ? body.maskSelectors : []), ...(Array.isArray(body.ignoreSelectors) ? body.ignoreSelectors : [])]
+              : (projectCfg.maskSelectors ?? []),
             clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
             flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             storageState: body.storageState ?? projectCfg.storageState ?? null,
@@ -4706,13 +4708,13 @@ export async function createUiServer({
 
       if (req.method === "POST" && pathname === "/api/audit") {
         const body = await readJsonBody(req);
-        const runLang = body.lang === "en" ? "en" : "ko";
         const runId = makeRunId("audit");
         const outDir = join(runsDir, runId);
         let projectCfg = {};
         try {
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
+        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
         try {
           const result = await runSiteAudit({
             beforeUrl: body.beforeUrl ?? projectCfg.beforeUrl ?? null,
@@ -4737,16 +4739,16 @@ export async function createUiServer({
             outDir,
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
             viewports: body.viewports ?? projectCfg.viewports ?? null,
-            ignoreAntialiasing: Boolean(body.ignoreAntialiasing),
+            ignoreAntialiasing: body.ignoreAntialiasing !== undefined ? Boolean(body.ignoreAntialiasing) : Boolean(projectCfg.ignoreAntialiasing),
             checkKeyboard: body.checkKeyboard !== undefined ? Boolean(body.checkKeyboard) : Boolean(projectCfg.checkKeyboard),
             probeSecurity: body.probeSecurity !== undefined ? Boolean(body.probeSecurity) : Boolean(projectCfg.probeSecurity),
             strictSecurityProbes: body.strictSecurityProbes !== undefined ? Boolean(body.strictSecurityProbes) : (body.strict !== undefined ? Boolean(body.strict) : Boolean(projectCfg.strictSecurityProbes)),
             explore: Boolean(body.explore),
             themes: body.themes ?? null,
-            colorScheme: body.colorScheme ?? null,
+            colorScheme: body.colorScheme ?? projectCfg.colorScheme ?? null,
             lang: runLang,
-            clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : [],
-            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : [],
+            clickSelectors: Array.isArray(body.clickSelectors) ? body.clickSelectors : (projectCfg.clickSelectors ?? []),
+            flowSteps: Array.isArray(body.flowSteps) ? body.flowSteps : (projectCfg.flowSteps ?? []),
             storageState: body.storageState ?? projectCfg.storageState ?? null,
             throttle: body.throttle ?? projectCfg.throttle ?? null,
             maskSelectors: Array.isArray(body.maskSelectors) || Array.isArray(body.ignoreSelectors)
