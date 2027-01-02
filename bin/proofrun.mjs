@@ -212,6 +212,7 @@ async function main(argv) {
       checkKeyboard: argv.includes("--no-keyboard") ? false : true,
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
       strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
+      strictSlop: argv.includes("--strict-slop") ? true : Boolean(cfg.strictSlop),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       retries: argv.includes("--retries") ? Number(option("--retries", "0")) : (cfg.retries ?? 0),
       maskSelectors: cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []),
@@ -291,6 +292,7 @@ async function main(argv) {
       checkKeyboard: argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard),
       probeSecurity: argv.includes("--probe-security") ? true : Boolean(cfg.probeSecurity),
       strictSecurityProbes: argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes),
+      strictSlop: argv.includes("--strict-slop") ? true : Boolean(cfg.strictSlop),
       throttle: argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null),
       retries: argv.includes("--retries") ? Number(option("--retries", "0")) : (cfg.retries ?? 0),
       storageState: argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null),
@@ -874,6 +876,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const strictSecurityProbes = argv.includes("--strict") ? true : (cfg.strictSecurityProbes ?? false);
+    const strictSlop = argv.includes("--strict-slop") ? true : (cfg.strictSlop ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
@@ -902,6 +905,7 @@ async function main(argv) {
       checkKeyboard,
       probeSecurity,
       strictSecurityProbes,
+      strictSlop,
       maskSelectors,
       clickSelectors,
       flowSteps,
@@ -1021,6 +1025,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard") ? true : (cfg.checkKeyboard ?? false);
     const probeSecurity = argv.includes("--probe-security") ? true : (cfg.probeSecurity ?? false);
     const strictSecurityProbes = argv.includes("--strict") ? true : (cfg.strictSecurityProbes ?? false);
+    const strictSlop = argv.includes("--strict-slop") ? true : (cfg.strictSlop ?? false);
     const ignoreAntialiasing = argv.includes("--ignore-aa") ? true : (cfg.ignoreAntialiasing ?? false);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const cliClicks = collectAll("--click");
@@ -1070,6 +1075,7 @@ async function main(argv) {
       checkKeyboard,
       probeSecurity,
       strictSecurityProbes,
+      strictSlop,
       maskSelectors,
       clickSelectors,
       flowSteps,

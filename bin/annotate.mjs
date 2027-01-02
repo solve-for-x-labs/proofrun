@@ -245,6 +245,13 @@ export function collectDefectAnnotations(domAudit, { maxAnnotations = 10 } = {})
     (i) => `autocomplete="${i.suggestedAutocomplete}" 누락 (${i.selector})`,
     (i) => `Missing autocomplete="${i.suggestedAutocomplete}" (${i.selector})`
   );
+  pushGroup(
+    domAudit.slopFindings,
+    "slop",
+    "minor",
+    (i) => i.detailKo || `화면 군더더기 · ${i.selector}`,
+    (i) => i.detailEn || `UI clutter · ${i.selector}`
+  );
   if (domAudit.webVitals?.lcpRect && (domAudit.webVitals.lcpLazyLoaded || (typeof domAudit.webVitals.lcpMs === "number" && domAudit.webVitals.lcpMs > 2500))) {
     const wv = domAudit.webVitals;
     const isLazy = Boolean(wv.lcpLazyLoaded);

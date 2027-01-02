@@ -5,6 +5,8 @@
  * Zero external dependencies, zero network/LLM calls.
  */
 
+import { buildSlopFixInstructions } from "./slop-audit.mjs";
+
 const VALID_TOOLS = new Map([
   ["universal", { id: "universal", labelKo: "AI 코딩 도구", labelEn: "AI Coding Assistant" }],
   ["cursor", { id: "cursor", labelKo: "Cursor", labelEn: "Cursor" }],
@@ -760,6 +762,9 @@ export function buildFixPrompt(manifest, { lang = "ko", targetTool = "universal"
           : `  - Replace starter \`<title>\`: Page title is still boilerplate (${templateTitleIssues[0].raw}). Update \`index.html\` or route metadata with your real product and page name.`
       );
     }
+
+    const slopLines = buildSlopFixInstructions(surface.domAudit?.slopFindings ?? [], { lang: isKo ? "ko" : "en" });
+    for (const sLine of slopLines) lines.push(sLine);
     lines.push("");
   }
 

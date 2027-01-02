@@ -33,6 +33,7 @@ import { buildFixPrompt } from "./fix-prompt.mjs";
 import { renderDiffHeatmapPng } from "./png-pixel.mjs";
 import { computeFingerprint } from "./record.mjs";
 import { buildSarifReport } from "./sarif.mjs";
+import { SLOP_PENALTIES } from "./slop-audit.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -81,7 +82,8 @@ const ISSUE_PENALTY = {
   "missing-html-lang": 6,
   "missing-main-landmark": 5,
   "form-missing-autocomplete": 5,
-  "template-title": 5
+  "template-title": 5,
+  ...SLOP_PENALTIES
 };
 
 function safeJsonForScript(value) {
@@ -1350,6 +1352,7 @@ async function runSiteAuditAttempt({
   checkKeyboard = false,
   probeSecurity = false,
   strictSecurityProbes = false,
+  strictSlop = false,
   throttle = null,
   maskSelectors = [],
   clickSelectors = [],
@@ -1390,6 +1393,7 @@ async function runSiteAuditAttempt({
   const resolvedCheckKeyboard = Boolean(checkKeyboard);
   const resolvedProbeSecurity = Boolean(probeSecurity);
   const resolvedStrictSecurityProbes = Boolean(strictSecurityProbes);
+  const resolvedStrictSlop = Boolean(strictSlop);
   const resolvedThrottle = normalizeThrottlePreset(throttle);
   const securityProbeCache = new Map();
   const launchReadinessCache = new Map();
@@ -1593,7 +1597,7 @@ async function runSiteAuditAttempt({
           diffSrc = `data:image/png;base64,${heatmap.pngBuffer.toString("base64")}`;
         }
 
-        const issues = collectSurfaceIssues(capA);
+        const issues = collectSurfaceIssues(capA, { strictSlop: resolvedStrictSlop });
         if (beforeBytes && maxDiffRatio !== null && diffRatio > maxDiffRatio) {
           issues.push({
             kind: "diff-threshold",
@@ -1721,6 +1725,15 @@ async function runSiteAuditAttempt({
     verdict = routeResults.every((r) => r.verdict === "PASS") ? "PASS" : "FAIL";
   }
 
+  const allFocusScores = cleanRoutes
+    .flatMap((r) => r.surfaces ?? [])
+    .map((s) => s.domAudit?.focusScore)
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
+  const focusScore = allFocusScores.length > 0 ? Math.min(...allFocusScores) : 100;
+  const slopCount = cleanRoutes
+    .flatMap((r) => r.surfaces ?? [])
+    .reduce((sum, s) => sum + Number(s.domAudit?.slopCount ?? s.domAudit?.slopFindings?.length ?? 0), 0);
+
   const draft = {
     schemaVersion: "1.0",
     protocol: "pbp/1.0",
@@ -1729,6 +1742,8 @@ async function runSiteAuditAttempt({
     status: verdict === "PASS" ? "PASSED" : "FAILED",
     healthScore: health.score,
     grade: health.grade,
+    focusScore,
+    slopCount,
     totalIssues: health.totalIssues,
     ...(resolvedMinScore !== null ? { minScore: resolvedMinScore, gatePassed: health.score >= resolvedMinScore } : {}),
     ...(scoreComparison ? { scoreComparison } : {}),
