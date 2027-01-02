@@ -1,0 +1,30 @@
+{
+  "name": "proofrun",
+  "owner": {
+    "name": "solve-for-x-labs",
+    "url": "https://github.com/solve-for-x-labs/proofrun"
+  },
+  "metadata": {
+    "description": "Less clutter. Zero broken launches. Zero-dependency local visual QA, WCAG 2.1 AA, vibe security, AI slop checks, and Git-bound proof for coding agents.",
+    "version": "4.0.1"
+  },
+  "plugins": [
+    {
+      "name": "proofrun",
+      "source": "./",
+      "description": "Deterministic local pre-launch QA, visual diff, AI slop detection, and Git-bound verification hooks for Claude Code.",
+      "version": "4.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/solve-for-x-labs/proofrun",
+      "keywords": [
+        "visual-testing",
+        "qa",
+        "wcag",
+        "security",
+        "ai-slop",
+        "chrome-cdp",
+        "zero-deps"
+      ]
+    }
+  ]
+}

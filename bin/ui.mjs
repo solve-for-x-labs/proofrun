@@ -313,7 +313,7 @@ function paintRect(rgba, w, h, rx, ry, rw, rh, [r, g, b]) {
   }
 }
 
-async function generateInstantAuditDemo({ outDir, lang = "ko" }) {
+async function generateInstantAuditDemo({ outDir, lang = "en" }) {
   const screensDir = join(outDir, "screens");
   await mkdir(screensDir, { recursive: true });
 
@@ -1045,10 +1045,11 @@ function serializeRunDetail(runId, model) {
   };
 }
 
-function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
-  const boot = safeJsonForScript({ token, repoPath, initialLang: initialLang === "en" ? "en" : "ko" });
+function renderStudioHtml({ token, repoPath, initialLang = null }) {
+  const resolvedInitial = initialLang === "ko" || initialLang === "en" ? initialLang : null;
+  const boot = safeJsonForScript({ token, repoPath, initialLang: resolvedInitial });
   return `<!doctype html>
-<html lang="${initialLang === "en" ? "en" : "ko"}">
+<html lang="${resolvedInitial === "ko" ? "ko" : "en"}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1886,7 +1887,13 @@ const COPY = {
   }
 };
 
-let lang = BOOT.initialLang || "ko";
+let lang = BOOT.initialLang || (() => {
+  try {
+    const saved = localStorage.getItem("proofrun-lang");
+    if (saved === "ko" || saved === "en") return saved;
+  } catch {}
+  return (typeof navigator !== "undefined" && /^ko\b/i.test(String(navigator.language || ""))) ? "ko" : "en";
+})();
 let launchTab = "compare";
 let mode = "slider";
 let activeIdx = 0;
@@ -4485,7 +4492,7 @@ loadLatestCompareIfAny();
 export async function createUiServer({
   repo = process.cwd(),
   port = 4318,
-  lang = "ko",
+  lang = null,
   launcher = null,
   playwrightProbe = null,
   browserProbe = null,
@@ -4639,7 +4646,7 @@ export async function createUiServer({
         try {
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
-        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en"));
         try {
           const result = await runVisualCompare({
             beforeUrl: body.beforeUrl || projectCfg.beforeUrl || null,
@@ -4714,7 +4721,7 @@ export async function createUiServer({
         try {
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
-        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+        const runLang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en"));
         try {
           const result = await runSiteAudit({
             beforeUrl: body.beforeUrl ?? projectCfg.beforeUrl ?? null,
@@ -4907,7 +4914,7 @@ export async function createUiServer({
           projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
         } catch {}
         const langParam = reqUrl.searchParams.get("lang");
-        const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "en" ? "en" : "ko");
+        const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "ko" ? "ko" : "en");
         const reqBrand = reqUrl.searchParams.get("brand") || manifest.branding?.brand || projectCfg.brand || null;
         const reqClient = reqUrl.searchParams.get("client") || manifest.branding?.client || projectCfg.client || null;
         const brandedManifest = (reqBrand || reqClient)
@@ -4949,7 +4956,7 @@ export async function createUiServer({
             projectCfg = (await loadProofRunConfig({ repo: absRepo })).config || {};
           } catch {}
           const langParam = reqUrl.searchParams.get("lang");
-          const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "en" ? "en" : "ko");
+          const reqLang = langParam === "en" || langParam === "ko" ? langParam : (projectCfg.lang === "ko" ? "ko" : "en");
           const reqTheme = reqUrl.searchParams.get("theme") === "dark" ? "dark" : "light";
           const reqBrand = reqUrl.searchParams.get("brand") || manifest.branding?.brand || projectCfg.brand || null;
           const reqClient = reqUrl.searchParams.get("client") || manifest.branding?.client || projectCfg.client || null;
@@ -5181,7 +5188,7 @@ export async function createUiServer({
           const resolved = await resolveStudioManifest(body);
           if (resolved.error) return sendJson(res, resolved.status, { error: resolved.error });
           const manifest = resolved.manifest;
-          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en"));
           const targetTool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
           return sendJson(res, 200, buildFixPrompt(manifest, { lang, targetTool }));
         } catch (err) {
@@ -5199,7 +5206,7 @@ export async function createUiServer({
           const resolved = await resolveStudioManifest(body);
           if (resolved.error) return sendJson(res, resolved.status, { error: resolved.error });
           const manifest = resolved.manifest;
-          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko"));
+          const lang = body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en"));
           const tool = body.tool ?? body.targetTool ?? projectCfg.targetTool ?? "universal";
           const created = await createIssueFromManifest(manifest, {
             target: body.target ?? "github",
@@ -5240,7 +5247,7 @@ export async function createUiServer({
             receipt: body.receipt !== false,
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,
-            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "ko")),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "en")),
             fetchImpl
           });
           return sendJson(res, 200, {
@@ -5304,7 +5311,7 @@ export async function createUiServer({
             notifyOn: body.notifyOn ?? projectCfg.notifyOn ?? "fail",
             receipt: body.receipt !== false,
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),
-            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "ko")),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "en")),
             ...(launcher ? { launcher } : {}),
             fetchImpl
           });
@@ -5361,7 +5368,7 @@ export async function createUiServer({
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
             brand: body.brand ?? projectCfg.brand ?? null,
             client: body.client ?? projectCfg.client ?? null,
-            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "ko")),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang ?? "en")),
             launcher,
             fetchImpl
           });
@@ -5436,7 +5443,7 @@ export async function createUiServer({
             repo: absRepo,
             brand: body.brand ?? projectCfg.brand ?? null,
             title: body.title ?? null,
-            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko")),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en")),
             targetTool: body.targetTool ?? body.tool ?? projectCfg.targetTool ?? "universal",
             minScore: body.minScore ?? projectCfg.minScore ?? null,
             mobile: body.mobile !== undefined ? Boolean(body.mobile) : (projectCfg.mobile ?? true),
@@ -5517,7 +5524,7 @@ export async function createUiServer({
             outDir,
             brand: body.brand ?? projectCfg.brand ?? null,
             title: body.title ?? null,
-            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "en" ? "en" : "ko")),
+            lang: body.lang === "en" ? "en" : (body.lang === "ko" ? "ko" : (projectCfg.lang === "ko" ? "ko" : "en")),
             minScore: body.minScore ?? projectCfg.minScore ?? null,
             receipt: body.receipt !== undefined ? Boolean(body.receipt) : Boolean(projectCfg.receipt),
             sarif: body.sarif !== undefined ? Boolean(body.sarif) : Boolean(projectCfg.sarif),

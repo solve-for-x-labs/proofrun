@@ -156,7 +156,7 @@ async function runPool(items, concurrency, worker) {
   return results;
 }
 
-function buildLinksFixPrompt(manifest, { lang = "ko" } = {}) {
+function buildLinksFixPrompt(manifest, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const broken = manifest.brokenLinks || [];
   if (broken.length === 0) {
@@ -234,7 +234,7 @@ function buildLinksSarif(manifest) {
   };
 }
 
-export function renderLinkAuditHtml(manifest, { lang = "ko" } = {}) {
+export function renderLinkAuditHtml(manifest, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const brand = manifest?.branding?.brand || "ProofRun";
   const client = manifest?.branding?.client || "";
@@ -323,7 +323,7 @@ export async function runLinkAudit(rawEntryUrl, {
   receipt = false,
   brand = null,
   client = null,
-  lang = "ko",
+  lang = "en",
   fetchImpl = globalThis.fetch
 } = {}) {
   const entryUrl = validateCheckUrl(rawEntryUrl);

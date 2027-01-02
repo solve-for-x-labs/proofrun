@@ -137,6 +137,7 @@ export async function inspectLaunchReadiness({
   strict = false
 } = {}) {
   let origin = null;
+  let subpathPrefix = "";
   try {
     const parsed = new URL(String(pageUrl || ""));
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -152,6 +153,10 @@ export async function inspectLaunchReadiness({
       };
     }
     origin = parsed.origin;
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (segments.length >= 1 && !segments[0].includes(".")) {
+      subpathPrefix = `/${segments[0]}`;
+    }
   } catch {
     return {
       inspected: false,
@@ -178,10 +183,28 @@ export async function inspectLaunchReadiness({
     };
   }
 
-  const [robotsRes, llmsRes] = await Promise.all([
+  const [rootRobotsRes, rootLlmsRes] = await Promise.all([
     safeFetchText(`${origin}/robots.txt`, { fetchImpl, timeoutMs }),
     safeFetchText(`${origin}/llms.txt`, { fetchImpl, timeoutMs })
   ]);
+
+  const isValidPlain = (res, minLen = 1) => Boolean(
+    res && res.status === 200 && !isHtmlLike(res.contentType, res.text) && res.text.trim().length >= minLen
+  );
+
+  // Support GitHub Project Pages & subpath-hosted apps when root origin lacks robots.txt / llms.txt
+  const needSubRobots = Boolean(subpathPrefix) && !isValidPlain(rootRobotsRes, 1);
+  const needSubLlms = Boolean(subpathPrefix) && !isValidPlain(rootLlmsRes, 20);
+  const [subRobotsRes, subLlmsRes] = await Promise.all([
+    needSubRobots ? safeFetchText(`${origin}${subpathPrefix}/robots.txt`, { fetchImpl, timeoutMs }) : Promise.resolve(null),
+    needSubLlms ? safeFetchText(`${origin}${subpathPrefix}/llms.txt`, { fetchImpl, timeoutMs }) : Promise.resolve(null)
+  ]);
+
+  const robotsRes = isValidPlain(rootRobotsRes, 1) ? rootRobotsRes : (isValidPlain(subRobotsRes, 1) ? subRobotsRes : rootRobotsRes);
+  const robotsEndpoint = isValidPlain(rootRobotsRes, 1)
+    ? `${origin}/robots.txt`
+    : (isValidPlain(subRobotsRes, 1) ? `${origin}${subpathPrefix}/robots.txt` : `${origin}/robots.txt`);
+  const llmsRes = isValidPlain(rootLlmsRes, 20) ? rootLlmsRes : (isValidPlain(subLlmsRes, 20) ? subLlmsRes : rootLlmsRes);
 
   let hasRobotsTxt = false;
   let blocksAllCrawlers = false;
@@ -208,7 +231,7 @@ export async function inspectLaunchReadiness({
   const findings = blocksAllCrawlers
     ? [{
       kind: "robots-disallow-all",
-      endpoint: `${origin}/robots.txt`,
+      endpoint: robotsEndpoint,
       reason: "robots-txt-disallow-all"
     }]
     : [];

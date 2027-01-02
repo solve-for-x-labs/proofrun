@@ -259,7 +259,7 @@ export function computeOverallVerdict({ evidence, steps, freshness }) {
   };
 }
 
-export function buildMarkdownSummary(model, { lang = "ko" } = {}) {
+export function buildMarkdownSummary(model, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const badge = model.verdict.level === "PASS"
     ? (isKo ? "🟢 PASS (통과 · 공유 가능)" : "🟢 PASS (Ready to Share / Approve)")
@@ -1054,7 +1054,7 @@ applyLang();
 `;
 }
 
-export async function generateShareableReport(inputPath, { outDir, repo, lang = "ko", embedImages = true, uiHook = null, writeFiles = true } = {}) {
+export async function generateShareableReport(inputPath, { outDir, repo, lang = "en", embedImages = true, uiHook = null, writeFiles = true } = {}) {
   const absRepo = repo ? resolve(repo) : null;
   const absInput = absRepo ? resolve(absRepo, String(inputPath)) : resolve(inputPath);
   const baseDir = dirname(absInput);

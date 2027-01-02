@@ -301,15 +301,52 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
       const securityCards = document.querySelectorAll(".finding-card").length;
       const securitySelected = document.getElementById("tab-security").getAttribute("aria-selected");
 
-      // Switch to Korean and verify copy updates
+      // Toggle language and verify both English and Korean headings work cleanly
+      const firstHeading = document.querySelector('[data-i18n="aiFixTitle"]').textContent;
       document.getElementById("langBtn").click();
-      const koHeading = document.querySelector('[data-i18n="aiFixTitle"]').textContent;
+      const secondHeading = document.querySelector('[data-i18n="aiFixTitle"]').textContent;
+      const headings = [firstHeading, secondHeading];
+      const koHeading = headings.find((h) => h.includes("프롬프트")) || "";
+      const enHeading = headings.find((h) => h.includes("Prompt")) || "";
+
+      // Verify Focus tab & Pick & Fix Element UI + prompt builder
+      const focusTabExists = Boolean(document.getElementById("tab-focus"));
+      globalThis.__PROOFRUN_SIDEPANEL__.setPickedElement({
+        selector: "button.pay-cta",
+        tag: "button",
+        role: "button",
+        text: "Pay Now",
+        reactComponent: "CheckoutSubmitButton",
+        rect: { x: 420, y: 520, width: 240, height: 44 },
+        styles: { display: "inline-flex", fontSize: "14px", fontWeight: "700", color: "rgb(255,255,255)", backgroundColor: "rgb(37,99,235)", padding: "10px 16px", borderRadius: "8px" },
+        htmlSnippet: '<button class="pay-cta">Pay Now</button>',
+        runtimeErrors: [{ kind: "http-error", status: 500, message: "HTTP 500 fetch /api/checkout" }],
+        pageUrl: "https://vibe.example.com/checkout",
+        viewport: { width: 1280, height: 800 }
+      });
+      const pickedCardVisible = !document.getElementById("pickedElementCard").hidden;
+      const pickedCompText = document.getElementById("pickedCompBadge").textContent;
+      const pickedPrompt = globalThis.__PROOFRUN_SIDEPANEL__.buildPickedElementPrompt(
+        {
+          selector: "button.pay-cta",
+          tag: "button",
+          reactComponent: "CheckoutSubmitButton",
+          rect: { x: 420, y: 520, width: 240, height: 44 },
+          styles: { display: "inline-flex", fontSize: "14px", fontWeight: "700", color: "#fff", backgroundColor: "#2563eb", padding: "10px", borderRadius: "8px" },
+          htmlSnippet: '<button class="pay-cta">Pay Now</button>',
+          runtimeErrors: [{ kind: "http-error", status: 500, message: "HTTP 500 fetch /api/checkout" }],
+          pageUrl: "https://vibe.example.com/checkout",
+          viewport: { width: 1280, height: 800 }
+        },
+        "Increase tap height to 48px on mobile",
+        { tool: "cursor", lang: "en" }
+      );
 
       const promptEn = globalThis.__PROOFRUN_SIDEPANEL__.buildFixPromptText(rep, { tool: "lovable", lang: "en" });
       const receipt = await globalThis.__PROOFRUN_SIDEPANEL__.buildCanonicalReceipt(rep);
       const cardDataUrl = globalThis.__PROOFRUN_SIDEPANEL__.renderQaCardDataUrl(rep);
 
-      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, robotsText, llmsText, linksText, socialVisible, socialOpen, socialText, socialKakaoPlatform, hasCopyOgTagsBtn, totalCards, securityCards, securitySelected, koHeading, promptEn, receipt, cardDataUrl };
+      return { sbVisible, vitalsVisible, lcpText, ttfbText, clsText, headersText, robotsText, llmsText, linksText, socialVisible, socialOpen, socialText, socialKakaoPlatform, hasCopyOgTagsBtn, totalCards, securityCards, securitySelected, koHeading, enHeading, focusTabExists, pickedCardVisible, pickedCompText, pickedPrompt, promptEn, receipt, cardDataUrl };
     }, sampleReport);
 
     assert.equal(result.sbVisible, true);
@@ -331,6 +368,13 @@ test("live Chrome CDP verifies sidepanel.html UI, keyboard tabs, RLS SQL prompt,
     assert.equal(result.securityCards, 1);
     assert.equal(result.securitySelected, "true");
     assert.ok(result.koHeading.includes("프롬프트"));
+    assert.ok(result.enHeading.includes("Prompt"));
+    assert.equal(result.focusTabExists, true, "Side Panel must expose v4 Focus tab");
+    assert.equal(result.pickedCardVisible, true, "Side Panel must render Pick & Fix Element card");
+    assert.equal(result.pickedCompText, "<CheckoutSubmitButton>");
+    assert.match(result.pickedPrompt, /CheckoutSubmitButton/);
+    assert.match(result.pickedPrompt, /Increase tap height to 48px on mobile/);
+    assert.match(result.pickedPrompt, /HTTP 500 fetch \/api\/checkout/);
     assert.ok(result.promptEn.includes('ALTER TABLE public."users" ENABLE ROW LEVEL SECURITY;'));
 
     // Cross-surface PBP v1 cryptographic verification parity!

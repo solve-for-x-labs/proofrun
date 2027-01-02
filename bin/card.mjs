@@ -76,7 +76,7 @@ function classifySeverity(kind) {
   return "minor";
 }
 
-export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
+export function extractCardMetrics(manifest, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const m = manifest && typeof manifest === "object" ? manifest : {};
   if (m.kind === "proofrun-portfolio-rollup") {
@@ -387,7 +387,7 @@ export function extractCardMetrics(manifest, { lang = "ko" } = {}) {
 }
 
 export function renderShareableQaCardSvg(manifest, {
-  lang = "ko",
+  lang = "en",
   theme = "light",
   brand = null,
   client = null
@@ -567,7 +567,7 @@ export function renderShareableQaCardSvg(manifest, {
 export async function generateCardFromFile(manifestPath, {
   repo = null,
   outPath = null,
-  lang = "ko",
+  lang = "en",
   theme = "light",
   brand = null,
   client = null

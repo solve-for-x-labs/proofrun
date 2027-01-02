@@ -6,16 +6,28 @@ import { DEFAULT_RECEIPT_CANDIDATES } from "./receipt.mjs";
 
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; } catch { return "0.0.0-unpackaged"; } })();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".vue", ".svelte", ".php", ".rb"]);
-const HELP = `ProofRun ${VERSION} — Less clutter. Zero broken launches. (0 install, $0 LLM cost)\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ship [<url>] [--routes /,/pricing] [--discover] [--sitemap] [--max-pages <n>] [--external] [--min-score <0-100>] [--no-mobile] [--no-keyboard] [--probe-security] [--strict-slop] [--throttle <preset>] [--storage-state <file>] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--tool <tool>] [--no-receipt] [--sarif] [--out <dir>] [--lang ko|en] [--json]\n  proofrun install --skills[=agents|claude|cursor|windsurf|all] [--global] [--repo <dir>] [--dry-run] [--json]\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--retries <0-5>] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--baseline-tag <tag>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang ko|en] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--baseline-tag <tag>] [--publish-baseline] [--max-score-drop <n>] [--retries <0-5>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--check-keyboard] [--probe-security] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang ko|en]
-  proofrun batch <url1> [<url2> ...] [--file <urls.txt>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--no-mobile] [--viewports <list>] [--check-keyboard] [--probe-security] [--throttle <preset>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--tool <tool>] [--out <dir>] [--lang ko|en] [--json]
-  proofrun links <url> [--max-pages 15] [--max-links 120] [--external] [--out <dir>] [--sarif] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang ko|en] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang ko|en] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang ko|en] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang ko|en]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang ko|en] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang ko|en]\n  proofrun explain [evidence.json] [--lang ko|en] [--json]\n  proofrun demo [--out <dir>] [--lang ko|en]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
+const QUICK_HELP = `ProofRun ${VERSION} — Less clutter. Zero broken launches. (0 deps, $0 LLM cost, 100% local)
+
+Quickstart:
+  proofrun ship [<url>] [--strict-slop]     6-pillar pre-launch gate (auto-detects local dev server)
+  proofrun ui                               Open Local Visual Studio in your browser
+  proofrun install --skills                 Install token-efficient SKILL.md for coding agents
+  proofrun audit <url> [--watch]            Live visual, WCAG 2.1 AA, security & AI slop audit
+  proofrun compare <before> <after>         Fast YIQ pixel diff + bounding boxes + heatmap
+  proofrun doctor                           Verify Chrome CDP, Node 22+, and project config
+
+Run \`proofrun --help\` for all commands & flags.
+`;
+const HELP = `ProofRun ${VERSION} — Less clutter. Zero broken launches. (0 install, $0 LLM cost)\n\nQuickstart (uses your installed Chrome, zero Playwright install):\n  proofrun ship [<url>] [--routes /,/pricing] [--discover] [--sitemap] [--max-pages <n>] [--external] [--min-score <0-100>] [--no-mobile] [--no-keyboard] [--probe-security] [--strict-slop] [--throttle <preset>] [--storage-state <file>] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--tool <tool>] [--no-receipt] [--sarif] [--out <dir>] [--lang en|ko] [--json]\n  proofrun install --skills[=agents|claude|cursor|windsurf|opencode|cline|copilot|all] [--global] [--repo <dir>] [--dry-run] [--json]\n  proofrun init [--url <url>] [--before <url>] [--routes /,/pricing] [--tool universal|lovable|v0|cursor|claude-code] [--brand <name>] [--client <name>] [--min-score <0-100>] [--retries <0-5>] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--baseline-tag <tag>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--force]\n  proofrun setup-ai [--tool cursor|claude|windsurf|vscode|all] [--repo <dir>] [--dry-run] [--json]\n  proofrun ui [--port <n>] [--repo <dir>] [--lang en|ko] [--no-open]\n  proofrun compare <before-url> <after-url> [--config <file>] [--watch] [--watch-dir <dir>] [--out <dir>] [--no-mobile] [--max-diff <n>] [--ignore-aa] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun baseline <url> [--config <file>] [--out <dir>] [--no-mobile] [--freeze-animations] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun compare <after-url> [--baseline <file>] [--config <file>] [--watch] [--out <dir>] [--no-mobile] [--freeze-animations] [--check-keyboard] [--probe-security] [--mask <selector>] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--color-scheme light|dark]\n  proofrun audit <url> [<after-url>] [--config <file>] [--watch] [--watch-dir <dir>] [--routes /,/pricing] [--discover] [--sitemap [path]] [--max-routes <n>] [--min-score <0-100>] [--baseline-audit <file>] [--baseline-tag <tag>] [--publish-baseline] [--max-score-drop <n>] [--retries <0-5>] [--sarif] [--receipt] [--webhook <url>] [--notify-on fail|always|never] [--brand <name>] [--client <name>] [--explore] [--max-explore <n>] [--themes light,dark] [--check-keyboard] [--probe-security] [--click <selector>] [--step <spec>] [--header "Name: Value"] [--cookie "name=value"] [--storage-state <file>] [--out <dir>] [--no-mobile] [--viewports <list>] [--lang en|ko]
+  proofrun batch <url1> [<url2> ...] [--file <urls.txt>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--no-mobile] [--viewports <list>] [--check-keyboard] [--probe-security] [--throttle <preset>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--tool <tool>] [--out <dir>] [--lang en|ko] [--json]
+  proofrun links <url> [--max-pages 15] [--max-links 120] [--external] [--out <dir>] [--sarif] [--receipt] [--brand <name>] [--client <name>] [--lang en|ko] [--json]\n  proofrun pr [compare.json|audit.json|portfolio.json|monitor.json] [--post] [--attach] [--asset-tag <tag>] [--pr <number>] [--lang en|ko] [--no-sticky]\n  proofrun fix-prompt [compare.json|audit.json|portfolio.json|monitor.json] [--config <file>] [--lang en|ko] [--tool universal|cursor|lovable|v0|claude-code] [--json]\n  proofrun badge [audit.json|compare.json|monitor.json] [--out <file.svg>] [--label <text>] [--style flat|flat-square]\n  proofrun card [audit.json|compare.json|monitor.json] [--out <file.svg>] [--lang en|ko] [--theme light|dark] [--brand <name>] [--client <name>]\n  proofrun sarif [audit.json|compare.json|portfolio.json|monitor.json] [--out <results.sarif>] [--repo <dir>] [--json]\n  proofrun check <url> [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--lang en|ko]\n  proofrun doctor [--repo <dir>] [--config <file>] [--check-url] [--url <url>] [--lang en|ko] [--json]\n  (Tip: run \`proofrun init\` to create proofrun.config.json so audit/compare/baseline run with zero flags.)\n\nCore & developer commands:\n  proofrun baseline <source-dir> [options]\n  proofrun report [evidence.json] [--out <dir>] [--lang en|ko]\n  proofrun explain [evidence.json] [--lang en|ko] [--json]\n  proofrun demo [--out <dir>] [--lang en|ko]\n  proofrun journey <journey.json> --out <dir> --repo <source-dir>\n  proofrun verify <evidence.json> --repo <source-dir>
   proofrun verify-receipt [<signoff.json>] [--repo <dir>] [--json]
-  proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang ko|en] [--json]
-  proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang ko|en] [--json]
-  proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang ko|en] [--repo <dir>] [--dry-run] [--json]
-  proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang ko|en] [--json]
-  proofrun launch-readiness [<url>] [--repo <dir>] [--config <file>] [--strict] [--timeout <ms>] [--lang ko|en] [--json]
-  proofrun auth <url> [--out <file>] [--headless] [--wait-ms <n>] [--repo <dir>] [--lang ko|en] [--json]\n\n  --version         Print version\n  --help            Print this help\n`;
+  proofrun portfolio <audit-or-dir...> [--out <dir>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|always|never] [--lang en|ko] [--json]
+  proofrun monitor [<url>] [--repo <dir>] [--out <dir>] [--routes /,/pricing] [--sitemap [path]] [--discover] [--max-routes <n>] [--min-score <0-100>] [--max-score-drop <n>] [--retries <0-5>] [--brand <name>] [--client <name>] [--viewports <list>] [--storage-state <file>] [--receipt] [--sarif] [--webhook <url>] [--notify-on fail|change|always|never] [--lang en|ko] [--json]
+  proofrun issue [<manifest.json>] [--target github|linear] [--team-id <id>] [--title <text>] [--label <name>] [--tool universal|cursor|lovable|v0|claude-code] [--lang en|ko] [--repo <dir>] [--dry-run] [--json]
+  proofrun flow <flow.json> [--url <base-url>] [--export-playwright <file.spec.ts>] [--out <dir>] [--no-mobile] [--viewports <list>] [--storage-state <file>] [--check-keyboard] [--probe-security] [--receipt] [--brand <name>] [--client <name>] [--lang en|ko] [--json]
+  proofrun launch-readiness [<url>] [--repo <dir>] [--config <file>] [--strict] [--timeout <ms>] [--lang en|ko] [--json]
+  proofrun auth <url> [--out <file>] [--headless] [--wait-ms <n>] [--repo <dir>] [--lang en|ko] [--json]\n\n  --version         Print version\n  --help            Print this help\n  --help-all        Print full command reference\n`;
 const MERGE_HELP = `\n  proofrun record [--repo <dir>] [--out <dir>] [--name <label>] -- <cmd...>\n  proofrun status [--repo <dir>] [--evidence <file>] [--json]\n  proofrun mcp [--repo <dir>]\n  proofrun pixel-check <image.png> [--json]\n  proofrun pixel-diff <before.png> <after.png> [--max-diff-ratio <n>] [--ignore-aa] [--json]\n  proofrun hook claude [--repo <dir>] [--evidence <file>] [--require-clean-tree]\n  proofrun merge <evidence.json>... --out <dir>\n  proofrun diff <before-evidence.json> <after-evidence.json> --out <dir> --repo <source-dir>\n  proofrun gate <evidence.json> --repo <source-dir> [policy]\n\nRecord runs any test/verification command and binds its exit code, output digest,\nand Git working-tree fingerprint (including untracked files) into .proofrun/evidence.json.\n\nStatus checks whether .proofrun/evidence.json is FRESH, STALE, FAILED, or MISSING.\nMCP starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing ProofRun tools.\nPixel-check and pixel-diff perform pure-Node PNG blank-screen and pixel diff checks.\n\nHook claude reads Claude Code hook JSON from stdin (Stop / PreToolUse) and blocks\ncompletion or push/PR actions when verification evidence is missing, failing, or stale.\n\nMerge combines web/mobile runtime manifests into one visual admin viewer.\n\nDiff replays the same journey at two commits side by side and marks each step\nREGRESSION, FIX, STILL_FAILING, or STABLE, with the commits in between and the\nchanged files the step actually references. Exit 3 when a regression is found.\n\nGate options (CI):\n  --no-fresh                 Skip Git freshness re-verification (recorded as a warning)\n  --allow-missing-media      Do not block when a step has no captured media\n  --max-network-failures <n> Allowed network failures (default: 0)\n  --max-console-events <n>   Allowed console events (default: unchecked)\n\nExit codes: 0 pass, 1 error, 2 stale evidence, 3 gate blocked or regression found.\n`;
 
 async function walk(root, dir = root, out = {}) {
@@ -132,7 +144,8 @@ function findPositionalArg(argv, valueFlags) {
 }
 
 async function main(argv) {
-  if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
+  if (argv.length === 0) { process.stdout.write(QUICK_HELP); return; }
+  if (argv.includes("--help") || argv.includes("--help-all") || argv.includes("-h")) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
   if (argv[0] === "install" || (argv[0] === "skills" && argv[1] === "install")) {
     const { installProofRunSkills } = await import("./install-skills.mjs");
@@ -197,7 +210,7 @@ async function main(argv) {
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
-      lang: argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko")
+      lang: argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en")
     });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify(res.manifest, null, 2) + "\n");
@@ -213,7 +226,7 @@ async function main(argv) {
     return;
   }
   if (argv[0] === "ship") {
-    const { runShipCheck } = await import("./ship.mjs");
+    const { detectLocalDevServer, runShipCheck } = await import("./ship.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const valueFlags = new Set(["--repo", "--out", "--routes", "--max-routes", "--max-pages", "--min-score", "--viewports", "--throttle", "--retries", "--mask", "--ignore", "--storage-state", "--webhook", "--notify-on", "--brand", "--client", "--tool", "--lang", "--timeout"]);
@@ -237,12 +250,18 @@ async function main(argv) {
     }
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
-    const resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
+    let resolvedUrl = targetUrl || cfg.url || cfg.afterUrl || null;
     if (!resolvedUrl) {
-      process.stderr.write("Usage: proofrun ship [<url>] [--routes /,/pricing] [--discover] [--sitemap] [--max-pages <n>] [--external] [--min-score <0-100>] [--no-mobile] [--no-keyboard] [--probe-security] [--throttle <preset>] [--brand <name>] [--client <name>] [--tool <tool>] [--no-receipt] [--sarif] [--out <dir>] [--lang ko|en] [--json]\n");
+      resolvedUrl = await detectLocalDevServer();
+      if (resolvedUrl && !argv.includes("--json")) {
+        process.stdout.write(`Auto-detected local dev server: ${resolvedUrl}\n`);
+      }
+    }
+    if (!resolvedUrl) {
+      process.stderr.write("No target URL provided and no local dev server detected on ports 3000/5173/4321/8080/4173/8000.\nUsage: proofrun ship <url> [--strict-slop] [--probe-security] [--min-score <0-100>] [--lang en|ko] [--json]\n");
       process.exit(1);
     }
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const res = await runShipCheck(resolvedUrl, {
       repo,
       outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "ship"),
@@ -324,7 +343,7 @@ async function main(argv) {
       process.stderr.write("Usage: proofrun batch <url1> [<url2> ...] [--file <urls.txt>] [--brand <name>] [--title <text>] [--min-score <0-100>] [--no-mobile] [--check-keyboard] [--probe-security] [--receipt] [--sarif] [--out <dir>] [--lang ko|en] [--json]\n");
       process.exit(1);
     }
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const res = await runBatchAudit(targets, {
       repo,
       outDir: argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "batch"),
@@ -385,7 +404,7 @@ async function main(argv) {
       process.exit(1);
     }
     const timeoutMs = argv.includes("--timeout") ? Number(option("--timeout", "3000")) : 3000;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const res = await inspectLaunchReadiness({
       pageUrl: resolvedUrl,
       timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
@@ -482,7 +501,7 @@ async function main(argv) {
       receipt: argv.includes("--receipt") ? true : Boolean(cfg.receipt),
       brand: argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null),
       client: argv.includes("--client") ? option("--client", null) : (cfg.client ?? null),
-      lang: argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko"),
+      lang: argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en"),
       exportPlaywrightPath
     });
     if (argv.includes("--json")) {
@@ -522,7 +541,7 @@ async function main(argv) {
       process.exit(1);
     }
     const timeoutMs = argv.includes("--timeout") ? Number(option("--timeout", "3000")) : 3000;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const res = await inspectLaunchReadiness({
       pageUrl: resolvedUrl,
       timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 3000,
@@ -653,7 +672,7 @@ async function main(argv) {
     const outDir = argv.includes("--out") ? resolve(repo, option("--out", "")) : join(repo, ".proofrun", "portfolio");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const title = argv.includes("--title") ? option("--title", null) : null;
-    const lang = option("--lang", cfg.lang ?? "ko");
+    const lang = option("--lang", cfg.lang ?? "en");
     const minScore = argv.includes("--min-score") ? Number(option("--min-score", 0)) : (cfg.minScore ?? null);
     const receipt = argv.includes("--receipt") || Boolean(cfg.receipt);
     const sarif = argv.includes("--sarif") || Boolean(cfg.sarif);
@@ -787,7 +806,7 @@ async function main(argv) {
     const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
     const headless = argv.includes("--headless");
     const waitMs = argv.includes("--wait-ms") ? Number(option("--wait-ms", 300)) : 300;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const res = await captureStorageState(targetUrl, { outPath, repo, headless, waitForEnter: !headless, waitMs, lang });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify({
@@ -838,7 +857,7 @@ async function main(argv) {
     const title = argv.includes("--title") ? option("--title", null) : null;
     const labels = collectAll("--label");
     const tool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const dryRun = argv.includes("--dry-run");
     const res = await createIssueFromManifest(manifest, { target, repo, teamId, title, labels, lang, tool, dryRun });
     if (argv.includes("--json")) {
@@ -914,7 +933,7 @@ async function main(argv) {
       : (cfg.outDir ? resolve(repo, cfg.outDir) : join(repo, ".proofrun", "compare"));
     const baselinePath = argv.includes("--baseline") ? resolve(repo, option("--baseline", "")) : null;
     const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
@@ -1063,7 +1082,7 @@ async function main(argv) {
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const client = argv.includes("--client") ? option("--client", null) : (cfg.client ?? null);
     const maxDiffRatio = argv.includes("--max-diff") ? Number(option("--max-diff", 0.05)) : (cfg.maxDiffRatio ?? null);
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const fullPage = argv.includes("--full-page") ? true : (cfg.fullPage ?? false);
@@ -1173,7 +1192,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const { loadProofRunConfig } = await import("./config.mjs");
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const attach = argv.includes("--attach");
     const sticky = !argv.includes("--no-sticky");
     const assetTag = option("--asset-tag", "proofrun-assets");
@@ -1237,7 +1256,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
     const cfg = loaded.config;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const targetTool = argv.includes("--tool") ? option("--tool", "universal") : (cfg.targetTool ?? "universal");
     const input = positional
       ? resolve(repo, positional)
@@ -1305,7 +1324,7 @@ async function main(argv) {
       ? resolve(repo, positional)
       : await resolveDefaultManifestPath(repo, DEFAULT_AUDIT_FIRST_CANDIDATES);
     const outPath = argv.includes("--out") ? resolve(repo, option("--out", "")) : null;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const theme = option("--theme", "light");
     const brand = argv.includes("--brand") ? option("--brand", null) : (cfg.brand ?? null);
     const client = argv.includes("--client") ? option("--client", null) : (cfg.client ?? null);
@@ -1354,7 +1373,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
     const port = Number(option("--port", 4318));
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const studio = await module.createUiServer({ repo, port, lang });
     process.stdout.write(`ProofRun Studio running at ${studio.url} (127.0.0.1 only)\nPress Ctrl+C to stop.\n`);
     if (!argv.includes("--no-open")) module.openInBrowser(studio.url);
@@ -1372,7 +1391,7 @@ async function main(argv) {
     const input = positional
       ? resolve(baseDir, positional)
       : await resolveDefaultManifestPath(baseDir, DEFAULT_REPORT_CANDIDATES);
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const built = await generateShareableReport(input, { repo, lang, embedImages: false, writeFiles: false });
     if (argv.includes("--json")) {
       process.stdout.write(JSON.stringify({ verdict: built.verdict, explanations: built.explanations }, null, 2) + "\n");
@@ -1388,7 +1407,7 @@ async function main(argv) {
     const repo = resolve(option("--repo", process.cwd()));
     const { loadProofRunConfig } = await import("./config.mjs");
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const configPath = argv.includes("--config") ? option("--config", null) : null;
     const checkUrl = argv.includes("--check-url");
     const targetUrl = argv.includes("--url") ? option("--url", null) : null;
@@ -1405,7 +1424,7 @@ async function main(argv) {
     const module = await import("./demo.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const out = resolve(option("--out", "proofrun-demo"));
-    const lang = option("--lang", "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? null);
     const result = await module.runDemo({ outDir: out, lang });
     process.stdout.write(`ProofRun demo ready (${result.verdict}): ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
     return;
@@ -1441,7 +1460,7 @@ async function main(argv) {
     targetUrl = targetUrl ?? cfg.url ?? cfg.afterUrl ?? null;
     if (!targetUrl) throw new Error("check requires a URL, e.g. `proofrun check https://example.com`");
     const out = argv.includes("--out") ? resolve(repo, option("--out", "proofrun-check")) : join(repo, ".proofrun", "check");
-    const lang = option("--lang", cfg.lang ?? "ko");
+    const lang = option("--lang", cfg.lang ?? "en");
     const mobile = argv.includes("--no-mobile") ? false : (cfg.mobile ?? true);
     const viewports = argv.includes("--viewports") ? option("--viewports", null) : (cfg.viewports ?? null);
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
@@ -1467,7 +1486,7 @@ async function main(argv) {
       ? resolve(baseDir, positional)
       : await resolveDefaultManifestPath(baseDir, DEFAULT_REPORT_CANDIDATES);
     const out = argv.includes("--out") ? resolve(baseDir, option("--out", ".")) : undefined;
-    const lang = argv.includes("--lang") ? option("--lang", "ko") : (cfg.lang ?? "ko");
+    const lang = argv.includes("--lang") ? option("--lang", "en") : (cfg.lang ?? "en");
     const embedImages = !argv.includes("--no-embed");
     const result = await module.generateShareableReport(input, { outDir: out, repo, lang, embedImages });
     process.stdout.write(`ProofRun report ${result.verdict}: ${result.htmlPath}\nSummary: ${result.summaryPath}\n`);

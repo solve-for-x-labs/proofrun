@@ -39,7 +39,7 @@ export function shouldIgnoreWatchPath(relPath) {
   return false;
 }
 
-export function formatWatchSummary(cycle, { lang = "ko" } = {}) {
+export function formatWatchSummary(cycle, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const prefix = `[watch #${cycle.index} · ${cycle.trigger}]`;
   if (cycle.error) {
@@ -60,7 +60,7 @@ export function formatWatchSummary(cycle, { lang = "ko" } = {}) {
   return `${prefix} ${transition}`;
 }
 
-export async function writeLiveFixPrompt(repoDir, result, { lang = "ko" } = {}) {
+export async function writeLiveFixPrompt(repoDir, result, { lang = "en" } = {}) {
   const promptDir = join(resolve(repoDir), ".proofrun");
   const promptPath = join(promptDir, "fix-prompt.txt");
   await mkdir(promptDir, { recursive: true });
@@ -78,7 +78,7 @@ export async function startWatchLoop({
   dir = process.cwd(),
   repo = dir,
   debounceMs = 350,
-  lang = "ko",
+  lang = "en",
   runOnce,
   onCycle = null,
   writePromptFile = true,

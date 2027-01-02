@@ -210,7 +210,7 @@ async function discoverSameOriginRoutes(browser, entryUrl, { maxRoutes = 5, time
   return discovered;
 }
 
-function buildMasterAuditFixPrompt(manifest, { lang = "ko", targetTool = "universal" } = {}) {
+function buildMasterAuditFixPrompt(manifest, { lang = "en", targetTool = "universal" } = {}) {
   const flatSurfaces = [];
   for (const r of manifest.routes ?? []) {
     for (const s of r.surfaces ?? []) {
@@ -409,7 +409,7 @@ function findRouteSurfaceForColumn(route, colId) {
   });
 }
 
-export function buildAuditPrMarkdown(manifest, { lang = "ko", imageUrls = null } = {}) {
+export function buildAuditPrMarkdown(manifest, { lang = "en", imageUrls = null } = {}) {
   const isKo = lang !== "en";
   const gateText = typeof manifest.minScore === "number"
     ? ` · ${isKo ? "기준" : "Gate"} \`>= ${manifest.minScore}\``
@@ -1345,7 +1345,7 @@ async function runSiteAuditAttempt({
   channelTolerance = 10,
   maxDiffRatio = null,
   ignoreAntialiasing = false,
-  lang = "ko",
+  lang = "en",
   timeoutMs = 20_000,
   waitMs = 250,
   freezeAnimations = false,
@@ -1892,7 +1892,7 @@ export async function runSiteAudit(options = {}) {
   const webhookUrl = options.webhookUrl ?? null;
   const notifyOn = options.notifyOn ?? "fail";
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const lang = options.lang ?? "ko";
+  const lang = options.lang ?? "en";
   const repo = options.repo ?? process.cwd();
   const baselineTag = options.baselineTag ?? null;
   const publishBaseline = Boolean(options.publishBaseline);

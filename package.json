@@ -69,10 +69,12 @@
     "examples",
     "README.md",
     "README.ko.md",
+    "README.ja.md",
+    "README.zh-CN.md",
     "AGENTS.md",
     "llms.txt",
     "CHANGELOG.md",
-    "docs",
+    "docs/NON-DEV-GUIDE.md",
     "LICENSE"
   ],
   "engines": {
@@ -118,9 +120,6 @@
     "build:baseline": "node scripts/build-baseline.mjs",
     "journey:fixture": "node examples/journey-app/server.mjs",
     "view": "python3 -m http.server 8766 --directory ."
-  },
-  "optionalDependencies": {
-    "playwright": "^1.63.0"
   },
   "devDependencies": {
     "typescript": "^5.7.0"

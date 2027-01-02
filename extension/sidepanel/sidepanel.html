@@ -50,6 +50,7 @@
             <div class="verdict-row">
               <span id="verdictBadge" class="verdict-pill">PASS</span>
               <span id="gradeBadge" class="grade-pill">Grade A</span>
+              <span id="focusBadge" class="grade-pill">Focus 100</span>
             </div>
             <div id="pageHost" class="page-host">-</div>
             <div id="pagePath" class="page-path">/</div>
@@ -60,10 +61,11 @@
             </div>
           </div>
         </div>
-        <div class="hero-actions">
+        <div class="hero-actions hero-actions-4">
           <button type="button" id="reAuditBtn" class="btn-secondary" data-i18n="reAuditBtn">Re-Audit</button>
+          <button type="button" id="pickElementBtn" class="btn-secondary" aria-pressed="false" data-i18n="pickElementBtn">Pick Element</button>
           <button type="button" id="togglePinsBtn" class="btn-secondary" aria-pressed="true" data-i18n="hidePinsBtn">Hide Pins</button>
-          <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security Check</button>
+          <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security</button>
         </div>
         <div id="probeEthicsNote" class="ethics-note" data-i18n="probeEthicsNote">
           Read-only local check · zero data sent externally
@@ -82,6 +84,22 @@
         </details>
       </section>
 
+      <section id="pickedElementCard" class="card picked-card" hidden>
+        <div class="card-head">
+          <h2 data-i18n="pickedTitle">Picked Element</h2>
+          <button type="button" id="clearPickedBtn" class="mini-btn" aria-label="Clear picked element">✕</button>
+        </div>
+        <div class="picked-meta">
+          <code id="pickedSelector" class="picked-sel"></code>
+          <span id="pickedCompBadge" class="grade-pill" hidden></span>
+          <span id="pickedDims" class="vital-chip"></span>
+          <span id="pickedErrChip" class="vital-chip poor" hidden></span>
+        </div>
+        <label for="pickedNoteInput" class="sr-only">Describe what AI should fix on this element</label>
+        <textarea id="pickedNoteInput" class="picked-note" rows="2" maxlength="320" placeholder="What should AI change here?"></textarea>
+        <button type="button" id="copyPickedFixBtn" class="btn-primary full-width" data-i18n="copyPickedFixBtn">Copy Element Fix Prompt</button>
+      </section>
+
       <section id="supabaseBanner" class="card supabase-banner" hidden>
         <div class="sb-copy">
           <strong data-i18n="sbBannerTitle">Supabase detected on this page</strong>
@@ -96,6 +114,7 @@
           <button type="button" role="tab" id="tab-all" data-cat="all" aria-selected="true" tabindex="0">All <span class="tab-cnt" id="cnt-all">0</span></button>
           <button type="button" role="tab" id="tab-security" data-cat="security" aria-selected="false" tabindex="-1">Security <span class="tab-cnt" id="cnt-security">0</span></button>
           <button type="button" role="tab" id="tab-visual" data-cat="visual" aria-selected="false" tabindex="-1">Visual <span class="tab-cnt" id="cnt-visual">0</span></button>
+          <button type="button" role="tab" id="tab-focus" data-cat="focus" aria-selected="false" tabindex="-1">Focus <span class="tab-cnt" id="cnt-focus">0</span></button>
           <button type="button" role="tab" id="tab-wcag" data-cat="wcag" aria-selected="false" tabindex="-1">WCAG <span class="tab-cnt" id="cnt-wcag">0</span></button>
           <button type="button" role="tab" id="tab-seo" data-cat="seo" aria-selected="false" tabindex="-1">SEO <span class="tab-cnt" id="cnt-seo">0</span></button>
         </div>
@@ -176,7 +195,7 @@
   </main>
 
   <footer class="footer">
-    <span>ProofRun v4.0 · 100% Local · Zero Telemetry</span>
+    <span>ProofRun v4.1 · 100% Local · Zero Telemetry</span>
   </footer>
 
   <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsHeading">

@@ -20,9 +20,14 @@ const COPY = {
     sevMajor: "Major",
     sevMinor: "Minor",
     reAuditBtn: "Re-Audit",
+    pickElementBtn: "Pick Element",
+    pickingBtn: "Click Page...",
+    pickedTitle: "Picked Element",
+    pickedPlaceholder: "What should AI change here?",
+    copyPickedFixBtn: "Copy Element Fix Prompt",
     hidePinsBtn: "Hide Pins",
     showPinsBtn: "Show Pins",
-    probeSecurityBtn: "Security Check",
+    probeSecurityBtn: "Security",
     probingBtn: "Checking...",
     probeEthicsNote: "Read-only local check · zero data sent externally",
     techMetricsTitle: "Technical Metrics",
@@ -85,7 +90,7 @@ const COPY = {
     copyOgTagsBtn: "Copy <meta> OG Tags",
     ogTagsCopied: "Copied <meta> OG tags to clipboard",
     kakaoOpenLink: "Open Link",
-    tabLabels: { all: "All", security: "Security", visual: "Visual", wcag: "WCAG", seo: "SEO" }
+    tabLabels: { all: "All", security: "Security", visual: "Visual", focus: "Focus", wcag: "WCAG", seo: "SEO" }
   },
   ko: {
     emptyTitle: "군더더기는 덜어내고, 깨짐 없이 배포하세요",
@@ -96,6 +101,11 @@ const COPY = {
     sevMajor: "주요",
     sevMinor: "경미",
     reAuditBtn: "다시 진단",
+    pickElementBtn: "요소 집기",
+    pickingBtn: "화면 클릭...",
+    pickedTitle: "선택한 요소",
+    pickedPlaceholder: "AI에게 어떻게 고쳐달라고 할까요?",
+    copyPickedFixBtn: "선택 요소 AI 수정 요청 복사",
     hidePinsBtn: "핀 숨기기",
     showPinsBtn: "핀 보기",
     probeSecurityBtn: "보안 점검",
@@ -161,9 +171,18 @@ const COPY = {
     copyOgTagsBtn: "<meta> OG 태그 복사",
     ogTagsCopied: "<meta> OG 태그가 복사되었습니다",
     kakaoOpenLink: "웹으로 보기",
-    tabLabels: { all: "전체", security: "보안", visual: "시각", wcag: "WCAG", seo: "SEO" }
+    tabLabels: { all: "전체", security: "보안", visual: "시각", focus: "집중도", wcag: "WCAG", seo: "SEO" }
   }
 };
+
+function detectBrowserLang() {
+  try {
+    const raw = (typeof navigator !== "undefined" && (navigator.language || (Array.isArray(navigator.languages) ? navigator.languages[0] : ""))) || "";
+    return /^ko\b/i.test(String(raw)) ? "ko" : "en";
+  } catch {
+    return "en";
+  }
+}
 
 const state = {
   report: null,
@@ -171,6 +190,8 @@ const state = {
   activeCategory: "all",
   socialPlatform: "x",
   pinsVisible: true,
+  picking: false,
+  pickedElement: null,
   selectedPinIndex: null,
   flowState: {
     recording: false,
@@ -180,7 +201,7 @@ const state = {
     lastReplay: null
   },
   settings: {
-    lang: "en",
+    lang: detectBrowserLang(),
     theme: "system",
     aiTool: "lovable",
     brand: "",
@@ -254,8 +275,15 @@ function applyI18n() {
     togglePinsBtn.textContent = state.pinsVisible ? t("hidePinsBtn") : t("showPinsBtn");
     togglePinsBtn.setAttribute("aria-pressed", String(state.pinsVisible));
   }
+  const pickBtn = document.getElementById("pickElementBtn");
+  if (pickBtn) {
+    pickBtn.textContent = state.picking ? t("pickingBtn") : t("pickElementBtn");
+    pickBtn.setAttribute("aria-pressed", String(state.picking));
+  }
+  const noteInput = document.getElementById("pickedNoteInput");
+  if (noteInput) noteInput.placeholder = t("pickedPlaceholder");
   const labels = t("tabLabels");
-  for (const cat of ["all", "security", "visual", "wcag", "seo"]) {
+  for (const cat of ["all", "security", "visual", "focus", "wcag", "seo"]) {
     const tab = document.getElementById(`tab-${cat}`);
     if (!tab) continue;
     const cntEl = document.getElementById(`cnt-${cat}`);
@@ -288,7 +316,10 @@ async function loadSettings() {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
       const stored = await chrome.storage.local.get(SETTINGS_KEY);
       if (stored?.[SETTINGS_KEY] && typeof stored[SETTINGS_KEY] === "object") {
-        Object.assign(state.settings, stored[SETTINGS_KEY]);
+        const s = stored[SETTINGS_KEY];
+        Object.assign(state.settings, s, {
+          lang: s.lang === "ko" || s.lang === "en" ? s.lang : detectBrowserLang()
+        });
       }
     }
   } catch {}
@@ -725,6 +756,11 @@ function renderReport(report) {
   verdictBadge.textContent = report.verdict || "PASS";
   verdictBadge.className = `verdict-pill ${report.verdict === "PASS" ? "pass" : "fail"}`;
   document.getElementById("gradeBadge").textContent = `Grade ${report.grade || "A"}`;
+  const focusBadge = document.getElementById("focusBadge");
+  if (focusBadge) {
+    const fScore = typeof report.focusScore === "number" ? report.focusScore : 100;
+    focusBadge.textContent = state.settings.lang === "ko" ? `집중도 ${fScore}` : `Focus ${fScore}`;
+  }
 
   try {
     const parsed = new URL(report.url);
@@ -736,7 +772,7 @@ function renderReport(report) {
   }
 
   const issues = Array.isArray(report.issues) ? report.issues : [];
-  const counts = { blocker: 0, major: 0, minor: 0, all: issues.length, security: 0, visual: 0, wcag: 0, seo: 0 };
+  const counts = { blocker: 0, major: 0, minor: 0, all: issues.length, security: 0, visual: 0, focus: 0, wcag: 0, seo: 0 };
   for (const iss of issues) {
     if (counts[iss.severity] !== undefined) counts[iss.severity] += 1;
     if (counts[iss.category] !== undefined) counts[iss.category] += 1;
@@ -833,7 +869,7 @@ function renderReport(report) {
       vitalsRow.hidden = true;
     }
   }
-  for (const cat of ["all", "security", "visual", "wcag", "seo"]) {
+  for (const cat of ["all", "security", "visual", "focus", "wcag", "seo"]) {
     const el = document.getElementById(`cnt-${cat}`);
     if (el) el.textContent = String(counts[cat]);
   }
@@ -1164,6 +1200,111 @@ function requestOriginAndReAudit() {
   })();
 }
 
+function buildPickedElementPrompt(picked, note = "", { tool = state.settings.aiTool, lang = state.settings.lang } = {}) {
+  if (!picked) return "";
+  const isKo = lang === "ko";
+  const cleanNote = String(note || "").trim();
+  const header = isKo
+    ? `[ProofRun 선택 요소 수정 요청 · ${tool}]`
+    : `[ProofRun Picked Element Fix · ${tool}]`;
+  const lines = [header];
+  if (cleanNote) {
+    lines.push(isKo ? `요청 사항: ${cleanNote}` : `Requested change: ${cleanNote}`);
+  } else {
+    lines.push(isKo ? "요청 사항: 아래 선택된 UI 요소의 레이아웃·가독성·동작 문제를 점검하고 수정해 주세요." : "Requested change: Inspect and fix layout, readability, or behavior issues on this selected element.");
+  }
+  lines.push("");
+  lines.push(`Page: ${picked.pageUrl || state.report?.url || "-"}`);
+  lines.push(`Selector: ${picked.selector || picked.tag || "element"}`);
+  if (picked.reactComponent) lines.push(`Component: <${picked.reactComponent}>`);
+  if (picked.role) lines.push(`Role: ${picked.role}`);
+  if (picked.text) lines.push(`Text: "${picked.text}"`);
+  if (picked.rect) {
+    lines.push(`Box: ${picked.rect.width}x${picked.rect.height} at (${picked.rect.x}, ${picked.rect.y}) in ${picked.viewport?.width || 0}x${picked.viewport?.height || 0}`);
+  }
+  if (picked.styles) {
+    lines.push(`Styles: font=${picked.styles.fontSize}/${picked.styles.fontWeight}, color=${picked.styles.color}, bg=${picked.styles.backgroundColor}, pad=${picked.styles.padding}, display=${picked.styles.display}`);
+  }
+  if (picked.htmlSnippet) {
+    lines.push(`HTML: ${picked.htmlSnippet}`);
+  }
+  const errs = Array.isArray(picked.runtimeErrors) ? picked.runtimeErrors : [];
+  if (errs.length > 0) {
+    lines.push("");
+    lines.push(isKo ? "감지된 런타임·네트워크 오류:" : "Captured console & network errors:");
+    for (const err of errs.slice(0, 5)) {
+      lines.push(`- [${err.kind}] ${err.message}${err.source ? ` @ ${err.source}` : ""}`);
+    }
+  }
+  lines.push("");
+  lines.push(isKo
+    ? "이 요소와 관련 파일만 최소 범위로 수정하고, 주변 레이아웃과 다른 기능은 건드리지 마세요."
+    : "Make a minimal, targeted edit for this element and its component without breaking surrounding layout or flows.");
+  return lines.join("\n");
+}
+
+function renderPickedElement(picked) {
+  state.pickedElement = picked || null;
+  const card = document.getElementById("pickedElementCard");
+  if (!card) return;
+  if (!picked) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const selEl = document.getElementById("pickedSelector");
+  if (selEl) selEl.textContent = picked.selector || picked.tag || "element";
+  const compEl = document.getElementById("pickedCompBadge");
+  if (compEl) {
+    if (picked.reactComponent) {
+      compEl.textContent = `<${picked.reactComponent}>`;
+      compEl.hidden = false;
+    } else {
+      compEl.hidden = true;
+    }
+  }
+  const dimsEl = document.getElementById("pickedDims");
+  if (dimsEl && picked.rect) {
+    dimsEl.textContent = `${picked.rect.width}×${picked.rect.height}`;
+  }
+  const errEl = document.getElementById("pickedErrChip");
+  const errCount = Array.isArray(picked.runtimeErrors) ? picked.runtimeErrors.length : 0;
+  if (errEl) {
+    if (errCount > 0) {
+      errEl.textContent = state.settings.lang === "ko" ? `오류 ${errCount}건` : `${errCount} errors`;
+      errEl.hidden = false;
+    } else {
+      errEl.hidden = true;
+    }
+  }
+}
+
+function requestOriginAndTogglePicker() {
+  const origin = state.report?.origin;
+  const permPromise = (origin && typeof chrome !== "undefined" && chrome.permissions?.request)
+    ? chrome.permissions.request({ origins: [`${origin}/*`] })
+    : Promise.resolve(true);
+
+  (async () => {
+    const granted = await permPromise;
+    if (!granted) {
+      showToast(t("clickIconHint"));
+      return;
+    }
+    const nextPicking = !state.picking;
+    const resp = await sendRuntimeMessage({
+      type: nextPicking ? "START_ELEMENT_PICKER" : "STOP_ELEMENT_PICKER",
+      tabId: state.report?.tabId
+    });
+    if (resp?.ok) {
+      state.picking = Boolean(resp.picking);
+      applyI18n();
+    } else {
+      showToast(resp?.error || t("clickIconHint"));
+    }
+  })();
+}
+
 function selectCategoryTab(cat, { focusTab = false } = {}) {
   state.activeCategory = cat;
   const tabs = [...document.querySelectorAll('#categoryTabs [role="tab"]')];
@@ -1171,7 +1312,10 @@ function selectCategoryTab(cat, { focusTab = false } = {}) {
     const selected = tab.dataset.cat === cat;
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    if (selected && focusTab) tab.focus();
+    if (selected) {
+      try { tab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch {}
+      if (focusTab) tab.focus();
+    }
   }
   renderFindingsList();
 }
@@ -1229,6 +1373,25 @@ function bindEvents() {
   });
 
   document.getElementById("reAuditBtn").addEventListener("click", requestOriginAndReAudit);
+  document.getElementById("pickElementBtn")?.addEventListener("click", requestOriginAndTogglePicker);
+  document.getElementById("clearPickedBtn")?.addEventListener("click", () => renderPickedElement(null));
+  const copyPickedPromptAction = async () => {
+    if (!state.pickedElement) return;
+    const note = document.getElementById("pickedNoteInput")?.value || "";
+    const text = buildPickedElementPrompt(state.pickedElement, note);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(t("copiedToast"));
+    } catch {}
+  };
+  document.getElementById("copyPickedFixBtn")?.addEventListener("click", copyPickedPromptAction);
+  document.getElementById("pickedNoteInput")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      if (ev.isComposing || ev.keyCode === 229) return;
+      copyPickedPromptAction();
+    }
+  });
   document.getElementById("probeBtn").addEventListener("click", requestOriginsAndRunProbe);
   document.getElementById("sbProbeBtn").addEventListener("click", requestOriginsAndRunProbe);
 
@@ -1308,6 +1471,14 @@ function bindEvents() {
         selectCategoryTab("all");
         const activeCard = document.querySelector(`.finding-card[data-pin-index="${state.selectedPinIndex}"]`);
         activeCard?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else if (message?.type === "ELEMENT_PICKED" && message.picked) {
+        state.picking = false;
+        applyI18n();
+        renderPickedElement(message.picked);
+        document.getElementById("pickedNoteInput")?.focus();
+      } else if (message?.type === "PICKER_CANCELLED") {
+        state.picking = false;
+        applyI18n();
       } else if (message?.type === "FLOW_UPDATED" && message.flowState) {
         state.flowState = { ...state.flowState, ...message.flowState };
         renderFlowState();
@@ -1642,6 +1813,8 @@ async function init() {
 
 globalThis.__PROOFRUN_SIDEPANEL__ = {
   setReport: renderReport,
+  setPickedElement: renderPickedElement,
+  buildPickedElementPrompt,
   setFlowState: (fs) => { state.flowState = { ...state.flowState, ...fs }; renderFlowState(); },
   selectWorkspaceMode,
   buildExportFlowJson,

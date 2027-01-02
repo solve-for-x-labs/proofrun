@@ -162,7 +162,7 @@ export async function runBatchAudit(targetsInput, {
   repo = process.cwd(),
   brand = null,
   title = null,
-  lang = "ko",
+  lang = "en",
   targetTool = "universal",
   minScore = null,
   mobile = true,

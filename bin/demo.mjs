@@ -112,7 +112,7 @@ function makeSampleMobilePng() {
   return encodePngRgba(w, h, rgba);
 }
 
-export async function runDemo({ outDir = "proofrun-demo", lang = "ko" } = {}) {
+export async function runDemo({ outDir = "proofrun-demo", lang = "en" } = {}) {
   const absOut = resolve(outDir);
   const screensDir = join(absOut, "screens");
   await mkdir(screensDir, { recursive: true });

@@ -213,7 +213,44 @@ export function buildShipPillars({
   };
 }
 
-export function renderShipReportHtml(manifest, { lang = "ko" } = {}) {
+export const DEFAULT_LOCAL_DEV_PORTS = Object.freeze([3000, 5173, 4321, 8080, 4173, 8000]);
+
+/**
+ * Probes common local dev server ports in parallel and returns the first responding URL.
+ * Used when `proofrun ship` is invoked with zero URL arguments so developers get a 3-second aha.
+ */
+export async function detectLocalDevServer({
+  ports = DEFAULT_LOCAL_DEV_PORTS,
+  host = "127.0.0.1",
+  timeoutMs = 350,
+  fetchImpl = globalThis.fetch
+} = {}) {
+  if (typeof fetchImpl !== "function") return null;
+  const checks = ports.map(async (port) => {
+    const url = `http://${host}:${port}/`;
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetchImpl(url, {
+        method: "GET",
+        redirect: "manual",
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      const status = Number(res?.status ?? 0);
+      if (status >= 200 && status < 500) return { port, url, status };
+      return null;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  });
+  const results = await Promise.all(checks);
+  const found = results.find(Boolean);
+  return found ? found.url : null;
+}
+
+export function renderShipReportHtml(manifest, { lang = "en" } = {}) {
   const isKo = lang !== "en";
   const passed = manifest.shipDecision === "SHIP_READY";
   const brand = String(manifest.branding?.brand || "ProofRun").trim() || "ProofRun";
@@ -381,7 +418,7 @@ export async function runShipCheck(targetUrl, {
   notifyOn = "fail",
   receipt = true,
   sarif = false,
-  lang = "ko",
+  lang = "en",
   timeoutMs = 20_000,
   waitMs = 250,
   launcher = null,
@@ -534,7 +571,7 @@ export async function runShipCheck(targetUrl, {
     writeFile(htmlPath, renderShipReportHtml(manifest, { lang }), "utf8"),
     writeFile(cardPath, renderShareableQaCardSvg(cardModel, { lang, brand, client }), "utf8"),
     writeFile(badgePath, renderProofBadgeSvg(cardModel, { label: brand || "ProofRun Ship" }), "utf8"),
-    writeFile(fixPromptPath, ((lang === "en" ? combinedFixEn : combinedFixKo) || "All 5 pre-launch pillars passed — ready to ship!") + "\n", "utf8")
+    writeFile(fixPromptPath, ((lang === "en" ? combinedFixEn : combinedFixKo) || "All 6 pre-launch pillars passed — ready to ship!") + "\n", "utf8")
   ];
 
   let receiptPath = null;

@@ -14,6 +14,7 @@
   const HOST_ID = "proofrun-ext-overlay-host";
   const SECRET_RULES = [
     { provider: "stripe-secret-key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g },
+    { provider: "supabase-secret-key", re: /\bsb_secret_[0-9A-Za-z_-]{16,}\b/g },
     { provider: "aws-access-key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
     { provider: "github-token", re: /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})\b/g },
     { provider: "anthropic-api-key", re: /\bsk-ant-api03-[A-Za-z0-9_-]{20,}\b/g },
@@ -26,6 +27,23 @@
   const SUPABASE_PUBLISHABLE_RE = /\bsb_publishable_[A-Za-z0-9_-]{16,}\b/g;
   const BOILERPLATE_TITLE_RE = /^(?:vite\s*\+\s*react(?:\s*\+\s*ts)?|react app|create next app|vite app|nuxt|sveltekit app|untitled|document|lovable app|v0 app)$/i;
   const BROKEN_COPY_RE = /(?:\$NaN\b|\bNaN%|\bundefined\b|\[object Object\]|\bLorem ipsum\b)/;
+  const SLOP_PLACEHOLDER_RULES = [
+    { token: "Lorem ipsum", re: /\blorem\s+ipsum\b/i },
+    { token: "Acme Corp", re: /\bacme\s+(?:corp|inc|co|labs?)\b/i },
+    { token: "John Doe", re: /\b(?:john|jane)\s+doe\b/i },
+    { token: "PayFlow", re: /\bpayflow\b/i },
+    { token: "TODO", re: /\b(?:TODO|FIXME|TBD)\s*[:\-]\s*\S/ },
+    { token: "placeholder", re: /\[\s*(?:insert|replace|todo|placeholder|your\s+[a-z0-9\s]{2,24})\s*\]/i },
+    { token: "insert copy", re: /\b(?:insert|replace)\s+(?:your\s+)?(?:title|headline|copy|text|logo|image)\s+here\b/i }
+  ];
+  const SLOP_RAW_SYNTAX_RULES = [
+    { token: "**markdown**", re: /\*\*[^*\n]{2,60}\*\*/ },
+    { token: "{{template}}", re: /\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/ },
+    { token: "${expr}", re: /\$\{\s*[a-zA-Z_$][a-zA-Z0-9_$.()[\]]{0,40}\s*\}/ },
+    { token: "## heading", re: /^#{2,4}\s+\S/ }
+  ];
+  const SLOP_PAREN_RE = /\(([^()]{2,42})\)/g;
+  const SLOP_HARMLESS_PAREN_RE = /^(?:[0-9+\-,./%×x\s]+|c|r|tm|sm|en|ko|ja|zh)$/i;
 
   let pinnedEntries = [];
   let overlayHost = null;
@@ -41,7 +59,90 @@
   let recClickHandler = null;
   let recChangeHandler = null;
   let recKeyHandler = null;
+  let isPicking = false;
+  let pickerMoveHandler = null;
+  let pickerClickHandler = null;
+  let pickerKeyHandler = null;
+  let pickerBoxEl = null;
+  let pickerLabelEl = null;
+  const runtimeErrors = [];
+  const seenRuntimeErrors = new Set();
   const SENSITIVE_FIELD_RE = /(?:^|[\s_-])(pass(?:word)?|pwd|secret|token|api[_-]?key|otp|pin|cvv|cvc|card|cc|ssn|auth)(?:$|[\s_-])|(?:password|passwd|secret|cvv|cvc|credit.?card|api.?key)/i;
+
+  function pushRuntimeError(kind, message, source = "") {
+    const cleanMsg = String(message || "").replace(/\s+/g, " ").trim().slice(0, 180);
+    if (!cleanMsg) return;
+    const cleanSrc = String(source || "").trim().slice(0, 120);
+    const key = `${kind}|${cleanMsg}|${cleanSrc}`;
+    if (seenRuntimeErrors.has(key)) return;
+    seenRuntimeErrors.add(key);
+    runtimeErrors.push({ kind, message: cleanMsg, ...(cleanSrc ? { source: cleanSrc } : {}), at: new Date().toISOString() });
+    if (runtimeErrors.length > 10) runtimeErrors.shift();
+  }
+
+  try {
+    window.addEventListener("error", (ev) => {
+      pushRuntimeError("js-error", ev?.message || ev?.error?.message || "Uncaught error", ev?.filename ? `${ev.filename}:${ev.lineno || 0}` : "");
+    }, true);
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev?.reason;
+      pushRuntimeError("unhandled-rejection", reason?.message || String(reason || "Unhandled promise rejection"));
+    }, true);
+  } catch {}
+
+  function collectPassiveFailedResources() {
+    const failed = [];
+    try {
+      if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+        const entries = performance.getEntriesByType("resource") || [];
+        for (const e of entries) {
+          const status = Number(e?.responseStatus ?? 0);
+          if (status >= 400) {
+            let shortUrl = String(e.name || "");
+            try { shortUrl = new URL(shortUrl).pathname; } catch {}
+            failed.push({ kind: "http-error", status, message: `HTTP ${status} ${e.initiatorType || "resource"} ${shortUrl.slice(0, 120)}` });
+            if (failed.length >= 5) break;
+          }
+        }
+      }
+    } catch {}
+    return failed;
+  }
+
+  function findParentheticalUiLabel(text) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length > 96) return null;
+    SLOP_PAREN_RE.lastIndex = 0;
+    let m;
+    while ((m = SLOP_PAREN_RE.exec(clean)) !== null) {
+      const inner = m[1].trim();
+      if (!inner || SLOP_HARMLESS_PAREN_RE.test(inner)) continue;
+      if (!/[A-Za-z가-힣]{2}/.test(inner)) continue;
+      return m[0];
+    }
+    return null;
+  }
+
+  function getReactComponentHint(el) {
+    let cur = el;
+    for (let depth = 0; cur && depth < 6; depth += 1, cur = cur.parentElement) {
+      try {
+        const fiberKey = Object.keys(cur).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
+        if (!fiberKey) continue;
+        let fiber = cur[fiberKey];
+        for (let f = 0; fiber && f < 10; f += 1, fiber = fiber.return) {
+          const t = fiber.type;
+          const name = typeof t === "function"
+            ? (t.displayName || t.name)
+            : (t && typeof t === "object" ? (t.displayName || t.render?.displayName || t.render?.name) : null);
+          if (name && typeof name === "string" && /^[A-Z]/.test(name) && !/^Fragment|Suspense|Context/.test(name)) {
+            return name.slice(0, 64);
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }
 
   function maskSecret(val) {
     const s = String(val || "").trim();
@@ -441,7 +542,7 @@
         clearTimeout(timer);
         if (res && res.ok) {
           const bundleText = await res.text();
-          if (bundleText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
+          if (bundleText && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY|supabase\.co|sb_publishable_)/i.test(bundleText)) {
             const pathName = new URL(href).pathname || "/script.js";
             secretInputs.push({ source: `script:${pathName}`, text: bundleText.slice(0, 524288) });
           }
@@ -450,7 +551,7 @@
     }
 
     const bodyText = String(document.body?.innerText || "");
-    if (bodyText && /(?:sk_live_|rk_live_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/i.test(bodyText)) {
+    if (bodyText && /(?:sk_live_|rk_live_|sb_secret_|AKIA|ghp_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|xox[baprs]-|eyJ|PRIVATE KEY)/i.test(bodyText)) {
       secretInputs.push({ source: "dom-text", text: bodyText.slice(0, 65536) });
     }
 
@@ -723,19 +824,40 @@
         }, el);
       }
 
-      if (/\blorem\s+ipsum\b|\bTODO\s*:\s*\S|\*\*[^*\n]{2,50}\*\*|\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/i.test(directText)) {
-        const slopTok = directText.match(/\blorem\s+ipsum\b|\bTODO\s*:\s*\S+|\*\*[^*\n]{2,50}\*\*|\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/i)?.[0] || "placeholder";
+      let matchedSlop = false;
+      for (const rule of SLOP_PLACEHOLDER_RULES) {
+        if (!rule.re.test(directText)) continue;
+        matchedSlop = true;
         addIssue({
           kind: "slop-placeholder-copy",
-          category: "visual",
-          severity: "minor",
-          penalty: 4,
+          category: "focus",
+          severity: "major",
+          penalty: 6,
           selector: sel,
-          titleKo: `화면 더미·누수 구문 "${slopTok.slice(0, 28)}" · ${sel}`,
-          titleEn: `Placeholder or unrendered syntax "${slopTok.slice(0, 28)}" · ${sel}`,
-          fixKo: `${sel}에 남아 있는 "${slopTok.slice(0, 28)}"를 실제 서비스 문구로 교체하세요.`,
-          fixEn: `Replace "${slopTok.slice(0, 28)}" inside ${sel} with real production copy.`
+          titleKo: `더미 문구 "${rule.token}" 노출 · ${sel}`,
+          titleEn: `Placeholder copy "${rule.token}" visible · ${sel}`,
+          fixKo: `${sel}에 남아 있는 "${rule.token}" 문구를 실제 서비스 내용으로 교체하세요.`,
+          fixEn: `Replace "${rule.token}" inside ${sel} with real production copy.`
         }, el);
+        break;
+      }
+      if (!matchedSlop) {
+        for (const rule of SLOP_RAW_SYNTAX_RULES) {
+          const rm = directText.match(rule.re);
+          if (!rm) continue;
+          addIssue({
+            kind: "slop-raw-syntax-leak",
+            category: "focus",
+            severity: "major",
+            penalty: 8,
+            selector: sel,
+            titleKo: `미렌더링 구문 "${rm[0].slice(0, 28)}" 노출 · ${sel}`,
+            titleEn: `Unrendered syntax "${rm[0].slice(0, 28)}" visible · ${sel}`,
+            fixKo: `${sel}에 그대로 노출된 "${rm[0].slice(0, 28)}" 구문이 정상 렌더링되도록 수정하세요.`,
+            fixEn: `Fix unrendered markup "${rm[0].slice(0, 28)}" inside ${sel}.`
+          }, el);
+          break;
+        }
       }
 
       const style = getComputedStyle(el);
@@ -757,10 +879,10 @@
               severity: "major",
               penalty: 8,
               selector: sel,
-              titleKo: `명암비 부족 ${ratio.toFixed(2)}:1 < ${req}:1 (${sel})`,
-              titleEn: `Low contrast ${ratio.toFixed(2)}:1 < ${req}:1 (${sel})`,
-              fixKo: `${sel}의 글자색/배경색 명암비를 최소 ${req}:1 (WCAG 2.1 AA) 이상으로 높이세요.`,
-              fixEn: `Increase text/background contrast on ${sel} from ${ratio.toFixed(2)}:1 to at least ${req}:1 (WCAG 2.1 AA).`
+              titleKo: `명암비 부족 ${ratio.toFixed(2)}:1 < ${req}:1 · ${sel}`,
+              titleEn: `Low text contrast ${ratio.toFixed(2)}:1 < ${req}:1 · ${sel}`,
+              fixKo: `${sel}의 글자색·배경색 대비를 최소 ${req}:1 이상으로 높이세요.`,
+              fixEn: `Increase text and background contrast on ${sel} from ${ratio.toFixed(2)}:1 to at least ${req}:1.`
             }, el);
           }
         }
@@ -775,9 +897,9 @@
             severity: "major",
             penalty: 8,
             selector: sel,
-            titleKo: `텍스트 잘림 (${sel}, +${Math.round(el.scrollWidth - el.clientWidth)}px)`,
-            titleEn: `Clipped text overflow (${sel}, +${Math.round(el.scrollWidth - el.clientWidth)}px)`,
-            fixKo: `${sel}의 고정 너비를 풀거나 줄바꿈(overflow-wrap: anywhere) / 의도적 ellipsis를 적용하세요.`,
+            titleKo: `텍스트 잘림 +${Math.round(el.scrollWidth - el.clientWidth)}px · ${sel}`,
+            titleEn: `Clipped text +${Math.round(el.scrollWidth - el.clientWidth)}px · ${sel}`,
+            fixKo: `${sel}의 고정 너비를 풀거나 줄바꿈·말줄임 처리를 적용하세요.`,
             fixEn: `Allow wrapping or widen container on ${sel} so text is not silently clipped.`
           }, el);
         }
@@ -1088,6 +1210,112 @@
       });
     }
 
+    // 10b. Remaining AI Slop / UI Focus checks (Parenthetical UI, Hero Pill Clutter, Duplicate Cards)
+    let parenSlopCount = 0;
+    for (const ctrl of document.querySelectorAll('button, a, h1, h2, h3, summary, label, [role="tab"], [role="button"]')) {
+      if (parenSlopCount >= 5) break;
+      if (!isVisibleElement(ctrl) || ctrl.closest(`#${HOST_ID}`)) continue;
+      const txt = String(ctrl.innerText || "").replace(/\s+/g, " ").trim();
+      const hit = findParentheticalUiLabel(txt);
+      if (!hit) continue;
+      parenSlopCount += 1;
+      const sel = describeEl(ctrl);
+      addIssue({
+        kind: "slop-parenthetical-ui",
+        category: "focus",
+        severity: "minor",
+        penalty: 4,
+        selector: sel,
+        titleKo: `UI 라벨 소괄호 군더더기 · "${txt.slice(0, 40)}"`,
+        titleEn: `Parenthetical UI label clutter · "${txt.slice(0, 40)}"`,
+        fixKo: `${sel}의 "${txt.slice(0, 48)}"에서 소괄호 설명을 없애고 짧고 명확한 라벨로 다듬으세요.`,
+        fixEn: `Simplify "${txt.slice(0, 48)}" inside ${sel} to a concise plain label without parentheses.`
+      }, ctrl);
+    }
+
+    const foldLimit = Math.max(760, window.innerHeight || 800);
+    const pillEls = [];
+    const pillByParent = new Map();
+    for (const node of document.querySelectorAll("span, a, div, li")) {
+      if (node.closest(`#${HOST_ID}`) || !isVisibleElement(node)) continue;
+      if (node.children.length > 1) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 28 || rect.width > 220 || rect.height < 16 || rect.height > 40) continue;
+      const txt = String(node.innerText || "").replace(/\s+/g, " ").trim();
+      if (!txt || txt.length > 34) continue;
+      const st = getComputedStyle(node);
+      const radius = parseFloat(st.borderTopLeftRadius) || 0;
+      const hasChrome = (st.backgroundColor && st.backgroundColor !== "rgba(0, 0, 0, 0)" && st.backgroundColor !== "transparent")
+        || (parseFloat(st.borderTopWidth) || 0) >= 1;
+      if (!hasChrome || radius < 6) continue;
+      if (rect.top < foldLimit) pillEls.push(node);
+      const parent = node.parentElement;
+      if (parent) pillByParent.set(parent, (pillByParent.get(parent) || 0) + 1);
+    }
+    let maxClusterCount = 0;
+    let maxClusterEl = null;
+    for (const [parent, cnt] of pillByParent.entries()) {
+      if (cnt > maxClusterCount) {
+        maxClusterCount = cnt;
+        maxClusterEl = parent;
+      }
+    }
+    const maxPills = Math.max(pillEls.length, maxClusterCount);
+    if (maxPills >= 7) {
+      const targetEl = maxClusterEl && isVisibleElement(maxClusterEl) ? maxClusterEl : (pillEls[0] || null);
+      const sel = targetEl ? describeEl(targetEl) : "main";
+      addIssue({
+        kind: "slop-pill-clutter",
+        category: "focus",
+        severity: "minor",
+        penalty: 4,
+        selector: sel,
+        titleKo: `첫 화면 배지·칩 과밀 ${maxPills}개 · ${sel}`,
+        titleEn: `${maxPills} badges or chips crowded above the fold · ${sel}`,
+        fixKo: `${sel} 주변의 장식 배지를 핵심 2~3개만 남기고 나머지는 제거하거나 접기 영역으로 옮기세요.`,
+        fixEn: `Trim badges and chips around ${sel} to 2-3 high-signal indicators and collapse or remove the rest.`
+      }, targetEl);
+    }
+
+    let dupFound = 0;
+    for (const parent of document.querySelectorAll("section, main, div, ul")) {
+      if (dupFound >= 2 || parent.closest(`#${HOST_ID}`)) continue;
+      const kids = [...parent.children].filter((k) => isVisibleElement(k));
+      if (kids.length < 3 || kids.length > 24) continue;
+      const freq = new Map();
+      for (const k of kids) {
+        const normTxt = String(k.innerText || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (normTxt.length < 24 || normTxt.length > 360) continue;
+        const entry = freq.get(normTxt) || { count: 0, el: k };
+        entry.count += 1;
+        freq.set(normTxt, entry);
+      }
+      for (const { count, el: sampleEl } of freq.values()) {
+        if (count >= 3) {
+          dupFound += 1;
+          const sel = describeEl(parent);
+          addIssue({
+            kind: "slop-duplicate-cards",
+            category: "focus",
+            severity: "minor",
+            penalty: 4,
+            selector: sel,
+            titleKo: `동일한 복붙 카드 ${count}개 반복 · ${sel}`,
+            titleEn: `${count} identical copy-pasted cards repeated · ${sel}`,
+            fixKo: `${sel}에 반복된 복붙 카드를 실제 고유 콘텐츠로 교체하거나 불필요한 항목을 삭제하세요.`,
+            fixEn: `Replace the ${count} duplicated placeholder cards inside ${sel} with unique real content.`
+          }, sampleEl);
+          break;
+        }
+      }
+    }
+
+    const focusIssues = issues.filter((i) => i.category === "focus");
+    let focusScore = 100;
+    for (const fi of focusIssues) focusScore -= Number(fi.penalty || 4);
+    focusScore = Math.max(0, Math.min(100, Math.round(focusScore)));
+    const combinedRuntimeErrors = [...runtimeErrors, ...collectPassiveFailedResources()].slice(0, 8);
+
     // Compute 0-100 Health Score
     let score = 100;
     for (const iss of issues) score -= Number(iss.penalty || 6);
@@ -1131,6 +1359,9 @@
       healthScore,
       grade,
       verdict,
+      focusScore,
+      slopCount: focusIssues.length,
+      runtimeErrors: combinedRuntimeErrors,
       overflowPx,
       webVitals,
       socialPreview,
@@ -1562,6 +1793,130 @@
     };
   }
 
+  function inspectPickedElement(el) {
+    if (!el || el.nodeType !== 1) return null;
+    const rect = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    const sel = describeEl(el);
+    const text = String(el.innerText || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140);
+    let htmlSnippet = "";
+    try {
+      const clone = el.cloneNode(true);
+      if (clone.querySelectorAll) {
+        for (const inp of clone.querySelectorAll("input, textarea")) {
+          if (inp.type === "password" || SENSITIVE_FIELD_RE.test(`${inp.name || ""} ${inp.id || ""}`)) {
+            inp.removeAttribute("value");
+          }
+        }
+      }
+      htmlSnippet = String(clone.outerHTML || "").replace(/\s+/g, " ").trim().slice(0, 260);
+    } catch {}
+    return {
+      selector: sel,
+      tag: el.tagName.toLowerCase(),
+      role: getImplicitRole(el) || null,
+      text,
+      reactComponent: getReactComponentHint(el),
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      },
+      styles: {
+        display: st.display,
+        fontSize: st.fontSize,
+        fontWeight: st.fontWeight,
+        color: st.color,
+        backgroundColor: st.backgroundColor,
+        padding: st.padding,
+        borderRadius: st.borderRadius
+      },
+      htmlSnippet,
+      runtimeErrors: [...runtimeErrors, ...collectPassiveFailedResources()].slice(0, 5),
+      pageUrl: window.location.href,
+      viewport: { width: window.innerWidth, height: window.innerHeight }
+    };
+  }
+
+  function removePickerOverlay() {
+    if (pickerBoxEl) { pickerBoxEl.remove(); pickerBoxEl = null; }
+    if (pickerLabelEl) { pickerLabelEl.remove(); pickerLabelEl = null; }
+  }
+
+  function stopElementPicker() {
+    isPicking = false;
+    if (pickerMoveHandler) { document.removeEventListener("mousemove", pickerMoveHandler, true); pickerMoveHandler = null; }
+    if (pickerClickHandler) { document.removeEventListener("click", pickerClickHandler, true); pickerClickHandler = null; }
+    if (pickerKeyHandler) { document.removeEventListener("keydown", pickerKeyHandler, true); pickerKeyHandler = null; }
+    removePickerOverlay();
+    return { picking: false };
+  }
+
+  function startElementPicker() {
+    if (isPicking) return { picking: true };
+    stopElementPicker();
+    isPicking = true;
+    const root = ensureOverlayHost();
+    pickerBoxEl = document.createElement("div");
+    pickerBoxEl.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #2563eb;background:rgba(37,99,235,0.12);border-radius:4px;box-sizing:border-box;display:none;";
+    pickerLabelEl = document.createElement("div");
+    pickerLabelEl.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;background:#0f172a;color:#f8fafc;font:700 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 7px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+    root.append(pickerBoxEl, pickerLabelEl);
+
+    pickerMoveHandler = (ev) => {
+      if (!isPicking) return;
+      const target = ev.target;
+      if (!target || target.nodeType !== 1 || target.id === HOST_ID || target.closest?.(`#${HOST_ID}`)) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pickerBoxEl.style.display = "block";
+      pickerBoxEl.style.left = `${Math.round(rect.left)}px`;
+      pickerBoxEl.style.top = `${Math.round(rect.top)}px`;
+      pickerBoxEl.style.width = `${Math.round(rect.width)}px`;
+      pickerBoxEl.style.height = `${Math.round(rect.height)}px`;
+      const comp = getReactComponentHint(target);
+      const label = `${comp ? `<${comp}> ` : ""}${describeEl(target)} · ${Math.round(rect.width)}×${Math.round(rect.height)}`;
+      pickerLabelEl.textContent = label;
+      pickerLabelEl.style.display = "block";
+      pickerLabelEl.style.left = `${Math.max(6, Math.min(window.innerWidth - 220, Math.round(rect.left)))}px`;
+      pickerLabelEl.style.top = `${Math.max(6, Math.round(rect.top) > 28 ? Math.round(rect.top) - 26 : Math.round(rect.bottom) + 6)}px`;
+    };
+
+    pickerClickHandler = (ev) => {
+      if (!isPicking) return;
+      const target = ev.target;
+      if (!target || target.nodeType !== 1 || target.id === HOST_ID || target.closest?.(`#${HOST_ID}`)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      const picked = inspectPickedElement(target);
+      stopElementPicker();
+      flashElementRing(target, "ok");
+      try {
+        chrome?.runtime?.sendMessage?.({ type: "ELEMENT_PICKED", picked });
+      } catch {}
+    };
+
+    pickerKeyHandler = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        stopElementPicker();
+        try {
+          chrome?.runtime?.sendMessage?.({ type: "PICKER_CANCELLED" });
+        } catch {}
+      }
+    };
+
+    document.addEventListener("mousemove", pickerMoveHandler, true);
+    document.addEventListener("click", pickerClickHandler, true);
+    document.addEventListener("keydown", pickerKeyHandler, true);
+    return { picking: true };
+  }
+
   globalThis.__PROOFRUN_AUDIT__ = {
     runPassiveAudit,
     highlightPin,
@@ -1571,6 +1926,10 @@
     stopRecording,
     replayRecordedFlow,
     extractSemanticLocator,
+    startElementPicker,
+    stopElementPicker,
+    inspectPickedElement,
+    getRuntimeErrors: () => [...runtimeErrors, ...collectPassiveFailedResources()].slice(0, 8),
     getEphemeralSupabaseKey: () => ephemeralSupabaseKey,
     getPinCount: () => pinnedEntries.length
   };
