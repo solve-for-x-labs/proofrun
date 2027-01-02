@@ -123,6 +123,6 @@
     "view": "python3 -m http.server 8766 --directory ."
   },
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "typescript": "^7.1.2"
   }
 }
