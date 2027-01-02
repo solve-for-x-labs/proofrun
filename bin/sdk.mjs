@@ -22,6 +22,7 @@ import { buildOgFixMetaTags, buildPrCommentMarkdown, buildSocialPreview, capture
 import { NETWORK_THROTTLE_PRESETS, normalizeThrottlePreset } from "./cdp.mjs";
 import { DEFAULT_CONFIG_FILENAME, detectProjectDefaults, generateCiWorkflowYaml, initProofRunConfig, loadProofRunConfig, validateProofRunConfig } from "./config.mjs";
 import { normalizeSetupTargets, SETUP_AI_TARGETS, setupAiIntegrations } from "./setup-ai.mjs";
+import { SKILL_TARGETS, installProofRunSkills, normalizeSkillTargets } from "./install-skills.mjs";
 import { formatWatchSummary, shouldIgnoreWatchPath, startWatchLoop, writeLiveFixPrompt } from "./watch.mjs";
 import { explainEvidenceModel, formatExplanationsText, translateDiagnostic } from "./explain.mjs";
 import { buildFixPrompt, normalizeTargetTool } from "./fix-prompt.mjs";
@@ -326,6 +327,9 @@ export {
   SETUP_AI_TARGETS,
   normalizeSetupTargets,
   setupAiIntegrations,
+  SKILL_TARGETS,
+  normalizeSkillTargets,
+  installProofRunSkills,
   renderProofBadgeSvg,
   resolveBadgeMetrics,
   generateBadgeFromFile,
