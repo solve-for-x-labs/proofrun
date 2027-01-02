@@ -1697,3 +1697,43 @@ test("CLI verify-receipt, pixel-check, and pixel-diff resolve positional args af
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("CLI verify and gate resolve positional evidence path after flags", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-verify-gate-"));
+  const customDir = join(repoDir, "custom");
+  await mkdir(customDir, { recursive: true });
+  const evidencePath = join(customDir, "evidence.json");
+  await writeFile(evidencePath, JSON.stringify({
+    schemaVersion: "0.2",
+    kind: "proofrun-url-check",
+    verdict: "PASS",
+    url: "https://example.com",
+    steps: []
+  }), "utf8");
+
+  try {
+    const verifyOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "verify",
+      "--repo",
+      repoDir,
+      "custom/evidence.json"
+    ]).catch((err) => err);
+    assert.match(verifyOut.stdout, /ProofRun evidence/);
+
+    const gateOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "gate",
+      "--repo",
+      repoDir,
+      "--no-fresh",
+      "--allow-missing-media",
+      "--max-network-failures",
+      "0",
+      "custom/evidence.json"
+    ]).catch((err) => err);
+    assert.match(gateOut.stdout, /ProofRun gate/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
