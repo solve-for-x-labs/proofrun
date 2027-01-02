@@ -67,7 +67,8 @@ npx @solve-for-x-labs/proofrun install --skills=cursor
 
 Every run writes standalone offline files you can drop into Slack, Notion, or email:
 
-- **`ship.html` / `scorecard.html`**: Single-file executive summary with a 1-click **Copy AI Fix Request** button.
-- **`signoff.json` + `signoff.html`**: Tamper-evident SHA-256 receipt and print-ready PDF certificate verifiable anytime at https://solve-for-x-labs.github.io/proofrun/.
+- **`ship.html` / `scorecard.html`**: Single-file executive summary with a 1-click **Copy AI Fix Request** and **Copy Issue Draft** workflow for GitHub or Linear.
+- **`signoff.json` + `signoff.html`**: Tamper-evident SHA-256 receipt and print-ready PDF certificate — click **Verify Receipt** anytime at https://solve-for-x-labs.github.io/proofrun/ or inside Local Studio.
+- **Logged-In Staging & Continuous Checks**: Use `npx @solve-for-x-labs/proofrun auth https://staging.your-app.com` to sign in once inside Chrome for authenticated audits, and use **SLA Monitor** in Local Studio to track pass rates over time.
 
 For agencies delivering to multiple clients, see [docs/AGENCY-QA-PLAYBOOK.md](AGENCY-QA-PLAYBOOK.md).
