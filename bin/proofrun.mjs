@@ -626,6 +626,7 @@ async function main(argv) {
     const checkKeyboard = argv.includes("--check-keyboard");
     const probeSecurity = argv.includes("--probe-security");
     const strictSecurityProbes = argv.includes("--strict");
+    const strictSlop = argv.includes("--strict-slop");
     const baselineTag = argv.includes("--baseline-tag") ? option("--baseline-tag", "proofrun-baseline") : null;
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : null;
     const maskSelectors = [];
@@ -640,7 +641,7 @@ async function main(argv) {
     const ciMode = argv.includes("--ci-mode") ? option("--ci-mode", "audit") : "audit";
     const flowFile = argv.includes("--flow-file") ? option("--flow-file", null) : null;
     const force = argv.includes("--force");
-    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, strictSecurityProbes, baselineTag, throttle, maskSelectors, ci, ciPath, ciMode, flowFile, force });
+    const created = await initProofRunConfig({ repo, configPath, url, beforeUrl, routes, lang, targetTool, brand, client, minScore, viewports, receipt, sarif, webhookUrl, notifyOn, retries, storageState, checkKeyboard, probeSecurity, strictSecurityProbes, strictSlop, baselineTag, throttle, maskSelectors, ci, ciPath, ciMode, flowFile, force });
     process.stdout.write(
       `ProofRun config initialized (${created.framework}): ${created.configPath}\n` +
       (created.workflowPath ? `GitHub Actions workflow written: ${created.workflowPath}\n` : "") +
@@ -1493,10 +1494,11 @@ async function main(argv) {
     const storageState = argv.includes("--storage-state") ? option("--storage-state", null) : (cfg.storageState ?? null);
     const checkKeyboard = argv.includes("--check-keyboard") ? true : Boolean(cfg.checkKeyboard);
     const strictSecurityProbes = argv.includes("--strict") ? true : Boolean(cfg.strictSecurityProbes);
+    const strictSlop = argv.includes("--strict-slop") ? true : Boolean(cfg.strictSlop);
     const throttle = argv.includes("--throttle") ? option("--throttle", null) : (cfg.throttle ?? null);
     const cliMasks = [...collectAll("--mask"), ...collectAll("--ignore")];
     const maskSelectors = cliMasks.length > 0 ? cliMasks : (cfg.maskSelectors ?? []);
-    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, strictSecurityProbes, throttle, maskSelectors, lang });
+    const result = await module.runUrlCheck(targetUrl, { outDir: out, repo, mobile, viewports, storageState, checkKeyboard, strictSecurityProbes, strictSlop, throttle, maskSelectors, lang });
     process.stdout.write(`ProofRun check ${result.verdict}: ${result.reportPath}\nSummary: ${result.summaryPath}\n`);
     if (result.verdict === "FAIL") process.exitCode = 3;
     return;

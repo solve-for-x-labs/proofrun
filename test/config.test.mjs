@@ -424,3 +424,25 @@ test("generateCiWorkflowYaml and initProofRunConfig --ci-mode ship emit ship mod
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("CLI init --strict-slop --ci persists strictSlop and emits strict-slop in workflow YAML", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "proofrun-init-strict-slop-"));
+  try {
+    await exec(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "init",
+      "--repo",
+      dir,
+      "--url",
+      "https://example.com",
+      "--strict-slop",
+      "--ci"
+    ]);
+    const cfg = JSON.parse(await readFile(join(dir, "proofrun.config.json"), "utf8"));
+    assert.equal(cfg.strictSlop, true);
+    const wf = await readFile(join(dir, ".github/workflows/proofrun.yml"), "utf8");
+    assert.match(wf, /strict-slop: 'true'/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
