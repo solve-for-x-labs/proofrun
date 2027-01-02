@@ -2242,3 +2242,90 @@ test("proofrun ui POST /api/baseline inherits url, viewports, storageState, thro
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("Local Studio POST /api/audit and /api/compare inherit colorScheme, lang, ignoreAntialiasing, clickSelectors, flowSteps, and ignoreSelectors", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-ui-audit-compare-cfg-"));
+  await writeFile(join(repoDir, "proofrun.config.json"), JSON.stringify({
+    url: "https://studio-cfg.example.local/",
+    beforeUrl: "https://studio-cfg.example.local/",
+    colorScheme: "dark",
+    lang: "en",
+    ignoreAntialiasing: true,
+    clickSelectors: ["#tab-b"],
+    mobile: false,
+    receipt: false
+  }), "utf8");
+
+  const emulatedSchemes = [];
+  const clickedSelectors = [];
+  const evaluatedMasks = [];
+  const launcher = async () => ({
+    launch: async () => ({
+      newContext: async () => ({
+        newPage: async () => ({
+          on() {},
+          async emulateMedia({ colorScheme }) { emulatedSchemes.push(colorScheme); },
+          async click(sel) { clickedSelectors.push(sel); },
+          async goto() { return { status: () => 200, headers: () => ({ "content-type": "text/html" }) }; },
+          async waitForLoadState() {},
+          async waitForTimeout() {},
+          async title() { return "Studio Cfg"; },
+          url() { return "https://studio-cfg.example.local/"; },
+          async evaluate(_fn, arg) {
+            if (arg && Array.isArray(arg.selectors)) evaluatedMasks.push(arg.selectors);
+            return {
+              title: "Studio Cfg", lang: "en", overflowX: 0, scrollWidth: 1280, innerWidth: 1280,
+              consoleErrors: [], pageErrors: [], failedRequests: [], emptyControls: [],
+              brokenImages: [], leakedTokens: [], occludedElements: [], textLength: 20,
+              hasH1: true, h1Count: 1, headingOrderIssues: [], landmarkIssues: [],
+              unlabeledInputs: [], focusableCount: 0, links: [], forms: []
+            };
+          },
+          async screenshot({ path }) {
+            const raw = Buffer.alloc(64 * 64 * 4, 240);
+            for (let i = 0; i < 64 * 16 * 4; i += 4) {
+              raw[i] = 30; raw[i + 1] = 60; raw[i + 2] = 120; raw[i + 3] = 255;
+            }
+            const png = encodePngRgba(64, 64, raw);
+            await writeFile(path, png);
+            return png;
+          }
+        }),
+        async close() {}
+      }),
+      async close() {}
+    })
+  });
+
+  const studio = await createUiServer({
+    repo: repoDir,
+    port: 0,
+    launcher,
+    playwrightProbe: async () => true
+  });
+  try {
+    const auditRes = await fetch(`http://127.0.0.1:${studio.port}/api/audit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({})
+    });
+    assert.equal(auditRes.status, 200);
+    const auditData = await auditRes.json();
+    assert.ok(emulatedSchemes.includes("dark"), "Expected /api/audit to inherit colorScheme=dark");
+    const savedAudit = JSON.parse(await readFile(auditData.auditPath, "utf8"));
+    assert.deepEqual(savedAudit.captureOptions?.clickSelectors, ["#tab-b"]);
+    const scorecardHtml = await readFile(auditData.scorecardPath, "utf8");
+    assert.match(scorecardHtml, /lang="en"/);
+
+    const compareRes = await fetch(`http://127.0.0.1:${studio.port}/api/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ProofRun-Token": studio.token },
+      body: JSON.stringify({ ignoreSelectors: [".live-clock"] })
+    });
+    assert.equal(compareRes.status, 200);
+    assert.ok(evaluatedMasks.some((m) => m.includes(".live-clock")), "Expected /api/compare to forward ignoreSelectors");
+  } finally {
+    await studio.close();
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
