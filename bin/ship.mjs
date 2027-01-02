@@ -19,6 +19,7 @@ import { runLinkAudit } from "./links.mjs";
 import { sendWebhookNotification } from "./notify.mjs";
 import { buildSignOffReceipt, renderSignOffCertificateHtml } from "./receipt.mjs";
 import { buildSarifReport } from "./sarif.mjs";
+import { buildSlopFixInstructions } from "./slop-audit.mjs";
 
 const VISUAL_KINDS = new Set([
   "blank", "overflow", "broken-image", "cta-occluded", "text-clipped",
@@ -69,13 +70,14 @@ function isLocalhostHost(rawUrl) {
 }
 
 /**
- * Classifies combined audit, link-crawler, launch-readiness, and social-preview signals
- * into 5 executive pre-launch pillars.
+ * Classifies combined audit, link-crawler, launch-readiness, social-preview, and UI focus signals
+ * into 6 executive pre-launch pillars.
  */
 export function buildShipPillars({
   targetUrl = "",
   auditManifest = null,
-  linksManifest = null
+  linksManifest = null,
+  strictSlop = false
 } = {}) {
   const routes = Array.isArray(auditManifest?.routes) ? auditManifest.routes : [];
   const surfaces = routes.flatMap((r) => Array.isArray(r?.surfaces) ? r.surfaces : []);
@@ -90,6 +92,23 @@ export function buildShipPillars({
   const crawlIssues = allAuditIssues.filter((i) => CRAWL_KINDS.has(i.kind));
   const socialSeoIssues = allAuditIssues.filter((i) => SOCIAL_SEO_KINDS.has(i.kind));
 
+  const seenSlop = new Set();
+  const slopFindings = [];
+  for (const s of surfaces) {
+    for (const f of Array.isArray(s?.domAudit?.slopFindings) ? s.domAudit.slopFindings : []) {
+      const k = `${f.kind}|${f.selector}|${f.token || ""}`;
+      if (seenSlop.has(k)) continue;
+      seenSlop.add(k);
+      slopFindings.push(f);
+    }
+  }
+  const surfaceFocusScores = surfaces
+    .map((s) => s?.domAudit?.focusScore)
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
+  const focusScore = surfaceFocusScores.length > 0
+    ? Math.min(...surfaceFocusScores)
+    : (slopFindings.length === 0 ? 100 : Math.max(0, 100 - slopFindings.length * 5));
+
   const brokenLinksCount = Number(linksManifest?.brokenCount ?? linksManifest?.brokenLinks?.length ?? 0);
   const linksChecked = Number(linksManifest?.linksChecked ?? 0);
   const pagesCrawled = Number(linksManifest?.pagesCrawled ?? 0);
@@ -102,11 +121,14 @@ export function buildShipPillars({
     : (firstSocial && !socialReady && !isLocal ? "WARN" : "PASS");
 
   const crawlFailCount = brokenLinksCount + crawlIssues.length;
+  const focusStatus = slopFindings.length === 0 ? "PASS" : (strictSlop ? "FAIL" : "WARN");
 
   return {
     socialPreview: firstSocial,
     launchReadiness: firstLr,
     securityHeaders: firstSecHdr,
+    slopFindings,
+    focusScore,
     pillars: [
       {
         id: "visual",
@@ -118,60 +140,74 @@ export function buildShipPillars({
           ? "데스크톱·모바일 넘침, 버튼 가림, $NaN 누출 없음"
           : `시각·레이아웃 결함 ${visualIssues.length}건 감지`,
         detailEn: visualIssues.length === 0
-          ? "Zero overflow, occluded CTAs, or broken copy across viewports"
-          : `${visualIssues.length} visual/layout defect(s) detected`
+          ? "Zero overflow, occluded buttons, or broken copy across viewports"
+          : `${visualIssues.length} visual layout issue detected`
       },
       {
         id: "wcag",
-        labelKo: "WCAG 접근성 · 웹 바이탈",
-        labelEn: "WCAG Accessibility & Core Web Vitals",
+        labelKo: "접근성 · 속도",
+        labelEn: "Accessibility & Speed",
         status: wcagIssues.length === 0 ? "PASS" : "FAIL",
         issueCount: wcagIssues.length,
         detailKo: wcagIssues.length === 0
-          ? "명암비·터치 타깃·키보드·LCP/TTFB 기준 통과"
-          : `접근성·성능 결함 ${wcagIssues.length}건 감지`,
+          ? "글자 대비·터치 영역·키보드·로딩 속도 기준 통과"
+          : `접근성·속도 결함 ${wcagIssues.length}건 감지`,
         detailEn: wcagIssues.length === 0
-          ? "Contrast, tap targets, keyboard, and Core Web Vitals healthy"
-          : `${wcagIssues.length} accessibility/CWV issue(s) detected`
+          ? "Contrast, tap targets, keyboard, and page speed healthy"
+          : `${wcagIssues.length} accessibility or speed issue detected`
       },
       {
         id: "security",
-        labelKo: "바이브 보안 · 시크릿 · 헤더",
-        labelEn: "Security, Secrets & Headers",
+        labelKo: "보안 · 키 보호",
+        labelEn: "Security & Secrets",
         status: securityIssues.length === 0 ? "PASS" : "FAIL",
         issueCount: securityIssues.length,
         detailKo: securityIssues.length === 0
-          ? `노출 시크릿·RLS·비보안 쿠키 없음${firstSecHdr?.grade ? ` (Headers ${firstSecHdr.grade})` : ""}`
-          : `보안·헤더 위험 ${securityIssues.length}건 감지`,
+          ? `노출 키·권한 누락·안전하지 않은 쿠키 없음${firstSecHdr?.grade ? ` · 헤더 ${firstSecHdr.grade}` : ""}`
+          : `보안 위험 ${securityIssues.length}건 감지`,
         detailEn: securityIssues.length === 0
-          ? `Zero leaked secrets, RLS exposures, or insecure cookies${firstSecHdr?.grade ? ` (Headers ${firstSecHdr.grade})` : ""}`
-          : `${securityIssues.length} security/header finding(s) detected`
+          ? `Zero leaked secrets, open tables, or insecure cookies${firstSecHdr?.grade ? ` · Headers ${firstSecHdr.grade}` : ""}`
+          : `${securityIssues.length} security finding detected`
       },
       {
         id: "links",
-        labelKo: "깨진 링크 · 검색 크롤링",
-        labelEn: "Broken Links & Crawlability",
+        labelKo: "링크 · 검색 노출",
+        labelEn: "Links & Crawlability",
         status: crawlFailCount === 0 ? "PASS" : "FAIL",
         issueCount: crawlFailCount,
         detailKo: crawlFailCount === 0
           ? `${pagesCrawled}페이지·${linksChecked}링크 정상${firstLr?.hasLlmsTxt ? " · llms.txt 감지" : ""}`
-          : `${brokenLinksCount > 0 ? `깨진 링크 ${brokenLinksCount}건` : ""}${brokenLinksCount > 0 && blocksAllCrawlers ? " · " : ""}${blocksAllCrawlers ? "robots.txt 전체 차단(Disallow: /)" : (crawlIssues.length > 0 ? `크롤링 차단 ${crawlIssues.length}건` : "")}`,
+          : `${brokenLinksCount > 0 ? `깨진 링크 ${brokenLinksCount}건` : ""}${brokenLinksCount > 0 && blocksAllCrawlers ? " · " : ""}${blocksAllCrawlers ? "robots.txt 전체 차단" : (crawlIssues.length > 0 ? `크롤링 차단 ${crawlIssues.length}건` : "")}`,
         detailEn: crawlFailCount === 0
-          ? `${pagesCrawled} page(s), ${linksChecked} link(s) healthy${firstLr?.hasLlmsTxt ? " · llms.txt present" : ""}`
-          : `${brokenLinksCount > 0 ? `${brokenLinksCount} broken link(s)` : ""}${brokenLinksCount > 0 && blocksAllCrawlers ? " · " : ""}${blocksAllCrawlers ? "robots.txt Disallow: /" : (crawlIssues.length > 0 ? `${crawlIssues.length} crawl blocker(s)` : "")}`
+          ? `${pagesCrawled} pages, ${linksChecked} links healthy${firstLr?.hasLlmsTxt ? " · llms.txt present" : ""}`
+          : `${brokenLinksCount > 0 ? `${brokenLinksCount} broken links` : ""}${brokenLinksCount > 0 && blocksAllCrawlers ? " · " : ""}${blocksAllCrawlers ? "robots.txt blocks crawlers" : (crawlIssues.length > 0 ? `${crawlIssues.length} crawl blockers` : "")}`
       },
       {
         id: "social",
-        labelKo: "소셜 공유 카드 · SEO 메타",
-        labelEn: "Social Share Cards & SEO Meta",
+        labelKo: "공유 카드 · 기본 메타",
+        labelEn: "Social Cards & Meta",
         status: socialStatus,
         issueCount: socialSeoIssues.length,
         detailKo: socialStatus === "PASS"
-          ? (socialReady ? "X / Slack / LinkedIn / 카카오톡 OG 카드 준비 완료" : "기본 SEO 메타 정상 (로컬 OG 확인 생략)")
-          : (firstSocial && !socialReady ? `OG 이미지 상태: ${firstSocial.imageStatus} (원클릭 <meta> 태그 제공)` : `SEO 메타 결함 ${socialSeoIssues.length}건`),
+          ? (socialReady ? "X·Slack·카카오톡 공유 카드 준비 완료" : "기본 메타 정상")
+          : (firstSocial && !socialReady ? `공유 이미지 상태 ${firstSocial.imageStatus}` : `메타 설정 결함 ${socialSeoIssues.length}건`),
         detailEn: socialStatus === "PASS"
-          ? (socialReady ? "X / Slack / LinkedIn / KakaoTalk OG card ready" : "SEO meta clean")
-          : (firstSocial && !socialReady ? `og:image ${firstSocial.imageStatus} (1-click <meta> tags ready)` : `${socialSeoIssues.length} SEO metadata issue(s)`)
+          ? (socialReady ? "X, Slack, and LinkedIn share cards ready" : "Meta tags clean")
+          : (firstSocial && !socialReady ? `Share image status ${firstSocial.imageStatus}` : `${socialSeoIssues.length} metadata issue detected`)
+      },
+      {
+        id: "focus",
+        labelKo: "화면 집중도 · 군더더기",
+        labelEn: "Focus & Clean UI",
+        status: focusStatus,
+        issueCount: slopFindings.length,
+        focusScore,
+        detailKo: slopFindings.length === 0
+          ? "더미 문구·누수 구문·배지 과밀·소괄호 군더더기 없음"
+          : `화면 군더더기 ${slopFindings.length}건 감지 · 집중도 ${focusScore}/100`,
+        detailEn: slopFindings.length === 0
+          ? "Zero placeholder copy, syntax leaks, badge clutter, or parenthetical labels"
+          : `${slopFindings.length} UI clutter finding detected · Focus ${focusScore}/100`
       }
     ]
   };
@@ -295,6 +331,7 @@ export async function runShipCheck(targetUrl, {
   checkKeyboard = true,
   probeSecurity = false,
   strictSecurityProbes = false,
+  strictSlop = false,
   throttle = null,
   retries = 0,
   maskSelectors = [],
@@ -341,6 +378,7 @@ export async function runShipCheck(targetUrl, {
       checkKeyboard,
       probeSecurity,
       strictSecurityProbes,
+      strictSlop,
       throttle,
       retries,
       maskSelectors: mergedMaskSelectors,
@@ -364,10 +402,11 @@ export async function runShipCheck(targetUrl, {
     })
   ]);
 
-  const { pillars, socialPreview, launchReadiness, securityHeaders } = buildShipPillars({
+  const { pillars, socialPreview, launchReadiness, securityHeaders, slopFindings, focusScore } = buildShipPillars({
     targetUrl: validUrl,
     auditManifest: auditResult.manifest,
-    linksManifest: linksResult.manifest
+    linksManifest: linksResult.manifest,
+    strictSlop: Boolean(strictSlop)
   });
 
   const auditScore = Number(auditResult.healthScore ?? 0);
@@ -389,8 +428,16 @@ export async function runShipCheck(targetUrl, {
   const auditPromptEn = auditResult.manifest?.fixPrompt?.en || "";
   const linksPromptKo = linksResult.brokenCount > 0 ? buildFixPrompt(linksResult.manifest, { lang: "ko", targetTool }).prompt : "";
   const linksPromptEn = linksResult.brokenCount > 0 ? buildFixPrompt(linksResult.manifest, { lang: "en", targetTool }).prompt : "";
-  const combinedFixKo = [auditPromptKo, linksPromptKo].filter(Boolean).join("\n\n---\n\n") || null;
-  const combinedFixEn = [auditPromptEn, linksPromptEn].filter(Boolean).join("\n\n---\n\n") || null;
+  const slopLinesKo = buildSlopFixInstructions(slopFindings, { lang: "ko" });
+  const slopLinesEn = buildSlopFixInstructions(slopFindings, { lang: "en" });
+  const slopPromptKo = slopLinesKo.length > 0 && !auditPromptKo.includes("화면 더미 문구") && !auditPromptKo.includes("UI 라벨 단순화")
+    ? `화면 집중도 개선 항목:\n${slopLinesKo.join("\n")}`
+    : "";
+  const slopPromptEn = slopLinesEn.length > 0 && !auditPromptEn.includes("Replace placeholder copy") && !auditPromptEn.includes("Simplify parenthetical UI label")
+    ? `UI Focus & Clutter cleanup:\n${slopLinesEn.join("\n")}`
+    : "";
+  const combinedFixKo = [auditPromptKo, linksPromptKo, slopPromptKo].filter(Boolean).join("\n\n---\n\n") || null;
+  const combinedFixEn = [auditPromptEn, linksPromptEn, slopPromptEn].filter(Boolean).join("\n\n---\n\n") || null;
 
   const totalIssues = Number(auditResult.manifest?.totalIssues ?? 0) + Number(linksResult.brokenCount ?? 0);
   const body = {
@@ -402,6 +449,8 @@ export async function runShipCheck(targetUrl, {
     shipDecision,
     healthScore: finalScore,
     grade,
+    focusScore,
+    slopCount: slopFindings.length,
     auditScore,
     linksScore,
     brokenLinksCount: Number(linksResult.brokenCount ?? 0),

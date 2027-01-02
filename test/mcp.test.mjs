@@ -267,6 +267,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       insecureCookieCount: 0,
       robotsDisallowAll: false,
       missingAutocompleteCount: 0,
+      slopCount: 0,
+      focusScore: 100,
       webVitals: {
         lcpMs: null,
         lcpElement: null,
@@ -313,7 +315,8 @@ test("callMcpTool proofrun_compare exposes diffBounds and regionSummary per surf
       securityProbes: [],
       missingSecurityHeaders: [],
       insecureCookies: [],
-      missingAutocompleteInputs: []
+      missingAutocompleteInputs: [],
+      slopFindings: []
     });
     assert.equal(result.fixPrompt, null);
   } finally {

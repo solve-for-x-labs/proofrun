@@ -41,12 +41,13 @@ test("buildShipPillars classifies 5 pre-launch pillars and renders print-ready s
     linksManifest: { pagesCrawled: 3, linksChecked: 12, brokenCount: 2, brokenLinks: [{ url: "https://acme.example.com/404", status: 404 }] }
   });
 
-  assert.equal(built.pillars.length, 5);
+  assert.equal(built.pillars.length, 6);
   assert.equal(built.pillars.find((p) => p.id === "visual").status, "PASS");
   assert.equal(built.pillars.find((p) => p.id === "wcag").status, "FAIL");
   assert.equal(built.pillars.find((p) => p.id === "security").status, "FAIL");
   assert.equal(built.pillars.find((p) => p.id === "links").status, "FAIL");
   assert.equal(built.pillars.find((p) => p.id === "social").status, "WARN");
+  assert.equal(built.pillars.find((p) => p.id === "focus").status, "PASS");
 
   const html = renderShipReportHtml({
     targetUrl: "https://acme.example.com/",
@@ -147,7 +148,7 @@ test("live Chrome CDP runShipCheck, CLI proofrun ship, MCP proofrun_ship, action
     assert.equal(passRes.shipDecision, "SHIP_READY");
     assert.equal(passRes.healthScore, 100);
     assert.equal(passRes.grade, "A");
-    assert.equal(passRes.manifest.pillarsPassed, 5);
+    assert.equal(passRes.manifest.pillarsPassed, 6);
     assert.equal(passRes.manifest.brokenLinksCount, 0);
     assert.equal(passRes.manifest.launchReadiness?.hasLlmsTxt, true);
     assert.equal(passRes.manifest.socialPreview?.ready, true);

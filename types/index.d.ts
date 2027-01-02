@@ -1511,14 +1511,66 @@ export interface ShipCheckResult {
   linksResult: Record<string, unknown>;
 }
 
+export interface SlopFinding {
+  kind:
+    | "slop-placeholder-copy"
+    | "slop-raw-syntax-leak"
+    | "slop-parenthetical-ui"
+    | "slop-pill-clutter"
+    | "slop-duplicate-cards";
+  severity: "major" | "minor";
+  selector: string;
+  token?: string;
+  text?: string;
+  detailKo: string;
+  detailEn: string;
+  rect?: { x: number; y: number; width: number; height: number };
+}
+
+export const SLOP_KINDS: ReadonlySet<string>;
+export const SLOP_PENALTIES: Readonly<Record<string, number>>;
+
+export function classifySlopFindings(
+  signals?: Record<string, unknown>,
+  options?: { pillThreshold?: number }
+): {
+  findings: SlopFinding[];
+  focusScore: number;
+  summary: {
+    total: number;
+    placeholderCount: number;
+    syntaxLeakCount: number;
+    parentheticalCount: number;
+    pillClutterCount: number;
+    duplicateCardCount: number;
+  };
+};
+
+export function buildSlopFixInstructions(
+  findings?: SlopFinding[],
+  options?: { lang?: "ko" | "en" }
+): string[];
+
+export function lintStaticHtmlSimplicity(
+  htmlText: string,
+  options?: { label?: string; checkFakeWireframe?: boolean }
+): {
+  ok: boolean;
+  label: string;
+  violations: Array<{ rule: string; label: string; tag?: string; token?: string; text?: string; detail?: string }>;
+};
+
 export function buildShipPillars(input?: {
   targetUrl?: string;
   auditManifest?: Record<string, unknown> | null;
   linksManifest?: Record<string, unknown> | null;
+  strictSlop?: boolean;
 }): {
   socialPreview: SocialPreviewMetadata | null;
   launchReadiness: LaunchReadinessSummary | null;
   securityHeaders: SecurityHeadersSummary | null;
+  slopFindings: SlopFinding[];
+  focusScore: number;
   pillars: ShipPillar[];
 };
 
@@ -1544,6 +1596,7 @@ export function runShipCheck(
     checkKeyboard?: boolean;
     probeSecurity?: boolean;
     strictSecurityProbes?: boolean;
+    strictSlop?: boolean;
     throttle?: NetworkThrottlePreset | null;
     retries?: number;
     maskSelectors?: string[];

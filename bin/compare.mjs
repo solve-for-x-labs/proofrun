@@ -14,6 +14,7 @@ import { computeFingerprint } from "./record.mjs";
 import { detectSupabaseClientConfig, runActiveSecurityProbes } from "./security-probes.mjs";
 import { classifyInsecureCookies, classifySecurityHeaders, isAuthCookieName } from "./security-headers.mjs";
 import { inspectLaunchReadiness } from "./launch-readiness.mjs";
+import { classifySlopFindings } from "./slop-audit.mjs";
 
 const exec = promisify(execFile);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -1277,6 +1278,8 @@ export async function capturePageSurface(browser, {
     insecureCookieCount: 0,
     robotsDisallowAll: false,
     missingAutocompleteCount: 0,
+    slopCount: 0,
+    focusScore: 100,
     webVitals: { lcpMs: null, lcpElement: null, lcpTag: null, lcpLazyLoaded: false, lcpFetchPriority: null, ttfbMs: null },
     securityHeaders: { inspected: false, grade: null, present: [], missing: [], hasHsts: false, hasCsp: false, hasClickjackingDefense: false, hasNosniff: false, hasReferrerPolicy: false },
     launchReadiness: { inspected: false, hasRobotsTxt: false, blocksAllCrawlers: false, hasSitemapDirective: false, hasLlmsTxt: false },
@@ -1300,7 +1303,8 @@ export async function capturePageSurface(browser, {
     securityProbes: [],
     missingSecurityHeaders: [],
     insecureCookies: [],
-    missingAutocompleteInputs: []
+    missingAutocompleteInputs: [],
+    slopFindings: []
   };
 
   try {
@@ -2247,7 +2251,124 @@ export async function capturePageSurface(browser, {
           }
         } catch {}
 
-        return { broken, overflow, cls, clsSources, webVitals, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, missingAutocompleteInputs, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, sameOriginScriptUrls, insecureFormCandidates };
+        // 6) Deterministic AI Slop & UI Focus signal collection (zero LLM cost)
+        const slopUiLabels = [];
+        const slopBodyTexts = [];
+        let aboveFoldPillCount = 0;
+        let maxSiblingPillCluster = null;
+        const duplicateCards = [];
+        try {
+          const SLOP_SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "CODE", "PRE", "TEXTAREA", "SVG"]);
+          const isInCodeEl = (el) => {
+            let cur = el;
+            while (cur && cur.nodeType === 1) {
+              if (SLOP_SKIP_TAGS.has(cur.tagName)) return true;
+              cur = cur.parentElement;
+            }
+            return false;
+          };
+          const vpH = window.innerHeight || 800;
+
+          const labelNodes = document.querySelectorAll("h1,h2,h3,button,a,[role='button'],[role='tab'],summary,label");
+          for (const el of labelNodes) {
+            if (slopUiLabels.length >= 160) break;
+            if (isInCodeEl(el)) continue;
+            const rect = el.getBoundingClientRect();
+            const st = window.getComputedStyle(el);
+            if (!isVisible(el, st, rect) || hasHiddenAncestor(el)) continue;
+            const txt = String(el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+            if (!txt || txt.length > 140) continue;
+            slopUiLabels.push({
+              tag: el.tagName.toLowerCase(),
+              selector: describeEl(el),
+              text: txt,
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+          }
+
+          const bodyNodes = document.querySelectorAll("p,li,blockquote,figcaption,td,dd,span");
+          for (const el of bodyNodes) {
+            if (slopBodyTexts.length >= 160) break;
+            if (isInCodeEl(el) || el.children.length > 3) continue;
+            const rect = el.getBoundingClientRect();
+            const st = window.getComputedStyle(el);
+            if (!isVisible(el, st, rect) || hasHiddenAncestor(el)) continue;
+            const txt = String(el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+            if (txt.length < 4 || txt.length > 260) continue;
+            slopBodyTexts.push({
+              tag: el.tagName.toLowerCase(),
+              selector: describeEl(el),
+              text: txt,
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+            });
+          }
+
+          const pillParents = new Map();
+          const pillCandidates = document.querySelectorAll("span,div,a,button,li");
+          let pillScanned = 0;
+          for (const el of pillCandidates) {
+            if (++pillScanned > 500) break;
+            if (isInCodeEl(el)) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 24 || rect.width > 260 || rect.height < 14 || rect.height > 36) continue;
+            const st = window.getComputedStyle(el);
+            if (!isVisible(el, st, rect) || hasHiddenAncestor(el)) continue;
+            const br = Number.parseFloat(st.borderTopLeftRadius || "0");
+            const cls = typeof el.className === "string" ? el.className.toLowerCase() : "";
+            const hasBg = st.backgroundColor && st.backgroundColor !== "rgba(0, 0, 0, 0)" && st.backgroundColor !== "transparent";
+            const hasBorder = Number.parseFloat(st.borderTopWidth || "0") > 0;
+            const isPillStyled = (br >= 12 || /\b(pill|chip|badge|tag)\b/.test(cls)) && (hasBg || hasBorder);
+            const txt = String(el.innerText ?? "").replace(/\s+/g, " ").trim();
+            if (!isPillStyled || !txt || txt.length > 40) continue;
+            if (rect.top >= 0 && rect.top < vpH) aboveFoldPillCount += 1;
+            const parent = el.parentElement;
+            if (parent) {
+              pillParents.set(parent, (pillParents.get(parent) || 0) + 1);
+            }
+          }
+          for (const [parent, count] of pillParents.entries()) {
+            if (!maxSiblingPillCluster || count > maxSiblingPillCluster.count) {
+              const pr = parent.getBoundingClientRect();
+              maxSiblingPillCluster = {
+                count,
+                selector: describeEl(parent),
+                rect: { x: Math.round(pr.left), y: Math.round(pr.top), width: Math.round(pr.width), height: Math.round(pr.height) }
+              };
+            }
+          }
+
+          const containers = document.querySelectorAll("section,ul,ol,div,main");
+          let contScanned = 0;
+          for (const cont of containers) {
+            if (++contScanned > 120 || duplicateCards.length >= 3) break;
+            if (cont.children.length < 3 || cont.children.length > 24) continue;
+            const counts = new Map();
+            for (const child of cont.children) {
+              if (isInCodeEl(child)) continue;
+              const cr = child.getBoundingClientRect();
+              const cs = window.getComputedStyle(child);
+              if (!isVisible(child, cs, cr)) continue;
+              const t = String(child.innerText ?? "").replace(/\s+/g, " ").trim();
+              if (t.length < 24 || t.length > 320) continue;
+              counts.set(t, (counts.get(t) || 0) + 1);
+            }
+            for (const [sample, count] of counts.entries()) {
+              if (count >= 3) {
+                const cr = cont.getBoundingClientRect();
+                duplicateCards.push({
+                  count,
+                  selector: describeEl(cont),
+                  sample: sample.slice(0, 80),
+                  rect: { x: Math.round(cr.left), y: Math.round(cr.top), width: Math.round(cr.width), height: Math.round(cr.height) }
+                });
+                break;
+              }
+            }
+          }
+        } catch {}
+
+        const slopSignals = { uiLabels: slopUiLabels, bodyTexts: slopBodyTexts, aboveFoldPillCount, maxSiblingPillCluster, duplicateCards };
+        return { broken, overflow, cls, clsSources, webVitals, clippedElements, occludedCtas, lowContrastElements, brokenCopyElements, smallTargets, unlabeledControls, deadLinks, missingAltImages, missingFocusOutlines, missingAutocompleteInputs, pageMeta, resourceEntries, domSubresourceUrls, clientSecretInputs, sameOriginScriptUrls, insecureFormCandidates, slopSignals };
       }).catch(() => ({
         broken: 0,
         overflow: 0,
@@ -2387,6 +2508,7 @@ export async function capturePageSurface(browser, {
         const socialPreview = domStats.pageMeta
           ? buildSocialPreview({ ...domStats.pageMeta, pageUrl: finalUrl })
           : null;
+        const slopEval = classifySlopFindings(domStats.slopSignals || {});
         domAudit = {
           clippedCount: clippedElements.length,
           occludedCount: occludedCtas.length,
@@ -2411,6 +2533,8 @@ export async function capturePageSurface(browser, {
           insecureCookieCount: insecureCookies.length,
           robotsDisallowAll: Boolean(launchReadiness.blocksAllCrawlers),
           missingAutocompleteCount: missingAutocompleteInputs.length,
+          slopCount: slopEval.findings.length,
+          focusScore: slopEval.focusScore,
           webVitals,
           securityHeaders,
           launchReadiness,
@@ -2434,7 +2558,8 @@ export async function capturePageSurface(browser, {
           securityProbes,
           missingSecurityHeaders,
           insecureCookies,
-          missingAutocompleteInputs
+          missingAutocompleteInputs,
+          slopFindings: slopEval.findings
         };
       }
 
@@ -2655,7 +2780,8 @@ export async function captureVisualBaseline(rawUrl, {
   return { manifest, baselinePath, outDir: absOut };
 }
 
-export function collectSurfaceIssues(after) {
+export function collectSurfaceIssues(after, options = {}) {
+  const strictSlop = Boolean(options?.strictSlop);
   const issues = [];
   if (after.pixelCheck?.isBlank) {
     issues.push({
@@ -3014,6 +3140,17 @@ export function collectSurfaceIssues(after) {
         titleKo: "브라우저 콘솔 오류",
         titleEn: "Console error",
         raw: ce.text
+      });
+    }
+  }
+  if (strictSlop) {
+    const slopFindings = after.domAudit?.slopFindings ?? [];
+    for (const sf of slopFindings) {
+      issues.push({
+        kind: sf.kind,
+        titleKo: sf.detailKo || "화면 군더더기 감지",
+        titleEn: sf.detailEn || "UI clutter detected",
+        raw: `${sf.kind}: ${sf.selector} ${sf.token || ""}`.trim()
       });
     }
   }
