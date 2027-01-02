@@ -113,6 +113,19 @@ async function resolveDefaultManifestPath(repo, candidates, { fallbackToFirst = 
   return fallbackToFirst ? join(repo, ...candidates[0]) : null;
 }
 
+function findPositionalArg(argv, valueFlags) {
+  for (let i = 1; i < argv.length; i += 1) {
+    if (valueFlags.has(argv[i])) {
+      i += 1;
+      continue;
+    }
+    if (!argv[i].startsWith("--")) {
+      return argv[i];
+    }
+  }
+  return null;
+}
+
 async function main(argv) {
   if (argv.includes("--help") || argv.length === 0) { process.stdout.write(HELP + MERGE_HELP + "\n  proofrun assess <evidence.json> --out <dir>\n"); return; }
   if (argv.includes("--version")) { process.stdout.write(`${VERSION}\n`); return; }
@@ -1151,7 +1164,7 @@ async function main(argv) {
     const module = await import("./compare.mjs");
     const auditModule = await import("./audit.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo", "--lang", "--asset-tag", "--pr"]));
     const repo = resolve(option("--repo", process.cwd()));
     const { loadProofRunConfig } = await import("./config.mjs");
     const cfg = (await loadProofRunConfig({ repo }).catch(() => ({ config: {} }))).config;
@@ -1215,7 +1228,7 @@ async function main(argv) {
     const { buildFixPrompt } = await import("./fix-prompt.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo", "--config", "--lang", "--tool"]));
     const repo = resolve(option("--repo", process.cwd()));
     const loaded = await loadProofRunConfig({ repo, configPath: argv.includes("--config") ? option("--config", null) : null });
     const cfg = loaded.config;
@@ -1347,7 +1360,7 @@ async function main(argv) {
     const { formatExplanationsText } = await import("./explain.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo", "--lang"]));
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
     const baseDir = repo ?? process.cwd();
     const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
@@ -1441,7 +1454,7 @@ async function main(argv) {
     const module = await import("./report.mjs");
     const { loadProofRunConfig } = await import("./config.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
-    const positional = argv.slice(1).find((item, index, all) => !item.startsWith("--") && !String(all[index - 1] ?? "").startsWith("--"));
+    const positional = findPositionalArg(argv, new Set(["--repo", "--out", "--lang"]));
     const repo = argv.includes("--repo") ? resolve(option("--repo", process.cwd())) : undefined;
     const baseDir = repo ?? process.cwd();
     const cfg = (await loadProofRunConfig({ repo: baseDir }).catch(() => ({ config: {} }))).config;
