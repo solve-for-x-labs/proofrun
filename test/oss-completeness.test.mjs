@@ -71,8 +71,19 @@ test("OSS repository includes agent-native files, live-pages crawl files, govern
   assert.match(docsHtml, /<html lang="en">/);
   assert.match(docsHtml, /id="focusCheckPanel"/);
   assert.match(docsHtml, /analyzeFocusHtmlClient/);
-  assert.match(docsHtml, /<meta property="og:title" content="ProofRun v4 — Less clutter\. Zero broken launches\.">/);
+  assert.match(docsHtml, /<meta property="og:title" content="ProofRun — Proof, not vibes\. Don't let AI ship blind\.">/);
   assert.match(docsHtml, /<meta property="og:image" content="https:\/\/solve-for-x-labs\.github\.io\/proofrun\/assets\/social-og-1280x640\.png">/);
+
+  // 4b) Reproducible benchmark docs + guard module exist
+  const [benchDoc, benchScript, guardSrc] = await Promise.all([
+    readFile(resolve("docs/BENCHMARKS.md"), "utf8"),
+    readFile(resolve("scripts/bench-templates.mjs"), "utf8"),
+    readFile(resolve("bin/guard.mjs"), "utf8")
+  ]);
+  assert.match(benchDoc, /Proof, not vibes\./);
+  assert.match(benchDoc, /scripts\/bench-templates\.mjs/);
+  assert.match(benchScript, /runShipCheck/);
+  assert.match(guardSrc, /installProofRunGuard/);
 
   // 5) action.yml declares and forwards strict-slop input
   const actionYml = await readFile(resolve("action.yml"), "utf8");
@@ -106,10 +117,10 @@ test("OSS repository includes agent-native files, live-pages crawl files, govern
     assert.match(md, /strict-slop:/, `${name} must document strict-slop in GitHub Action snippet`);
   }
   assert.ok(nonDevGuide.includes(CWS_LIVE_URL), "docs/NON-DEV-GUIDE.md must link to live Chrome Web Store");
-  assert.match(nonDevGuide, /Less clutter\. Zero broken launches\.|군더더기는 덜어내고/);
+  assert.match(nonDevGuide, /Proof, not vibes\.|감이 아니라 증거로 배포하세요\./);
   assert.match(contributing, /AGENTS\.md/);
   assert.match(contributing, /ui-simplicity\.test\.mjs/);
-  assert.match(cliSource, /Less clutter\. Zero broken launches\./);
+  assert.match(cliSource, /Proof, not vibes\./);
 });
 
 test("v4.1 global upgrades: sb_secret_ detection, subpath llms.txt fallback, localhost auto-detect, opencode/cline skills, and calm zero-arg CLI", async () => {
@@ -156,7 +167,8 @@ test("v4.1 global upgrades: sb_secret_ detection, subpath llms.txt fallback, loc
 
   // 5) Zero-arg `proofrun` prints calm concise quickstart (<= 16 lines)
   const { stdout } = await exec("node", [resolve("bin/proofrun.mjs")]);
-  assert.match(stdout, /Less clutter\. Zero broken launches\./);
+  assert.match(stdout, /Proof, not vibes\./);
+  assert.match(stdout, /proofrun guard/);
   assert.match(stdout, /proofrun ship/);
   assert.ok(stdout.trim().split("\n").length <= 16, "zero-arg CLI help should stay concise");
 });

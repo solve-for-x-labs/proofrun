@@ -1,10 +1,11 @@
 # ProofRun
 
-> Less clutter. Zero broken launches.
-> Zero-install visual QA, vibe-coding security, deterministic AI slop detection, and 1-click AI fix prompts — 0 runtime dependencies, 0MB browser download, $0 LLM cost, 100% local.
+> Proof, not vibes. — Don't let AI ship blind.
+> Deterministic real-Chrome QA, WCAG 2.1 AA, RLS security, UI focus checks, and Git-bound push guard — 0 runtime dependencies, 0MB browser download, $0 LLM cost, 100% local.
 
 ## Quick Commands
 
+- Arm Browser Truth Gate: `npx @solve-for-x-labs/proofrun guard --git-hook`
 - Pre-launch 6-pillar check: `npx @solve-for-x-labs/proofrun ship <url> --strict-slop --json`
 - Install concise coding-agent skill: `npx @solve-for-x-labs/proofrun install --skills` or `npx skills add solve-for-x-labs/proofrun`
 - Launch Local Visual Studio: `npx @solve-for-x-labs/proofrun ui`

@@ -5,14 +5,14 @@
     "url": "https://github.com/solve-for-x-labs/proofrun"
   },
   "metadata": {
-    "description": "Less clutter. Zero broken launches. Zero-dependency local visual QA, WCAG 2.1 AA, vibe security, AI slop checks, and Git-bound proof for coding agents.",
+    "description": "Proof, not vibes. Don't let AI ship blind. Zero-dependency local Chrome QA, WCAG 2.1 AA, RLS security, UI focus checks, and Git-bound proof hooks for coding agents.",
     "version": "4.1.0"
   },
   "plugins": [
     {
       "name": "proofrun",
       "source": "./",
-      "description": "Deterministic local pre-launch QA, visual diff, AI slop detection, and Git-bound verification hooks for Claude Code.",
+      "description": "Proof, not vibes. Blocks blind AI pushes and deploys until real Chrome 6-pillar QA passes for your exact Git diff.",
       "version": "4.1.0",
       "license": "MIT",
       "repository": "https://github.com/solve-for-x-labs/proofrun",

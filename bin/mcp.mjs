@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { computeFingerprint, recordCommand, verifyRecordedEvidence } from "./record.mjs";
 import { verifyEvidence } from "./journey.mjs";
-import { evaluateClaudeHook } from "./hook.mjs";
+import { evaluateClaudeHook, resolveLatestProofPath } from "./hook.mjs";
 import { gateEvidence } from "./gate.mjs";
 import { analyzePngFile, diffPngFiles } from "./png-pixel.mjs";
 import { captureVisualBaseline, runVisualCompare } from "./compare.mjs";
@@ -33,7 +33,14 @@ const VERSION = (() => {
   }
 })();
 
-const RECORD_KINDS = new Set(["proofrun-command-record", "proofrun-playwright-record", "proofrun-url-check"]);
+const RECORD_KINDS = new Set([
+  "proofrun-command-record",
+  "proofrun-playwright-record",
+  "proofrun-url-check",
+  "proofrun-ship-check",
+  "proofrun-site-audit",
+  "proofrun-visual-compare"
+]);
 
 export const MCP_TOOLS = Object.freeze([
   {
@@ -616,7 +623,9 @@ function resolveDefaultManifestPath(repo, preferredFirst = "audit") {
 
 export async function inspectEvidenceStatus(options = {}) {
   const repo = resolve(options.repo ?? process.cwd());
-  const evidencePath = options.evidence ? resolve(repo, String(options.evidence)) : join(repo, ".proofrun", "evidence.json");
+  const evidencePath = options.evidence
+    ? resolve(repo, String(options.evidence))
+    : await resolveLatestProofPath(repo);
   const current = await computeFingerprint(repo);
 
   let evidence;

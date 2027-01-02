@@ -5,7 +5,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "description": "Less clutter. Zero broken launches. 1-click visual QA, vibe security, AI slop checks & deterministic AI fix prompts — 0 install, $0 LLM cost.",
+  "description": "Proof, not vibes. Don't let AI ship blind. 0-dep local Chrome QA, WCAG 2.1 AA, RLS security, UI focus & Git-bound proof gate ($0 LLM).",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "bin": {
@@ -18,6 +18,7 @@
     "./config": "./bin/config.mjs",
     "./setup-ai": "./bin/setup-ai.mjs",
     "./install-skills": "./bin/install-skills.mjs",
+    "./guard": "./bin/guard.mjs",
     "./badge": "./bin/badge.mjs",
     "./card": "./bin/card.mjs",
     "./sarif": "./bin/sarif.mjs",

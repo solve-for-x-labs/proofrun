@@ -8,7 +8,7 @@
 ProofRun — 1-Click QA & Vibe Security
 
 **Short Description** [REQUIRED]
-Less clutter. Zero broken launches. 1-click visual, WCAG, AI slop & security QA with numbered pins and AI fix prompts.
+Proof, not vibes. Don't let AI ship blind. 1-click local visual, WCAG, RLS security & focus QA with numbered pins & AI fixes.
 
 **Detailed Description** [REQUIRED]
 Catch broken layouts, unreadable text, missing accessibility labels, leaked keys, and open database tables on any live webpage in one click — then copy a ready-to-paste fix prompt for Lovable, v0, Cursor, or Claude Code.

@@ -3,7 +3,7 @@
   "name": "ProofRun — 1-Click QA & Vibe Security",
   "short_name": "ProofRun",
   "version": "4.1.0",
-  "description": "Less clutter. Zero broken launches. 1-click visual, WCAG, AI slop & security QA with numbered pins and AI fix prompts.",
+  "description": "Proof, not vibes. Don't let AI ship blind. 1-click local visual, WCAG, RLS security & focus QA with numbered pins & AI fixes.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

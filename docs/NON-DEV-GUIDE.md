@@ -1,6 +1,6 @@
 # ProofRun for Non-Developers, Vibe-Coders & Teams
 
-> **Less clutter. Zero broken launches.** / **군더더기는 덜어내고, 깨짐 없이 배포하세요.**
+> **Proof, not vibes. — Don't let AI ship blind.** / **감이 아니라 증거로 배포하세요. — AI가 눈 감고 배포하게 두지 마세요.**
 
 You do **not** need Playwright, Docker, or terminal scripting to catch broken buttons, unreadable text, leaked keys, or AI UI clutter before shipping.
 

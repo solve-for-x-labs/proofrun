@@ -1,9 +1,9 @@
 ---
 name: proofrun
-description: Run zero-install visual QA, AI slop & UI focus checks, security checks, and deterministic AI fix prompts before shipping web apps.
+description: Proof, not vibes. Run zero-dep local Chrome QA, WCAG 2.1 AA, RLS security, UI focus checks, and Git-bound proof gates before claiming done or deploying web apps.
 ---
 
-# ProofRun — Less Clutter. Zero Broken Launches.
+# ProofRun — Proof, not vibes. Don't let AI ship blind.
 
 Use the ProofRun CLI directly instead of loading bulky MCP schemas when you want fast, token-efficient visual and pre-launch verification using the user's installed Chrome (zero Playwright download, zero LLM cost).
 
@@ -41,6 +41,10 @@ When `shipDecision` is `DO_NOT_SHIP` or any pillar warns/fails:
 - Live fix loop while editing UI:
   ```bash
   npx @solve-for-x-labs/proofrun audit http://localhost:3000 --watch
+  ```
+- Arm the Git-bound Browser Truth Gate (blocks blind `git push` / `vercel --prod` / `Stop` until live Chrome passes for your exact Git diff):
+  ```bash
+  npx @solve-for-x-labs/proofrun guard --git-hook
   ```
 - Bind test results to the exact current Git working tree before push or PR:
   ```bash

@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.solve-for-x-labs/proofrun",
   "title": "ProofRun",
-  "description": "Less clutter. Zero broken launches. Local Chrome CDP visual QA, security & AI slop checks.",
+  "description": "Proof, not vibes. Don't let AI ship blind. 0-dep local Chrome QA, WCAG, RLS security & focus gate.",
   "version": "4.1.0",
   "websiteUrl": "https://solve-for-x-labs.github.io/proofrun/",
   "repository": {
