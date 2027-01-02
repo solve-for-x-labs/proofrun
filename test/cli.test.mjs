@@ -1565,3 +1565,71 @@ test("CLI baseline does not misparse --viewports or --storage-state values as po
     await rm(repoDir, { recursive: true, force: true });
   }
 });
+
+test("CLI fix-prompt, explain, pr, and report resolve positional manifest after boolean flags", async () => {
+  const repoDir = await mkdtemp(join(tmpdir(), "proofrun-cli-bool-positional-"));
+  const customDir = join(repoDir, "custom");
+  await mkdir(customDir, { recursive: true });
+  const comparePath = join(customDir, "compare.json");
+  await writeFile(comparePath, JSON.stringify({
+    kind: "proofrun-visual-compare",
+    verdict: "PASS",
+    beforeUrl: "https://example.com",
+    afterUrl: "https://example.com",
+    surfaces: [{
+      id: "desktop",
+      labelKo: "데스크톱",
+      labelEn: "Desktop",
+      ok: true,
+      diffPercent: 0,
+      overflowPx: 0,
+      issues: []
+    }]
+  }), "utf8");
+
+  try {
+    const fixOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "fix-prompt",
+      "--repo",
+      repoDir,
+      "--json",
+      "custom/compare.json"
+    ]);
+    assert.equal(JSON.parse(fixOut.stdout).verdict, "PASS");
+
+    const explainOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "explain",
+      "--repo",
+      repoDir,
+      "--json",
+      "custom/compare.json"
+    ]);
+    assert.equal(JSON.parse(explainOut.stdout).verdict, "PASS");
+
+    const prOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "pr",
+      "--repo",
+      repoDir,
+      "--no-sticky",
+      "custom/compare.json"
+    ]);
+    assert.match(prOut.stdout, /ProofRun/);
+
+    const reportOut = await run(process.execPath, [
+      resolve("bin/proofrun.mjs"),
+      "report",
+      "--repo",
+      repoDir,
+      "--out",
+      "report-out",
+      "--no-embed",
+      "custom/compare.json"
+    ]);
+    assert.match(reportOut.stdout, /ProofRun report PASS/);
+  } finally {
+    await rm(repoDir, { recursive: true, force: true });
+  }
+});
