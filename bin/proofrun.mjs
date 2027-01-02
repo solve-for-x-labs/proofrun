@@ -1588,7 +1588,8 @@ async function main(argv) {
     if (argv[0] === "journey") {
       const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
       const repo = resolve(option("--repo", process.cwd()));
-      const spec = resolve(repo, argv[1] ?? "");
+      const specArg = findPositionalArg(argv, new Set(["--repo", "--out"])) ?? "";
+      const spec = resolve(repo, specArg);
       const out = resolve(repo, option("--out", "proofrun-journey"));
       const result = await module.runJourney(spec, out, repo);
       process.stdout.write(`ProofRun journey ${result.status}: ${out}/replay.html\n`);
@@ -1596,7 +1597,8 @@ async function main(argv) {
     }
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const evidencePath = resolve(repo, argv[1] ?? "");
+    const evidenceArg = findPositionalArg(argv, new Set(["--repo"])) ?? "";
+    const evidencePath = resolve(repo, evidenceArg);
     const parsed = JSON.parse(await readFile(evidencePath, "utf8"));
     const result = (
       parsed.kind === "proofrun-command-record" ||
@@ -1637,7 +1639,8 @@ async function main(argv) {
     const module = await import("./gate.mjs");
     const option = (name, fallback) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : fallback; };
     const repo = resolve(option("--repo", process.cwd()));
-    const report = await module.gateEvidence(resolve(repo, argv[1] ?? ""), repo, {
+    const evidenceArg = findPositionalArg(argv, new Set(["--repo", "--max-network-failures", "--max-console-events"])) ?? "";
+    const report = await module.gateEvidence(resolve(repo, evidenceArg), repo, {
       requireFresh: !argv.includes("--no-fresh"),
       requireMedia: !argv.includes("--allow-missing-media"),
       maxNetworkFailures: Number(option("--max-network-failures", 0)),
