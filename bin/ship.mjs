@@ -226,49 +226,77 @@ export function renderShipReportHtml(manifest, { lang = "ko" } = {}) {
     : "";
   const pillarRows = (manifest.pillars || []).map((p) => {
     const cls = p.status === "PASS" ? "pass" : (p.status === "WARN" ? "warn" : "fail");
+    const statusLabel = isKo
+      ? (p.status === "PASS" ? "통과" : (p.status === "WARN" ? "권장" : "수정 필요"))
+      : p.status;
     const label = isKo ? p.labelKo : p.labelEn;
     const detail = isKo ? p.detailKo : p.detailEn;
     return `<tr>
       <td><strong>${escapeHtml(label)}</strong></td>
-      <td><span class="pill ${cls}">${escapeHtml(p.status)}</span></td>
+      <td><span class="pill ${cls}">${escapeHtml(statusLabel)}</span></td>
       <td>${escapeHtml(detail)}</td>
     </tr>`;
   }).join("\n");
 
   const fixPrompt = isKo ? (manifest.fixPrompt?.ko || "") : (manifest.fixPrompt?.en || "");
+  const focusScoreVal = typeof manifest.focusScore === "number" ? manifest.focusScore : 100;
+  const decisionText = isKo
+    ? (passed ? "배포 가능" : "수정 필요")
+    : manifest.shipDecision.replaceAll("_", " ");
+  const pillarCount = Array.isArray(manifest.pillars) ? manifest.pillars.length : 6;
 
   return `<!doctype html>
 <html lang="${isKo ? "ko" : "en"}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>${escapeHtml(titleText)}</title>
   <style>
-    :root { --bg:#ffffff; --stage:#f7f8fa; --line:#e5e8eb; --ink:#191f28; --muted:#596574; --pass:#047857; --pass-bg:#ecfdf5; --warn:#92400e; --warn-bg:#fffbeb; --fail:#c62828; --fail-bg:#fef2f2; --accent:#1b64da; }
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#ffffff, #0f172a);
+      --stage: light-dark(#f8fafc, #090d16);
+      --card: light-dark(#f8fafc, #162033);
+      --line: light-dark(#e2e8f0, #243248);
+      --ink: light-dark(#0f172a, #f8fafc);
+      --muted: light-dark(#475569, #94a3b8);
+      --pass: light-dark(#047857, #34d399);
+      --pass-bg: light-dark(#ecfdf5, rgba(16, 185, 129, 0.16));
+      --warn: light-dark(#92400e, #fbbf24);
+      --warn-bg: light-dark(#fffbeb, rgba(245, 158, 11, 0.16));
+      --fail: light-dark(#b91c1c, #f87171);
+      --fail-bg: light-dark(#fef2f2, rgba(239, 68, 68, 0.16));
+      --accent: light-dark(#1d4ed8, #3b82f6);
+    }
     * { box-sizing:border-box; }
-    body { margin:0; font:14px/1.55 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif; background:var(--stage); color:var(--ink); padding:28px 20px; }
-    main { max-width:960px; margin:0 auto; background:var(--bg); border:1px solid var(--line); border-radius:16px; padding:26px; display:flex; flex-direction:column; gap:18px; }
-    header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; border-bottom:1px solid var(--line); padding-bottom:16px; }
-    .brand { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); }
-    h1 { margin:4px 0; font-size:22px; font-weight:800; }
+    body { margin:0; font:14px/1.6 -apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif; background:var(--stage); color:var(--ink); padding:28px 20px; }
+    main { max-width:920px; margin:0 auto; background:var(--bg); border:1px solid var(--line); border-radius:18px; padding:28px; display:flex; flex-direction:column; gap:20px; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; border-bottom:1px solid var(--line); padding-bottom:18px; }
+    .brand { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); }
+    h1 { margin:6px 0 4px; font-size:22px; font-weight:800; letter-spacing:-0.02em; }
     .sub { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
-    .decision { padding:8px 16px; border-radius:999px; font-size:13.5px; font-weight:800; background:${passed ? "var(--pass-bg)" : "var(--fail-bg)"}; color:${passed ? "var(--pass)" : "var(--fail)"}; border:1px solid ${passed ? "#a7f3d0" : "#fecaca"}; }
-    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
-    .kpi { background:var(--stage); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+    .decision { padding:8px 16px; border-radius:999px; font-size:13.5px; font-weight:800; background:${passed ? "var(--pass-bg)" : "var(--fail-bg)"}; color:${passed ? "var(--pass)" : "var(--fail)"}; border:1px solid ${passed ? "var(--pass)" : "var(--fail)"}; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+    .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
     .kpi .lbl { font-size:12px; color:var(--muted); font-weight:600; }
-    .kpi .val { font-size:24px; font-weight:800; margin-top:2px; }
+    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; letter-spacing:-0.02em; }
     table { width:100%; border-collapse:collapse; font-size:13.5px; }
-    th, td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
-    th { font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; }
-    .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:800; }
+    th, td { text-align:left; padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    th { font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+    .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11.5px; font-weight:800; }
     .pill.pass { background:var(--pass-bg); color:var(--pass); }
     .pill.warn { background:var(--warn-bg); color:var(--warn); }
     .pill.fail { background:var(--fail-bg); color:var(--fail); }
-    pre { margin:0; padding:12px 14px; border-radius:10px; background:var(--stage); border:1px solid var(--line); font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow:auto; max-height:260px; }
-    details summary { cursor:pointer; font-weight:700; font-size:13px; padding:6px 0; }
+    .prompt-box { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--card); display:flex; flex-direction:column; gap:10px; }
+    .prompt-head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .prompt-head h2 { margin:0; font-size:14px; font-weight:800; }
+    .copy-btn { padding:7px 14px; border-radius:8px; border:0; background:var(--accent); color:#ffffff; font-size:12.5px; font-weight:700; cursor:pointer; }
+    .copy-btn:focus-visible { outline:2.5px solid var(--accent); outline-offset:2px; }
+    pre { margin:0; padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line); font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow:auto; max-height:260px; }
+    details summary { cursor:pointer; font-weight:700; font-size:13px; padding:6px 0; color:var(--muted); }
     footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:14px; }
-    @media print { @page { size:A4; margin:14mm; } body { background:#fff; padding:0; } main { border:none; padding:0; } }
+    @media print { @page { size:A4; margin:14mm; } body { background:#fff; padding:0; } main { border:none; padding:0; } .copy-btn { display:none; } }
   </style>
 </head>
 <body>
@@ -276,16 +304,16 @@ export function renderShipReportHtml(manifest, { lang = "ko" } = {}) {
   <header>
     <div>
       <div class="brand">${escapeHtml(brand)}${client ? ` · ${escapeHtml(client)}` : ""}</div>
-      <h1>${isKo ? "출시 전 5대 영역 최종 검증" : "Pre-Launch 5-Pillar Ship Readiness"}</h1>
+      <h1>${isKo ? "군더더기는 덜어내고, 깨짐 없이 배포하세요" : "Less clutter. Zero broken launches."}</h1>
       <div class="sub">${escapeHtml(manifest.targetUrl)} · ${escapeHtml(String(manifest.capturedAt || "").slice(0, 19).replace("T", " "))} UTC</div>
     </div>
-    <span class="decision">${escapeHtml(manifest.shipDecision.replaceAll("_", " "))} · ${manifest.healthScore}/100 (${escapeHtml(manifest.grade)})</span>
+    <span class="decision">${escapeHtml(decisionText)} · ${manifest.healthScore}/100 · ${escapeHtml(manifest.grade)}</span>
   </header>
 
   <section class="kpis">
-    <div class="kpi"><div class="lbl">${isKo ? "종합 출시 점수" : "Ship Readiness Score"}</div><div class="val">${manifest.healthScore}/100 (${escapeHtml(manifest.grade)})</div></div>
-    <div class="kpi"><div class="lbl">${isKo ? "통과 영역" : "Pillars Passed"}</div><div class="val">${manifest.pillarsPassed} / ${manifest.pillars.length}</div></div>
-    <div class="kpi"><div class="lbl">${isKo ? "사이트 감사 / 깨진 링크" : "Audit / Broken Links"}</div><div class="val">${manifest.auditScore}/100 · ${manifest.brokenLinksCount}</div></div>
+    <div class="kpi"><div class="lbl">${isKo ? "종합 출시 점수" : "Ship Readiness Score"}</div><div class="val">${manifest.healthScore}/100 · ${escapeHtml(manifest.grade)}</div></div>
+    <div class="kpi"><div class="lbl">${isKo ? "통과 영역" : "Pillars Passed"}</div><div class="val">${manifest.pillarsPassed} / ${pillarCount}</div></div>
+    <div class="kpi"><div class="lbl">${isKo ? "화면 집중도" : "Focus Score"}</div><div class="val">${focusScoreVal}/100</div></div>
   </section>
 
   <table>
@@ -299,14 +327,23 @@ export function renderShipReportHtml(manifest, { lang = "ko" } = {}) {
     <tbody>${pillarRows}</tbody>
   </table>
 
-  ${fixPrompt ? `<details open><summary>${isKo ? "통합 AI 수정 프롬프트" : "Unified AI Fix Prompt"}</summary><pre>${escapeHtml(fixPrompt)}</pre></details>` : ""}
-  ${ogSnippet ? `<details><summary>${isKo ? "복붙용 <meta> OG / Twitter 카드 태그" : "Copy-Paste <meta> OG & Twitter Card Tags"}</summary><pre>${escapeHtml(ogSnippet)}</pre></details>` : ""}
+  ${fixPrompt ? `<section class="prompt-box"><div class="prompt-head"><h2>${isKo ? "원클릭 AI 수정 요청" : "1-Click AI Fix Request"}</h2><button type="button" class="copy-btn" id="copyShipFixBtn">${isKo ? "AI 수정 요청 복사" : "Copy AI Fix Request"}</button></div><pre id="shipFixPre">${escapeHtml(fixPrompt)}</pre></section>` : ""}
+  ${ogSnippet ? `<details><summary>${isKo ? "공유 카드 메타 태그 보기" : "View Social Share Meta Tags"}</summary><pre>${escapeHtml(ogSnippet)}</pre></details>` : ""}
 
   <footer>
-    <span>ProofRun · Open Proof Bundle Protocol (pbp/1.0)</span>
+    <span>${isKo ? "ProofRun · 핵심만 남기고, 깨짐 없이 배포하세요" : "ProofRun · Less clutter. Zero broken launches."}</span>
     <span>${isKo ? "100% 로컬 검증 · 외부 전송 0" : "100% Local Verification · Zero Telemetry"}</span>
   </footer>
 </main>
+<script>
+const copyBtn = document.getElementById("copyShipFixBtn");
+if (copyBtn) {
+  copyBtn.addEventListener("click", async () => {
+    const text = document.getElementById("shipFixPre")?.textContent || "";
+    try { await navigator.clipboard.writeText(text); copyBtn.textContent = ${JSON.stringify(isKo ? "복사 완료" : "Copied")}; } catch {}
+  });
+}
+</script>
 </body>
 </html>
 `;

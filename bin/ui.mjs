@@ -1508,6 +1508,23 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
       background: var(--ink); color: var(--bg); padding: 8px 16px;
       border-radius: 999px; font-size: 12.5px; font-weight: 600;
     }
+    .studio-more {
+      width: 100%; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px;
+    }
+    .studio-more > summary {
+      cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+      list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0;
+    }
+    .studio-more > summary::-webkit-details-marker { display: none; }
+    .studio-more > summary::after { content: "▾"; font-size: 11px; }
+    .studio-more[open] > summary::after { content: "▴"; }
+    .studio-more-body {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 10px;
+    }
+    .studio-more:not([open]) .studio-more-body { display: none; }
+    .hero-sub {
+      margin: -6px 0 18px; color: var(--ink-2); font-size: 14px; line-height: 1.5;
+    }
     @media (max-width: 820px) {
       .topbar { height: auto; padding: 10px 12px; flex-wrap: wrap; }
       .compare-form { flex-direction: column; align-items: stretch; padding: 10px; gap: 6px; }
@@ -1560,15 +1577,16 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 <main id="mainCanvas" style="flex:1 1 auto;display:flex;flex-direction:column;min-height:0">
 <section id="emptyView" class="empty-view">
   <div class="empty-box">
-    <h1 id="heroHeading" data-i18n="title">Before / After 화면 비교</h1>
+    <h1 id="heroHeading" data-i18n="title">군더더기는 덜어내고, 깨짐 없이 배포하세요</h1>
+    <p class="hero-sub" data-i18n="heroSub">주소 하나만 입력하면 내 브라우저에서 바로 검사하고 AI 수정 요청을 만듭니다.</p>
     <div class="launch-switch">
       <div class="segmented" role="tablist" id="launchTabs" aria-label="Studio mode">
-        <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">Before / After 비교</button>
-        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 0~100 진단</button>
-        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="flow" data-i18n="tabFlow">Vibe 플로우</button>
-        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">SLA 모니터</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="true" data-launch="compare" data-i18n="tabCompare">전후 비교</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="audit" data-i18n="tabAudit">사이트 진단</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="flow" data-i18n="tabFlow">플로우</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="monitor" data-i18n="tabMonitor">모니터</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="portfolio" data-i18n="tabPortfolio">포트폴리오</button>
-        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="links" data-i18n="tabLinks">깨진 링크</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-launch="links" data-i18n="tabLinks">링크 검사</button>
       </div>
     </div>
     <form id="emptyForm" class="compare-form">
@@ -1626,21 +1644,26 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
     <div class="form-meta">
       <div class="form-left">
         <label for="mobileOpt" id="mobileWrap" class="chk"><input type="checkbox" id="mobileOpt" checked> <span data-i18n="mobileOpt">모바일 포함</span></label>
-        <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
-        <label for="keyboardOpt" id="keyboardWrap" class="chk"><input type="checkbox" id="keyboardOpt"> <span data-i18n="keyboardOpt">키보드 탭 감사</span></label>
-        <label for="probeSecurityOpt" id="probeSecurityWrap" class="chk"><input type="checkbox" id="probeSecurityOpt"> <span data-i18n="probeSecurityOpt">보안 프로브 (읽기 전용)</span></label>
-        <label for="throttleSelect" id="throttleWrap" class="chk"><span data-i18n="throttleLabel">네트워크</span> <select id="throttleSelect" class="tool-select" aria-label="Network throttle"><option value="none">Normal</option><option value="4g">4G</option><option value="fast-3g">Fast 3G</option><option value="slow-3g">Slow 3G</option></select></label>
-        <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
-        <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
-        <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
-        <label for="minScoreSelect" id="minScoreWrap" class="chk" hidden><span data-i18n="minScoreLabel">합격 기준</span> <select id="minScoreSelect" class="tool-select" aria-label="Minimum Health Score"><option value="">100</option><option value="90">90+</option><option value="85">85+</option><option value="80">80+</option><option value="70">70+</option></select></label>
-        <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">현재 화면 기준 저장</button>
-        <button type="button" id="shipGateBtn" class="btn-ink" hidden data-i18n="runShipBtn">출시 최종 검증 (Ship Gate)</button>
-        <button type="button" id="auditDemoBtn" class="base-pill" hidden data-i18n="tryAuditDemo">1초 샘플 진단 체험</button>
-        <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig">설정 저장</button>
-        <button type="button" id="setupAiBtn" class="base-pill" data-i18n="setupAi">AI 도구 연결</button>
+        <button type="button" id="shipGateBtn" class="btn-ink" hidden data-i18n="runShipBtn">출시 최종 검증</button>
+        <button type="button" id="auditDemoBtn" class="base-pill" hidden data-i18n="tryAuditDemo">1초 샘플 체험</button>
+        <button type="button" id="baselineBtn" class="base-pill" data-i18n="saveBaseline">기준 화면 저장</button>
       </div>
       <span id="statusMsg" class="busy-msg" role="status" aria-live="polite"></span>
+      <details class="studio-more" id="studioMoreOptions">
+        <summary data-i18n="moreOptions">세부 옵션</summary>
+        <div class="studio-more-body">
+          <label for="ignoreAaOpt" id="ignoreAaWrap" class="chk"><input type="checkbox" id="ignoreAaOpt" switch aria-label="안티앨리어싱 제외"> <span data-i18n="ignoreAa">안티앨리어싱 제외</span></label>
+          <label for="keyboardOpt" id="keyboardWrap" class="chk"><input type="checkbox" id="keyboardOpt" aria-label="키보드 탭 감사"> <span data-i18n="keyboardOpt">키보드 탭 감사</span></label>
+          <label for="probeSecurityOpt" id="probeSecurityWrap" class="chk"><input type="checkbox" id="probeSecurityOpt" aria-label="읽기 전용 보안 점검"> <span data-i18n="probeSecurityOpt">읽기 전용 보안 점검</span></label>
+          <label for="throttleSelect" id="throttleWrap" class="chk"><span data-i18n="throttleLabel">네트워크</span> <select id="throttleSelect" class="tool-select" aria-label="Network throttle"><option value="none">Normal</option><option value="4g">4G</option><option value="fast-3g">Fast 3G</option><option value="slow-3g">Slow 3G</option></select></label>
+          <label for="exploreOpt" id="exploreWrap" class="chk" hidden><input type="checkbox" id="exploreOpt" aria-label="안전 자동 탐색"> <span data-i18n="exploreOpt">안전 자동 탐색</span></label>
+          <label for="bothThemesOpt" id="bothThemesWrap" class="chk" hidden><input type="checkbox" id="bothThemesOpt" aria-label="라이트+다크"> <span data-i18n="bothThemesOpt">라이트+다크</span></label>
+          <label for="sitemapOpt" id="sitemapWrap" class="chk" hidden><input type="checkbox" id="sitemapOpt" aria-label="Sitemap 자동 탐색"> <span data-i18n="sitemapOpt">Sitemap 자동 탐색</span></label>
+          <label for="minScoreSelect" id="minScoreWrap" class="chk" hidden><span data-i18n="minScoreLabel">합격 기준</span> <select id="minScoreSelect" class="tool-select" aria-label="Minimum Health Score"><option value="">100</option><option value="90">90+</option><option value="85">85+</option><option value="80">80+</option><option value="70">70+</option></select></label>
+          <button type="button" id="saveConfigBtn" class="base-pill" data-i18n="saveConfig" aria-label="설정 저장">설정 저장</button>
+          <button type="button" id="setupAiBtn" class="base-pill" data-i18n="setupAi" aria-label="AI 도구 연결">AI 도구 연결</button>
+        </div>
+      </details>
     </div>
     <div id="errorBox" class="err-bar" hidden></div>
   </div>
@@ -1666,23 +1689,25 @@ function renderStudioHtml({ token, repoPath, initialLang = "ko" }) {
 const BOOT = ${boot};
 const COPY = {
   ko: {
-    title: "Before / After 화면 비교",
-    auditTitle: "사이트 0~100 자동 QA 진단",
-    linksTitle: "다중 페이지 깨진 링크·에셋 크롤러",
-    flowTitle: "Vibe 플로우 시맨틱 자동 재실행",
-    monitorTitle: "프로덕션 연속 SLA 모니터",
-    portfolioTitle: "멀티 클라이언트 QA 포트폴리오",
-    tabCompare: "Before / After 비교",
-    tabAudit: "사이트 0~100 진단",
-    tabLinks: "깨진 링크",
-    tabFlow: "Vibe 플로우",
-    tabMonitor: "SLA 모니터",
+    title: "군더더기는 덜어내고, 깨짐 없이 배포하세요",
+    heroSub: "주소 하나만 입력하면 내 브라우저에서 바로 검사하고 AI 수정 요청을 만듭니다.",
+    moreOptions: "세부 옵션",
+    auditTitle: "사이트 자동 QA 진단",
+    linksTitle: "다중 페이지 깨진 링크 검사",
+    flowTitle: "사용자 플로우 자동 재실행",
+    monitorTitle: "운영 사이트 연속 점검",
+    portfolioTitle: "멀티 프로젝트 QA 포트폴리오",
+    tabCompare: "전후 비교",
+    tabAudit: "사이트 진단",
+    tabLinks: "링크 검사",
+    tabFlow: "플로우",
+    tabMonitor: "모니터",
     tabPortfolio: "포트폴리오",
     compareBtn: "비교",
     runAuditBtn: "진단 실행",
-    runShipBtn: "출시 최종 검증 (Ship Gate)",
-    shipping: "5대 출시 영역 최종 검증 중...",
-    shipTitle: "출시 전 5대 영역 최종 검증",
+    runShipBtn: "출시 최종 검증",
+    shipping: "6대 출시 영역 최종 검증 중...",
+    shipTitle: "출시 전 6대 영역 최종 검증",
     runLinksBtn: "링크 검사",
     linksExternalOpt: "외부 링크",
     crawlingLinks: "깨진 링크·에셋 크롤링 중...",
@@ -1762,23 +1787,25 @@ const COPY = {
     after: "After"
   },
   en: {
-    title: "Before / After Visual Diff",
-    auditTitle: "0–100 Automated Site QA Audit",
-    linksTitle: "Multi-Page Broken Link & Asset Crawler",
-    flowTitle: "Resilient Vibe Flow Replay",
-    monitorTitle: "Continuous Production SLA Monitor",
-    portfolioTitle: "Multi-Client QA Portfolio Rollup",
-    tabCompare: "Before / After Diff",
-    tabAudit: "Site Audit (0–100)",
-    tabLinks: "Broken Links",
-    tabFlow: "Vibe Flow",
-    tabMonitor: "SLA Monitor",
+    title: "Less clutter. Zero broken launches.",
+    heroSub: "Enter any URL to inspect visual breaks and UI clutter locally, then copy a 1-click AI fix request.",
+    moreOptions: "More Options",
+    auditTitle: "Automated Site QA Audit",
+    linksTitle: "Broken Link & Asset Check",
+    flowTitle: "User Flow Replay",
+    monitorTitle: "Continuous Site Monitor",
+    portfolioTitle: "Multi-Project QA Portfolio",
+    tabCompare: "Visual Diff",
+    tabAudit: "Site Audit",
+    tabLinks: "Links",
+    tabFlow: "Flow",
+    tabMonitor: "Monitor",
     tabPortfolio: "Portfolio",
     compareBtn: "Compare",
     runAuditBtn: "Run Audit",
-    runShipBtn: "Run Ship Gate",
-    shipping: "Running 5-pillar Ship Gate...",
-    shipTitle: "Pre-Launch 5-Pillar Ship Gate",
+    runShipBtn: "Run Ship Check",
+    shipping: "Running 6-pillar Ship Check...",
+    shipTitle: "Pre-Launch 6-Pillar Ship Check",
     runLinksBtn: "Crawl Links",
     linksExternalOpt: "External links",
     crawlingLinks: "Crawling links & assets...",
@@ -1805,7 +1832,7 @@ const COPY = {
     ignoreAa: "Ignore anti-aliasing",
     exploreOpt: "Safe Auto-Explore",
     keyboardOpt: "Keyboard Tab Audit",
-    probeSecurityOpt: "Security Probes (Read-Only)",
+    probeSecurityOpt: "Read-Only Security Check",
     throttleLabel: "Network",
     bothThemesOpt: "Light + Dark",
     sitemapOpt: "Sitemap auto-discover",
@@ -3447,7 +3474,7 @@ function renderShipView() {
   const left = document.createElement("div");
   const titleEl = document.createElement("h2");
   titleEl.style.cssText = "margin:0;font-size:18px;font-weight:800";
-  titleEl.textContent = (isKo ? "출시 전 5대 영역 검증" : "Pre-Launch 5-Pillar Ship Gate") + " — " + decision.replaceAll("_", " ");
+  titleEl.textContent = (isKo ? "출시 전 6대 영역 검증" : "Pre-Launch 6-Pillar Ship Check") + " — " + decision.replaceAll("_", " ");
   const metaEl = document.createElement("div");
   metaEl.style.cssText = "font-size:12.5px;color:var(--ink-3);margin-top:4px;overflow-wrap:anywhere";
   metaEl.textContent = [
