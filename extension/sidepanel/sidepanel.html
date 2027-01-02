@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>ProofRun — 1-Click QA &amp; Vibe Security</title>
+  <title>ProofRun — Less Clutter. Zero Broken Launches.</title>
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="sidepanel.css">
 </head>
@@ -32,8 +32,8 @@
 
     <div id="auditModePanel" role="tabpanel" aria-labelledby="mode-audit">
     <section id="emptyState" class="card empty-card">
-      <h2 data-i18n="emptyTitle">1-Click Live Page QA</h2>
-      <p data-i18n="emptyDesc">Click the ProofRun icon on any webpage (Lovable, v0, Bolt, localhost, or production) to inspect visual layout, WCAG accessibility, SEO, and exposed secrets with numbered pins.</p>
+      <h2 data-i18n="emptyTitle">Less clutter. Zero broken launches.</h2>
+      <p data-i18n="emptyDesc">Check any live webpage locally for visual breaks, accessibility gaps, leaked keys, and AI clutter with numbered pins.</p>
       <button type="button" id="emptyAuditBtn" class="btn-primary" data-i18n="auditCurrentBtn">Audit Current Page</button>
     </section>
 
@@ -58,43 +58,38 @@
               <span class="sev-chip major"><strong id="majorCount">0</strong> <span data-i18n="sevMajor">Major</span></span>
               <span class="sev-chip minor"><strong id="minorCount">0</strong> <span data-i18n="sevMinor">Minor</span></span>
             </div>
-            <div id="vitalsRow" class="vitals-row" aria-label="Core Web Vitals, Security Headers and Launch Readiness" hidden>
-              <span id="lcpChip" class="vital-chip">LCP —</span>
-              <span id="ttfbChip" class="vital-chip">TTFB —</span>
-              <span id="clsChip" class="vital-chip">CLS 0.00</span>
-              <span id="headersChip" class="vital-chip" hidden>Headers —</span>
-              <span id="robotsChip" class="vital-chip" hidden>robots.txt —</span>
-              <span id="llmsChip" class="vital-chip" hidden>llms.txt —</span>
-              <span id="linksChip" class="vital-chip" hidden>Links —</span>
-            </div>
           </div>
         </div>
         <div class="hero-actions">
           <button type="button" id="reAuditBtn" class="btn-secondary" data-i18n="reAuditBtn">Re-Audit</button>
           <button type="button" id="togglePinsBtn" class="btn-secondary" aria-pressed="true" data-i18n="hidePinsBtn">Hide Pins</button>
-          <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security Probe</button>
+          <button type="button" id="probeBtn" class="btn-accent" data-i18n="probeSecurityBtn">Security Check</button>
         </div>
         <div id="probeEthicsNote" class="ethics-note" data-i18n="probeEthicsNote">
-          Read-only probe (HTTP headers, Supabase RLS max 3 tables, /.env, /.git/HEAD, *.js.map, robots.txt, llms.txt &amp; broken links) · 0 data stored
+          Read-only local check · zero data sent externally
         </div>
+        <details class="compact-disclosure" id="techMetricsDisclosure">
+          <summary data-i18n="techMetricsTitle">Technical Metrics</summary>
+          <div id="vitalsRow" class="vitals-row" aria-label="Technical web vitals and launch signals" hidden>
+            <span id="lcpChip" class="vital-chip">LCP —</span>
+            <span id="ttfbChip" class="vital-chip">TTFB —</span>
+            <span id="clsChip" class="vital-chip">CLS 0.00</span>
+            <span id="headersChip" class="vital-chip" hidden>Headers —</span>
+            <span id="robotsChip" class="vital-chip" hidden>robots.txt —</span>
+            <span id="llmsChip" class="vital-chip" hidden>llms.txt —</span>
+            <span id="linksChip" class="vital-chip" hidden>Links —</span>
+          </div>
+        </details>
       </section>
 
       <section id="supabaseBanner" class="card supabase-banner" hidden>
         <div class="sb-copy">
           <strong data-i18n="sbBannerTitle">Supabase detected on this page</strong>
           <span id="sbBannerUrl" class="sb-url"></span>
-          <span data-i18n="sbBannerSub">Run a 1-click read-only check for tables exposed without Row-Level Security (RLS).</span>
+          <span data-i18n="sbBannerSub">Run a 1-click read-only check for tables exposed without Row-Level Security.</span>
         </div>
-        <button type="button" id="sbProbeBtn" class="btn-danger" data-i18n="sbProbeCta">Check RLS (Read-Only)</button>
+        <button type="button" id="sbProbeBtn" class="btn-danger" data-i18n="sbProbeCta">Check RLS</button>
       </section>
-
-      <details id="socialPreviewCard" class="card social-card" hidden>
-        <summary class="social-summary">
-          <span data-i18n="socialPreviewTitle">Social Share Preview</span>
-          <span id="socialStatusBadge" class="vital-chip">Ready</span>
-        </summary>
-        <div id="socialPreviewBody" class="social-body"></div>
-      </details>
 
       <section class="tabs-wrap">
         <div role="tablist" id="categoryTabs" class="tablist" aria-label="Issue categories">
@@ -123,24 +118,34 @@
         <button type="button" id="copyPromptBtn" class="btn-primary full-width" data-i18n="copyPromptBtn">Copy AI Fix Prompt</button>
       </section>
 
-      <section class="card export-card">
-        <h2 data-i18n="shareTitle">Share &amp; Client Sign-Off</h2>
-        <div class="export-grid">
-          <button type="button" id="downloadCardBtn" class="btn-secondary" data-i18n="downloadCardBtn">QA Card PNG (1200×630)</button>
-          <button type="button" id="downloadReceiptBtn" class="btn-secondary" data-i18n="downloadReceiptBtn">SHA-256 Receipt JSON</button>
-          <button type="button" id="downloadCertBtn" class="btn-secondary full-span" data-i18n="downloadCertBtn">Print / PDF Sign-Off Certificate</button>
+      <details id="socialPreviewCard" class="card social-card" hidden>
+        <summary class="social-summary">
+          <span data-i18n="socialPreviewTitle">Social Share Preview</span>
+          <span id="socialStatusBadge" class="vital-chip">Ready</span>
+        </summary>
+        <div id="socialPreviewBody" class="social-body"></div>
+      </details>
+
+      <details class="card export-card" id="shareExportDisclosure">
+        <summary class="social-summary">
+          <span data-i18n="shareTitle">Share &amp; Client Sign-Off</span>
+        </summary>
+        <div class="export-grid" style="margin-top:10px">
+          <button type="button" id="downloadCardBtn" class="btn-secondary" data-i18n="downloadCardBtn">Share Card PNG</button>
+          <button type="button" id="downloadReceiptBtn" class="btn-secondary" data-i18n="downloadReceiptBtn">Sign-Off Receipt JSON</button>
+          <button type="button" id="downloadCertBtn" class="btn-secondary full-span" data-i18n="downloadCertBtn">Print PDF Certificate</button>
         </div>
-      </section>
+      </details>
     </div>
     </div>
 
     <div id="flowModePanel" role="tabpanel" aria-labelledby="mode-flow" hidden>
       <section class="card flow-card">
         <div class="card-head">
-          <h2 data-i18n="flowTitle">No-Code Vibe Flow Recorder</h2>
+          <h2 data-i18n="flowTitle">No-Code Flow Recorder</h2>
           <span id="recBadge" class="verdict-pill fail" hidden>● REC</span>
         </div>
-        <p class="flow-sub" data-i18n="flowSub">Click through any user journey (Login, Pricing, Checkout). ProofRun captures resilient role &amp; label locators that survive AI layout rewrites — passwords are auto-redacted.</p>
+        <p class="flow-sub" data-i18n="flowSub">Click through any user journey such as login, pricing, or checkout. Passwords are automatically redacted.</p>
         <div class="field">
           <label for="flowNameInput" data-i18n="flowNameLabel">Flow Name</label>
           <input id="flowNameInput" type="text" maxlength="80" value="Checkout Flow" placeholder="Checkout Flow">
@@ -152,7 +157,7 @@
         </div>
         <div class="assert-row">
           <label for="assertTextInput" class="sr-only">Assert visible text</label>
-          <input id="assertTextInput" type="text" maxlength="160" placeholder="Expected visible text (e.g. Order Confirmed)">
+          <input id="assertTextInput" type="text" maxlength="160" placeholder="Expected visible text">
           <button type="button" id="addAssertBtn" class="mini-btn" data-i18n="addAssertBtn">+ Assert Text</button>
           <button type="button" id="addCheckpointBtn" class="mini-btn" data-i18n="addCheckpointBtn">+ QA Checkpoint</button>
         </div>
@@ -161,17 +166,17 @@
       <section id="flowStepsList" class="findings-list" aria-label="Recorded flow steps"></section>
 
       <section class="card export-card">
-        <h2 data-i18n="flowExportTitle">Run Anywhere &amp; Graduate to Playwright</h2>
+        <h2 data-i18n="flowExportTitle">Export Flow</h2>
         <div class="export-grid">
           <button type="button" id="downloadFlowBtn" class="btn-secondary" data-i18n="downloadFlowBtn">Export Flow JSON</button>
-          <button type="button" id="copyPlaywrightBtn" class="btn-primary" data-i18n="copyPlaywrightBtn">Copy Playwright .spec.ts</button>
+          <button type="button" id="copyPlaywrightBtn" class="btn-primary" data-i18n="copyPlaywrightBtn">Copy Playwright Spec</button>
         </div>
       </section>
     </div>
   </main>
 
   <footer class="footer">
-    <span>ProofRun v3.10 · 100% Local · Zero Telemetry</span>
+    <span>ProofRun v4.0 · 100% Local · Zero Telemetry</span>
   </footer>
 
   <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsHeading">
@@ -182,7 +187,7 @@
       </div>
       <div class="field">
         <label for="brandInput" data-i18n="brandLabel">Agency / Brand Name</label>
-        <input id="brandInput" type="text" maxlength="40" placeholder="ProofRun (default)" autocomplete="organization">
+        <input id="brandInput" type="text" maxlength="40" placeholder="ProofRun" autocomplete="organization">
       </div>
       <div class="field">
         <label for="clientInput" data-i18n="clientLabel">Client / Project Name</label>

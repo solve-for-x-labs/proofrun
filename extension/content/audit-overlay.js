@@ -716,10 +716,25 @@
           severity: "blocker",
           penalty: 14,
           selector: sel,
-          titleKo: `미렌더링 플레이스홀더 문구 "${tok}" (${sel})`,
-          titleEn: `Unrendered placeholder text "${tok}" (${sel})`,
+          titleKo: `미렌더링 플레이스홀더 문구 "${tok}" · ${sel}`,
+          titleEn: `Unrendered placeholder text "${tok}" · ${sel}`,
           fixKo: `${sel}에 렌더링된 "${tok}" 값을 안전한 기본값/포맷터로 방어하세요.`,
           fixEn: `Guard template data rendering "${tok}" inside ${sel} with safe fallback formatting.`
+        }, el);
+      }
+
+      if (/\blorem\s+ipsum\b|\bTODO\s*:\s*\S|\*\*[^*\n]{2,50}\*\*|\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/i.test(directText)) {
+        const slopTok = directText.match(/\blorem\s+ipsum\b|\bTODO\s*:\s*\S+|\*\*[^*\n]{2,50}\*\*|\{\{\s*[a-zA-Z0-9_.-]{1,40}\s*\}\}/i)?.[0] || "placeholder";
+        addIssue({
+          kind: "slop-placeholder-copy",
+          category: "visual",
+          severity: "minor",
+          penalty: 4,
+          selector: sel,
+          titleKo: `화면 더미·누수 구문 "${slopTok.slice(0, 28)}" · ${sel}`,
+          titleEn: `Placeholder or unrendered syntax "${slopTok.slice(0, 28)}" · ${sel}`,
+          fixKo: `${sel}에 남아 있는 "${slopTok.slice(0, 28)}"를 실제 서비스 문구로 교체하세요.`,
+          fixEn: `Replace "${slopTok.slice(0, 28)}" inside ${sel} with real production copy.`
         }, el);
       }
 

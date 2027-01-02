@@ -282,6 +282,36 @@ body {
   color: var(--muted);
 }
 
+.compact-disclosure {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+.compact-disclosure > summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.compact-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.compact-disclosure > summary::after {
+  content: "+";
+  font-weight: 800;
+}
+
+.compact-disclosure[open] > summary::after {
+  content: "−";
+}
+
 .btn-primary,
 .btn-secondary,
 .btn-accent,
